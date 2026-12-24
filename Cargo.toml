@@ -1,0 +1,47 @@
+[package]
+name = "armilore"
+version = "0.0.1"
+edition = "2024"
+description = "Armilore — Modern Rust + React Linux server control panel"
+license = "MIT"
+
+[[bin]]
+name = "armilore"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+argon2 = "0.5"
+axum = { version = "0.8", features = ["ws", "multipart"] }
+axum-server = { version = "0.7", features = ["tls-rustls"] }
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive"] }
+futures-util = "0.3"
+hex = "0.4"
+mime_guess = "2"
+rand = "0.8"
+rcgen = "0.13"
+regex-automata = "0.4"
+rusqlite = { version = "0.34", features = ["bundled"] }
+rust-embed = "8"
+rustls = { version = "0.23", features = ["ring"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+sha2 = "0.10"
+sysinfo = "0.33"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+totp-rs = { version = "5", features = ["qr", "gen_secret"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["compression-gzip", "limit", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

@@ -1,0 +1,419 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   Armilore Precision Cockpit — Unified 4-Tier Integer-Pixel Golden Scale
+   IMPORTANT: html font-size MUST remain exact 16px across ALL viewports so
+   Windows ClearType renders crisp integer-pixel Chinese/Latin glyphs.
+   ========================================================================== */
+
+:root {
+  /* Light Precision Cockpit Palette */
+  --ar-bg: #f2f4f8;
+  --ar-surface: #ffffff;
+  --ar-surface-subtle: #f7f9fc;
+  --ar-surface-hover: #eef2f8;
+  --ar-border: #e2e6ee;
+  --ar-border-strong: #cdd4e0;
+  --ar-text: #0f172a;
+  --ar-text-secondary: #475569;
+  --ar-text-muted: #64748b;
+
+  /* Brand Accent (customizable via data-accent) */
+  --ar-accent: #2563eb;
+  --ar-accent-hover: #1d4ed8;
+  --ar-accent-soft: rgba(37, 99, 235, 0.1);
+  --ar-accent-ring: rgba(37, 99, 235, 0.24);
+  --ar-accent-fg: #ffffff;
+
+  /* Semantic Status */
+  --ar-ok: #10b981;
+  --ar-ok-soft: rgba(16, 185, 129, 0.12);
+  --ar-warn: #f59e0b;
+  --ar-warn-soft: rgba(245, 158, 11, 0.14);
+  --ar-danger: #ef4444;
+  --ar-danger-soft: rgba(239, 68, 68, 0.12);
+
+  /* Tier 2 Default: Standard Desktop (640px - 2199px, 1080p & 4K@200%) */
+  --ar-topbar-h: 56px;
+  --ar-footer-h: 40px;
+  --ar-ctrl-h: 38px;
+  --ar-sidebar-w: 236px;
+  --ar-sidebar-collapsed-w: 64px;
+  --ar-page-pad: 20px;
+  --ar-card-pad: 18px;
+  --ar-grid-gap: 16px;
+  --ar-radius: 10px;
+  --ar-radius-sm: 8px;
+  --ar-gauge-size: 112px;
+  --ar-chart-h: 310px;
+  --ar-fs-body: 14px;
+  --ar-fs-sm: 13px;
+  --ar-fs-xs: 12px;
+  --ar-fs-title: 16px;
+  --ar-fs-kpi: 26px;
+  --ar-login-w: 420px;
+}
+
+/* Tier 1: Mobile (< 640px) */
+@media (max-width: 639px) {
+  :root {
+    --ar-topbar-h: 54px;
+    --ar-footer-h: 40px;
+    --ar-ctrl-h: 40px;
+    --ar-sidebar-w: 268px;
+    --ar-sidebar-collapsed-w: 64px;
+    --ar-page-pad: 14px;
+    --ar-card-pad: 16px;
+    --ar-grid-gap: 12px;
+    --ar-gauge-size: 102px;
+    --ar-chart-h: 268px;
+    --ar-fs-body: 14px;
+    --ar-fs-sm: 13px;
+    --ar-fs-xs: 12px;
+    --ar-fs-title: 15px;
+    --ar-fs-kpi: 24px;
+    --ar-login-w: 100%;
+  }
+}
+
+/* Tier 3: 2K / 4K@150% (2200px - 3199px) */
+@media (min-width: 2200px) and (max-width: 3199px) {
+  :root {
+    --ar-topbar-h: 60px;
+    --ar-footer-h: 44px;
+    --ar-ctrl-h: 40px;
+    --ar-sidebar-w: 252px;
+    --ar-sidebar-collapsed-w: 68px;
+    --ar-page-pad: 24px;
+    --ar-card-pad: 20px;
+    --ar-grid-gap: 18px;
+    --ar-gauge-size: 120px;
+    --ar-chart-h: 340px;
+    --ar-fs-body: 15px;
+    --ar-fs-sm: 14px;
+    --ar-fs-xs: 12px;
+    --ar-fs-title: 17px;
+    --ar-fs-kpi: 28px;
+    --ar-login-w: 448px;
+  }
+}
+
+/* Tier 4: Native 4K@100% (>= 3200px) */
+@media (min-width: 3200px) {
+  :root {
+    --ar-topbar-h: 66px;
+    --ar-footer-h: 48px;
+    --ar-ctrl-h: 44px;
+    --ar-sidebar-w: 276px;
+    --ar-sidebar-collapsed-w: 76px;
+    --ar-page-pad: 28px;
+    --ar-card-pad: 24px;
+    --ar-grid-gap: 20px;
+    --ar-gauge-size: 132px;
+    --ar-chart-h: 380px;
+    --ar-fs-body: 16px;
+    --ar-fs-sm: 15px;
+    --ar-fs-xs: 13px;
+    --ar-fs-title: 18px;
+    --ar-fs-kpi: 32px;
+    --ar-login-w: 480px;
+  }
+}
+
+.dark {
+  --ar-bg: #0b0d12;
+  --ar-surface: #13161f;
+  --ar-surface-subtle: #181c27;
+  --ar-surface-hover: #1f2433;
+  --ar-border: #222736;
+  --ar-border-strong: #32394e;
+  --ar-text: #f1f5f9;
+  --ar-text-secondary: #94a3b8;
+  --ar-text-muted: #64748b;
+  --ar-accent-soft: rgba(59, 130, 246, 0.16);
+}
+
+/* Accent Themes */
+[data-accent="indigo"] {
+  --ar-accent: #4f46e5;
+  --ar-accent-hover: #4338ca;
+  --ar-accent-soft: rgba(79, 70, 229, 0.12);
+  --ar-accent-ring: rgba(79, 70, 229, 0.25);
+}
+[data-accent="emerald"] {
+  --ar-accent: #059669;
+  --ar-accent-hover: #047857;
+  --ar-accent-soft: rgba(5, 150, 105, 0.12);
+  --ar-accent-ring: rgba(5, 150, 105, 0.25);
+}
+[data-accent="amber"] {
+  --ar-accent: #d97706;
+  --ar-accent-hover: #b45309;
+  --ar-accent-soft: rgba(217, 119, 6, 0.12);
+  --ar-accent-ring: rgba(217, 119, 6, 0.25);
+}
+[data-accent="rose"] {
+  --ar-accent: #e11d48;
+  --ar-accent-hover: #be123c;
+  --ar-accent-soft: rgba(225, 29, 72, 0.12);
+  --ar-accent-ring: rgba(225, 29, 72, 0.25);
+}
+
+html {
+  font-size: 16px;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: auto;
+  color: var(--ar-text);
+  background-color: var(--ar-bg);
+}
+
+body {
+  margin: 0;
+  font-size: var(--ar-fs-body);
+  line-height: 1.5;
+  color: var(--ar-text);
+  background-color: var(--ar-bg);
+  overflow-x: hidden;
+}
+
+.font-mono-num {
+  font-family: ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Precision Section Header Mark (3x15px brand tick) */
+.ar-title-mark {
+  display: inline-block;
+  width: 3px;
+  height: 15px;
+  border-radius: 2px;
+  background-color: var(--ar-accent);
+  flex-shrink: 0;
+}
+
+/* Surface Card */
+.ar-card {
+  background-color: var(--ar-surface);
+  border: 1px solid var(--ar-border);
+  border-radius: var(--ar-radius);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+/* Login Subtle Dot Grid */
+.ar-login-backdrop {
+  background-color: var(--ar-bg);
+  background-image: radial-gradient(var(--ar-border-strong) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Unified Segmented Control */
+.ar-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--ar-radius-sm);
+  background-color: var(--ar-surface-subtle);
+  border: 1px solid var(--ar-border);
+}
+
+.ar-segmented-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(var(--ar-ctrl-h) - 8px);
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: var(--ar-fs-sm);
+  font-weight: 500;
+  color: var(--ar-text-secondary);
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ar-segmented-btn:hover {
+  color: var(--ar-text);
+}
+
+.ar-segmented-btn[data-active="true"] {
+  background-color: var(--ar-surface);
+  color: var(--ar-text);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+/* Unified Data Table */
+.ar-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.ar-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ar-fs-sm);
+}
+
+.ar-table th {
+  text-align: left;
+  font-weight: 600;
+  font-size: var(--ar-fs-xs);
+  color: var(--ar-text-muted);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ar-border);
+  background-color: var(--ar-surface-subtle);
+  white-space: nowrap;
+}
+
+.ar-table td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--ar-border);
+  color: var(--ar-text);
+  vertical-align: middle;
+}
+
+.ar-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.ar-table tbody tr:hover td {
+  background-color: var(--ar-surface-subtle);
+}
+
+/* Sidebar 0px-Drift Smooth Collapse Geometry */
+.ar-sidebar {
+  width: var(--ar-sidebar-w);
+  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: width;
+}
+
+.ar-sidebar[data-collapsed="true"] {
+  width: var(--ar-sidebar-collapsed-w);
+}
+
+.ar-nav-icon-slot {
+  width: var(--ar-sidebar-collapsed-w);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ar-nav-label {
+  white-space: nowrap;
+  overflow: hidden;
+  transition: opacity 150ms ease, max-width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 1;
+  max-width: 180px;
+}
+
+.ar-sidebar[data-collapsed="true"] .ar-nav-label {
+  opacity: 0;
+  max-width: 0;
+  pointer-events: none;
+}
+
+/* Active 3px Brand Rail */
+.ar-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 38px;
+  color: var(--ar-text-secondary);
+  font-size: var(--ar-fs-sm);
+  font-weight: 500;
+  transition: background-color 140ms ease, color 140ms ease;
+  cursor: pointer;
+}
+
+.ar-nav-item:hover {
+  background-color: var(--ar-surface-hover);
+  color: var(--ar-text);
+}
+
+.ar-nav-item[data-active="true"] {
+  background-color: var(--ar-accent-soft);
+  color: var(--ar-accent);
+  font-weight: 600;
+}
+
+.ar-nav-item[data-active="true"]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background-color: var(--ar-accent);
+}
+
+/* Smooth Route Enter Animation */
+@keyframes ar-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ar-page-enter {
+  animation: ar-page-enter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Top Progress Bar */
+@keyframes ar-progress-slide {
+  0% { transform: translateX(-100%); }
+  50% { transform: translateX(-20%); }
+  100% { transform: translateX(0%); }
+}
+
+.ar-top-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 60;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ar-top-progress-bar {
+  height: 100%;
+  width: 100%;
+  background-color: var(--ar-accent);
+  animation: ar-progress-slide 1.2s ease-in-out infinite;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--ar-border-strong);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ar-text-muted);
+}
+
+/* Prevent iOS input zoom on mobile */
+@media (max-width: 639px) {
+  input, select, textarea {
+    font-size: 16px;
+  }
+}

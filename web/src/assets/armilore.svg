@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <clipPath id="ar-outer">
+      <circle cx="64" cy="64" r="56" />
+    </clipPath>
+    <clipPath id="ar-core">
+      <circle cx="64" cy="82" r="38" />
+    </clipPath>
+    <linearGradient id="ar-arch" x1="12" y1="10" x2="108" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B82F6" />
+      <stop offset="100%" stop-color="#1D4ED8" />
+    </linearGradient>
+    <linearGradient id="ar-dome" x1="28" y1="42" x2="98" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA" />
+      <stop offset="100%" stop-color="#2563EB" />
+    </linearGradient>
+    <linearGradient id="ar-base" x1="30" y1="86" x2="98" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#1D4ED8" />
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#ar-outer)">
+    <g transform="rotate(-32 64 64)">
+      <path d="M 0 72 L 16.76 77.01 A 47.5 47.5 0 0 1 111.24 77.01 L 128 72 V 0 H 0 Z" fill="url(#ar-arch)" />
+      <g clip-path="url(#ar-core)">
+        <path d="M 0 72 Q 64 94 128 72 V 0 H 0 Z" fill="url(#ar-dome)" />
+        <path d="M 0 82 Q 64 104 128 82 V 128 H 0 Z" fill="url(#ar-base)" />
+      </g>
+    </g>
+  </g>
+</svg>
