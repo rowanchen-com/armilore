@@ -49,7 +49,7 @@ export class ApiRequestError extends Error {
 
 export async function apiRequest<T>(
   path: string,
-  options: RequestInit & { silent?: boolean } = {}
+  options: RequestInit & { silent?: boolean } = {},
 ): Promise<T> {
   const { silent, headers, ...rest } = options;
   if (!silent) {

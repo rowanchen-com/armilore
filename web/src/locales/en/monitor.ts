@@ -1,0 +1,20 @@
+import type { Messages } from '../types';
+import type source from '../zh-CN/monitor';
+
+export default {
+  'mon.readOnly': 'Threshold rules are read-only. Only administrators can change them.',
+  'mon.cpuCores': 'CPU ({count} Cores)',
+  'mon.topCpu': 'Top CPU',
+  'mon.topMemory': 'Top Memory',
+  'mon.pid': 'PID',
+  'mon.cpu': 'CPU',
+  'mon.rss': 'RSS',
+  'mon.thresholdRules': 'Threshold Alert Rules',
+  'mon.alertEvents': 'Alert Events',
+  'mon.metric': 'Metric',
+  'mon.value': 'Value',
+  'mon.threshold': 'Threshold',
+  'mon.raisedAt': 'Triggered At',
+  'mon.resolved': 'Resolved',
+  'mon.firing': 'Active',
+} satisfies Messages<typeof source>;

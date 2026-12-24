@@ -1,10 +1,16 @@
-/.armilore-dev/
+# Rust
 /target/
-/dist/
+
+# Frontend
 /web/node_modules/
 /web/dist/
+
+# Local dev state (`armilore serve --dev`)
+/.armilore-dev/
 *.db
 *.db-shm
 *.db-wal
+
+# OS
 .DS_Store
 Thumbs.db

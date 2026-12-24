@@ -1,0 +1,30 @@
+import type { Messages } from '../types';
+import type source from '../zh-CN/nav';
+
+export default {
+  'nav.group.workspace': 'Workspace',
+  'nav.group.services': 'Web & Services',
+  'nav.group.ops': 'Host Operations',
+  'nav.group.system': 'System',
+  'nav.dashboard': 'Overview',
+  'nav.apps': 'App Store',
+  'nav.monitor': 'Monitor',
+  'nav.websites': 'Websites',
+  'nav.runtimes': 'Runtimes',
+  'nav.databases': 'Databases',
+  'nav.containers': 'Containers',
+  'nav.files': 'Files',
+  'nav.terminal': 'Terminal',
+  'nav.schedules': 'Schedules',
+  'nav.firewall': 'Firewall',
+  'nav.system': 'Services & Host',
+  'nav.nodes': 'Nodes',
+  'nav.backups': 'Backups',
+  'nav.tasks': 'Tasks',
+  'nav.logs': 'Audit Logs',
+  'nav.mcp': 'MCP Gateway',
+  'nav.settings': 'Settings',
+  'nav.collapse': 'Collapse',
+  'nav.expand': 'Expand',
+  'nav.logout': 'Sign Out',
+} satisfies Messages<typeof source>;

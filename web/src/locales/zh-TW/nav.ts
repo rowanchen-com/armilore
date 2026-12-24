@@ -1,0 +1,30 @@
+import type { Messages } from '../types';
+import type source from '../zh-CN/nav';
+
+export default {
+  'nav.group.workspace': '工作台',
+  'nav.group.services': '網站與服務',
+  'nav.group.ops': '主機維運',
+  'nav.group.system': '系統管理',
+  'nav.dashboard': '總覽',
+  'nav.apps': '應用商店',
+  'nav.monitor': '系統監控',
+  'nav.websites': '網站管理',
+  'nav.runtimes': '執行環境',
+  'nav.databases': '資料庫',
+  'nav.containers': '容器管理',
+  'nav.files': '檔案管理',
+  'nav.terminal': '終端機',
+  'nav.schedules': '排程任務',
+  'nav.firewall': '防火牆',
+  'nav.system': '服務與資源',
+  'nav.nodes': '主機與叢集',
+  'nav.backups': '備份還原',
+  'nav.tasks': '任務中心',
+  'nav.logs': '日誌與稽核',
+  'nav.mcp': 'MCP 閘道',
+  'nav.settings': '面板設定',
+  'nav.collapse': '收合側欄',
+  'nav.expand': '展開側欄',
+  'nav.logout': '登出',
+} satisfies Messages<typeof source>;

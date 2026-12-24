@@ -1,55 +1,61 @@
 import * as React from 'react';
-import { Slot } from '@radix-ui/react-slot';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { cn } from './utils';
+import { Slot } from 'radix-ui';
+
+import { cn } from '@/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[var(--ar-radius-sm)] font-medium transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ar-accent-ring)] disabled:pointer-events-none disabled:opacity-50',
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default:
-          'bg-[var(--ar-accent)] text-[var(--ar-accent-fg)] hover:bg-[var(--ar-accent-hover)] shadow-xs',
+        default: 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90',
+        destructive: 'bg-destructive text-white shadow-xs hover:bg-destructive/90',
+        outline: 'border bg-card text-foreground hover:bg-accent hover:text-accent-foreground',
         secondary:
-          'bg-[var(--ar-surface-subtle)] text-[var(--ar-text)] border border-[var(--ar-border)] hover:bg-[var(--ar-surface-hover)]',
-        outline:
-          'bg-[var(--ar-surface)] text-[var(--ar-text)] border border-[var(--ar-border)] hover:bg-[var(--ar-surface-hover)]',
-        ghost:
-          'text-[var(--ar-text-secondary)] hover:bg-[var(--ar-surface-hover)] hover:text-[var(--ar-text)]',
-        destructive:
-          'bg-[var(--ar-danger)] text-white hover:opacity-90 shadow-xs',
+          'border bg-secondary text-secondary-foreground hover:bg-accent hover:text-accent-foreground',
+        ghost: 'text-subtle-foreground hover:bg-accent hover:text-accent-foreground',
+        link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
-        default: 'h-[var(--ar-ctrl-h)] px-3.5 text-[var(--ar-fs-sm)]',
-        sm: 'h-[32px] px-2.5 text-[var(--ar-fs-xs)]',
-        lg: 'h-[42px] px-5 text-[var(--ar-fs-body)]',
-        icon: 'h-[var(--ar-ctrl-h)] w-[var(--ar-ctrl-h)] p-0',
-        'icon-sm': 'h-[32px] w-[32px] p-0',
+        default: 'h-control px-3.5 text-sm',
+        xs: "h-6 gap-1 px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
+        sm: 'h-8 px-2.5 text-xs',
+        lg: 'h-[42px] px-5 text-base',
+        icon: 'size-control',
+        'icon-xs': "size-6 [&_svg:not([class*='size-'])]:size-3",
+        'icon-sm': 'size-8',
+        'icon-lg': 'size-[42px]',
       },
     },
     defaultVariants: {
       variant: 'default',
       size: 'default',
     },
-  }
+  },
 );
 
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
-  asChild?: boolean;
+function Button({
+  className,
+  variant = 'default',
+  size = 'default',
+  asChild = false,
+  ...props
+}: React.ComponentProps<'button'> &
+  VariantProps<typeof buttonVariants> & {
+    asChild?: boolean;
+  }) {
+  const Comp = asChild ? Slot.Root : 'button';
+
+  return (
+    <Comp
+      data-slot="button"
+      data-variant={variant}
+      data-size={size}
+      className={cn(buttonVariants({ variant, size, className }))}
+      {...props}
+    />
+  );
 }
 
-export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
-    const Comp = asChild ? Slot : 'button';
-    return (
-      <Comp
-        ref={ref}
-        className={cn(buttonVariants({ variant, size, className }))}
-        {...props}
-      />
-    );
-  }
-);
-Button.displayName = 'Button';
+export { Button, buttonVariants };

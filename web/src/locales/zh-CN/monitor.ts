@@ -1,0 +1,17 @@
+export default {
+  'mon.readOnly': '阈值规则仅管理员可修改，当前为只读显示。',
+  'mon.cpuCores': 'CPU ({count} 核)',
+  'mon.topCpu': 'CPU 占用排行',
+  'mon.topMemory': '内存占用排行',
+  'mon.pid': 'PID',
+  'mon.cpu': 'CPU',
+  'mon.rss': 'RSS',
+  'mon.thresholdRules': '阈值告警规则',
+  'mon.alertEvents': '告警事件记录',
+  'mon.metric': '指标',
+  'mon.value': '数值',
+  'mon.threshold': '阈值',
+  'mon.raisedAt': '触发时间',
+  'mon.resolved': '已恢复',
+  'mon.firing': '告警中',
+} satisfies Record<string, string>;

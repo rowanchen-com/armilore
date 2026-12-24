@@ -1,0 +1,16 @@
+export default {
+  'fs.bin': '回收站',
+  'fs.create': '新建文件',
+  'fs.mkdir': '新建目录',
+  'fs.rename': '重命名',
+  'fs.delete': '删除',
+  'fs.discard': '放弃未保存的修改？',
+  'fs.invalid': '名称无效：不能包含路径分隔符，也不能是 . 或 ..',
+  'fs.history': '历史版本',
+  'fs.trash': '回收站',
+  'fs.copy': '创建副本',
+  'fs.restore': '恢复',
+  'fs.size': '大小',
+  'fs.modified': '修改时间',
+  'fs.namePlaceholder': '目录名称',
+} satisfies Record<string, string>;
