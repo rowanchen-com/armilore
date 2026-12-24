@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Code2, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { Code2, Loader2, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
@@ -18,6 +18,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 
+type ApplyStatus = 'draft' | 'applied' | 'error';
+
 interface Website {
   id: number;
   name: string;
@@ -26,6 +28,43 @@ interface Website {
   site_type: string;
   enabled: boolean;
   remark: string;
+  apply_status: ApplyStatus;
+  config_path: string;
+  apply_error: string;
+  applied_at: number;
+}
+
+interface ApplyResponse {
+  id: number;
+  applied: boolean;
+  apply_status: ApplyStatus;
+  apply_error: string;
+  config_path: string;
+  applied_at: number;
+}
+
+interface ToggleResponse extends ApplyResponse {
+  enabled: boolean;
+}
+
+type SiteAction = 'apply' | 'toggle' | 'delete';
+
+interface SiteBusy {
+  id: number;
+  action: SiteAction;
+}
+
+function applyStatusMeta(status: Website['apply_status']): {
+  variant: 'success' | 'danger' | 'secondary';
+  labelKey: string;
+} {
+  if (status === 'applied') return { variant: 'success', labelKey: 'web.applied' };
+  if (status === 'error') return { variant: 'danger', labelKey: 'web.applyError' };
+  return { variant: 'secondary', labelKey: 'web.draft' };
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
 interface CertItem {
@@ -56,6 +95,10 @@ export function WebsitesPage() {
   // Preview dialog
   const [previewText, setPreviewText] = useState<string | null>(null);
 
+  // Row mutation state: allow one site action at a time so Nginx reloads cannot race.
+  const [siteBusy, setSiteBusy] = useState<SiteBusy | null>(null);
+  const [creatingSite, setCreatingSite] = useState(false);
+
   // Create cert dialog (self_signed 20y or manual PEM — NO ACME per user decision)
   const [certModal, setCertModal] = useState(false);
   const [certName, setCertName] = useState('');
@@ -82,10 +125,11 @@ export function WebsitesPage() {
   }, [load]);
 
   async function handleCreateSite() {
-    if (!isAdmin) return;
+    if (!isAdmin || creatingSite) return;
     if (!domain.trim()) return;
+    setCreatingSite(true);
     try {
-      await api.post('/websites', {
+      const res = await api.post<ApplyResponse>('/websites', {
         name: domain.trim(),
         primary_domain: domain.trim(),
         provider,
@@ -93,12 +137,69 @@ export function WebsitesPage() {
         enabled: true,
         spec: siteType === 'proxy' ? { proxy_pass: proxyPass } : {},
       });
-      toast.success(t('common.create'));
+      if (res.applied) {
+        toast.success(t('web.applySuccess'));
+      } else {
+        toast.error(t('web.savedApplyFailed') + (res.apply_error || ''));
+      }
       setSiteModal(false);
       setDomain('');
-      void load();
+      await load();
     } catch (err) {
-      toast.error(String(err));
+      toast.error(t('web.createFailed') + errorMessage(err));
+    } finally {
+      setCreatingSite(false);
+    }
+  }
+
+  async function handleApplySite(id: number) {
+    if (!isAdmin || siteBusy) return;
+    setSiteBusy({ id, action: 'apply' });
+    try {
+      const res = await api.post<ApplyResponse>(`/websites/${id}/apply`, {});
+      if (res.applied) {
+        toast.success(t('web.applySuccess'));
+      } else {
+        toast.error(t('web.applyFailed') + (res.apply_error || t('web.applyError')));
+      }
+    } catch (err) {
+      toast.error(t('web.applyFailed') + errorMessage(err));
+    } finally {
+      await load();
+      setSiteBusy(null);
+    }
+  }
+
+  async function handleToggleSite(id: number) {
+    if (!isAdmin || siteBusy) return;
+    setSiteBusy({ id, action: 'toggle' });
+    try {
+      const res = await api.post<ToggleResponse>(`/websites/${id}/toggle`, {});
+      if (res.apply_error) {
+        toast.error(t('web.toggleApplyFailed') + res.apply_error);
+      } else if (res.applied) {
+        toast.success(t('web.applySuccess'));
+      } else {
+        toast.error(t('web.toggleApplyFailed') + t('web.applyError'));
+      }
+    } catch (err) {
+      toast.error(t('web.toggleFailed') + errorMessage(err));
+    } finally {
+      await load();
+      setSiteBusy(null);
+    }
+  }
+
+  async function handleDeleteSite(id: number) {
+    if (!isAdmin || siteBusy) return;
+    setSiteBusy({ id, action: 'delete' });
+    try {
+      await api.delete(`/websites/${id}`);
+    } catch (err) {
+      toast.error(t('web.deleteFailed') + errorMessage(err));
+    } finally {
+      await load();
+      setSiteBusy(null);
     }
   }
 
@@ -180,6 +281,11 @@ export function WebsitesPage() {
 
         {tab === 'sites' ? (
           <CardContent className="p-0">
+            {isAdmin && (
+              <div className="border-b border-[var(--ar-border)] px-3.5 py-2 text-[11px] text-[var(--ar-text-muted)]">
+                {t('web.applyHint')}
+              </div>
+            )}
             <div className="ar-table-wrap">
               <table className="ar-table">
                 <thead>
@@ -187,6 +293,7 @@ export function WebsitesPage() {
                     <th>{t('web.domain')}</th>
                     <th>{t('web.engine')}</th>
                     <th>{t('web.type')}</th>
+                    <th>{t('web.configStatus')}</th>
                     <th>{t('common.status')}</th>
                     <th className="text-right">{t('common.actions')}</th>
                   </tr>
@@ -194,58 +301,108 @@ export function WebsitesPage() {
                 <tbody>
                   {sites.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-10 text-center text-[var(--ar-text-muted)]">
+                      <td colSpan={6} className="py-10 text-center text-[var(--ar-text-muted)]">
                         {t('common.empty')}
                       </td>
                     </tr>
                   ) : (
-                    sites.map((s) => (
-                      <tr key={s.id}>
-                        <td className="font-mono-num font-medium">{s.primary_domain}</td>
-                        <td>
-                          <Badge>{s.provider}</Badge>
-                        </td>
-                        <td>
-                          <Badge variant="secondary">{s.site_type}</Badge>
-                        </td>
-                        <td>
-                          <Switch
-                            checked={s.enabled}
-                            disabled={!isAdmin}
-                            title={!isAdmin ? t('auth.adminRequired') : undefined}
-                            onCheckedChange={async () => {
-                              if (!isAdmin) return;
-                              await api.post(`/websites/${s.id}/toggle`, {});
-                              void load();
-                            }}
-                          />
-                        </td>
-                        <td className="text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => void handlePreview(s.id)}
-                            >
-                              <Code2 className="h-3.5 w-3.5" />
-                              {t('web.preview')}
-                            </Button>
-                            {isAdmin && (
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                onClick={async () => {
-                                  await api.delete(`/websites/${s.id}`);
-                                  void load();
-                                }}
+                    sites.map((s) => {
+                      const statusMeta = applyStatusMeta(s.apply_status);
+                      const applyingThis =
+                        siteBusy !== null && siteBusy.id === s.id && siteBusy.action === 'apply';
+                      const deletingThis =
+                        siteBusy !== null && siteBusy.id === s.id && siteBusy.action === 'delete';
+                      return (
+                        <tr key={s.id}>
+                          <td className="font-mono-num font-medium">{s.primary_domain}</td>
+                          <td>
+                            <Badge>{s.provider}</Badge>
+                          </td>
+                          <td>
+                            <Badge variant="secondary">{s.site_type}</Badge>
+                          </td>
+                          <td>
+                            <div className="flex max-w-[260px] flex-col items-start gap-1">
+                              <Badge
+                                variant={statusMeta.variant}
+                                title={
+                                  s.apply_status === 'error'
+                                    ? s.apply_error || undefined
+                                    : s.config_path || undefined
+                                }
                               >
-                                <Trash2 className="h-4 w-4 text-[var(--ar-danger)]" />
+                                {t(statusMeta.labelKey)}
+                              </Badge>
+                              {s.apply_status === 'error' && s.apply_error && (
+                                <span
+                                  className="max-h-16 max-w-[260px] overflow-hidden break-all whitespace-pre-wrap text-[11px] leading-snug text-[var(--ar-danger)]"
+                                  title={s.apply_error}
+                                >
+                                  {s.apply_error}
+                                </span>
+                              )}
+                              {s.apply_status === 'applied' && s.applied_at > 0 && (
+                                <span className="text-[11px] leading-snug text-[var(--ar-text-muted)]">
+                                  {t('web.appliedAt')} {formatTimestamp(s.applied_at)}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td>
+                            <Switch
+                              checked={s.enabled}
+                              disabled={!isAdmin || siteBusy !== null}
+                              title={!isAdmin ? t('auth.adminRequired') : undefined}
+                              onCheckedChange={() => void handleToggleSite(s.id)}
+                            />
+                          </td>
+                          <td className="text-right">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void handlePreview(s.id)}
+                              >
+                                <Code2 className="h-3.5 w-3.5" />
+                                {t('web.preview')}
                               </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))
+                              {isAdmin && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  disabled={siteBusy !== null}
+                                  aria-busy={applyingThis}
+                                  onClick={() => void handleApplySite(s.id)}
+                                >
+                                  {applyingThis ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <RefreshCw className="h-3.5 w-3.5" />
+                                  )}
+                                  {applyingThis ? t('web.applying') : t('web.apply')}
+                                </Button>
+                              )}
+                              {isAdmin && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  disabled={siteBusy !== null}
+                                  aria-label={t('common.delete')}
+                                  title={t('common.delete')}
+                                  onClick={() => void handleDeleteSite(s.id)}
+                                >
+                                  {deletingThis ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="h-4 w-4 text-[var(--ar-danger)]" />
+                                  )}
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -338,11 +495,15 @@ export function WebsitesPage() {
                   <select
                     value={provider}
                     onChange={(e) => setProvider(e.target.value)}
-                    className="h-[var(--ar-ctrl-h)] w-full rounded-[var(--ar-radius-sm)] border border-[var(--ar-border)] bg-[var(--ar-surface)] px-3 text-[var(--ar-fs-sm)]"
+                    disabled
+                    title={t('web.nginxOnly')}
+                    className="h-[var(--ar-ctrl-h)] w-full rounded-[var(--ar-radius-sm)] border border-[var(--ar-border)] bg-[var(--ar-surface)] px-3 text-[var(--ar-fs-sm)] disabled:cursor-not-allowed disabled:opacity-70"
                   >
                     <option value="nginx">Nginx</option>
-                    <option value="caddy">Caddy</option>
                   </select>
+                  <p className="mt-1 text-[11px] text-[var(--ar-text-muted)]">
+                    {t('web.nginxOnly')}
+                  </p>
                 </div>
                 <div>
                   <label className="mb-1 block text-[var(--ar-fs-xs)] text-[var(--ar-text-muted)]">
@@ -368,10 +529,13 @@ export function WebsitesPage() {
               )}
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setSiteModal(false)}>
+              <Button variant="outline" onClick={() => setSiteModal(false)} disabled={creatingSite}>
                 {t('common.cancel')}
               </Button>
-              <Button onClick={handleCreateSite}>{t('common.create')}</Button>
+              <Button onClick={() => void handleCreateSite()} disabled={creatingSite}>
+                {creatingSite && <Loader2 className="h-4 w-4 animate-spin" />}
+                {creatingSite ? t('web.applying') : t('common.create')}
+              </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

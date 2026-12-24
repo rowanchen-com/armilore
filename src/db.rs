@@ -96,7 +96,7 @@ impl Database {
                     updated_at INTEGER NOT NULL
                 );
 
-                CREATE TABLE IF NOT EXISTS certificates (
+                 CREATE TABLE IF NOT EXISTS certificates (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     name TEXT NOT NULL,
                     source TEXT NOT NULL DEFAULT 'manual',
@@ -109,7 +109,16 @@ impl Database {
                     key_pem TEXT NOT NULL DEFAULT '',
                     bound_panel INTEGER NOT NULL DEFAULT 0,
                     created_at INTEGER NOT NULL
-                );
+                 );
+
+                 CREATE TABLE IF NOT EXISTS website_applications (
+                     website_id INTEGER PRIMARY KEY REFERENCES websites(id) ON DELETE CASCADE,
+                     status TEXT NOT NULL DEFAULT 'draft',
+                     config_path TEXT NOT NULL DEFAULT '',
+                     last_error TEXT NOT NULL DEFAULT '',
+                     applied_at INTEGER NOT NULL DEFAULT 0,
+                     updated_at INTEGER NOT NULL DEFAULT 0
+                 );
 
                 CREATE TABLE IF NOT EXISTS tasks (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -6,6 +6,7 @@ mod db;
 mod embed;
 mod handlers;
 mod router;
+mod site_config;
 mod state;
 mod store;
 mod telemetry;

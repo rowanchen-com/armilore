@@ -35,6 +35,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/tasks/run", post(apps::run_task))
         .route("/websites", get(websites::list_websites).post(websites::save_website))
         .route("/websites/{id}/toggle", post(websites::toggle_website))
+        .route("/websites/{id}/apply", post(websites::apply_website))
         .route("/websites/{id}/preview", get(websites::preview_website))
         .route("/websites/{id}", delete(websites::delete_website))
         .route("/certificates", get(websites::list_certificates).post(websites::create_certificate))
