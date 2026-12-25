@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { AsyncButton } from '@/components/async-button';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -21,7 +22,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 
 interface NodeItem {
   id: number;
@@ -42,7 +43,13 @@ export function NodesPage() {
   const [sshUser, setSshUser] = useState('root');
 
   const load = useCallback(
-    () => api.get<NodeItem[]>('/nodes').then((list) => setNodes(list || [])),
+    () =>
+      api
+        .get<NodeItem[]>('/nodes')
+        .then((list) => setNodes(list || []))
+        .catch((err: unknown) => {
+          toast.error(errorMessage(err));
+        }),
     [],
   );
 
@@ -52,12 +59,25 @@ export function NodesPage() {
 
   async function handleCreate() {
     if (!name.trim() || !host.trim()) return;
-    await api.post('/nodes', { name, host, port: Number(port) || 22, ssh_user: sshUser });
-    toast.success(t('common.create'));
-    setOpen(false);
-    setName('');
-    setHost('');
-    void load();
+    try {
+      await api.post('/nodes', { name, host, port: Number(port) || 22, ssh_user: sshUser });
+      toast.success(t('common.create'));
+      setOpen(false);
+      setName('');
+      setHost('');
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
+
+  async function handleDelete(node: NodeItem) {
+    try {
+      await api.delete(`/nodes/${node.id}`);
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
   }
 
   return (
@@ -96,16 +116,21 @@ export function NodesPage() {
                     </TableCell>
                     <TableCell className="font-mono tabular-nums">{n.ssh_user}</TableCell>
                     <TableCell className="text-right">
-                      <Button
+                      <AsyncButton
                         variant="ghost"
                         size="icon-sm"
-                        onClick={async () => {
-                          await api.delete(`/nodes/${n.id}`);
-                          void load();
+                        aria-label={t('common.delete')}
+                        title={t('common.delete')}
+                        confirm={{
+                          title: t('nodes.deleteTitle', { name: n.name }),
+                          description: t('nodes.deleteDesc'),
+                          confirmText: t('common.delete'),
+                          destructive: true,
                         }}
+                        onClick={() => handleDelete(n)}
                       >
                         <Trash2 className="text-destructive" />
-                      </Button>
+                      </AsyncButton>
                     </TableCell>
                   </TableRow>
                 ))
@@ -145,7 +170,7 @@ export function NodesPage() {
             <Button variant="outline" onClick={() => setOpen(false)}>
               {t('common.cancel')}
             </Button>
-            <Button onClick={handleCreate}>{t('common.create')}</Button>
+            <AsyncButton onClick={handleCreate}>{t('common.create')}</AsyncButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>

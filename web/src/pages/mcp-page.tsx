@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Copy, KeyRound, Plus, Trash2 } from 'lucide-react';
+import { KeyRound, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { AsyncButton } from '@/components/async-button';
+import { CopyButton } from '@/components/copy-button';
+import { OneTimeSecret } from '@/components/one-time-secret';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,6 +16,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import {
   Table,
@@ -24,21 +27,23 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
+
+interface McpKey {
+  id: number;
+  name: string;
+  tools: string[];
+  enabled: boolean;
+  expires_at: number;
+  created_at: number;
+}
 
 interface McpData {
   enabled: boolean;
   endpoint: string;
   tools: { name: string; scope: string; description: string }[];
-  keys: {
-    id: number;
-    name: string;
-    tools: string[];
-    enabled: boolean;
-    expires_at: number;
-    created_at: number;
-  }[];
+  keys: McpKey[];
   history: {
     id: number;
     key_name: string;
@@ -55,6 +60,7 @@ export function McpPage() {
   const [modal, setModal] = useState(false);
   const [keyName, setKeyName] = useState('');
   const [createdToken, setCreatedToken] = useState<string | null>(null);
+  const [toggling, setToggling] = useState(false);
 
   const load = useCallback(
     () =>
@@ -62,7 +68,7 @@ export function McpPage() {
         .get<McpData>('/mcp')
         .then(setData)
         .catch((err: unknown) => {
-          toast.error(String(err));
+          toast.error(errorMessage(err));
         }),
     [],
   );
@@ -72,20 +78,41 @@ export function McpPage() {
   }, [load]);
 
   async function toggleMcp(enabled: boolean) {
-    await api.post('/mcp/toggle', { enabled });
-    void load();
+    if (toggling) return;
+    setToggling(true);
+    try {
+      await api.post('/mcp/toggle', { enabled });
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setToggling(false);
+    }
   }
 
   async function createKey() {
     if (!keyName.trim()) return;
-    const res = await api.post<{ id: number; token: string }>('/mcp/keys', {
-      name: keyName.trim(),
-      tools: (data?.tools || []).filter((tl) => tl.scope === 'read').map((tl) => tl.name),
-      ttl_days: 90,
-    });
-    setCreatedToken(res.token);
-    setKeyName('');
-    void load();
+    try {
+      const res = await api.post<{ id: number; token: string }>('/mcp/keys', {
+        name: keyName.trim(),
+        tools: (data?.tools || []).filter((tl) => tl.scope === 'read').map((tl) => tl.name),
+        ttl_days: 90,
+      });
+      setCreatedToken(res.token);
+      setKeyName('');
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
+
+  async function deleteKey(key: McpKey) {
+    try {
+      await api.delete(`/mcp/keys/${key.id}`);
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
   }
 
   const fullEndpoint = `${window.location.origin}${data?.endpoint || ''}`;
@@ -102,18 +129,14 @@ export function McpPage() {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                navigator.clipboard?.writeText(fullEndpoint);
-                toast.success(t('common.copied'));
-              }}
-            >
-              <Copy className="size-3.5" />
-              {t('common.copy')}
-            </Button>
-            <Switch checked={!!data?.enabled} onCheckedChange={(v) => void toggleMcp(v)} />
+            <CopyButton variant="outline" size="sm" text={fullEndpoint} showLabel />
+            {toggling && <Spinner className="size-3.5 text-muted-foreground" />}
+            <Switch
+              checked={!!data?.enabled}
+              disabled={toggling}
+              aria-busy={toggling || undefined}
+              onCheckedChange={(v) => void toggleMcp(v)}
+            />
           </div>
         </CardHeader>
       </Card>
@@ -157,16 +180,21 @@ export function McpPage() {
                         {formatTimestamp(k.expires_at)}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button
+                        <AsyncButton
                           variant="ghost"
                           size="icon-sm"
-                          onClick={async () => {
-                            await api.delete(`/mcp/keys/${k.id}`);
-                            void load();
+                          aria-label={t('common.delete')}
+                          title={t('common.delete')}
+                          confirm={{
+                            title: t('mcp.deleteKeyTitle', { name: k.name }),
+                            description: t('mcp.deleteKeyDesc'),
+                            confirmText: t('common.delete'),
+                            destructive: true,
                           }}
+                          onClick={() => deleteKey(k)}
                         >
                           <Trash2 className="text-destructive" />
-                        </Button>
+                        </AsyncButton>
                       </TableCell>
                     </TableRow>
                   ))
@@ -209,24 +237,7 @@ export function McpPage() {
             <DialogTitle>{t('mcp.issueKeyTitle')}</DialogTitle>
           </DialogHeader>
           {createdToken ? (
-            <div className="space-y-3">
-              <Alert
-                variant="success"
-                className="p-3 font-mono break-all text-foreground tabular-nums"
-              >
-                <AlertDescription>{createdToken}</AlertDescription>
-              </Alert>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  navigator.clipboard?.writeText(createdToken);
-                  toast.success(t('common.copied'));
-                }}
-              >
-                <Copy />
-                {t('common.copy')}
-              </Button>
-            </div>
+            <OneTimeSecret value={createdToken} />
           ) : (
             <Input
               value={keyName}
@@ -238,7 +249,7 @@ export function McpPage() {
             <Button variant="outline" onClick={() => setModal(false)}>
               {t('common.close')}
             </Button>
-            {!createdToken && <Button onClick={createKey}>{t('common.create')}</Button>}
+            {!createdToken && <AsyncButton onClick={createKey}>{t('common.create')}</AsyncButton>}
           </DialogFooter>
         </DialogContent>
       </Dialog>

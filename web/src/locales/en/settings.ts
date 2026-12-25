@@ -64,4 +64,14 @@ export default {
   'set.tokenName': 'Token name',
   'set.scopeRead': 'Read Only',
   'set.scopeAdmin': 'Admin',
+  'set.memberDeleteTitle': 'Delete member {name}?',
+  'set.memberDeleteDesc': "The account and its MCP keys are deleted. This can't be undone.",
+  'set.tokenDeleteTitle': 'Delete token {name}?',
+  'set.tokenDeleteDesc': 'Clients that use this token lose access immediately.',
+  'set.regenCertTitle': 'Regenerate the panel certificate?',
+  'set.regenCertDesc':
+    'The current panel certificate, including an uploaded custom one, is replaced with a new 20-year self-signed certificate. It takes effect after the panel restarts.',
+  'set.regenCertConfirm': 'Regenerate',
+  'set.updateAvailable': 'Update available',
+  'set.latestVersion': 'Latest Version',
 } satisfies Messages<typeof source>;

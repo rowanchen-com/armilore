@@ -19,6 +19,19 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        // Long-lived vendor chunks; pages are split per route by the lazy imports in app.tsx.
+        manualChunks(id) {
+          if (/[\\/]node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/.test(id)) {
+            return 'react';
+          }
+          if (/[\\/]node_modules[\\/](@radix-ui|radix-ui|@floating-ui|cmdk|sonner)[\\/]/.test(id)) {
+            return 'ui';
+          }
+        },
+      },
+    },
   },
   server: {
     port: 5173,

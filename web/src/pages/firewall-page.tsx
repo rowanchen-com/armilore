@@ -12,7 +12,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 
 /** Payload of `GET /firewall`. */
 interface FirewallData {
@@ -30,7 +30,7 @@ export function FirewallPage() {
     api
       .get<FirewallData>('/firewall')
       .then(setData)
-      .catch((e: unknown) => toast.error(String(e)));
+      .catch((e: unknown) => toast.error(errorMessage(e)));
   }, []);
 
   return (

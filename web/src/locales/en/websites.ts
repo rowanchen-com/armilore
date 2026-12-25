@@ -17,9 +17,7 @@ export default {
   'web.configStatus': 'Config Status',
   'web.apply': 'Apply Config',
   'web.applying': 'Applying...',
-  'web.applied': 'Applied',
   'web.applyError': 'Apply Failed',
-  'web.draft': 'Not Applied',
   'web.applySuccess': 'Configuration applied',
   'web.savedApplyFailed': 'Website saved, but applying configuration failed: ',
   'web.toggleApplyFailed': 'Enabled state changed, but applying configuration failed: ',
@@ -42,4 +40,9 @@ export default {
   'web.certDomains': 'Domains / IPs (comma separated)',
   'web.certPem': 'Certificate PEM',
   'web.keyPem': 'Private Key PEM',
+  'web.deleteTitle': 'Delete website {domain}?',
+  'web.deleteDesc':
+    'Its Nginx configuration is removed and Nginx reloads. Files in the site directory are kept.',
+  'web.certDeleteTitle': 'Delete certificate {name}?',
+  'web.certDeleteDesc': "The certificate and its private key are deleted. This can't be undone.",
 } satisfies Messages<typeof source>;

@@ -13,8 +13,6 @@ export default {
   'jobs.retain': 'Retain Copies',
   'jobs.pause': 'Pause',
   'jobs.resume': 'Resume',
-  'jobs.save': 'Save',
-  'jobs.remove': 'Delete',
   'fw.unsupported': 'Unsupported in this environment',
   'fw.inactive': 'Inactive',
   'fw.hint':
@@ -57,4 +55,9 @@ export default {
   'logs.action': 'Action',
   'logs.target': 'Target',
   'logs.clientIp': 'Source IP',
+  'nodes.deleteTitle': 'Delete node {name}?',
+  'nodes.deleteDesc': 'The node is removed from the inventory. The host itself is not changed.',
+  'jobs.runTitle': 'Run {name} now?',
+  'jobs.removeTitle': 'Delete schedule {name}?',
+  'jobs.removeDesc': 'Backups it already created are kept.',
 } satisfies Messages<typeof source>;

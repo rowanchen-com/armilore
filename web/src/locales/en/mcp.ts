@@ -9,4 +9,6 @@ export default {
   'mcp.registeredTools': 'Registered MCP Tools',
   'mcp.issueKeyTitle': 'Issue MCP Access Key',
   'mcp.keyNamePlaceholder': 'e.g. Claude Desktop / Codex Agent',
+  'mcp.deleteKeyTitle': 'Delete key {name}?',
+  'mcp.deleteKeyDesc': 'MCP clients that use this key lose access immediately.',
 } satisfies Messages<typeof source>;

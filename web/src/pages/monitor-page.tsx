@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { BellRing, Save } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { AsyncButton } from '@/components/async-button';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/table';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { formatBytes, formatTimestamp } from '@/lib/format';
 
 interface AlertRule {
@@ -61,7 +61,7 @@ export function MonitorPage() {
           setSnap(s);
         })
         .catch((err: unknown) => {
-          toast.error(String(err));
+          toast.error(errorMessage(err));
         }),
     [],
   );
@@ -76,7 +76,7 @@ export function MonitorPage() {
       await api.put('/monitor/thresholds', { rules });
       toast.success(t('common.save'));
     } catch (err) {
-      toast.error(String(err));
+      toast.error(errorMessage(err));
     }
   }
 
@@ -175,10 +175,10 @@ export function MonitorPage() {
               {t('mon.thresholdRules')}
             </CardTitle>
             {isAdmin ? (
-              <Button size="sm" onClick={saveRules}>
+              <AsyncButton size="sm" onClick={saveRules}>
                 <Save className="size-3.5" />
                 {t('common.save')}
-              </Button>
+              </AsyncButton>
             ) : (
               <span className="text-xs text-muted-foreground">{t('mon.readOnly')}</span>
             )}

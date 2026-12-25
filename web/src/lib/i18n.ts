@@ -6,12 +6,6 @@ export const LOCALES = ['zh-CN', 'zh-TW', 'en'] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = 'zh-CN';
 
-export const LOCALE_OPTIONS: { value: Locale; label: string }[] = [
-  { value: 'zh-CN', label: '简体中文' },
-  { value: 'zh-TW', label: '繁體中文' },
-  { value: 'en', label: 'English' },
-];
-
 /** Every translation key. zh-CN is the source locale; the other locales must match it exactly. */
 export type MessageKey = keyof typeof zhCN;
 export type MessageParams = Record<string, string | number>;
@@ -22,6 +16,12 @@ const MESSAGES: Record<Locale, Record<MessageKey, string>> = {
   'zh-TW': zhTW,
   en,
 };
+
+/** Language choices. Each label is the language's own name, so it reads the same in every locale. */
+export const LOCALE_OPTIONS: { value: Locale; label: string }[] = LOCALES.map((value) => ({
+  value,
+  label: MESSAGES[value]['common.localeName'],
+}));
 
 export function isLocale(value: unknown): value is Locale {
   return typeof value === 'string' && (LOCALES as readonly string[]).includes(value);

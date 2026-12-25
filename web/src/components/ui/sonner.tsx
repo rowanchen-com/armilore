@@ -1,4 +1,3 @@
-import type * as React from 'react';
 import {
   CircleCheckIcon,
   InfoIcon,
@@ -10,6 +9,7 @@ import { Toaster as Sonner, type ToasterProps } from 'sonner';
 
 import { useTheme } from '@/hooks/use-theme';
 
+/** The `toaster` class maps sonner's palette to the panel tokens (see `styles/globals.css`). */
 function Toaster({ ...props }: ToasterProps) {
   const { dark } = useTheme();
 
@@ -24,14 +24,6 @@ function Toaster({ ...props }: ToasterProps) {
         error: <OctagonXIcon className="size-4" />,
         loading: <Loader2Icon className="size-4 animate-spin" />,
       }}
-      style={
-        {
-          '--normal-bg': 'var(--popover)',
-          '--normal-text': 'var(--popover-foreground)',
-          '--normal-border': 'var(--border)',
-          '--border-radius': 'var(--radius)',
-        } as React.CSSProperties
-      }
       {...props}
     />
   );

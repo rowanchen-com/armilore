@@ -11,6 +11,7 @@ import terminal from './terminal';
 import operations from './operations';
 import mcp from './mcp';
 import settings from './settings';
+import status from './status';
 
 export default {
   ...common,
@@ -26,4 +27,5 @@ export default {
   ...operations,
   ...mcp,
   ...settings,
+  ...status,
 };

@@ -1,21 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Box,
-  ChevronRight,
-  Clock,
-  Copy,
-  Database,
-  Eye,
-  EyeOff,
-  Globe,
-  Save,
-  Store,
-} from 'lucide-react';
+import { Box, ChevronRight, Clock, Database, Eye, EyeOff, Globe, Save, Store } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
+import { AsyncButton } from '@/components/async-button';
+import { CopyButton } from '@/components/copy-button';
+import { StatusBadge } from '@/components/status-badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -23,7 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { useTheme } from '@/hooks/use-theme';
-import { api, apiUrl } from '@/lib/api';
+import { api, apiUrl, errorMessage } from '@/lib/api';
 import { echarts, type ChartOption, type LineSeriesOption } from '@/lib/echarts';
 import {
   formatBytes,
@@ -168,7 +159,7 @@ function HeaderLink({ to, label }: { to: string; label: string }) {
 }
 
 export function DashboardPage() {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const { dark } = useTheme();
   const { isAdmin } = useAuth();
   const navigate = useNavigate();
@@ -393,9 +384,10 @@ export function DashboardPage() {
     [t('dash.kernel'), snap?.host.kernel_version || '—', true],
     [t('dash.arch'), snap?.host.kernel_arch || '—', true],
     [t('dash.ip'), hideIp ? '•••.•••.•••.•••' : snap?.host.ips?.[0] || '127.0.0.1', true],
-    [t('dash.uptime'), snap ? formatUptime(snap.host.uptime, locale) : '—', false],
+    [t('dash.uptime'), snap ? formatUptime(snap.host.uptime, t) : '—', false],
     [t('dash.procs'), snap ? String(snap.host.procs) : '—', true],
   ];
+  const hostSummary = `${snap?.host.hostname || ''} | ${snap?.host.platform || ''} | ${snap?.host.ips?.[0] || ''}`;
 
   async function handleSaveMemo() {
     if (!isAdmin) return;
@@ -404,7 +396,7 @@ export function DashboardPage() {
       setMemoDirty(false);
       toast.success(t('common.save'));
     } catch (err) {
-      toast.error(String(err));
+      toast.error(errorMessage(err));
     }
   }
 
@@ -552,18 +544,7 @@ export function DashboardPage() {
                 >
                   {hideIp ? <EyeOff /> : <Eye />}
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => {
-                    const summary = `${snap?.host.hostname || ''} | ${snap?.host.platform || ''} | ${snap?.host.ips?.[0] || ''}`;
-                    navigator.clipboard?.writeText(summary);
-                    toast.success(t('common.copied'));
-                  }}
-                  title={t('common.copy')}
-                >
-                  <Copy />
-                </Button>
+                <CopyButton variant="ghost" size="icon-sm" text={hostSummary} />
               </div>
             )}
           </CardHeader>
@@ -604,10 +585,10 @@ export function DashboardPage() {
                 />
                 {isAdmin && (
                   <div className="flex justify-end">
-                    <Button size="sm" onClick={handleSaveMemo}>
+                    <AsyncButton size="sm" onClick={handleSaveMemo}>
                       <Save className="size-3.5" />
                       {t('common.save')}
-                    </Button>
+                    </AsyncButton>
                   </div>
                 )}
               </div>
@@ -682,17 +663,7 @@ export function DashboardPage() {
                         {task.action} · {formatTimestamp(task.created_at)}
                       </div>
                     </div>
-                    <Badge
-                      variant={
-                        task.status === 'success'
-                          ? 'success'
-                          : task.status === 'failed'
-                            ? 'destructive'
-                            : 'default'
-                      }
-                    >
-                      {task.status}
-                    </Badge>
+                    <StatusBadge status={task.status} />
                   </div>
                 ))}
               </div>

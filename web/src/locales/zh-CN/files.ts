@@ -13,4 +13,11 @@ export default {
   'fs.size': '大小',
   'fs.modified': '修改时间',
   'fs.namePlaceholder': '目录名称',
+  'fs.deleteTitle': '删除 {name}？',
+  'fs.deleteDesc': '将移到回收站，可从回收站恢复。',
+  'fs.restoreTitle': '恢复 {name}？',
+  'fs.restoreDesc': '将恢复到原来的位置。',
+  'fs.copyTitle': '为 {name} 创建副本？',
+  'fs.copyDesc': '该历史版本将另存为原文件旁的新文件，原文件不受影响。',
+  'fs.discardConfirm': '放弃修改',
 } satisfies Record<string, string>;

@@ -13,8 +13,6 @@ export default {
   'jobs.retain': '保留份數',
   'jobs.pause': '暫停',
   'jobs.resume': '啟用',
-  'jobs.save': '儲存',
-  'jobs.remove': '刪除',
   'fw.unsupported': '目前環境不支援',
   'fw.inactive': '未啟用',
   'fw.hint': '自動偵測 ufw、firewalld、iptables、ip6tables 或 nft，並顯示可讀取的狀態與規則。',
@@ -56,4 +54,9 @@ export default {
   'logs.action': '動作',
   'logs.target': '目標',
   'logs.clientIp': '來源 IP',
+  'nodes.deleteTitle': '刪除節點 {name}？',
+  'nodes.deleteDesc': '只從清單中移除此節點，不會變更主機本身。',
+  'jobs.runTitle': '立即執行 {name}？',
+  'jobs.removeTitle': '刪除排程任務 {name}？',
+  'jobs.removeDesc': '已產生的備份檔案會保留。',
 } satisfies Messages<typeof source>;

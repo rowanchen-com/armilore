@@ -2,7 +2,8 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { Badge } from '@/components/ui/badge';
+import { AsyncButton } from '@/components/async-button';
+import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -14,6 +15,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
 import {
   Table,
   TableBody,
@@ -24,7 +26,7 @@ import {
 } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useI18n } from '@/hooks/use-i18n';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
 
 interface ScheduleItem {
@@ -62,6 +64,7 @@ export function SchedulesPage() {
   const [items, setItems] = useState<ScheduleItem[]>([]);
   const [draft, edit] = useState<ScheduleItem | null>(null);
   const [busy, setBusy] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
   const [error, setError] = useState('');
 
   const load = useCallback(
@@ -72,7 +75,7 @@ export function SchedulesPage() {
           setItems(list);
           setError('');
         })
-        .catch((e: unknown) => setError(String(e))),
+        .catch((e: unknown) => setError(errorMessage(e))),
     [],
   );
 
@@ -84,9 +87,9 @@ export function SchedulesPage() {
     return () => clearInterval(timer);
   }, [load]);
 
+  /** One job action at a time. Run and delete are confirmed by their buttons first. */
   async function perform(row: ScheduleItem, op: 'save' | 'remove' | 'run') {
     if (busy) return;
-    if (op !== 'save' && !window.confirm(t(`jobs.${op}`) + ' · ' + row.name + '?')) return;
     setBusy(true);
     try {
       if (op === 'remove') await api.delete('/schedules/' + row.id);
@@ -100,9 +103,18 @@ export function SchedulesPage() {
       }
       await load();
     } catch (e) {
-      toast.error(String(e));
+      toast.error(errorMessage(e));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function saveDraft(item: ScheduleItem) {
+    setSavingDraft(true);
+    try {
+      await perform(item, 'save');
+    } finally {
+      setSavingDraft(false);
     }
   }
 
@@ -164,17 +176,7 @@ export function SchedulesPage() {
                   {row.last_status ? (
                     <details>
                       <summary className="cursor-pointer">
-                        <Badge
-                          variant={
-                            row.last_status === 'success'
-                              ? 'success'
-                              : row.last_status === 'running'
-                                ? 'default'
-                                : 'destructive'
-                          }
-                        >
-                          {row.last_status}
-                        </Badge>
+                        <StatusBadge status={row.last_status} />
                       </summary>
                       <div className="max-w-xs break-all whitespace-normal">{row.last_output}</div>
                     </details>
@@ -184,14 +186,18 @@ export function SchedulesPage() {
                 </TableCell>
                 <TableCell>
                   <div className="flex justify-end gap-1">
-                    <Button
+                    <AsyncButton
                       variant="ghost"
                       size="sm"
                       disabled={busy || row.last_status === 'running'}
-                      onClick={() => void perform(row, 'run')}
+                      confirm={{
+                        title: t('jobs.runTitle', { name: row.name }),
+                        confirmText: t('jobs.run'),
+                      }}
+                      onClick={() => perform(row, 'run')}
                     >
                       {t('jobs.run')}
-                    </Button>
+                    </AsyncButton>
                     <Button
                       variant="ghost"
                       size="sm"
@@ -202,23 +208,30 @@ export function SchedulesPage() {
                     >
                       {t('common.edit')}
                     </Button>
-                    <Button
+                    <AsyncButton
                       variant="ghost"
                       size="sm"
                       disabled={busy}
-                      onClick={() => void perform({ ...row, enabled: !row.enabled }, 'save')}
+                      onClick={() => perform({ ...row, enabled: !row.enabled }, 'save')}
                     >
                       {t(row.enabled ? 'jobs.pause' : 'jobs.resume')}
-                    </Button>
-                    <Button
+                    </AsyncButton>
+                    <AsyncButton
                       variant="ghost"
                       size="icon-sm"
                       disabled={busy}
                       aria-label={t('common.delete')}
-                      onClick={() => void perform(row, 'remove')}
+                      title={t('common.delete')}
+                      confirm={{
+                        title: t('jobs.removeTitle', { name: row.name }),
+                        description: t('jobs.removeDesc'),
+                        confirmText: t('common.delete'),
+                        destructive: true,
+                      }}
+                      onClick={() => perform(row, 'remove')}
                     >
                       <Trash2 className="text-destructive" />
-                    </Button>
+                    </AsyncButton>
                   </div>
                 </TableCell>
               </TableRow>
@@ -236,7 +249,7 @@ export function SchedulesPage() {
               className="space-y-4"
               onSubmit={(event) => {
                 event.preventDefault();
-                void perform(draft, 'save');
+                void saveDraft(draft);
               }}
             >
               <div className="space-y-1.5">
@@ -292,7 +305,8 @@ export function SchedulesPage() {
                 <Button type="button" variant="outline" onClick={() => edit(null)}>
                   {t('common.cancel')}
                 </Button>
-                <Button type="submit" disabled={busy}>
+                <Button type="submit" disabled={busy} aria-busy={savingDraft || undefined}>
+                  {savingDraft && <Spinner />}
                   {t('common.save')}
                 </Button>
               </DialogFooter>

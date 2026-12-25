@@ -16,4 +16,8 @@ export default {
   'apps.actionSuccess': '操作成功',
   'apps.adminOnly': '仅管理员可操作',
   'apps.requiredFields': '请填写必填参数: {fields}',
+  'apps.confirmTitle': '{action} {app}？',
+  'apps.confirmDestructive': '此操作可能无法撤销。',
+  'apps.installTitle': '安装 {app}？',
+  'apps.installDesc': '将在后台安装 {app} v{version}。',
 } satisfies Record<string, string>;

@@ -78,6 +78,14 @@ tick), `Table`, `Tabs` (also used as the segmented control), `NativeSelect`, `La
 `warning`, `destructive`, `outline`), `Button`, `Dialog`, `DropdownMenu`, `Command`, `Tooltip`,
 `Switch`, `Input`, `Textarea`, `Kbd`.
 
+App-level building blocks to reuse instead of re-implementing:
+
+- `useConfirm()` (`hooks/use-confirm.ts`): `await confirm({ title, description, destructive, typeToConfirm })` before any destructive action. Never use `window.confirm`.
+- `AsyncButton`: for mutations. It owns the pending spinner and can confirm before it runs.
+- `StatusBadge`: shows a task, apply, certificate or enabled state with a translated label.
+- `CopyButton`, `OneTimeSecret` and `copyText()` (`lib/clipboard.ts`): copying works over plain HTTP too.
+- `errorMessage(err)` (`lib/api.ts`): the text to show in `toast.error(...)`. A 401 from a non-silent request signs the user out and returns them to the same page after login.
+
 Components come from the shadcn/ui registry (`components.json`) and were then adapted to the
 Armilore density and palette. When adding one with `pnpm dlx shadcn@latest add <name>`, do not pass
 `--overwrite`: re-apply the local changes, and change the `cn` import to `@/lib/utils`.

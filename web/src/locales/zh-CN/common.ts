@@ -32,4 +32,12 @@ export default {
   'common.connected': '已连接',
   'common.disconnected': '未连接',
   'common.reconnect': '重连',
+  'common.unknownError': '未知错误',
+  'common.copyFailed': '复制失败',
+  'common.copyManual': '复制失败，请手动选中内容后复制。',
+  'common.typeToConfirm': '请输入 {text} 以确认',
+  'common.localeName': '简体中文',
+  'common.durationDays': '{count} 天',
+  'common.durationHours': '{count} 小时',
+  'common.durationMinutes': '{count} 分钟',
 } satisfies Record<string, string>;

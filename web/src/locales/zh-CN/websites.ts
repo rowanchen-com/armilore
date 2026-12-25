@@ -13,9 +13,7 @@ export default {
   'web.configStatus': '配置状态',
   'web.apply': '应用配置',
   'web.applying': '应用中...',
-  'web.applied': '已应用',
   'web.applyError': '应用失败',
-  'web.draft': '未应用',
   'web.applySuccess': '配置已应用',
   'web.savedApplyFailed': '网站已保存，但应用配置失败：',
   'web.toggleApplyFailed': '启用状态已切换，但应用配置失败：',
@@ -38,4 +36,8 @@ export default {
   'web.certDomains': '域名 / IP（逗号分隔）',
   'web.certPem': '证书 PEM',
   'web.keyPem': '私钥 PEM',
+  'web.deleteTitle': '删除网站 {domain}？',
+  'web.deleteDesc': '将移除该网站的 Nginx 配置并重载 Nginx，网站目录中的文件会保留。',
+  'web.certDeleteTitle': '删除证书 {name}？',
+  'web.certDeleteDesc': '证书及其私钥将被删除，且无法撤销。',
 } satisfies Record<string, string>;

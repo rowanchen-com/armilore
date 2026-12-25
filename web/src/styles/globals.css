@@ -275,6 +275,18 @@
   }
 }
 
+/*
+ * Toasts (components/ui/sonner.tsx). Sonner injects its unlayered defaults for
+ * `[data-sonner-toaster][data-sonner-theme=…]` after this file loads, so this rule stays unlayered
+ * and adds the `toaster` class to win on specificity.
+ */
+.toaster[data-sonner-toaster][data-sonner-theme] {
+  --normal-bg: var(--popover);
+  --normal-text: var(--popover-foreground);
+  --normal-border: var(--border);
+  --border-radius: var(--radius);
+}
+
 /* Login page backdrop: subtle dot grid */
 @utility bg-dot-grid {
   background-image: radial-gradient(var(--border-strong) 1px, transparent 1px);

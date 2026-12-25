@@ -1,4 +1,4 @@
-import type { Locale } from '@/lib/i18n';
+import type { Translate } from '@/lib/i18n';
 
 export function formatBytes(bytes: number, decimals = 1): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -12,22 +12,16 @@ export function formatSpeed(bytesPerSec: number): string {
   return `${formatBytes(bytesPerSec, 1)}/s`;
 }
 
-const UPTIME_UNITS: Record<Locale, { day: string; hour: string; minute: string }> = {
-  'zh-CN': { day: ' 天', hour: ' 小时', minute: ' 分钟' },
-  'zh-TW': { day: ' 天', hour: ' 小時', minute: ' 分鐘' },
-  en: { day: 'd', hour: 'h', minute: 'm' },
-};
-
-export function formatUptime(secs: number, locale: Locale): string {
+/** Uptime in days, hours and minutes, with the unit words of the current locale (`3d 4h 12m`). */
+export function formatUptime(secs: number, t: Translate): string {
   if (!secs || secs < 0) return '—';
-  const units = UPTIME_UNITS[locale];
   const days = Math.floor(secs / 86400);
   const hours = Math.floor((secs % 86400) / 3600);
   const minutes = Math.floor((secs % 3600) / 60);
   const parts: string[] = [];
-  if (days > 0) parts.push(`${days}${units.day}`);
-  if (hours > 0) parts.push(`${hours}${units.hour}`);
-  parts.push(`${minutes}${units.minute}`);
+  if (days > 0) parts.push(t('common.durationDays', { count: days }));
+  if (hours > 0) parts.push(t('common.durationHours', { count: hours }));
+  parts.push(t('common.durationMinutes', { count: minutes }));
   return parts.join(' ');
 }
 

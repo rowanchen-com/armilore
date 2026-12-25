@@ -1,11 +1,16 @@
 import type { ReactNode } from 'react';
-import { Navigate } from 'react-router';
+import { Navigate, useLocation } from 'react-router';
 
 import { useAuth } from '@/hooks/use-auth';
+import { loginRedirectState, returnPath } from '@/lib/login-redirect';
 
-/** Renders children only for signed-in users; everyone else goes to the login page. */
+/**
+ * Renders children only for signed-in users. Everyone else goes to the login page, which returns
+ * them to the current page after signing in.
+ */
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth();
+  const location = useLocation();
   if (loading) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-background text-base text-muted-foreground">
@@ -13,15 +18,16 @@ export function RequireAuth({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  if (!session) return <Navigate to="/login" replace />;
+  if (!session) return <Navigate to="/login" replace state={loginRedirectState(location)} />;
   return children;
 }
 
-/** Renders children only for signed-out users; a signed-in user is sent to the dashboard. */
+/** Renders children only for signed-out users; a signed-in user goes to the page they came from. */
 export function GuestOnly({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth();
+  const location = useLocation();
   if (loading) return null;
-  if (session) return <Navigate to="/" replace />;
+  if (session) return <Navigate to={returnPath(location.state)} replace />;
   return children;
 }
 

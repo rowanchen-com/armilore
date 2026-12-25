@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowUp, FileText, Folder, FolderPlus, Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { AsyncButton } from '@/components/async-button';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import {
@@ -21,8 +22,10 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import type { ConfirmOptions } from '@/contexts/confirm-context';
+import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { formatBytes, formatTimestamp } from '@/lib/format';
 import type { MessageKey } from '@/lib/i18n';
 
@@ -45,13 +48,9 @@ const NAME_ACTION_LABELS: Record<NameAction, MessageKey> = {
   rename: 'fs.rename',
 };
 
-const CONFIRM_ACTION_LABELS: Record<ConfirmAction, MessageKey> = {
-  delete: 'fs.delete',
-  restore: 'fs.restore',
-};
-
 export function FilesPage() {
   const { t } = useI18n();
+  const confirm = useConfirm();
   const [path, setPath] = useState('');
   const [parent, setParent] = useState('');
   const [entries, setEntries] = useState<FileEntry[]>([]);
@@ -70,9 +69,16 @@ export function FilesPage() {
   const filtered = entries.filter((row) =>
     row.name.toLowerCase().includes(filter.trim().toLowerCase()),
   );
-  function closeEditor() {
-    if (!editing || editing.content === initial || window.confirm(t('fs.discard')))
-      setEditing(null);
+  async function closeEditor() {
+    if (editing && editing.content !== initial) {
+      const discard = await confirm({
+        title: t('fs.discard'),
+        confirmText: t('fs.discardConfirm'),
+        destructive: true,
+      });
+      if (!discard) return;
+    }
+    setEditing(null);
   }
   function openDialog(action: NameAction, row?: FileEntry) {
     setOriginal(row?.path || '');
@@ -84,19 +90,41 @@ export function FilesPage() {
     try {
       setVersions(await api.get<Version[]>('/files/recovery'));
     } catch (e) {
-      toast.error(String(e));
+      toast.error(errorMessage(e));
     }
   }
-  async function mutate(action: ConfirmAction, target: string, label: string) {
-    if (!window.confirm(`${t(CONFIRM_ACTION_LABELS[action])} · ${label}?`)) return;
+  /** Runs after the button's confirm dialog (see `deleteConfirm` and `restoreConfirm`). */
+  async function mutate(action: ConfirmAction, target: string) {
     try {
       await api.post('/files/edit', { action, path: target, confirm: true });
       if (action === 'restore') await listVersions();
       await load(directory);
       toast.success(t('common.success'));
     } catch (e) {
-      toast.error(String(e));
+      toast.error(errorMessage(e));
     }
+  }
+  function deleteConfirm(entry: FileEntry): ConfirmOptions {
+    return {
+      title: t('fs.deleteTitle', { name: entry.name }),
+      description: t('fs.deleteDesc'),
+      confirmText: t('fs.delete'),
+      destructive: true,
+    };
+  }
+  /** A history entry is saved as a copy next to the file; a deleted item goes back in place. */
+  function restoreConfirm(row: Version): ConfirmOptions {
+    return row.history
+      ? {
+          title: t('fs.copyTitle', { name: row.path }),
+          description: t('fs.copyDesc'),
+          confirmText: t('fs.copy'),
+        }
+      : {
+          title: t('fs.restoreTitle', { name: row.path }),
+          description: t('fs.restoreDesc'),
+          confirmText: t('fs.restore'),
+        };
   }
   const [newDirOpen, setNewDirOpen] = useState(false);
   const [newDirName, setNewDirName] = useState('');
@@ -112,7 +140,7 @@ export function FilesPage() {
       setParent(res.parent);
       setEntries(res.entries || []);
     } catch (err) {
-      toast.error(String(err));
+      toast.error(errorMessage(err));
     }
   }, []);
 
@@ -132,7 +160,7 @@ export function FilesPage() {
       setInitial(res.content);
       setEditing(res);
     } catch (err) {
-      toast.error(String(err));
+      toast.error(errorMessage(err));
     }
   }
 
@@ -149,7 +177,7 @@ export function FilesPage() {
       setEditing(null);
       void load(directory);
     } catch (err) {
-      toast.error(String(err));
+      toast.error(errorMessage(err));
     }
   }
 
@@ -170,7 +198,7 @@ export function FilesPage() {
       setNewDirName('');
       void load(directory);
     } catch (err) {
-      toast.error(String(err));
+      toast.error(errorMessage(err));
     }
   }
 
@@ -255,14 +283,16 @@ export function FilesPage() {
                       <Button variant="ghost" size="sm" onClick={() => openDialog('rename', entry)}>
                         {t('fs.rename')}
                       </Button>
-                      <Button
+                      <AsyncButton
                         variant="ghost"
                         size="icon-sm"
                         aria-label={t('fs.delete')}
-                        onClick={() => void mutate('delete', entry.path, entry.name)}
+                        title={t('fs.delete')}
+                        confirm={deleteConfirm(entry)}
+                        onClick={() => mutate('delete', entry.path)}
                       >
                         <Trash2 className="text-destructive" />
-                      </Button>
+                      </AsyncButton>
                     </TableCell>
                   </TableRow>
                 ))
@@ -287,20 +317,26 @@ export function FilesPage() {
                     {formatTimestamp(row.time)} · {t(row.history ? 'fs.history' : 'fs.trash')}
                   </div>
                 </div>
-                <Button
+                <AsyncButton
                   variant="outline"
                   size="sm"
-                  onClick={() => void mutate('restore', row.id, row.path)}
+                  confirm={restoreConfirm(row)}
+                  onClick={() => mutate('restore', row.id)}
                 >
                   {t(row.history ? 'fs.copy' : 'fs.restore')}
-                </Button>
+                </AsyncButton>
               </div>
             ))}
           </div>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!editing} onOpenChange={(o) => !o && closeEditor()}>
+      <Dialog
+        open={!!editing}
+        onOpenChange={(o) => {
+          if (!o) void closeEditor();
+        }}
+      >
         <DialogContent className="max-w-[760px]">
           <DialogHeader>
             <DialogTitle className="font-mono text-base tabular-nums">{editing?.path}</DialogTitle>
@@ -311,13 +347,13 @@ export function FilesPage() {
             className="min-h-[380px] font-mono text-sm tabular-nums"
           />
           <DialogFooter>
-            <Button variant="outline" onClick={closeEditor}>
+            <Button variant="outline" onClick={() => void closeEditor()}>
               {t('common.cancel')}
             </Button>
-            <Button onClick={saveEdit}>
+            <AsyncButton onClick={saveEdit}>
               <Save />
               {t('common.save')}
-            </Button>
+            </AsyncButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -336,7 +372,7 @@ export function FilesPage() {
             <Button variant="outline" onClick={() => setNewDirOpen(false)}>
               {t('common.cancel')}
             </Button>
-            <Button onClick={createDir}>{t('common.confirm')}</Button>
+            <AsyncButton onClick={createDir}>{t('common.confirm')}</AsyncButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>

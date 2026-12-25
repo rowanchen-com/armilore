@@ -1,3 +1,5 @@
+import { DEFAULT_LOCALE, translate, type Locale } from '@/lib/i18n';
+
 export function getBasePath(): string {
   const baseEl = document.querySelector('base');
   if (baseEl) {
@@ -39,12 +41,54 @@ export function subscribePending(fn: Listener): () => void {
   return () => listeners.delete(fn);
 }
 
+let requestLocale: Locale = DEFAULT_LOCALE;
+
+/** Sets the locale sent as `Accept-Language` and used for fallback error text (I18nProvider). */
+export function setRequestLocale(locale: Locale): void {
+  requestLocale = locale;
+}
+
+let unauthorizedHandler: (() => void) | null = null;
+
+/**
+ * Registers the callback run when a non-silent request gets a 401, meaning the session ended.
+ * AuthProvider uses it to clear the session. Returns a function that removes the callback.
+ */
+export function onUnauthorized(handler: () => void): () => void {
+  unauthorizedHandler = handler;
+  return () => {
+    if (unauthorizedHandler === handler) unauthorizedHandler = null;
+  };
+}
+
+/**
+ * POST endpoints that answer 401 for a wrong password or code in the request body, not for a
+ * missing session. A 401 from them must not sign the user out.
+ */
+const CREDENTIAL_CHECKS = new Set(['/auth/login', '/auth/password', '/auth/mfa']);
+
+function isCredentialCheck(path: string, method: string | undefined): boolean {
+  const route = path.split('?')[0];
+  return method?.toUpperCase() === 'POST' && CREDENTIAL_CHECKS.has(route);
+}
+
 export class ApiRequestError extends Error {
   status: number;
   constructor(status: number, message: string) {
     super(message);
+    this.name = 'ApiRequestError';
     this.status = status;
   }
+}
+
+/**
+ * Text to show for a failed request or action: the server's message for an `ApiRequestError`,
+ * the message of any other `Error`, and a translated fallback for anything else.
+ */
+export function errorMessage(err: unknown): string {
+  if (err instanceof ApiRequestError) return err.message;
+  if (err instanceof Error && err.message) return err.message;
+  return translate(requestLocale, 'common.unknownError');
 }
 
 export async function apiRequest<T>(
@@ -61,10 +105,14 @@ export async function apiRequest<T>(
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
+        'Accept-Language': requestLocale,
         ...(headers || {}),
       },
       ...rest,
     });
+    if (res.status === 401 && !silent && !isCredentialCheck(path, rest.method)) {
+      unauthorizedHandler?.();
+    }
     const text = await res.text();
     let payload: { ok?: boolean; data?: T; error?: string } = {};
     try {

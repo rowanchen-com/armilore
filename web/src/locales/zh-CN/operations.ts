@@ -10,8 +10,6 @@ export default {
   'jobs.retain': '保留份数',
   'jobs.pause': '暂停',
   'jobs.resume': '启用',
-  'jobs.save': '保存',
-  'jobs.remove': '删除',
   'fw.unsupported': '当前环境不支持',
   'fw.inactive': '未启用',
   'fw.hint': '自动检测 ufw、firewalld、iptables、ip6tables 或 nft，并展示可读取的状态与规则。',
@@ -53,4 +51,9 @@ export default {
   'logs.action': '动作',
   'logs.target': '目标',
   'logs.clientIp': '来源 IP',
+  'nodes.deleteTitle': '删除节点 {name}？',
+  'nodes.deleteDesc': '只从清单中移除该节点，不会改动主机本身。',
+  'jobs.runTitle': '立即运行 {name}？',
+  'jobs.removeTitle': '删除计划任务 {name}？',
+  'jobs.removeDesc': '已生成的备份文件会保留。',
 } satisfies Record<string, string>;

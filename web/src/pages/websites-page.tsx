@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useId, useState } from 'react';
-import { Code2, Loader2, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
+import { Code2, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { AsyncButton } from '@/components/async-button';
+import { StatusBadge } from '@/components/status-badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,6 +18,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import {
   Table,
@@ -29,9 +32,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
-import type { MessageKey } from '@/lib/i18n';
 
 type ApplyStatus = 'draft' | 'applied' | 'error';
 
@@ -72,17 +74,14 @@ interface SiteBusy {
 type WebsitesTab = 'sites' | 'certs';
 type CertSource = 'self_signed' | 'manual';
 
-function applyStatusMeta(status: Website['apply_status']): {
-  variant: 'success' | 'destructive' | 'secondary';
-  labelKey: MessageKey;
-} {
-  if (status === 'applied') return { variant: 'success', labelKey: 'web.applied' };
-  if (status === 'error') return { variant: 'destructive', labelKey: 'web.applyError' };
-  return { variant: 'secondary', labelKey: 'web.draft' };
-}
+/** A certificate counts as expiring once it has fewer than 30 days left. */
+const CERT_EXPIRING_MS = 30 * 24 * 60 * 60 * 1000;
 
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
+/** Status value for the certificate badge; `notAfter` is a Unix timestamp in seconds. */
+function certValidity(notAfter: number, now: number): 'valid' | 'expiring' | 'expired' {
+  const expiresAt = notAfter * 1000;
+  if (expiresAt <= now) return 'expired';
+  return expiresAt - now < CERT_EXPIRING_MS ? 'expiring' : 'valid';
 }
 
 interface CertItem {
@@ -102,6 +101,8 @@ export function WebsitesPage() {
   const [tab, setTab] = useState<WebsitesTab>('sites');
   const [sites, setSites] = useState<Website[]>([]);
   const [certs, setCerts] = useState<CertItem[]>([]);
+  // When the certificate list was loaded: the reference time for the validity badges.
+  const [certsLoadedAt, setCertsLoadedAt] = useState(0);
 
   // Create site dialog
   const [siteModal, setSiteModal] = useState(false);
@@ -131,9 +132,10 @@ export function WebsitesPage() {
         .then(([s, c]) => {
           setSites(s || []);
           setCerts(c || []);
+          setCertsLoadedAt(Date.now());
         })
         .catch((err: unknown) => {
-          toast.error(String(err));
+          toast.error(errorMessage(err));
         }),
     [],
   );
@@ -208,11 +210,11 @@ export function WebsitesPage() {
     }
   }
 
-  async function handleDeleteSite(id: number) {
+  async function handleDeleteSite(site: Website) {
     if (!isAdmin || siteBusy) return;
-    setSiteBusy({ id, action: 'delete' });
+    setSiteBusy({ id: site.id, action: 'delete' });
     try {
-      await api.delete(`/websites/${id}`);
+      await api.delete(`/websites/${site.id}`);
     } catch (err) {
       toast.error(t('web.deleteFailed') + errorMessage(err));
     } finally {
@@ -226,7 +228,17 @@ export function WebsitesPage() {
       const res = await api.get<{ config: string }>(`/websites/${id}/preview`);
       setPreviewText(res.config);
     } catch (err) {
-      toast.error(String(err));
+      toast.error(errorMessage(err));
+    }
+  }
+
+  async function handleDeleteCert(cert: CertItem) {
+    if (!isAdmin) return;
+    try {
+      await api.delete(`/certificates/${cert.id}`);
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err));
     }
   }
 
@@ -250,9 +262,9 @@ export function WebsitesPage() {
       setCertDomains('');
       setCertPem('');
       setKeyPem('');
-      void load();
+      await load();
     } catch (err) {
-      toast.error(String(err));
+      toast.error(errorMessage(err));
     }
   }
 
@@ -316,11 +328,9 @@ export function WebsitesPage() {
                   </TableRow>
                 ) : (
                   sites.map((s) => {
-                    const statusMeta = applyStatusMeta(s.apply_status);
-                    const applyingThis =
-                      siteBusy !== null && siteBusy.id === s.id && siteBusy.action === 'apply';
-                    const deletingThis =
-                      siteBusy !== null && siteBusy.id === s.id && siteBusy.action === 'delete';
+                    const busyHere = siteBusy !== null && siteBusy.id === s.id;
+                    const applyingThis = busyHere && siteBusy.action === 'apply';
+                    const togglingThis = busyHere && siteBusy.action === 'toggle';
                     return (
                       <TableRow key={s.id}>
                         <TableCell className="font-mono font-medium tabular-nums">
@@ -334,16 +344,14 @@ export function WebsitesPage() {
                         </TableCell>
                         <TableCell>
                           <div className="flex max-w-[260px] flex-col items-start gap-1">
-                            <Badge
-                              variant={statusMeta.variant}
+                            <StatusBadge
+                              status={s.apply_status}
                               title={
                                 s.apply_status === 'error'
                                   ? s.apply_error || undefined
                                   : s.config_path || undefined
                               }
-                            >
-                              {t(statusMeta.labelKey)}
-                            </Badge>
+                            />
                             {s.apply_status === 'error' && s.apply_error && (
                               <span
                                 className="max-h-16 max-w-[260px] overflow-hidden text-2xs leading-snug break-all whitespace-pre-wrap text-destructive"
@@ -360,12 +368,16 @@ export function WebsitesPage() {
                           </div>
                         </TableCell>
                         <TableCell>
-                          <Switch
-                            checked={s.enabled}
-                            disabled={!isAdmin || siteBusy !== null}
-                            title={!isAdmin ? t('auth.adminRequired') : undefined}
-                            onCheckedChange={() => void handleToggleSite(s.id)}
-                          />
+                          <div className="flex items-center gap-2">
+                            <Switch
+                              checked={s.enabled}
+                              disabled={!isAdmin || siteBusy !== null}
+                              aria-busy={togglingThis || undefined}
+                              title={!isAdmin ? t('auth.adminRequired') : undefined}
+                              onCheckedChange={() => void handleToggleSite(s.id)}
+                            />
+                            {togglingThis && <Spinner className="size-3.5 text-muted-foreground" />}
+                          </div>
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
@@ -378,36 +390,34 @@ export function WebsitesPage() {
                               {t('web.preview')}
                             </Button>
                             {isAdmin && (
-                              <Button
+                              <AsyncButton
                                 variant="secondary"
                                 size="sm"
                                 disabled={siteBusy !== null}
-                                aria-busy={applyingThis}
-                                onClick={() => void handleApplySite(s.id)}
+                                onClick={() => handleApplySite(s.id)}
                               >
-                                {applyingThis ? (
-                                  <Loader2 className="size-3.5 animate-spin" />
-                                ) : (
-                                  <RefreshCw className="size-3.5" />
-                                )}
+                                <RefreshCw className="size-3.5" />
                                 {applyingThis ? t('web.applying') : t('web.apply')}
-                              </Button>
+                              </AsyncButton>
                             )}
                             {isAdmin && (
-                              <Button
+                              <AsyncButton
                                 variant="ghost"
                                 size="icon-sm"
                                 disabled={siteBusy !== null}
                                 aria-label={t('common.delete')}
                                 title={t('common.delete')}
-                                onClick={() => void handleDeleteSite(s.id)}
+                                confirm={{
+                                  title: t('web.deleteTitle', { domain: s.primary_domain }),
+                                  description: t('web.deleteDesc'),
+                                  confirmText: t('common.delete'),
+                                  destructive: true,
+                                  typeToConfirm: s.primary_domain,
+                                }}
+                                onClick={() => handleDeleteSite(s)}
                               >
-                                {deletingThis ? (
-                                  <Loader2 className="animate-spin" />
-                                ) : (
-                                  <Trash2 className="text-destructive" />
-                                )}
-                              </Button>
+                                <Trash2 className="text-destructive" />
+                              </AsyncButton>
                             )}
                           </div>
                         </TableCell>
@@ -453,22 +463,34 @@ export function WebsitesPage() {
                         <TableCell className="font-mono text-xs tabular-nums">
                           {(c.domains || []).join(', ') || '—'}
                         </TableCell>
-                        <TableCell className="font-mono tabular-nums">
-                          {formatTimestamp(c.not_after)}
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono tabular-nums">
+                              {formatTimestamp(c.not_after)}
+                            </span>
+                            {c.not_after > 0 && certsLoadedAt > 0 && (
+                              <StatusBadge status={certValidity(c.not_after, certsLoadedAt)} />
+                            )}
+                          </div>
                         </TableCell>
                         <TableCell className="text-right">
                           {isAdmin && (
-                            <Button
+                            <AsyncButton
                               variant="ghost"
                               size="icon-sm"
                               disabled={c.bound_panel}
-                              onClick={async () => {
-                                await api.delete(`/certificates/${c.id}`);
-                                void load();
+                              aria-label={t('common.delete')}
+                              title={t('common.delete')}
+                              confirm={{
+                                title: t('web.certDeleteTitle', { name: c.name }),
+                                description: t('web.certDeleteDesc'),
+                                confirmText: t('common.delete'),
+                                destructive: true,
                               }}
+                              onClick={() => handleDeleteCert(c)}
                             >
                               <Trash2 className="text-destructive" />
-                            </Button>
+                            </AsyncButton>
                           )}
                         </TableCell>
                       </TableRow>
@@ -561,10 +583,9 @@ export function WebsitesPage() {
               <Button variant="outline" onClick={() => setSiteModal(false)} disabled={creatingSite}>
                 {t('common.cancel')}
               </Button>
-              <Button onClick={() => void handleCreateSite()} disabled={creatingSite}>
-                {creatingSite && <Loader2 className="animate-spin" />}
+              <AsyncButton onClick={handleCreateSite}>
                 {creatingSite ? t('web.applying') : t('common.create')}
-              </Button>
+              </AsyncButton>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -666,7 +687,7 @@ export function WebsitesPage() {
               <Button variant="outline" onClick={() => setCertModal(false)}>
                 {t('common.cancel')}
               </Button>
-              <Button onClick={handleCreateCert}>{t('common.create')}</Button>
+              <AsyncButton onClick={handleCreateCert}>{t('common.create')}</AsyncButton>
             </DialogFooter>
           </DialogContent>
         </Dialog>

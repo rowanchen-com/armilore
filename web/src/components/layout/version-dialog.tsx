@@ -55,8 +55,20 @@ export function VersionDialog({ open, onOpenChange, fallbackVersion }: VersionDi
                 v{info?.version ?? fallbackVersion}
               </div>
             </div>
-            <Badge variant="success">{t('set.upToDate')}</Badge>
+            {/* No verdict until `/version` has answered. */}
+            {info && !info.has_update && <Badge variant="success">{t('set.upToDate')}</Badge>}
           </div>
+          {info?.has_update && (
+            <div className="flex items-center justify-between rounded-md border border-primary/30 bg-primary/10 p-3.5">
+              <div>
+                <div className="text-xs text-muted-foreground">{t('set.latestVersion')}</div>
+                <div className="mt-0.5 font-mono text-title font-semibold tabular-nums">
+                  {info.latest ? `v${info.latest}` : '—'}
+                </div>
+              </div>
+              <Badge variant="default">{t('set.updateAvailable')}</Badge>
+            </div>
+          )}
           <div className="rounded-md border p-3.5 text-subtle-foreground">
             {info?.release_notes ?? t('common.loading')}
           </div>

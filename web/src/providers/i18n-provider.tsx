@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { I18nContext } from '@/contexts/i18n-context';
+import { setRequestLocale } from '@/lib/api';
 import { DEFAULT_LOCALE, isLocale, translate, type Locale, type Translate } from '@/lib/i18n';
 
 const STORAGE_KEY = 'armilore_locale';
@@ -12,6 +13,12 @@ function readStoredLocale(): Locale {
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocale] = useState<Locale>(readStoredLocale);
+
+  // A layout effect runs before any passive effect, so even the first request (the session
+  // check in AuthProvider) carries the right `Accept-Language`.
+  useLayoutEffect(() => {
+    setRequestLocale(locale);
+  }, [locale]);
 
   useEffect(() => {
     document.documentElement.lang = locale;

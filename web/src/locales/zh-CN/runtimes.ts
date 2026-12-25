@@ -8,4 +8,6 @@ export default {
   'runtime.password': '密码',
   'runtime.addRemoteDb': '添加远程数据库',
   'runtime.connectionName': '连接名称',
+  'runtime.deleteProfileTitle': '删除连接 {name}？',
+  'runtime.deleteProfileDesc': '只删除面板保存的连接配置，数据库本身不受影响。',
 } satisfies Record<string, string>;

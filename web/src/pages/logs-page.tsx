@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { StatusBadge } from '@/components/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -75,9 +76,7 @@ export function LogsPage() {
                   <TableCell className="font-mono tabular-nums">{l.target || '—'}</TableCell>
                   <TableCell className="font-mono tabular-nums">{l.client_ip}</TableCell>
                   <TableCell>
-                    <Badge variant={l.status === 'failed' ? 'destructive' : 'success'}>
-                      {l.status}
-                    </Badge>
+                    <StatusBadge status={l.status} />
                   </TableCell>
                 </TableRow>
               ))

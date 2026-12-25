@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -14,7 +14,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
 
 interface TaskRow {
@@ -42,7 +42,7 @@ export function TasksPage() {
             current ? r?.find((row) => row.id === current.id) || current : null,
           );
         })
-        .catch((e: unknown) => toast.error(String(e)));
+        .catch((e: unknown) => toast.error(errorMessage(e)));
     void load();
     const timer = window.setInterval(() => {
       if (!document.hidden) void load();
@@ -82,17 +82,7 @@ export function TasksPage() {
                     <TableCell className="font-medium">{tk.package || tk.target || '—'}</TableCell>
                     <TableCell className="font-mono tabular-nums">{tk.action}</TableCell>
                     <TableCell>
-                      <Badge
-                        variant={
-                          tk.status === 'success'
-                            ? 'success'
-                            : tk.status === 'failed'
-                              ? 'destructive'
-                              : 'default'
-                        }
-                      >
-                        {tk.status}
-                      </Badge>
+                      <StatusBadge status={tk.status} />
                     </TableCell>
                     <TableCell className="font-mono tabular-nums">
                       {formatTimestamp(tk.created_at)}

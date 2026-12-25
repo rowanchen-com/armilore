@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type SubmitEvent } from 'react';
 import { Eye, EyeOff, KeyRound, Lock, Moon, Sun, User } from 'lucide-react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
 import armiloreLogo from '@/assets/armilore.svg';
 import { LanguageMenu } from '@/components/language-menu';
@@ -9,16 +9,19 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiRequestError } from '@/lib/api';
+import { returnPath } from '@/lib/login-redirect';
 
 export function LoginPage() {
   const { t } = useI18n();
   const { dark, toggleDark } = useTheme();
   const { refreshSession } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const fieldId = useId();
 
   const [username, setUsername] = useState('');
@@ -53,7 +56,8 @@ export function LoginPage() {
         return;
       }
       await refreshSession();
-      navigate('/', { replace: true });
+      // RequireAuth recorded the page the user was on when the session ended.
+      navigate(returnPath(location.state), { replace: true });
     } catch (err) {
       if (err instanceof ApiRequestError) {
         setError(err.message || t('login.error'));
@@ -158,7 +162,13 @@ export function LoginPage() {
               </Alert>
             )}
 
-            <Button type="submit" disabled={submitting} className="h-[42px] w-full text-[15px]">
+            <Button
+              type="submit"
+              disabled={submitting}
+              aria-busy={submitting || undefined}
+              className="h-[42px] w-full text-[15px]"
+            >
+              {submitting && <Spinner />}
               {submitting ? t('login.signingIn') : t('login.submit')}
             </Button>
           </form>

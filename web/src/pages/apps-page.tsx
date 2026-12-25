@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type SubmitEvent } from 'react';
 import { ArrowDown, ArrowUp, GripVertical, Home, Play, Search, Store } from 'lucide-react';
+import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 
+import { AsyncButton } from '@/components/async-button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,11 +19,14 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import type { ConfirmOptions } from '@/contexts/confirm-context';
 import { useAuth } from '@/hooks/use-auth';
+import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
-import { api, apiUrl } from '@/lib/api';
+import { api, apiUrl, errorMessage } from '@/lib/api';
 import {
   actionFieldOptions,
   pickLocalized,
@@ -36,8 +41,11 @@ type AppsTab = 'all' | 'installed';
 export function AppsPage() {
   const { locale, t } = useI18n();
   const { isAdmin } = useAuth();
+  const confirm = useConfirm();
+  const [searchParams] = useSearchParams();
   const fieldIdPrefix = useId();
   const aliveRef = useRef(true);
+  const focusedCardRef = useRef<HTMLDivElement | null>(null);
   const [apps, setApps] = useState<AppPackage[]>([]);
   const [tab, setTab] = useState<AppsTab>('all');
   const [group, setGroup] = useState('all');
@@ -49,8 +57,25 @@ export function AppsPage() {
   const [formValues, setFormValues] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const [runningActionId, setRunningActionId] = useState<string | null>(null);
+  const [homePendingId, setHomePendingId] = useState<string | null>(null);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [openedFocusId, setOpenedFocusId] = useState<string | null>(null);
   const submitting = runningActionId !== null;
   const sortActive = sortMode && isAdmin;
+
+  // `/apps?focus=<id>` (the dashboard's quick apps) highlights that app's card.
+  const focusParam = searchParams.get('focus');
+  const focusedApp = focusParam ? apps.find((a) => a.id === focusParam) : undefined;
+  const focusedId = focusedApp?.id;
+  // Admins also get its dialog, opened once per link as soon as the list has loaded.
+  if (focusedApp && openedFocusId !== focusedApp.id) {
+    setOpenedFocusId(focusedApp.id);
+    if (isAdmin) setSelected(focusedApp);
+  }
+
+  useEffect(() => {
+    if (focusedId) focusedCardRef.current?.scrollIntoView({ block: 'center' });
+  }, [focusedId]);
 
   const loadApps = useCallback(
     () =>
@@ -58,7 +83,7 @@ export function AppsPage() {
         .get<AppPackage[]>('/apps')
         .then((list) => setApps(list || []))
         .catch((err: unknown) => {
-          toast.error(String(err));
+          toast.error(errorMessage(err));
         }),
     [],
   );
@@ -96,7 +121,8 @@ export function AppsPage() {
   }, [apps, tab, group, query, locale]);
 
   async function toggleHome(app: AppPackage, nextHome: boolean) {
-    if (!app.installed || !isAdmin) return;
+    if (!app.installed || !isAdmin || homePendingId) return;
+    setHomePendingId(app.id);
     try {
       await api.put('/apps/preference', {
         package: app.id,
@@ -112,24 +138,30 @@ export function AppsPage() {
       );
       toast.success(nextHome ? t('apps.pinHome') : t('common.save'));
     } catch (err) {
-      toast.error(String(err));
+      toast.error(errorMessage(err));
+    } finally {
+      setHomePendingId(null);
     }
   }
 
+  /** Saves the new order. Moves wait for the save, so requests cannot reach the server out of order. */
   async function persistOrder(nextList: AppPackage[]) {
     setApps(nextList);
+    setSavingOrder(true);
     try {
       await api.put('/apps/order', {
         items: nextList.map((item, idx) => ({ package: item.id, position: idx + 1 })),
       });
     } catch (err) {
-      toast.error(String(err));
+      toast.error(errorMessage(err));
+    } finally {
+      setSavingOrder(false);
     }
   }
 
   function moveCard(index: number, delta: number) {
     const target = index + delta;
-    if (target < 0 || target >= apps.length) return;
+    if (savingOrder || target < 0 || target >= apps.length) return;
     const copy = [...apps];
     const [moved] = copy.splice(index, 1);
     copy.splice(target, 0, moved);
@@ -137,7 +169,7 @@ export function AppsPage() {
   }
 
   function handleDrop(targetId: string) {
-    if (!isAdmin || !dragId || dragId === targetId) return;
+    if (!isAdmin || savingOrder || !dragId || dragId === targetId) return;
     const from = apps.findIndex((a) => a.id === dragId);
     const to = apps.findIndex((a) => a.id === targetId);
     if (from < 0 || to < 0) return;
@@ -150,6 +182,16 @@ export function AppsPage() {
 
   function actionLabel(act: AppAction) {
     return pickLocalized(act.label, locale, act.id);
+  }
+
+  function destructiveConfirm(app: AppPackage, act: AppAction): ConfirmOptions {
+    const label = actionLabel(act);
+    return {
+      title: t('apps.confirmTitle', { action: label, app: app.name }),
+      description: t('apps.confirmDestructive'),
+      confirmText: label,
+      destructive: true,
+    };
   }
 
   function resetDialog() {
@@ -198,19 +240,18 @@ export function AppsPage() {
       if (!aliveRef.current) return;
       closeDialog();
     } catch (err) {
-      if (aliveRef.current) toast.error(String(err));
+      if (aliveRef.current) toast.error(errorMessage(err));
     } finally {
       if (aliveRef.current) setRunningActionId(null);
     }
   }
 
-  function handleActionClick(act: AppAction) {
+  async function handleActionClick(act: AppAction) {
     if (!isAdmin || submitting || !selected) return;
     const fields = act.fields ?? [];
     if (fields.length === 0) {
-      // Actions without a parameter form stay one-click.
-      if (act.destructive && !window.confirm(actionLabel(act))) return;
-      void runAction(selected.id, act);
+      // Actions without a parameter form stay one-click; the button confirms destructive ones.
+      await runAction(selected.id, act);
       return;
     }
     const initial: Record<string, string> = {};
@@ -236,7 +277,7 @@ export function AppsPage() {
     setFormError('');
   }
 
-  function handleSubmitForm(e: FormEvent<HTMLFormElement>) {
+  async function handleSubmitForm(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!selected || !pendingAction || !isAdmin || submitting) return;
     const fields = pendingAction.fields ?? [];
@@ -248,10 +289,15 @@ export function AppsPage() {
       setFormError(t('apps.requiredFields', { fields: names.join(', ') }));
       return;
     }
-    if (pendingAction.destructive && !window.confirm(actionLabel(pendingAction))) return;
+    if (
+      pendingAction.destructive &&
+      !(await confirm(destructiveConfirm(selected, pendingAction)))
+    ) {
+      return;
+    }
     const params: Record<string, string> = {};
     for (const field of fields) params[field.key] = formValues[field.key] ?? '';
-    void runAction(selected.id, pendingAction, params);
+    await runAction(selected.id, pendingAction, params);
   }
 
   return (
@@ -286,10 +332,11 @@ export function AppsPage() {
               <Button
                 variant={sortActive ? 'default' : 'outline'}
                 disabled={!isAdmin}
+                aria-busy={savingOrder || undefined}
                 title={!isAdmin ? t('apps.adminOnly') : undefined}
                 onClick={() => setSortMode((v) => !v)}
               >
-                <GripVertical />
+                {savingOrder ? <Spinner /> : <GripVertical />}
                 {sortActive ? t('apps.sortDone') : t('apps.sortMode')}
               </Button>
             </div>
@@ -339,11 +386,13 @@ export function AppsPage() {
             const desc =
               app.description?.[locale] || app.description?.['zh-CN'] || app.description?.en || '';
             const globalIndex = apps.findIndex((a) => a.id === app.id);
+            const focused = app.id === focusedId;
 
             return (
               <Card
                 key={app.id}
-                draggable={sortActive}
+                ref={focused ? focusedCardRef : undefined}
+                draggable={sortActive && !savingOrder}
                 onDragStart={() => {
                   if (sortActive) setDragId(app.id);
                 }}
@@ -354,6 +403,7 @@ export function AppsPage() {
                 className={cn(
                   'flex flex-col justify-between p-card',
                   sortActive && 'cursor-grab border-dashed hover:border-primary',
+                  focused && 'border-primary ring-[3px] ring-primary/20',
                 )}
               >
                 <div>
@@ -398,7 +448,7 @@ export function AppsPage() {
                         variant="outline"
                         size="icon-sm"
                         onClick={() => moveCard(globalIndex, -1)}
-                        disabled={globalIndex <= 0}
+                        disabled={savingOrder || globalIndex <= 0}
                       >
                         <ArrowUp className="size-3.5" />
                       </Button>
@@ -406,7 +456,7 @@ export function AppsPage() {
                         variant="outline"
                         size="icon-sm"
                         onClick={() => moveCard(globalIndex, 1)}
-                        disabled={globalIndex >= apps.length - 1}
+                        disabled={savingOrder || globalIndex >= apps.length - 1}
                       >
                         <ArrowDown className="size-3.5" />
                       </Button>
@@ -423,11 +473,15 @@ export function AppsPage() {
                       <span>{t('apps.pinHome')}</span>
                       <Switch
                         checked={app.preference.home}
-                        disabled={!isAdmin}
+                        disabled={!isAdmin || homePendingId !== null}
+                        aria-busy={homePendingId === app.id || undefined}
                         onCheckedChange={(v) => {
                           if (isAdmin) void toggleHome(app, v);
                         }}
                       />
+                      {homePendingId === app.id && (
+                        <Spinner className="size-3.5 text-muted-foreground" />
+                      )}
                     </Label>
                   ) : (
                     <span className="text-xs text-muted-foreground">{app.kind}</span>
@@ -467,7 +521,11 @@ export function AppsPage() {
               </p>
 
               {pendingAction ? (
-                <form onSubmit={handleSubmitForm} noValidate className="mt-4 space-y-4">
+                <form
+                  onSubmit={(e) => void handleSubmitForm(e)}
+                  noValidate
+                  className="mt-4 space-y-4"
+                >
                   <div className="text-sm font-medium text-foreground">
                     {actionLabel(pendingAction)}
                     <span className="ml-1.5 text-xs font-normal text-muted-foreground">
@@ -546,7 +604,8 @@ export function AppsPage() {
                     >
                       {t('common.cancel')}
                     </Button>
-                    <Button type="submit" disabled={submitting}>
+                    <Button type="submit" disabled={submitting} aria-busy={submitting || undefined}>
+                      {submitting && <Spinner />}
                       {submitting ? t('apps.actionRunning') : t('apps.actionRun')}
                     </Button>
                   </DialogFooter>
@@ -557,18 +616,27 @@ export function AppsPage() {
                     {(selected.actions.length > 0
                       ? selected.actions
                       : [{ id: 'install', destructive: false, label: {} }]
-                    ).map((act) => (
-                      <Button
-                        key={act.id}
-                        variant={act.destructive ? 'destructive' : 'default'}
-                        size="sm"
-                        disabled={!isAdmin || submitting}
-                        title={!isAdmin ? t('apps.adminOnly') : undefined}
-                        onClick={() => handleActionClick(act)}
-                      >
-                        {runningActionId === act.id ? t('apps.actionRunning') : actionLabel(act)}
-                      </Button>
-                    ))}
+                    ).map((act) => {
+                      const running = runningActionId === act.id;
+                      const oneClick = (act.fields ?? []).length === 0;
+                      return (
+                        <AsyncButton
+                          key={act.id}
+                          variant={act.destructive ? 'destructive' : 'default'}
+                          size="sm"
+                          disabled={!isAdmin || submitting}
+                          title={!isAdmin ? t('apps.adminOnly') : undefined}
+                          confirm={
+                            act.destructive && oneClick
+                              ? destructiveConfirm(selected, act)
+                              : undefined
+                          }
+                          onClick={() => handleActionClick(act)}
+                        >
+                          {running ? t('apps.actionRunning') : actionLabel(act)}
+                        </AsyncButton>
+                      );
+                    })}
                   </div>
                   {!isAdmin && (
                     <p className="mt-2 text-xs text-muted-foreground">{t('apps.adminOnly')}</p>

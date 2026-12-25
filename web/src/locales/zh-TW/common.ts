@@ -35,4 +35,12 @@ export default {
   'common.connected': '已連線',
   'common.disconnected': '未連線',
   'common.reconnect': '重新連線',
+  'common.unknownError': '未知錯誤',
+  'common.copyFailed': '複製失敗',
+  'common.copyManual': '複製失敗，請手動選取內容後複製。',
+  'common.typeToConfirm': '請輸入 {text} 以確認',
+  'common.localeName': '繁體中文',
+  'common.durationDays': '{count} 天',
+  'common.durationHours': '{count} 小時',
+  'common.durationMinutes': '{count} 分鐘',
 } satisfies Messages<typeof source>;

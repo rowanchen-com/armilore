@@ -58,4 +58,14 @@ export default {
   'set.tokenName': '令牌名称',
   'set.scopeRead': '只读',
   'set.scopeAdmin': '管理员',
+  'set.memberDeleteTitle': '删除成员 {name}？',
+  'set.memberDeleteDesc': '该账户及其 MCP 密钥将被删除，且无法撤销。',
+  'set.tokenDeleteTitle': '删除令牌 {name}？',
+  'set.tokenDeleteDesc': '使用该令牌的客户端将立即失去访问权限。',
+  'set.regenCertTitle': '重新生成面板证书？',
+  'set.regenCertDesc':
+    '当前面板证书（包括已上传的自定义证书）将被新的 20 年自签证书替换，重启面板后生效。',
+  'set.regenCertConfirm': '重新生成',
+  'set.updateAvailable': '有新版本',
+  'set.latestVersion': '最新版本',
 } satisfies Record<string, string>;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { AsyncButton } from '@/components/async-button';
 import { CapabilityAppsCard } from '@/components/capability-apps-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -24,7 +25,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 
 interface DbProfile {
   name: string;
@@ -55,7 +56,7 @@ export function DatabasesPage() {
         .get<DbProfile[]>('/database-profiles')
         .then((profs) => setProfiles(profs || []))
         .catch((err: unknown) => {
-          toast.error(String(err));
+          toast.error(errorMessage(err));
         }),
     [],
   );
@@ -79,9 +80,18 @@ export function DatabasesPage() {
       setModal(false);
       setName('');
       setPassword('');
-      void loadProfiles();
+      await loadProfiles();
     } catch (err) {
-      toast.error(String(err));
+      toast.error(errorMessage(err));
+    }
+  }
+
+  async function deleteProfile(profile: DbProfile) {
+    try {
+      await api.delete(`/database-profiles/${encodeURIComponent(profile.name)}`);
+      await loadProfiles();
+    } catch (err) {
+      toast.error(errorMessage(err));
     }
   }
 
@@ -127,16 +137,21 @@ export function DatabasesPage() {
                     </TableCell>
                     <TableCell className="font-mono tabular-nums">{p.username}</TableCell>
                     <TableCell className="text-right">
-                      <Button
+                      <AsyncButton
                         variant="ghost"
                         size="icon-sm"
-                        onClick={async () => {
-                          await api.delete(`/database-profiles/${encodeURIComponent(p.name)}`);
-                          void loadProfiles();
+                        aria-label={t('common.delete')}
+                        title={t('common.delete')}
+                        confirm={{
+                          title: t('runtime.deleteProfileTitle', { name: p.name }),
+                          description: t('runtime.deleteProfileDesc'),
+                          confirmText: t('common.delete'),
+                          destructive: true,
                         }}
+                        onClick={() => deleteProfile(p)}
                       >
                         <Trash2 className="text-destructive" />
-                      </Button>
+                      </AsyncButton>
                     </TableCell>
                   </TableRow>
                 ))
@@ -184,7 +199,7 @@ export function DatabasesPage() {
             <Button variant="outline" onClick={() => setModal(false)}>
               {t('common.cancel')}
             </Button>
-            <Button onClick={saveProfile}>{t('common.save')}</Button>
+            <AsyncButton onClick={saveProfile}>{t('common.save')}</AsyncButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>

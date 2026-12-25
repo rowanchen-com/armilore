@@ -11,4 +11,6 @@ export default {
   'runtime.password': '密碼',
   'runtime.addRemoteDb': '新增遠端資料庫',
   'runtime.connectionName': '連線名稱',
+  'runtime.deleteProfileTitle': '刪除連線 {name}？',
+  'runtime.deleteProfileDesc': '只刪除面板儲存的連線設定，資料庫本身不受影響。',
 } satisfies Messages<typeof source>;

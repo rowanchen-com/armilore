@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useId, useState } from 'react';
-import { Copy, Key, Plus, RefreshCw, Save, Shield, Trash2 } from 'lucide-react';
+import { Key, Plus, RefreshCw, Save, Shield, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { AsyncButton } from '@/components/async-button';
+import { OneTimeSecret } from '@/components/one-time-secret';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -30,7 +32,7 @@ import { ACCENTS, type Accent } from '@/contexts/theme-context';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { useTheme } from '@/hooks/use-theme';
-import { api, getBasePath } from '@/lib/api';
+import { api, errorMessage, getBasePath } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
 import { isLocale, LOCALE_OPTIONS, type MessageKey } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -40,6 +42,21 @@ type SettingsTab = 'general' | 'account' | 'access' | 'members' | 'tokens';
 interface MfaSetup {
   secret: string;
   qr_data_url: string;
+}
+
+interface Member {
+  id: number;
+  username: string;
+  role: string;
+  enabled: boolean;
+  mfa_enabled: boolean;
+}
+
+interface ApiToken {
+  id: number;
+  name: string;
+  scope: string;
+  created_at: number;
 }
 
 /** Swatch fill and name for each accent preset; the colors mirror `--primary` in `globals.css`. */
@@ -71,10 +88,8 @@ export function SettingsPage() {
   const [mfaEnabled, setMfaEnabled] = useState(false);
   const [mfa, setMfa] = useState<MfaSetup | null>(null);
   const [code, setCode] = useState('');
-  const [waiting, setWaiting] = useState(false);
   async function factor() {
     const action = mfaEnabled ? 'disable' : mfa ? 'enable' : 'setup';
-    setWaiting(true);
     try {
       const result = await api.post<MfaSetup>('/auth/mfa', {
         action,
@@ -92,19 +107,13 @@ export function SettingsPage() {
         toast.success(t('common.success'));
       }
     } catch (err) {
-      toast.error(String(err));
-    } finally {
-      setWaiting(false);
+      toast.error(errorMessage(err));
     }
   }
 
   // Members & Tokens
-  const [members, setMembers] = useState<
-    { id: number; username: string; role: string; enabled: boolean; mfa_enabled: boolean }[]
-  >([]);
-  const [tokens, setTokens] = useState<
-    { id: number; name: string; scope: string; created_at: number }[]
-  >([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [tokens, setTokens] = useState<ApiToken[]>([]);
 
   const [newMemberOpen, setNewMemberOpen] = useState(false);
   const [mUser, setMUser] = useState('');
@@ -127,8 +136,8 @@ export function SettingsPage() {
             bind_domain: string;
           }>('/panel/access'),
           api.get<{ enabled: boolean }>('/auth/mfa'),
-          api.get<typeof members>('/members'),
-          api.get<typeof tokens>('/tokens'),
+          api.get<Member[]>('/members'),
+          api.get<ApiToken[]>('/tokens'),
         ]).then(([acc, mfa, mem, tok]) => {
           setListen(acc.listen);
           setEntrance(acc.entrance);
@@ -177,7 +186,7 @@ export function SettingsPage() {
       });
       toast.success(res.restart_required ? t('set.savedRestart') : t('common.save'));
     } catch (err) {
-      toast.error(String(err));
+      toast.error(errorMessage(err));
     }
   }
 
@@ -187,7 +196,48 @@ export function SettingsPage() {
       await api.post('/panel/cert', { action: 'regenerate_self_signed' });
       toast.success(t('set.certRegenerated'));
     } catch (err) {
-      toast.error(String(err));
+      toast.error(errorMessage(err));
+    }
+  }
+
+  async function createMember() {
+    try {
+      await api.post('/members', { username: mUser, password: mPass, role: mRole });
+      setNewMemberOpen(false);
+      setMUser('');
+      setMPass('');
+      await loadAll();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
+
+  async function deleteMember(member: Member) {
+    try {
+      await api.delete(`/members/${member.id}`);
+      await loadAll();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
+
+  async function createToken() {
+    try {
+      const res = await api.post<{ token: string }>('/tokens', { name: tName, scope: tScope });
+      setRawToken(res.token);
+      setTName('');
+      await loadAll();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
+
+  async function deleteToken(token: ApiToken) {
+    try {
+      await api.delete(`/tokens/${token.id}`);
+      await loadAll();
+    } catch (err) {
+      toast.error(errorMessage(err));
     }
   }
 
@@ -205,7 +255,7 @@ export function SettingsPage() {
       setNewPassword('');
       window.location.replace(getBasePath() + '/login');
     } catch (err) {
-      toast.error(String(err));
+      toast.error(errorMessage(err));
     }
   }
 
@@ -242,7 +292,7 @@ export function SettingsPage() {
           onChange={(e) => setNewPassword(e.target.value)}
           placeholder={t('set.newPassword')}
         />
-        <Button onClick={changePwd}>{t('set.updatePassword')}</Button>
+        <AsyncButton onClick={changePwd}>{t('set.updatePassword')}</AsyncButton>
         <div className="space-y-3 border-t pt-4">
           {mfa && (
             <div className="space-y-2">
@@ -264,13 +314,13 @@ export function SettingsPage() {
             />
           )}
           <div className="flex gap-2">
-            <Button
+            <AsyncButton
               variant="outline"
-              disabled={waiting || !currentPassword || ((!!mfa || mfaEnabled) && code.length !== 6)}
+              disabled={!currentPassword || ((!!mfa || mfaEnabled) && code.length !== 6)}
               onClick={factor}
             >
               {t(mfaEnabled ? 'factor.off' : mfa ? 'factor.enable' : 'factor.setup')}
-            </Button>
+            </AsyncButton>
             {mfa && (
               <Button
                 variant="ghost"
@@ -392,10 +442,10 @@ export function SettingsPage() {
                 <Shield className="size-4 text-primary" />
                 {t('set.access')}
               </CardTitle>
-              <Button size="sm" onClick={saveAccess}>
+              <AsyncButton size="sm" onClick={saveAccess}>
                 <Save className="size-3.5" />
                 {t('common.save')}
-              </Button>
+              </AsyncButton>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center justify-between gap-4 rounded-md border bg-muted p-3.5">
@@ -451,10 +501,20 @@ export function SettingsPage() {
               )}
 
               <div className="flex flex-wrap gap-2 border-t pt-4">
-                <Button variant="outline" size="sm" onClick={regenerateCert}>
+                <AsyncButton
+                  variant="outline"
+                  size="sm"
+                  confirm={{
+                    title: t('set.regenCertTitle'),
+                    description: t('set.regenCertDesc'),
+                    confirmText: t('set.regenCertConfirm'),
+                    destructive: true,
+                  }}
+                  onClick={regenerateCert}
+                >
                   <RefreshCw className="size-3.5" />
                   {t('set.regenCert')}
-                </Button>
+                </AsyncButton>
               </div>
             </CardContent>
           </Card>
@@ -492,17 +552,23 @@ export function SettingsPage() {
                     </TableCell>
                     <TableCell>{m.mfa_enabled ? t('set.mfaOn') : t('set.mfaOff')}</TableCell>
                     <TableCell className="text-right">
-                      <Button
+                      <AsyncButton
                         variant="ghost"
                         size="icon-sm"
                         disabled={m.role === 'admin'}
-                        onClick={async () => {
-                          await api.delete(`/members/${m.id}`);
-                          void loadAll();
+                        aria-label={t('common.delete')}
+                        title={t('common.delete')}
+                        confirm={{
+                          title: t('set.memberDeleteTitle', { name: m.username }),
+                          description: t('set.memberDeleteDesc'),
+                          confirmText: t('common.delete'),
+                          destructive: true,
+                          typeToConfirm: m.username,
                         }}
+                        onClick={() => deleteMember(m)}
                       >
                         <Trash2 className="text-destructive" />
-                      </Button>
+                      </AsyncButton>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -553,16 +619,21 @@ export function SettingsPage() {
                         {formatTimestamp(tk.created_at)}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button
+                        <AsyncButton
                           variant="ghost"
                           size="icon-sm"
-                          onClick={async () => {
-                            await api.delete(`/tokens/${tk.id}`);
-                            void loadAll();
+                          aria-label={t('common.delete')}
+                          title={t('common.delete')}
+                          confirm={{
+                            title: t('set.tokenDeleteTitle', { name: tk.name }),
+                            description: t('set.tokenDeleteDesc'),
+                            confirmText: t('common.delete'),
+                            destructive: true,
                           }}
+                          onClick={() => deleteToken(tk)}
                         >
                           <Trash2 className="text-destructive" />
-                        </Button>
+                        </AsyncButton>
                       </TableCell>
                     </TableRow>
                   ))
@@ -602,17 +673,7 @@ export function SettingsPage() {
               <Button variant="outline" onClick={() => setNewMemberOpen(false)}>
                 {t('common.cancel')}
               </Button>
-              <Button
-                onClick={async () => {
-                  await api.post('/members', { username: mUser, password: mPass, role: mRole });
-                  setNewMemberOpen(false);
-                  setMUser('');
-                  setMPass('');
-                  void loadAll();
-                }}
-              >
-                {t('common.create')}
-              </Button>
+              <AsyncButton onClick={createMember}>{t('common.create')}</AsyncButton>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -632,21 +693,7 @@ export function SettingsPage() {
               <DialogTitle>{t('set.issueTokenTitle')}</DialogTitle>
             </DialogHeader>
             {rawToken ? (
-              <div className="space-y-3">
-                <Alert variant="success" className="p-3 font-mono break-all tabular-nums">
-                  <AlertDescription>{rawToken}</AlertDescription>
-                </Alert>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(rawToken);
-                    toast.success(t('common.copied'));
-                  }}
-                >
-                  <Copy />
-                  {t('common.copy')}
-                </Button>
-              </div>
+              <OneTimeSecret value={rawToken} />
             ) : (
               <div className="space-y-3">
                 <Input
@@ -664,21 +711,7 @@ export function SettingsPage() {
               <Button variant="outline" onClick={() => setNewTokenOpen(false)}>
                 {t('common.close')}
               </Button>
-              {!rawToken && (
-                <Button
-                  onClick={async () => {
-                    const res = await api.post<{ token: string }>('/tokens', {
-                      name: tName,
-                      scope: tScope,
-                    });
-                    setRawToken(res.token);
-                    setTName('');
-                    void loadAll();
-                  }}
-                >
-                  {t('common.create')}
-                </Button>
-              )}
+              {!rawToken && <AsyncButton onClick={createToken}>{t('common.create')}</AsyncButton>}
             </DialogFooter>
           </DialogContent>
         </Dialog>

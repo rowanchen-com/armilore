@@ -19,4 +19,8 @@ export default {
   'apps.actionSuccess': '操作成功',
   'apps.adminOnly': '僅限管理員操作',
   'apps.requiredFields': '請填寫必填參數: {fields}',
+  'apps.confirmTitle': '{action} {app}？',
+  'apps.confirmDestructive': '此操作可能無法復原。',
+  'apps.installTitle': '安裝 {app}？',
+  'apps.installDesc': '將在背景安裝 {app} v{version}。',
 } satisfies Messages<typeof source>;

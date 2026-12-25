@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Archive } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { Button } from '@/components/ui/button';
+import { AsyncButton } from '@/components/async-button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Table,
@@ -13,7 +13,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { formatBytes, formatTimestamp } from '@/lib/format';
 
 interface BackupFile {
@@ -31,10 +31,15 @@ export function BackupsPage() {
 
   const load = useCallback(
     () =>
-      api.get<{ dir: string; items: BackupFile[] }>('/backups').then((res) => {
-        setDir(res.dir);
-        setItems(res.items || []);
-      }),
+      api
+        .get<{ dir: string; items: BackupFile[] }>('/backups')
+        .then((res) => {
+          setDir(res.dir);
+          setItems(res.items || []);
+        })
+        .catch((err: unknown) => {
+          toast.error(errorMessage(err));
+        }),
     [],
   );
 
@@ -59,7 +64,7 @@ export function BackupsPage() {
         toast.success(t('common.success'));
       }
     } catch (e) {
-      toast.error(String(e));
+      toast.error(errorMessage(e));
     } finally {
       setWorking(false);
     }
@@ -73,10 +78,10 @@ export function BackupsPage() {
           <div className="mt-1 font-mono text-xs text-muted-foreground tabular-nums">{dir}</div>
           {verified && <code className="mt-2 block text-xs break-all">{verified}</code>}
         </div>
-        <Button disabled={working} onClick={() => void check()}>
+        <AsyncButton disabled={working} onClick={() => check()}>
           <Archive />
           {t('jobs.backup')}
-        </Button>
+        </AsyncButton>
       </CardHeader>
       <CardContent className="p-0">
         <Table>
@@ -98,14 +103,14 @@ export function BackupsPage() {
               items.map((item) => (
                 <TableRow key={item.name}>
                   <TableCell className="font-mono font-medium tabular-nums">
-                    <Button
+                    <AsyncButton
                       size="sm"
                       variant="ghost"
                       disabled={working}
-                      onClick={() => void check(item.name)}
+                      onClick={() => check(item.name)}
                     >
                       {t('jobs.check')}
-                    </Button>{' '}
+                    </AsyncButton>{' '}
                     {item.name}
                   </TableCell>
                   <TableCell className="font-mono tabular-nums">{formatBytes(item.size)}</TableCell>

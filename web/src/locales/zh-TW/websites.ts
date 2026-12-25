@@ -16,9 +16,7 @@ export default {
   'web.configStatus': '設定狀態',
   'web.apply': '套用設定',
   'web.applying': '套用中...',
-  'web.applied': '已套用',
   'web.applyError': '套用失敗',
-  'web.draft': '未套用',
   'web.applySuccess': '設定已套用',
   'web.savedApplyFailed': '網站已儲存，但套用設定失敗：',
   'web.toggleApplyFailed': '啟用狀態已切換，但套用設定失敗：',
@@ -41,4 +39,8 @@ export default {
   'web.certDomains': '網域 / IP（以逗號分隔）',
   'web.certPem': '憑證 PEM',
   'web.keyPem': '私鑰 PEM',
+  'web.deleteTitle': '刪除網站 {domain}？',
+  'web.deleteDesc': '將移除此網站的 Nginx 設定並重新載入 Nginx，網站目錄中的檔案會保留。',
+  'web.certDeleteTitle': '刪除憑證 {name}？',
+  'web.certDeleteDesc': '憑證及其私鑰將被刪除，且無法復原。',
 } satisfies Messages<typeof source>;

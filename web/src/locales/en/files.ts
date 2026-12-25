@@ -16,4 +16,12 @@ export default {
   'fs.size': 'Size',
   'fs.modified': 'Modified',
   'fs.namePlaceholder': 'folder-name',
+  'fs.deleteTitle': 'Delete {name}?',
+  'fs.deleteDesc': 'It moves to the recycle bin, where you can restore it.',
+  'fs.restoreTitle': 'Restore {name}?',
+  'fs.restoreDesc': 'It goes back to its original location.',
+  'fs.copyTitle': 'Save a copy of {name}?',
+  'fs.copyDesc':
+    'This version is saved as a new file next to the original. The original is not changed.',
+  'fs.discardConfirm': 'Discard',
 } satisfies Messages<typeof source>;

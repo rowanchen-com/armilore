@@ -35,4 +35,12 @@ export default {
   'common.connected': 'Connected',
   'common.disconnected': 'Disconnected',
   'common.reconnect': 'Reconnect',
+  'common.unknownError': 'Unknown error',
+  'common.copyFailed': 'Copy failed',
+  'common.copyManual': 'Copy failed. Select the text and copy it manually.',
+  'common.typeToConfirm': 'Type {text} to confirm',
+  'common.localeName': 'English',
+  'common.durationDays': '{count}d',
+  'common.durationHours': '{count}h',
+  'common.durationMinutes': '{count}m',
 } satisfies Messages<typeof source>;

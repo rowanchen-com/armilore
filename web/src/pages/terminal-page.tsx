@@ -10,6 +10,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useI18n } from '@/hooks/use-i18n';
 import { wsUrl } from '@/lib/api';
 
+/** xterm colors; the container behind the terminal uses the same background. */
+const TERMINAL_THEME = {
+  background: '#0d1117',
+  foreground: '#e6edf3',
+  cursor: '#2563eb',
+};
+
 export function TerminalPage() {
   const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -27,11 +34,7 @@ export function TerminalPage() {
       cursorBlink: true,
       fontSize: 13,
       fontFamily: "'Cascadia Mono', 'JetBrains Mono', Consolas, monospace",
-      theme: {
-        background: '#0d1117',
-        foreground: '#e6edf3',
-        cursor: '#2563eb',
-      },
+      theme: TERMINAL_THEME,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -84,7 +87,8 @@ export function TerminalPage() {
       <CardContent>
         <div
           ref={containerRef}
-          className="h-[calc(100vh-220px)] min-h-[420px] w-full overflow-hidden rounded-md bg-[#0d1117] p-2"
+          className="h-[calc(100vh-220px)] min-h-[420px] w-full overflow-hidden rounded-md p-2"
+          style={{ backgroundColor: TERMINAL_THEME.background }}
         />
       </CardContent>
     </Card>

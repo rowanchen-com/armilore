@@ -6,6 +6,7 @@ import { AdminOnly, GuestOnly, RequireAuth } from '@/components/route-guards';
 import { Toaster } from '@/components/ui/sonner';
 import { getBasePath } from '@/lib/api';
 import { AuthProvider } from '@/providers/auth-provider';
+import { ConfirmProvider } from '@/providers/confirm-provider';
 import { I18nProvider } from '@/providers/i18n-provider';
 import { ThemeProvider } from '@/providers/theme-provider';
 
@@ -86,8 +87,10 @@ export function App() {
     <ThemeProvider>
       <I18nProvider>
         <AuthProvider>
-          <Toaster position="top-right" richColors />
-          <AppRoutes />
+          <ConfirmProvider>
+            <Toaster position="top-right" richColors />
+            <AppRoutes />
+          </ConfirmProvider>
         </AuthProvider>
       </I18nProvider>
     </ThemeProvider>

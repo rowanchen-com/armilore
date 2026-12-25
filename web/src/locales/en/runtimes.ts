@@ -11,4 +11,7 @@ export default {
   'runtime.password': 'Password',
   'runtime.addRemoteDb': 'Add Remote Database',
   'runtime.connectionName': 'Connection name',
+  'runtime.deleteProfileTitle': 'Delete connection {name}?',
+  'runtime.deleteProfileDesc':
+    'Only the saved connection is removed. The database itself is not changed.',
 } satisfies Messages<typeof source>;

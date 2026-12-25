@@ -61,4 +61,14 @@ export default {
   'set.tokenName': '權杖名稱',
   'set.scopeRead': '唯讀',
   'set.scopeAdmin': '管理員',
+  'set.memberDeleteTitle': '刪除成員 {name}？',
+  'set.memberDeleteDesc': '此帳號及其 MCP 金鑰將被刪除，且無法復原。',
+  'set.tokenDeleteTitle': '刪除權杖 {name}？',
+  'set.tokenDeleteDesc': '使用此權杖的用戶端將立即失去存取權限。',
+  'set.regenCertTitle': '重新產生面板憑證？',
+  'set.regenCertDesc':
+    '目前的面板憑證（包括已上傳的自訂憑證）將被新的 20 年自簽憑證取代，重新啟動面板後生效。',
+  'set.regenCertConfirm': '重新產生',
+  'set.updateAvailable': '有新版本',
+  'set.latestVersion': '最新版本',
 } satisfies Messages<typeof source>;
