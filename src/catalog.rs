@@ -1,3 +1,9 @@
+//! App catalog: package manifests (`<catalog>/<id>/data.yml`) merged with the stored
+//! preferences and install state.
+
+pub mod actions;
+pub mod runner;
+
 use crate::db::Database;
 use anyhow::Result;
 use rusqlite::params;
@@ -51,7 +57,7 @@ pub struct ActionField {
     pub version_default: bool,
 }
 
-pub fn default_field_type() -> String {
+fn default_field_type() -> String {
     "text".to_string()
 }
 
@@ -133,6 +139,8 @@ impl CatalogService {
         None
     }
 
+    /// Every package with a readable manifest, sorted by saved position (unpositioned
+    /// last), then by name. Unreadable or invalid manifests are skipped.
     pub fn list_packages(&self) -> Result<Vec<AppPackage>> {
         let prefs = self.load_preferences()?;
         let states = self.load_states()?;
@@ -163,26 +171,29 @@ impl CatalogService {
 
             let mut versions = Vec::new();
             let versions_dir = path.join("versions");
-            if versions_dir.exists() {
-                if let Ok(v_entries) = fs::read_dir(&versions_dir) {
-                    for ve in v_entries.flatten() {
-                        if ve.path().is_dir() {
-                            if let Some(name) = ve.file_name().to_str() {
-                                versions.push(name.to_string());
-                            }
-                        }
+            if versions_dir.exists()
+                && let Ok(v_entries) = fs::read_dir(&versions_dir)
+            {
+                for ve in v_entries.flatten() {
+                    if ve.path().is_dir()
+                        && let Some(name) = ve.file_name().to_str()
+                    {
+                        versions.push(name.to_string());
                     }
                 }
             }
             versions.sort();
             versions.reverse();
 
-            let pref = prefs.get(&raw.id).cloned().unwrap_or_else(|| AppPreference {
-                package: raw.id.clone(),
-                home: false,
-                position: 0,
-                ignored_update: String::new(),
-            });
+            let pref = prefs
+                .get(&raw.id)
+                .cloned()
+                .unwrap_or_else(|| AppPreference {
+                    package: raw.id.clone(),
+                    home: false,
+                    position: 0,
+                    ignored_update: String::new(),
+                });
 
             let has_logo = self.logo_path(&raw.id).is_some();
             let stored = states.get(&raw.id).cloned().unwrap_or_default();
@@ -196,15 +207,27 @@ impl CatalogService {
                     raw.version
                 },
                 versions,
-                group: if raw.group.is_empty() { "system".into() } else { raw.group },
-                kind: if raw.kind.is_empty() { "native".into() } else { raw.kind },
+                group: if raw.group.is_empty() {
+                    "system".into()
+                } else {
+                    raw.group
+                },
+                kind: if raw.kind.is_empty() {
+                    "native".into()
+                } else {
+                    raw.kind
+                },
                 deployment: raw.deployment,
                 homepage: raw.homepage,
                 description: raw.description,
                 capabilities: raw.capabilities,
                 actions: raw.actions,
                 installed: stored.installed,
-                state: if stored.installed { "installed".to_string() } else { "not_installed".to_string() },
+                state: if stored.installed {
+                    "installed".to_string()
+                } else {
+                    "not_installed".to_string()
+                },
                 actual: stored.actual.clone(),
                 update: String::new(),
                 has_logo,
@@ -212,7 +235,6 @@ impl CatalogService {
             });
         }
 
-        // Stable custom ordering: positioned items ascending, unpositioned at end, fallback by name
         items.sort_by(|a, b| {
             let ap = a.preference.position;
             let bp = b.preference.position;
@@ -273,11 +295,18 @@ impl CatalogService {
         if !valid_app_id(package)
             || version.is_empty()
             || version.len() > 64
-            || !version.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
+            || !version
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
         {
             return None;
         }
-        let path = self.catalog_dir.join(package).join("versions").join(version).join("data.yml");
+        let path = self
+            .catalog_dir
+            .join(package)
+            .join("versions")
+            .join(version)
+            .join("data.yml");
         let raw = fs::read_to_string(path).ok()?;
         let value: serde_yaml::Value = serde_yaml::from_str(&raw).ok()?;
         value.get("release_tag")?.as_str().map(str::to_string)
@@ -285,9 +314,8 @@ impl CatalogService {
 
     fn load_preferences(&self) -> Result<HashMap<String, AppPreference>> {
         self.db.with_conn(|c| {
-            let mut stmt = c.prepare(
-                "SELECT package, home, position, ignored_update FROM app_preferences",
-            )?;
+            let mut stmt =
+                c.prepare("SELECT package, home, position, ignored_update FROM app_preferences")?;
             let rows = stmt.query_map([], |r| {
                 Ok(AppPreference {
                     package: r.get(0)?,
@@ -341,7 +369,7 @@ impl CatalogService {
     }
 }
 
-pub fn valid_app_id(id: &str) -> bool {
+fn valid_app_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 64
         && id

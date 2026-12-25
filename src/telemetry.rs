@@ -1,3 +1,6 @@
+//! Host telemetry: a background sampler that refreshes the host snapshot every 5 seconds,
+//! keeps 24 hours of metric samples in memory, and raises or resolves threshold alerts.
+
 use crate::db::Database;
 use chrono::Utc;
 use rusqlite::params;
@@ -170,7 +173,12 @@ impl TelemetryService {
                 };
 
                 let disk_pct = snap.disks.first().map(|d| d.percent).unwrap_or(0.0);
-                evaluate_alerts(&db, sample.cpu as f64, sample.memory as f64, disk_pct as f64);
+                evaluate_alerts(
+                    &db,
+                    sample.cpu as f64,
+                    sample.memory as f64,
+                    disk_pct as f64,
+                );
 
                 if let Ok(mut guard) = latest_ref.write() {
                     *guard = snap;
@@ -188,40 +196,43 @@ impl TelemetryService {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        self.latest.read().map(|g| g.clone()).unwrap_or_else(|_| Snapshot {
-            host: HostInfo {
-                hostname: "localhost".into(),
-                platform: std::env::consts::OS.into(),
-                platform_version: String::new(),
-                kernel_version: String::new(),
-                kernel_arch: std::env::consts::ARCH.into(),
-                uptime: 0,
-                procs: 0,
-                ips: vec![],
-            },
-            cpu: CpuDetail {
-                model_name: "CPU".into(),
-                cores: 1,
-                per_core: vec![],
-            },
-            memory: MemoryInfo {
-                total: 0,
-                used: 0,
-                available: 0,
-                cached: 0,
-                used_percent: 0.0,
-            },
-            swap: SwapInfo { total: 0, used: 0 },
-            load: LoadInfo {
-                load1: 0.0,
-                load5: 0.0,
-                load15: 0.0,
-            },
-            disks: vec![],
-            networks: vec![],
-            top_cpu: vec![],
-            top_memory: vec![],
-        })
+        self.latest
+            .read()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| Snapshot {
+                host: HostInfo {
+                    hostname: "localhost".into(),
+                    platform: std::env::consts::OS.into(),
+                    platform_version: String::new(),
+                    kernel_version: String::new(),
+                    kernel_arch: std::env::consts::ARCH.into(),
+                    uptime: 0,
+                    procs: 0,
+                    ips: vec![],
+                },
+                cpu: CpuDetail {
+                    model_name: "CPU".into(),
+                    cores: 1,
+                    per_core: vec![],
+                },
+                memory: MemoryInfo {
+                    total: 0,
+                    used: 0,
+                    available: 0,
+                    cached: 0,
+                    used_percent: 0.0,
+                },
+                swap: SwapInfo { total: 0, used: 0 },
+                load: LoadInfo {
+                    load1: 0.0,
+                    load5: 0.0,
+                    load15: 0.0,
+                },
+                disks: vec![],
+                networks: vec![],
+                top_cpu: vec![],
+                top_memory: vec![],
+            })
     }
 
     pub fn samples_for_range(&self, range: &str) -> Vec<MetricSample> {
@@ -246,11 +257,11 @@ impl TelemetryService {
 }
 
 fn total_net_rx(networks: &Networks) -> u64 {
-    networks.iter().map(|(_, n)| n.total_received()).sum()
+    networks.values().map(|n| n.total_received()).sum()
 }
 
 fn total_net_tx(networks: &Networks) -> u64 {
-    networks.iter().map(|(_, n)| n.total_transmitted()).sum()
+    networks.values().map(|n| n.total_transmitted()).sum()
 }
 
 fn build_snapshot(sys: &System, disks: &Disks, networks: &Networks) -> Snapshot {
@@ -270,7 +281,10 @@ fn build_snapshot(sys: &System, disks: &Disks, networks: &Networks) -> Snapshot 
         .map(|c| c.brand().trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "CPU".to_string());
-    let per_core = cpus.iter().map(|c| (c.cpu_usage() * 10.0).round() / 10.0).collect();
+    let per_core = cpus
+        .iter()
+        .map(|c| (c.cpu_usage() * 10.0).round() / 10.0)
+        .collect();
 
     let disk_items: Vec<DiskItem> = disks
         .iter()
@@ -302,10 +316,12 @@ fn build_snapshot(sys: &System, disks: &Disks, networks: &Networks) -> Snapshot 
                 .map(|ip| ip.addr.to_string())
                 .collect();
             for a in &addrs {
-                if !a.starts_with("127.") && !a.starts_with("::1") && !a.starts_with("fe80:") {
-                    if !ips.contains(a) {
-                        ips.push(a.clone());
-                    }
+                if !a.starts_with("127.")
+                    && !a.starts_with("::1")
+                    && !a.starts_with("fe80:")
+                    && !ips.contains(a)
+                {
+                    ips.push(a.clone());
                 }
             }
             NetworkInfo {
@@ -329,10 +345,14 @@ fn build_snapshot(sys: &System, disks: &Disks, networks: &Networks) -> Snapshot 
         })
         .collect();
 
-    procs.sort_by(|a, b| b.cpu.partial_cmp(&a.cpu).unwrap_or(std::cmp::Ordering::Equal));
+    procs.sort_by(|a, b| {
+        b.cpu
+            .partial_cmp(&a.cpu)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     let top_cpu = procs.iter().take(6).cloned().collect();
 
-    procs.sort_by(|a, b| b.rss.cmp(&a.rss));
+    procs.sort_by_key(|p| std::cmp::Reverse(p.rss));
     let top_memory = procs.iter().take(6).cloned().collect();
 
     Snapshot {

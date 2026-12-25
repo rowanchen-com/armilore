@@ -1,9 +1,12 @@
-use crate::store::{ActionSpec, AppPackage};
-use anyhow::{bail, ensure, Result};
+//! Validation of the parameters a client submits for a catalog action, and their mapping
+//! to `ARG_*` environment variables and stdin.
+
+use crate::catalog::{ActionSpec, AppPackage};
+use anyhow::{Result, bail, ensure};
 use std::collections::BTreeMap;
 
-pub const MAX_PARAM_BYTES: usize = 32 * 1024;
-pub const MAX_PARAM_LEN: usize = 4096;
+const MAX_PARAM_BYTES: usize = 32 * 1024;
+const MAX_PARAM_LEN: usize = 4096;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PreparedAction {
@@ -62,10 +65,10 @@ pub fn prepare_action(
         );
 
         let mut value = params.get(&field.key).cloned().unwrap_or_default();
-        if value.is_empty() {
-            if let Some(default) = &field.default {
-                value = default.clone();
-            }
+        if value.is_empty()
+            && let Some(default) = &field.default
+        {
+            value = default.clone();
         }
         if value.is_empty() && field.required && field.version_default {
             value = package
@@ -153,7 +156,7 @@ pub fn prepare_action(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::{ActionField, AppPreference};
+    use crate::catalog::{ActionField, AppPreference};
     use std::collections::HashMap;
 
     fn package() -> AppPackage {
@@ -223,7 +226,10 @@ mod tests {
             ("password".to_string(), "long-password-123".to_string()),
         ]);
         let prepared = prepare_action(&package(), &action, &params).unwrap();
-        assert_eq!(prepared.env.get("ARG_USER").map(String::as_str), Some("alice"));
+        assert_eq!(
+            prepared.env.get("ARG_USER").map(String::as_str),
+            Some("alice")
+        );
         assert!(!prepared.env.contains_key("ARG_PASSWORD"));
         assert_eq!(prepared.stdin.as_deref(), Some("long-password-123\n"));
         assert_eq!(prepared.installed_hint, None);
@@ -247,8 +253,14 @@ mod tests {
         action.fields.extend([tag, port]);
 
         let prepared = prepare_action(&package(), &action, &BTreeMap::new()).unwrap();
-        assert_eq!(prepared.env.get("ARG_TAG").map(String::as_str), Some("0.6.83"));
-        assert_eq!(prepared.env.get("ARG_PORT").map(String::as_str), Some("4224"));
+        assert_eq!(
+            prepared.env.get("ARG_TAG").map(String::as_str),
+            Some("0.6.83")
+        );
+        assert_eq!(
+            prepared.env.get("ARG_PORT").map(String::as_str),
+            Some("4224")
+        );
         assert_eq!(prepared.selected_version, "0.6.83");
         assert_eq!(prepared.installed_hint, Some(true));
     }

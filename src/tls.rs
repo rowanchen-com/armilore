@@ -1,10 +1,28 @@
+//! Panel TLS: the rustls crypto provider, self-signed certificate generation and the panel
+//! certificate files.
+
+use crate::auth::sha256_hex;
 use anyhow::Result;
 use chrono::{Duration, Utc};
 use rcgen::{CertificateParams, DistinguishedName, DnType, KeyPair, SanType};
-use sha2::{Digest, Sha256};
+use rustls::crypto::{CryptoProvider, aws_lc_rs};
 use std::fs;
 use std::net::IpAddr;
 use std::path::Path;
+
+/// aws-lc-rs, restricted to the key-exchange groups of the deprecated *ring* provider it
+/// replaced (same order), so handshakes are unchanged. The cipher suites already match.
+/// Dropping the `kx_groups` override would also offer post-quantum X25519MLKEM768.
+pub fn crypto_provider() -> CryptoProvider {
+    CryptoProvider {
+        kx_groups: vec![
+            aws_lc_rs::kx_group::SECP384R1,
+            aws_lc_rs::kx_group::X25519,
+            aws_lc_rs::kx_group::SECP256R1,
+        ],
+        ..aws_lc_rs::default_provider()
+    }
+}
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct GeneratedCert {
@@ -59,8 +77,7 @@ pub fn generate_self_signed_20y(hosts: &[String]) -> Result<GeneratedCert> {
     let cert = params.self_signed(&key_pair)?;
     let cert_pem = cert.pem();
     let key_pem = key_pair.serialize_pem();
-    let der = cert.der();
-    let fingerprint = hex::encode(Sha256::digest(der.as_ref()));
+    let fingerprint = sha256_hex(cert.der());
 
     Ok(GeneratedCert {
         cert_pem,
@@ -71,11 +88,17 @@ pub fn generate_self_signed_20y(hosts: &[String]) -> Result<GeneratedCert> {
     })
 }
 
-pub fn ensure_panel_cert(cert_path: &Path, key_path: &Path, hosts: &[String]) -> Result<GeneratedCert> {
+/// Loads the panel certificate, generating and writing a self-signed one if either file is
+/// missing.
+pub fn ensure_panel_cert(
+    cert_path: &Path,
+    key_path: &Path,
+    hosts: &[String],
+) -> Result<GeneratedCert> {
     if cert_path.exists() && key_path.exists() {
         let cert_pem = fs::read_to_string(cert_path)?;
         let key_pem = fs::read_to_string(key_path)?;
-        let fingerprint = hex::encode(Sha256::digest(cert_pem.as_bytes()));
+        let fingerprint = sha256_hex(&cert_pem);
         return Ok(GeneratedCert {
             cert_pem,
             key_pem,
@@ -85,10 +108,20 @@ pub fn ensure_panel_cert(cert_path: &Path, key_path: &Path, hosts: &[String]) ->
         });
     }
     let generated = generate_self_signed_20y(hosts)?;
-    if let Some(p) = cert_path.parent() {
-        fs::create_dir_all(p)?;
-    }
-    fs::write(cert_path, &generated.cert_pem)?;
-    fs::write(key_path, &generated.key_pem)?;
+    write_pem_pair(cert_path, key_path, &generated.cert_pem, &generated.key_pem)?;
     Ok(generated)
+}
+
+/// Writes a certificate and its key, creating the certificate's directory first.
+pub fn write_pem_pair(
+    cert_path: &Path,
+    key_path: &Path,
+    cert_pem: &str,
+    key_pem: &str,
+) -> std::io::Result<()> {
+    if let Some(dir) = cert_path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    fs::write(cert_path, cert_pem)?;
+    fs::write(key_path, key_pem)
 }

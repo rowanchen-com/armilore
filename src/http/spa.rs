@@ -1,4 +1,9 @@
+//! The React SPA, embedded from `web/dist` at build time. Unknown paths get `index.html`
+//! with a `<base href="/{entrance}/">`, so client-side routes work under the entrance.
+
+use crate::state::AppState;
 use axum::body::Body;
+use axum::extract::{Path, State};
 use axum::http::{HeaderValue, Response, StatusCode, header};
 use rust_embed::Embed;
 
@@ -6,11 +11,26 @@ use rust_embed::Embed;
 #[folder = "web/dist"]
 struct WebAssets;
 
-pub fn serve_spa(entrance: &str, rel_path: &str) -> Response<Body> {
+pub async fn root(State(state): State<AppState>) -> Response<Body> {
+    serve_spa(&state.entrance(), "")
+}
+
+pub async fn catchall(
+    State(state): State<AppState>,
+    Path((_entrance, path)): Path<(String, String)>,
+) -> Response<Body> {
+    serve_spa(&state.entrance(), &path)
+}
+
+fn serve_spa(entrance: &str, rel_path: &str) -> Response<Body> {
     let trimmed = rel_path.trim_start_matches('/');
 
-    // Strict 404 for missing static assets so browser never parses HTML as JS/CSS
-    if trimmed.starts_with("assets/") || trimmed.ends_with(".js") || trimmed.ends_with(".css") || trimmed.ends_with(".map") {
+    // Strict 404 for missing static assets so the browser never parses HTML as JS or CSS.
+    if trimmed.starts_with("assets/")
+        || trimmed.ends_with(".js")
+        || trimmed.ends_with(".css")
+        || trimmed.ends_with(".map")
+    {
         return match WebAssets::get(trimmed) {
             Some(file) => asset_response(trimmed, file.data.into_owned()),
             None => Response::builder()
@@ -20,13 +40,12 @@ pub fn serve_spa(entrance: &str, rel_path: &str) -> Response<Body> {
         };
     }
 
-    if !trimmed.is_empty() {
-        if let Some(file) = WebAssets::get(trimmed) {
-            return asset_response(trimmed, file.data.into_owned());
-        }
+    if !trimmed.is_empty()
+        && let Some(file) = WebAssets::get(trimmed)
+    {
+        return asset_response(trimmed, file.data.into_owned());
     }
 
-    // SPA fallback: inject dynamic <base href="/{entrance}/"> for clean History API URLs
     match WebAssets::get("index.html") {
         Some(file) => {
             let html = String::from_utf8_lossy(file.data.as_ref());
@@ -50,6 +69,7 @@ pub fn serve_spa(entrance: &str, rel_path: &str) -> Response<Body> {
     }
 }
 
+/// Hashed files under `assets/` are cached for a year; other files for an hour.
 fn asset_response(path: &str, bytes: Vec<u8>) -> Response<Body> {
     let mime = mime_guess::from_path(path).first_or_octet_stream();
     let cache = if path.starts_with("assets/") {
@@ -61,7 +81,8 @@ fn asset_response(path: &str, bytes: Vec<u8>) -> Response<Body> {
         .status(StatusCode::OK)
         .header(
             header::CONTENT_TYPE,
-            HeaderValue::from_str(mime.as_ref()).unwrap_or(HeaderValue::from_static("application/octet-stream")),
+            HeaderValue::from_str(mime.as_ref())
+                .unwrap_or(HeaderValue::from_static("application/octet-stream")),
         )
         .header(header::CACHE_CONTROL, cache)
         .body(Body::from(bytes))

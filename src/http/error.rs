@@ -1,14 +1,8 @@
-pub mod apps;
-pub mod files;
-pub mod auth;
-pub mod monitor;
-pub mod ops;
-pub mod websites;
+//! The API error type and the success envelope. Every JSON response is either
+//! `{"ok": true, "data": ...}` or `{"ok": false, "error": "..."}` with a real status code.
 
-use crate::auth::{AuthUser, authenticate_request};
-use crate::state::AppState;
 use axum::Json;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 
@@ -56,6 +50,7 @@ impl ApiError {
     }
 }
 
+/// Unexpected failures become a 500 carrying the error's message.
 impl From<anyhow::Error> for ApiError {
     fn from(value: anyhow::Error) -> Self {
         Self::internal(value.to_string())
@@ -80,36 +75,5 @@ pub fn ok_json<T: serde::Serialize>(data: T) -> ApiResult {
 }
 
 pub fn ok_value(data: Value) -> ApiResult {
-    Ok((StatusCode::OK, Json(json!({ "ok": true, "data": data }))).into_response())
-}
-
-pub fn require_auth(state: &AppState, headers: &HeaderMap) -> Result<AuthUser, ApiError> {
-    authenticate_request(&state.db, headers)
-        .ok_or_else(|| ApiError::unauthorized("authentication required"))
-}
-
-pub fn require_admin(state: &AppState, headers: &HeaderMap) -> Result<AuthUser, ApiError> {
-    let user = require_auth(state, headers)?;
-    if !user.is_admin() {
-        return Err(ApiError::forbidden("administrator role required"));
-    }
-    Ok(user)
-}
-
-pub fn client_ip(headers: &HeaderMap) -> String {
-    if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
-        if let Some(first) = xff.split(',').next() {
-            let trimmed = first.trim();
-            if !trimmed.is_empty() {
-                return trimmed.to_string();
-            }
-        }
-    }
-    if let Some(real) = headers.get("x-real-ip").and_then(|v| v.to_str().ok()) {
-        let trimmed = real.trim();
-        if !trimmed.is_empty() {
-            return trimmed.to_string();
-        }
-    }
-    "127.0.0.1".to_string()
+    ok_json(data)
 }

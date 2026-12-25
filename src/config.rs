@@ -1,24 +1,25 @@
+//! Data-root layout, the panel configuration file and small shared helpers.
+
 use anyhow::Result;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Directories under the data root (`/opt/armilore` in production).
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
 pub struct Layout {
     pub root: PathBuf,
-    pub panel_dir: PathBuf,
-    pub bin_dir: PathBuf,
-    pub conf_dir: PathBuf,
+    conf_dir: PathBuf,
     pub data_dir: PathBuf,
-    pub cert_dir: PathBuf,
-    pub logs_dir: PathBuf,
-    pub tmp_dir: PathBuf,
-    pub apps_dir: PathBuf,
-    pub docker_dir: PathBuf,
+    cert_dir: PathBuf,
+    logs_dir: PathBuf,
+    tmp_dir: PathBuf,
+    apps_dir: PathBuf,
+    docker_dir: PathBuf,
     pub sites_dir: PathBuf,
     pub backup_dir: PathBuf,
 }
@@ -28,7 +29,6 @@ impl Layout {
         let root = root.as_ref().to_path_buf();
         let panel_dir = root.join("panel");
         Self {
-            bin_dir: panel_dir.join("bin"),
             conf_dir: panel_dir.join("conf"),
             data_dir: panel_dir.join("data"),
             cert_dir: panel_dir.join("cert"),
@@ -38,11 +38,11 @@ impl Layout {
             docker_dir: root.join("docker"),
             sites_dir: root.join("sites"),
             backup_dir: root.join("backup"),
-            panel_dir,
             root,
         }
     }
 
+    /// Creates every directory. On Unix the ones holding secrets are made owner-only.
     pub fn ensure_dirs(&self) -> Result<()> {
         for dir in [
             &self.conf_dir,
@@ -56,10 +56,19 @@ impl Layout {
             &self.backup_dir,
         ] {
             fs::create_dir_all(dir)?;
-            #[cfg(unix)] if dir==&self.data_dir || dir==&self.cert_dir || dir==&self.conf_dir || dir==&self.backup_dir || dir==&self.tmp_dir {
+            #[cfg(unix)]
+            if dir == &self.data_dir
+                || dir == &self.cert_dir
+                || dir == &self.conf_dir
+                || dir == &self.backup_dir
+                || dir == &self.tmp_dir
+            {
                 use std::os::unix::fs::PermissionsExt;
-                anyhow::ensure!(fs::symlink_metadata(dir)?.is_dir(),"expected private directory");
-                fs::set_permissions(dir,fs::Permissions::from_mode(0o700))?;
+                anyhow::ensure!(
+                    fs::symlink_metadata(dir)?.is_dir(),
+                    "expected private directory"
+                );
+                fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
             }
         }
         Ok(())
@@ -71,6 +80,11 @@ impl Layout {
 
     pub fn config_path(&self) -> PathBuf {
         self.conf_dir.join("panel.json")
+    }
+
+    /// Generated first-admin credentials, removed once the password is changed.
+    pub fn initial_login_path(&self) -> PathBuf {
+        self.conf_dir.join("initial-login.txt")
     }
 
     pub fn panel_cert_path(&self) -> PathBuf {
@@ -120,30 +134,37 @@ impl PanelConfig {
         Ok(cfg)
     }
 
+    /// Writes the file atomically: a new owner-only temp file, fsync, then rename.
     pub fn save(&self, path: &Path) -> Result<()> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
         let data = serde_json::to_string_pretty(self)?;
-        use std::io::Write;
-        let temp=path.with_file_name(format!(".panel-{}",random_alnum(16)));
-        let mut opts=fs::OpenOptions::new();
+        let temp = path.with_file_name(format!(".panel-{}", random_alnum(16)));
+        let mut opts = fs::OpenOptions::new();
         opts.create_new(true).write(true);
-        #[cfg(unix)] { use std::os::unix::fs::OpenOptionsExt; opts.mode(0o600); }
-        let mut f=opts.open(&temp)?;
-        let res=(||->Result<()>{
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut f = opts.open(&temp)?;
+        let res = (|| -> Result<()> {
             f.write_all(data.as_bytes())?;
             f.sync_all()?;
             drop(f);
-            fs::rename(&temp,path)?;
+            fs::rename(&temp, path)?;
             Ok(())
         })();
-        if res.is_err(){let _=fs::remove_file(&temp);}
+        if res.is_err() {
+            let _ = fs::remove_file(&temp);
+        }
         res?;
         Ok(())
     }
 }
 
+/// Keeps only `[A-Za-z0-9_-]`, falling back to `armilore` when nothing is left.
 pub fn sanitize_entrance(raw: &str) -> String {
     let cleaned: String = raw
         .trim()
@@ -158,6 +179,7 @@ pub fn sanitize_entrance(raw: &str) -> String {
     }
 }
 
+/// Random string from an alphabet without look-alike characters (no 0/O, 1/l/I).
 pub fn random_alnum(len: usize) -> String {
     const CHARSET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
     let mut rng = rand::thread_rng();
@@ -166,6 +188,8 @@ pub fn random_alnum(len: usize) -> String {
         .collect()
 }
 
+/// Catalog directory: `--catalog`, else `apps/catalog` under the data root, else a sibling
+/// `armilore-appstore/apps` checkout for development, else `apps/catalog` again.
 pub fn discover_catalog_dir(layout: &Layout, explicit: Option<&Path>) -> PathBuf {
     if let Some(p) = explicit {
         return p.to_path_buf();
@@ -174,15 +198,12 @@ pub fn discover_catalog_dir(layout: &Layout, explicit: Option<&Path>) -> PathBuf
     if prod.exists() {
         return prod;
     }
-    if let Ok(cwd) = std::env::current_dir() {
-        let sibling = cwd
-            .parent()
-            .map(|p| p.join("armilore-appstore").join("apps"));
-        if let Some(s) = sibling {
-            if s.exists() {
-                return s;
-            }
-        }
+    let sibling = std::env::current_dir().ok().and_then(|cwd| {
+        cwd.parent()
+            .map(|p| p.join("armilore-appstore").join("apps"))
+    });
+    match sibling {
+        Some(dir) if dir.exists() => dir,
+        _ => prod,
     }
-    prod
 }

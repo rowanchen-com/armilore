@@ -1,4 +1,8 @@
-use crate::handlers::{ApiError, ApiResult, client_ip, ok_json, ok_value, require_admin, require_auth};
+//! Dashboard overview, host metrics, alert thresholds and events, the dashboard memo, and
+//! process termination.
+
+use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
+use crate::http::extract::{AdminUser, AuthUser, client_ip};
 use crate::state::AppState;
 use axum::Json;
 use axum::extract::{Query, State};
@@ -10,7 +14,7 @@ use serde_json::json;
 #[derive(Deserialize)]
 pub struct RangeQuery {
     #[serde(default = "default_range")]
-    pub range: String,
+    range: String,
 }
 
 fn default_range() -> String {
@@ -19,46 +23,52 @@ fn default_range() -> String {
 
 pub async fn overview(
     State(state): State<AppState>,
-    headers: HeaderMap,
     Query(q): Query<RangeQuery>,
+    _: AuthUser,
 ) -> ApiResult {
-    let _user = require_auth(&state, &headers)?;
     let snap = state.telemetry.snapshot();
     let history = state.telemetry.samples_for_range(&q.range);
     let packages = state.catalog.list_packages().unwrap_or_default();
 
     let installed_apps: Vec<_> = packages.iter().filter(|p| p.installed).collect();
-    // Strictly show ONLY installed apps with preference.home === true on Dashboard Quick Apps
+    // Quick apps are only installed apps pinned to the dashboard.
     let quick_apps: Vec<_> = packages
         .iter()
         .filter(|p| p.installed && p.preference.home)
         .cloned()
         .collect();
 
-    let (website_count, schedule_count, recent_tasks, db_profile_count) = state.db.with_conn(|c| {
-        let sites: i64 = c.query_row("SELECT COUNT(*) FROM websites", [], |r| r.get(0)).unwrap_or(0);
-        let scheds: i64 = c.query_row("SELECT COUNT(*) FROM schedules", [], |r| r.get(0)).unwrap_or(0);
-        let dbs: i64 = c.query_row("SELECT COUNT(*) FROM database_profiles", [], |r| r.get(0)).unwrap_or(0);
-        let mut stmt = c.prepare(
-            "SELECT id, package, action, target, status, created_at, finished_at
+    let (website_count, schedule_count, recent_tasks, db_profile_count) =
+        state.db.with_conn(|c| {
+            let sites: i64 = c
+                .query_row("SELECT COUNT(*) FROM websites", [], |r| r.get(0))
+                .unwrap_or(0);
+            let scheds: i64 = c
+                .query_row("SELECT COUNT(*) FROM schedules", [], |r| r.get(0))
+                .unwrap_or(0);
+            let dbs: i64 = c
+                .query_row("SELECT COUNT(*) FROM database_profiles", [], |r| r.get(0))
+                .unwrap_or(0);
+            let mut stmt = c.prepare(
+                "SELECT id, package, action, target, status, created_at, finished_at
              FROM tasks ORDER BY id DESC LIMIT 6",
-        )?;
-        let tasks: Vec<serde_json::Value> = stmt
-            .query_map([], |r| {
-                Ok(json!({
-                    "id": r.get::<_, i64>(0)?,
-                    "package": r.get::<_, String>(1)?,
-                    "action": r.get::<_, String>(2)?,
-                    "target": r.get::<_, String>(3)?,
-                    "status": r.get::<_, String>(4)?,
-                    "created_at": r.get::<_, i64>(5)?,
-                    "finished_at": r.get::<_, Option<i64>>(6)?
-                }))
-            })?
-            .flatten()
-            .collect();
-        Ok((sites, scheds, tasks, dbs))
-    })?;
+            )?;
+            let tasks: Vec<serde_json::Value> = stmt
+                .query_map([], |r| {
+                    Ok(json!({
+                        "id": r.get::<_, i64>(0)?,
+                        "package": r.get::<_, String>(1)?,
+                        "action": r.get::<_, String>(2)?,
+                        "target": r.get::<_, String>(3)?,
+                        "status": r.get::<_, String>(4)?,
+                        "created_at": r.get::<_, i64>(5)?,
+                        "finished_at": r.get::<_, Option<i64>>(6)?
+                    }))
+                })?
+                .flatten()
+                .collect();
+            Ok((sites, scheds, tasks, dbs))
+        })?;
 
     let memo = state.db.get_setting("dashboard_memo")?.unwrap_or_default();
 
@@ -82,15 +92,15 @@ pub async fn overview(
 
 #[derive(Serialize, Deserialize)]
 pub struct AlertRule {
-    pub metric: String,
-    pub threshold: f64,
-    pub enabled: bool,
+    metric: String,
+    threshold: f64,
+    enabled: bool,
 }
 
-pub async fn get_thresholds(State(state): State<AppState>, headers: HeaderMap) -> ApiResult {
-    let _user = require_auth(&state, &headers)?;
+pub async fn get_thresholds(State(state): State<AppState>, _: AuthUser) -> ApiResult {
     let rules = state.db.with_conn(|c| {
-        let mut stmt = c.prepare("SELECT metric, threshold, enabled FROM alert_rules ORDER BY metric")?;
+        let mut stmt =
+            c.prepare("SELECT metric, threshold, enabled FROM alert_rules ORDER BY metric")?;
         let rows = stmt.query_map([], |r| {
             Ok(AlertRule {
                 metric: r.get(0)?,
@@ -105,15 +115,16 @@ pub async fn get_thresholds(State(state): State<AppState>, headers: HeaderMap) -
 
 #[derive(Deserialize)]
 pub struct UpdateThresholdsRequest {
-    pub rules: Vec<AlertRule>,
+    rules: Vec<AlertRule>,
 }
 
+/// Unknown metrics are skipped; thresholds are clamped to 10–99 %.
 pub async fn update_thresholds(
     State(state): State<AppState>,
+    AdminUser(user): AdminUser,
     headers: HeaderMap,
     Json(req): Json<UpdateThresholdsRequest>,
 ) -> ApiResult {
-    let user = require_admin(&state, &headers)?;
     state.db.with_conn(|c| {
         for r in &req.rules {
             if !matches!(r.metric.as_str(), "cpu" | "memory" | "disk") {
@@ -128,12 +139,18 @@ pub async fn update_thresholds(
         }
         Ok(())
     })?;
-    state.db.log_operation("monitor", "thresholds", "alert_rules", &user.username, &client_ip(&headers), "success");
+    state.db.log_operation(
+        "monitor",
+        "thresholds",
+        "alert_rules",
+        &user.username,
+        &client_ip(&headers),
+        "success",
+    );
     ok_value(json!({ "saved": true }))
 }
 
-pub async fn list_alerts(State(state): State<AppState>, headers: HeaderMap) -> ApiResult {
-    let _user = require_auth(&state, &headers)?;
+pub async fn list_alerts(State(state): State<AppState>, _: AuthUser) -> ApiResult {
     let events = state.db.with_conn(|c| {
         let mut stmt = c.prepare(
             "SELECT id, metric, value, threshold, raised_at, resolved_at
@@ -156,47 +173,55 @@ pub async fn list_alerts(State(state): State<AppState>, headers: HeaderMap) -> A
 
 #[derive(Deserialize)]
 pub struct SaveMemoRequest {
-    pub memo: String,
+    memo: String,
 }
 
 pub async fn save_memo(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    _: AdminUser,
     Json(req): Json<SaveMemoRequest>,
 ) -> ApiResult {
-    let _user = require_admin(&state, &headers)?;
     state.db.set_setting("dashboard_memo", &req.memo)?;
     ok_value(json!({ "saved": true }))
 }
 
-pub async fn system_info(State(state): State<AppState>, headers: HeaderMap) -> ApiResult {
-    let _user = require_auth(&state, &headers)?;
+pub async fn system_info(State(state): State<AppState>, _: AuthUser) -> ApiResult {
     let snap = state.telemetry.snapshot();
     ok_json(snap)
 }
 
 #[derive(Deserialize)]
 pub struct KillProcessRequest {
-    pub pid: u32,
+    pid: u32,
 }
 
+/// Needs full host access; refuses PID 0, PID 1 and the panel itself.
 pub async fn kill_process(
     State(state): State<AppState>,
+    AdminUser(user): AdminUser,
     headers: HeaderMap,
     Json(req): Json<KillProcessRequest>,
 ) -> ApiResult {
-    let user = require_admin(&state, &headers)?;
-    if !state.full_host_access||req.pid==std::process::id()||req.pid <= 1 {
-        return Err(ApiError::bad_request("refusing to terminate system process"));
+    if !state.full_host_access || req.pid == std::process::id() || req.pid <= 1 {
+        return Err(ApiError::bad_request(
+            "refusing to terminate system process",
+        ));
     }
     let mut sys = sysinfo::System::new_all();
     sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
     let pid = sysinfo::Pid::from_u32(req.pid);
-    if let Some(proc_ref) = sys.process(pid) {
-        if proc_ref.kill() {
-            state.db.log_operation("system", "kill_process", &req.pid.to_string(), &user.username, &client_ip(&headers), "success");
-            return ok_value(json!({ "killed": true, "pid": req.pid }));
-        }
+    if sys.process(pid).is_some_and(|process| process.kill()) {
+        state.db.log_operation(
+            "system",
+            "kill_process",
+            &req.pid.to_string(),
+            &user.username,
+            &client_ip(&headers),
+            "success",
+        );
+        return ok_value(json!({ "killed": true, "pid": req.pid }));
     }
-    Err(ApiError::not_found("process not found or permission denied"))
+    Err(ApiError::not_found(
+        "process not found or permission denied",
+    ))
 }
