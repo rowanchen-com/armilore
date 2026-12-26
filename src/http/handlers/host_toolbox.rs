@@ -1524,18 +1524,26 @@ pub async fn list_daemons(State(state): State<AppState>, _: AdminUser) -> ApiRes
             } else {
                 "stopped"
             };
+            let memory_limit_mb = ["MemoryMax=", "MemoryLimit="].into_iter().find_map(|key| {
+                let value = extract(key);
+                if let Some(mb) = value.strip_suffix('M') {
+                    mb.parse::<u64>().ok()
+                } else if let Some(gb) = value.strip_suffix('G') {
+                    gb.parse::<u64>().ok()?.checked_mul(1024)
+                } else {
+                    value
+                        .parse::<u64>()
+                        .ok()
+                        .map(|bytes| bytes.div_ceil(1 << 20))
+                }
+            });
             items.push(json!({
                 "name": rest,
                 "unit": fname,
-                "revision":crate::auth::sha256_hex(&raw),
+                "revision": crate::auth::sha256_hex(&raw),
                 "description": extract("Description="),
                 "exec_start": extract("ExecStart="),
-                "memory_limit_mb": ["MemoryMax=","MemoryLimit="].iter().find_map(|key|{
-                    let v=extract(key);
-                    if let Some(m)=v.strip_suffix('M'){m.parse::<u64>().ok()}
-                    else if let Some(g)=v.strip_suffix('G'){g.parse::<u64>().ok()?.checked_mul(1024)}
-                    else {v.parse::<u64>().ok().map(|b|b.div_ceil(1048576))}
-                }),
+                "memory_limit_mb": memory_limit_mb,
                 "restart_max": extract("StartLimitBurst=").parse::<u32>().ok(),
                 "working_dir": extract("WorkingDirectory="),
                 "user": extract("User="),
