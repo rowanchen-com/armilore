@@ -69,15 +69,13 @@ jobs:
     steps:
       - name: Install Debian 11 build toolchain (glibc 2.31 baseline)
         run: |
-          if ! apt-get update -qq 2>/dev/null; then
-            printf '%s\n' \
-              'deb http://archive.debian.org/debian bullseye main contrib non-free' \
-              'deb http://archive.debian.org/debian-security bullseye-security main contrib non-free' \
-              >/etc/apt/sources.list
-            rm -f /etc/apt/sources.list.d/*
-            printf 'Acquire::Check-Valid-Until "false";\n' >/etc/apt/apt.conf.d/99no-check-valid-until
-            apt-get update -qq
-          fi
+          printf '%s\n' \
+            'deb http://archive.debian.org/debian bullseye main contrib non-free' \
+            'deb http://archive.debian.org/debian-security bullseye-security main contrib non-free' \
+            >/etc/apt/sources.list
+          rm -f /etc/apt/sources.list.d/*
+          printf 'Acquire::Check-Valid-Until "false";\n' >/etc/apt/apt.conf.d/99no-check-valid-until
+          apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
             ca-certificates curl git build-essential cmake pkg-config binutils
 

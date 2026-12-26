@@ -5,7 +5,7 @@
 use crate::files::{self, EditRequest, MAX_UPLOAD_BYTES, parse_octal_mode};
 use crate::net_http::{self, HttpRequest};
 use crate::state::AppState;
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use chrono::Utc;
 use rusqlite::params;
 use serde_json::{Value, json};
@@ -338,7 +338,7 @@ pub fn apply_ownership(
     #[cfg(not(unix))]
     {
         let _ = (parsed_mode, recursive, &target);
-        bail!("chmod/chown is supported on Linux hosts only");
+        anyhow::bail!("chmod/chown is supported on Linux hosts only");
     }
 
     #[allow(unreachable_code)]

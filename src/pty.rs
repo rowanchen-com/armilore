@@ -137,7 +137,7 @@ fn spawn_exec(
             .open(format!("/dev/pts/{num}"))?
     };
     resize(&master, cols, rows)?;
-    let master = AsyncFd::new(master)?;
+    let master = AsyncFd::register(master)?;
     let mut cmd = match target {
         Target::Container(name, shell) => {
             if !valid_name(name) || allowed_shell(shell).is_none() {
