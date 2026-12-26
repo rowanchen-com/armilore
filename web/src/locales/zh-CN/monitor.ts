@@ -14,4 +14,8 @@ export default {
   'mon.raisedAt': '触发时间',
   'mon.resolved': '已恢复',
   'mon.firing': '告警中',
+  'mon.killProcess': '结束进程',
+  'mon.killTitle': '结束进程 {name} (PID {pid})？',
+  'mon.killDesc': '仅在 Linux 生产主机生效；系统关键进程与面板自身受保护无法终止。',
+  'mon.killed': '已向进程 PID {pid} 发送终止信号',
 } satisfies Record<string, string>;

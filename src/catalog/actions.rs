@@ -1,9 +1,122 @@
 //! Validation of the parameters a client submits for a catalog action, and their mapping
 //! to `ARG_*` environment variables and stdin.
 
-use crate::catalog::{ActionSpec, AppPackage};
+use crate::catalog::{ActionSpec, AppPackage, ContainerAdvancedConfig};
 use anyhow::{Result, bail, ensure};
 use std::collections::BTreeMap;
+
+/// Validates 1Panel-style container advanced settings and maps them to `ARMILORE_*`
+/// environment variables consumed by `apps/shared/scripts/container.sh`.
+pub fn prepare_container_advanced(
+    cfg: &ContainerAdvancedConfig,
+    max_cpu_cores: f64,
+    max_memory_mb: f64,
+) -> Result<BTreeMap<String, String>> {
+    let mut extra = BTreeMap::new();
+    let cname = cfg.container_name.trim();
+    if !cname.is_empty() {
+        ensure!(
+            cname.len() <= 128
+                && cname
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-')),
+            "invalid container name"
+        );
+        extra.insert("ARMILORE_CONTAINER_NAME".into(), cname.to_string());
+    }
+
+    let policy = cfg.restart_policy.trim();
+    if !policy.is_empty() {
+        ensure!(
+            matches!(policy, "no" | "always" | "on-failure" | "unless-stopped"),
+            "invalid restart policy: {policy}"
+        );
+        extra.insert("ARMILORE_RESTART_POLICY".into(), policy.to_string());
+    }
+
+    ensure!(
+        cfg.cpu_quota.is_finite()
+            && cfg.cpu_quota >= 0.0
+            && cfg.cpu_quota <= max_cpu_cores.max(1.0) * 2.0,
+        "invalid cpu_quota"
+    );
+    if cfg.cpu_quota > 0.0 {
+        extra.insert(
+            "ARMILORE_CPU_LIMIT".into(),
+            format!("{:.2}", cfg.cpu_quota)
+                .trim_end_matches('0')
+                .trim_end_matches('.')
+                .to_string(),
+        );
+    }
+
+    let unit = if cfg.memory_unit.eq_ignore_ascii_case("G")
+        || cfg.memory_unit.eq_ignore_ascii_case("GB")
+    {
+        "G"
+    } else {
+        "M"
+    };
+    ensure!(
+        cfg.memory_limit.is_finite() && cfg.memory_limit >= 0.0,
+        "invalid memory_limit"
+    );
+    let mem_mb = if unit == "G" {
+        cfg.memory_limit * 1024.0
+    } else {
+        cfg.memory_limit
+    };
+    ensure!(
+        mem_mb <= max_memory_mb.max(1024.0) * 2.0,
+        "memory_limit exceeds host capacity"
+    );
+    if cfg.memory_limit > 0.0 {
+        let formatted = format!("{:.2}", cfg.memory_limit)
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+            .to_string();
+        extra.insert("ARMILORE_MEMORY_LIMIT".into(), format!("{formatted}{unit}"));
+    }
+
+    extra.insert(
+        "ARMILORE_PULL_IMAGE".into(),
+        if cfg.pull_image { "1" } else { "0" }.into(),
+    );
+    extra.insert(
+        "ARMILORE_ALLOW_PORT".into(),
+        if cfg.allow_port { "1" } else { "0" }.into(),
+    );
+    let ip = cfg.specify_ip.trim();
+    if !ip.is_empty() {
+        ensure!(
+            ip.len() <= 64
+                && ip
+                    .chars()
+                    .all(|c| c.is_ascii_hexdigit() || c == '.' || c == ':'),
+            "invalid specify_ip"
+        );
+        extra.insert("ARMILORE_SPECIFY_IP".into(), ip.to_string());
+    }
+    Ok(extra)
+}
+
+/// Validates user-edited `docker-compose.yml` YAML structure before writing or saving.
+pub fn validate_compose_yaml(content: &str) -> Result<()> {
+    let trimmed = content.trim();
+    ensure!(!trimmed.is_empty(), "docker-compose.yml cannot be empty");
+    ensure!(
+        trimmed.len() <= 256 * 1024,
+        "docker-compose.yml is too large"
+    );
+    let value: serde_yaml::Value =
+        serde_yaml::from_str(trimmed).map_err(|e| anyhow::anyhow!("invalid compose YAML: {e}"))?;
+    let services = value
+        .get("services")
+        .and_then(|s| s.as_mapping())
+        .ok_or_else(|| anyhow::anyhow!("docker-compose.yml must contain a services mapping"))?;
+    ensure!(!services.is_empty(), "docker-compose.yml has no services");
+    Ok(())
+}
 
 const MAX_PARAM_BYTES: usize = 32 * 1024;
 const MAX_PARAM_LEN: usize = 4096;
@@ -156,7 +269,7 @@ pub fn prepare_action(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog::{ActionField, AppPreference};
+    use crate::catalog::types::{ActionField, AppPreference, CompatibilitySpec, LifecycleSpec};
     use std::collections::HashMap;
 
     fn package() -> AppPackage {
@@ -166,16 +279,31 @@ mod tests {
             version: "1.0.0".into(),
             versions: vec!["0.6.83".into()],
             group: "container".into(),
-            kind: "native".into(),
+            kind: "container".into(),
             deployment: "container".into(),
             homepage: String::new(),
             description: HashMap::new(),
             capabilities: vec![],
+            compatibility: CompatibilitySpec::default(),
+            lifecycle: LifecycleSpec::default(),
+            requires: vec![],
+            conflicts: vec![],
+            mounts: vec![],
             actions: vec![],
+            alternatives: vec![],
             installed: false,
             state: "not_installed".into(),
+            service_status: String::new(),
+            instance_name: "dbx".into(),
             actual: String::new(),
             update: String::new(),
+            port: String::new(),
+            web_ui: String::new(),
+            install_dir: String::new(),
+            installed_at: 0,
+            running_task_id: None,
+            installed_count: 0,
+            deep_manage: false,
             has_logo: false,
             preference: AppPreference::default(),
         }

@@ -11,6 +11,7 @@ import {
   CommandShortcut,
 } from '@/components/ui/command';
 import { getVisibleNavGroups } from '@/config/navigation';
+import { useTargetPath } from '@/lib/agent-target';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 
@@ -24,6 +25,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const { t } = useI18n();
   const { isAdmin } = useAuth();
   const navigate = useNavigate();
+  const targetPath = useTargetPath();
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -58,7 +60,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                     key={item.path}
                     value={`${label} ${item.path} ${groupLabel}`}
                     onSelect={() => {
-                      navigate(item.path);
+                      navigate(targetPath(item.path));
                       onOpenChange(false);
                     }}
                   >

@@ -1,0 +1,526 @@
+//! Validated Nginx website workbench presets and security/proxy/rewrite renderers.
+//! Every user-supplied value is strictly checked before being rendered into Nginx syntax.
+
+use anyhow::{Result, ensure};
+use base64::Engine;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::fmt::Write as _;
+use std::net::IpAddr;
+use std::path::Path;
+use std::str::FromStr;
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ProxyRule {
+    pub path: String,
+    pub upstream: String,
+    pub host_header: String,
+    pub websocket: bool,
+    pub cache_seconds: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct HotlinkConfig {
+    pub enabled: bool,
+    pub allow_empty_referer: bool,
+    pub domains: Vec<String>,
+    pub extensions: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct BasicAuthConfig {
+    pub enabled: bool,
+    pub realm: String,
+    pub path: String,
+    pub username: String,
+    /// Cleartext password sent on update (never returned to UI); cleared after hashing.
+    #[serde(default)]
+    pub password: String,
+    /// Stored htpasswd line (`user:$apr1$...` or `user:{SHA}...` or `user:{PLAIN}...`).
+    #[serde(default)]
+    pub htpasswd_entry: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct RateLimitConfig {
+    pub enabled: bool,
+    pub req_per_sec: u32,
+    pub burst: u32,
+    pub conn_limit: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct IpFilterConfig {
+    /// `none`, `allow` (whitelist), or `deny` (blacklist).
+    pub mode: String,
+    pub entries: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct CustomHeader {
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SslPolicy {
+    pub http2: bool,
+    pub hsts: bool,
+    /// `modern` (TLSv1.3 only) or `intermediate` (TLSv1.2 + TLSv1.3).
+    pub tls_profile: String,
+}
+
+impl Default for SslPolicy {
+    fn default() -> Self {
+        Self {
+            http2: true,
+            hsts: false,
+            tls_profile: "intermediate".into(),
+        }
+    }
+}
+
+pub struct RewritePreset {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub kind: &'static str,
+    pub description: &'static str,
+    pub snippet: &'static str,
+}
+
+pub const REWRITE_PRESETS: &[RewritePreset] = &[
+    RewritePreset {
+        id: "none",
+        name: "Default (=404)",
+        kind: "all",
+        description: "Serve static files directly and return 404 when missing.",
+        snippet: "    location / {\n        try_files $uri $uri/ =404;\n    }\n",
+    },
+    RewritePreset {
+        id: "spa",
+        name: "SPA (React / Vue / Vite)",
+        kind: "static",
+        description: "Fallback unknown routes to /index.html for History API apps.",
+        snippet: "    location / {\n        try_files $uri $uri/ /index.html;\n    }\n",
+    },
+    RewritePreset {
+        id: "front",
+        name: "PHP Front Controller",
+        kind: "php",
+        description: "Route non-file requests to /index.php?$query_string.",
+        snippet: "    location / {\n        try_files $uri $uri/ /index.php?$query_string;\n    }\n",
+    },
+    RewritePreset {
+        id: "wordpress",
+        name: "WordPress",
+        kind: "php",
+        description: "Permalinks rewrite + block direct xmlrpc.php abuse.",
+        snippet: "    location / {\n        try_files $uri $uri/ /index.php?$args;\n    }\n    location = /xmlrpc.php {\n        deny all;\n        return 403;\n    }\n",
+    },
+    RewritePreset {
+        id: "laravel",
+        name: "Laravel / Symfony",
+        kind: "php",
+        description: "Front controller rewrite with clean query forwarding.",
+        snippet: "    location / {\n        try_files $uri $uri/ /index.php?$query_string;\n    }\n    location = /favicon.ico { access_log off; log_not_found off; }\n    location = /robots.txt  { access_log off; log_not_found off; }\n",
+    },
+    RewritePreset {
+        id: "thinkphp",
+        name: "ThinkPHP 6 / 8",
+        kind: "php",
+        description: "PATH_INFO rewrite compatible with ThinkPHP routing.",
+        snippet: "    location / {\n        if (!-e $request_filename) {\n            rewrite ^(.*)$ /index.php?s=/$1 last;\n        }\n    }\n",
+    },
+    RewritePreset {
+        id: "typecho",
+        name: "Typecho",
+        kind: "php",
+        description: "Typecho clean permalink rewrite rule.",
+        snippet: "    location / {\n        if (!-e $request_filename) {\n            rewrite ^(.*)$ /index.php$1 last;\n        }\n    }\n",
+    },
+    RewritePreset {
+        id: "drupal",
+        name: "Drupal",
+        kind: "php",
+        description: "Drupal clean URLs and private file protection.",
+        snippet: "    location / {\n        try_files $uri /index.php?$query_string;\n    }\n    location ~ ^/sites/.*/private/ {\n        return 403;\n    }\n",
+    },
+];
+
+pub fn list_rewrite_presets() -> Vec<Value> {
+    REWRITE_PRESETS
+        .iter()
+        .map(|p| {
+            json!({
+                "id": p.id,
+                "name": p.name,
+                "kind": p.kind,
+                "description": p.description,
+                "snippet": p.snippet
+            })
+        })
+        .collect()
+}
+
+pub fn rewrite_snippet(site_type: &str, preset_id: &str) -> Result<&'static str> {
+    let key = if preset_id.is_empty() {
+        if site_type == "static" { "spa" } else { "none" }
+    } else {
+        preset_id
+    };
+    let found = REWRITE_PRESETS
+        .iter()
+        .find(|p| p.id == key)
+        .ok_or_else(|| anyhow::anyhow!("unknown rewrite preset: {key}"))?;
+    ensure!(
+        found.kind == "all" || found.kind == site_type,
+        "rewrite preset '{key}' is not valid for site type '{site_type}'"
+    );
+    Ok(found.snippet)
+}
+
+fn no_nginx_meta(s: &str) -> bool {
+    !s.chars()
+        .any(|c| c.is_control() || matches!(c, ';' | '{' | '}' | '"' | '\'' | '\\' | '#' | '`'))
+}
+
+pub fn validate_location_path(raw: &str) -> Result<String> {
+    let p = raw.trim();
+    ensure!(
+        p.starts_with('/') && p.len() <= 256 && !p.contains("..") && !p.chars().any(char::is_whitespace) && no_nginx_meta(p),
+        "invalid location path: {p}"
+    );
+    Ok(p.to_string())
+}
+
+pub fn validate_proxy_rule(rule: &ProxyRule, normalize_upstream: fn(&str) -> Result<String>) -> Result<ProxyRule> {
+    let path = validate_location_path(&rule.path)?;
+    let upstream = normalize_upstream(&rule.upstream)?;
+    let host_header = rule.host_header.trim().to_string();
+    if !host_header.is_empty() {
+        ensure!(
+            host_header.len() <= 253
+                && host_header
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'$' | b'_')),
+            "invalid proxy Host header"
+        );
+    }
+    ensure!(rule.cache_seconds <= 86400 * 30, "cache_seconds too large");
+    Ok(ProxyRule {
+        path,
+        upstream,
+        host_header,
+        websocket: rule.websocket,
+        cache_seconds: rule.cache_seconds,
+    })
+}
+
+pub fn validate_hotlink(cfg: &HotlinkConfig) -> Result<HotlinkConfig> {
+    if !cfg.enabled {
+        return Ok(HotlinkConfig::default());
+    }
+    let ext = if cfg.extensions.trim().is_empty() {
+        "gif|jpg|jpeg|png|bmp|webp|svg|ico|mp4|flv".to_string()
+    } else {
+        let cleaned: Vec<&str> = cfg
+            .extensions
+            .split(|c: char| c == ',' || c == '|' || c.is_whitespace())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        ensure!(!cleaned.is_empty() && cleaned.len() <= 32, "invalid hotlink extensions");
+        for e in &cleaned {
+            ensure!(
+                e.len() <= 16 && e.bytes().all(|b| b.is_ascii_alphanumeric()),
+                "invalid file extension: {e}"
+            );
+        }
+        cleaned.join("|")
+    };
+    let mut domains = Vec::new();
+    for raw in &cfg.domains {
+        let d = raw.trim().to_ascii_lowercase();
+        if d.is_empty() {
+            continue;
+        }
+        ensure!(
+            d.len() <= 253
+                && d.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'*')),
+            "invalid hotlink domain: {d}"
+        );
+        domains.push(d);
+    }
+    ensure!(domains.len() <= 64, "too many hotlink domains");
+    Ok(HotlinkConfig {
+        enabled: true,
+        allow_empty_referer: cfg.allow_empty_referer,
+        domains,
+        extensions: ext,
+    })
+}
+
+pub fn validate_ip_filter(cfg: &IpFilterConfig) -> Result<IpFilterConfig> {
+    let mode = cfg.mode.trim().to_ascii_lowercase();
+    if mode.is_empty() || mode == "none" {
+        return Ok(IpFilterConfig {
+            mode: "none".into(),
+            entries: Vec::new(),
+        });
+    }
+    ensure!(matches!(mode.as_str(), "allow" | "deny"), "ip_filter.mode must be none, allow, or deny");
+    ensure!(cfg.entries.len() <= 256, "too many IP filter entries");
+    let mut normalized = Vec::new();
+    for raw in &cfg.entries {
+        let item = raw.trim();
+        if item.is_empty() {
+            continue;
+        }
+        if let Some((ip_s, pfx_s)) = item.split_once('/') {
+            let ip = IpAddr::from_str(ip_s).map_err(|_| anyhow::anyhow!("invalid IP in CIDR: {item}"))?;
+            let pfx: u8 = pfx_s.parse().map_err(|_| anyhow::anyhow!("invalid CIDR prefix: {item}"))?;
+            let max = if ip.is_ipv4() { 32 } else { 128 };
+            ensure!(pfx <= max, "CIDR prefix out of range: {item}");
+            normalized.push(format!("{ip}/{pfx}"));
+        } else {
+            let ip = IpAddr::from_str(item).map_err(|_| anyhow::anyhow!("invalid IP: {item}"))?;
+            normalized.push(ip.to_string());
+        }
+    }
+    Ok(IpFilterConfig {
+        mode,
+        entries: normalized,
+    })
+}
+
+pub fn validate_custom_headers(headers: &[CustomHeader]) -> Result<Vec<CustomHeader>> {
+    ensure!(headers.len() <= 32, "too many custom headers");
+    let mut out = Vec::new();
+    for h in headers {
+        let name = h.name.trim();
+        let value = h.value.trim();
+        if name.is_empty() {
+            continue;
+        }
+        ensure!(
+            name.len() <= 64 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
+            "invalid header name: {name}"
+        );
+        ensure!(
+            value.len() <= 512 && no_nginx_meta(value) && !value.contains('$'),
+            "invalid header value for {name}"
+        );
+        out.push(CustomHeader {
+            name: name.to_string(),
+            value: value.to_string(),
+        });
+    }
+    Ok(out)
+}
+
+/// Encodes a Basic Auth password entry (`user:{SHA}<base64>` or salted SHA-256 format)
+/// compatible with Nginx `auth_basic_user_file` (`{SHA}` is natively supported by Nginx!).
+pub fn build_htpasswd_entry(username: &str, password: &str) -> Result<String> {
+    let user = username.trim();
+    ensure!(
+        !user.is_empty()
+            && user.len() <= 64
+            && user.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.')),
+        "invalid Basic Auth username"
+    );
+    ensure!(
+        password.len() >= 6 && password.len() <= 128 && !password.chars().any(char::is_control),
+        "Basic Auth password must be 6-128 characters"
+    );
+    // Use SHA-1 {SHA} digest (natively parsed by Nginx ngx_http_auth_basic_module on all platforms).
+    // Compute via ring::digest::SHA1_FOR_LEGACY_USE_ONLY so zero external `htpasswd` binary is required.
+    let digest = ring::digest::digest(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY, password.as_bytes());
+    let b64 = base64::engine::general_purpose::STANDARD.encode(digest.as_ref());
+    Ok(format!("{user}:{{SHA}}{b64}"))
+}
+
+pub fn validate_basic_auth(cfg: &BasicAuthConfig) -> Result<BasicAuthConfig> {
+    if !cfg.enabled {
+        return Ok(BasicAuthConfig::default());
+    }
+    let realm = if cfg.realm.trim().is_empty() {
+        "Restricted Area".to_string()
+    } else {
+        let r = cfg.realm.trim();
+        ensure!(r.len() <= 80 && no_nginx_meta(r), "invalid Basic Auth realm");
+        r.to_string()
+    };
+    let path = if cfg.path.trim().is_empty() {
+        "/".to_string()
+    } else {
+        validate_location_path(&cfg.path)?
+    };
+    let entry = if !cfg.password.is_empty() {
+        build_htpasswd_entry(&cfg.username, &cfg.password)?
+    } else {
+        ensure!(
+            cfg.htpasswd_entry.contains(":{SHA}") && !cfg.htpasswd_entry.chars().any(char::is_control),
+            "Basic Auth password is required"
+        );
+        cfg.htpasswd_entry.clone()
+    };
+    let username = entry.split(':').next().unwrap_or("").to_string();
+    Ok(BasicAuthConfig {
+        enabled: true,
+        realm,
+        path,
+        username,
+        password: String::new(),
+        htpasswd_entry: entry,
+    })
+}
+
+pub fn validate_client_max_body_size(raw: &str) -> Result<String> {
+    let v = raw.trim().to_ascii_lowercase();
+    if v.is_empty() {
+        return Ok("64m".into());
+    }
+    let digits = v.trim_end_matches(['k', 'm', 'g']);
+    let n: u64 = digits
+        .parse()
+        .map_err(|_| anyhow::anyhow!("invalid client_max_body_size: {raw}"))?;
+    ensure!((1..=102400).contains(&n), "client_max_body_size out of range");
+    Ok(v)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn render_workbench_directives(
+    out: &mut String,
+    site_id: i64,
+    htpasswd_path: &Path,
+    proxy_rules: &[ProxyRule],
+    hotlink: &HotlinkConfig,
+    basic_auth: &BasicAuthConfig,
+    ip_filter: &IpFilterConfig,
+    headers: &[CustomHeader],
+) {
+    if ip_filter.mode == "allow" && !ip_filter.entries.is_empty() {
+        for entry in &ip_filter.entries {
+            writeln!(out, "    allow {entry};").unwrap();
+        }
+        writeln!(out, "    deny all;").unwrap();
+    } else if ip_filter.mode == "deny" && !ip_filter.entries.is_empty() {
+        for entry in &ip_filter.entries {
+            writeln!(out, "    deny {entry};").unwrap();
+        }
+    }
+
+    for h in headers {
+        writeln!(out, "    add_header {} \"{}\" always;", h.name, h.value).unwrap();
+    }
+
+    if basic_auth.enabled && !basic_auth.htpasswd_entry.is_empty() {
+        if basic_auth.path == "/" {
+            writeln!(out, "    auth_basic \"{}\";", basic_auth.realm).unwrap();
+            writeln!(out, "    auth_basic_user_file {};", htpasswd_path.display()).unwrap();
+        } else {
+            writeln!(out, "    location ^~ {} {{", basic_auth.path).unwrap();
+            writeln!(out, "        auth_basic \"{}\";", basic_auth.realm).unwrap();
+            writeln!(
+                out,
+                "        auth_basic_user_file {};",
+                htpasswd_path.display()
+            )
+            .unwrap();
+            writeln!(out, "        try_files $uri $uri/ =404;").unwrap();
+            writeln!(out, "    }}").unwrap();
+        }
+    }
+
+    if hotlink.enabled && !hotlink.extensions.is_empty() {
+        let mut referers = String::from("server_names");
+        if hotlink.allow_empty_referer {
+            referers.insert_str(0, "none blocked ");
+        }
+        for d in &hotlink.domains {
+            let _ = write!(referers, " {d}");
+        }
+        writeln!(out, "    location ~* \\.({})$ {{", hotlink.extensions).unwrap();
+        writeln!(out, "        valid_referers {referers};").unwrap();
+        writeln!(out, "        if ($invalid_referer) {{ return 403; }}").unwrap();
+        writeln!(out, "        expires 30d;").unwrap();
+        writeln!(out, "    }}").unwrap();
+    }
+
+    for (idx, rule) in proxy_rules.iter().enumerate() {
+        let host = if rule.host_header.is_empty() {
+            "$host"
+        } else {
+            rule.host_header.as_str()
+        };
+        let rule_tag = hex::encode(&Sha256::digest(format!("{site_id}:{idx}:{}", rule.path).as_bytes())[..4]);
+        writeln!(out, "    # Proxy rule #{idx} ({rule_tag})").unwrap();
+        writeln!(out, "    location ^~ {} {{", rule.path).unwrap();
+        writeln!(out, "        proxy_pass {};", rule.upstream).unwrap();
+        writeln!(out, "        proxy_http_version 1.1;").unwrap();
+        writeln!(out, "        proxy_set_header Host {host};").unwrap();
+        writeln!(out, "        proxy_set_header X-Real-IP $remote_addr;").unwrap();
+        writeln!(
+            out,
+            "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;"
+        )
+        .unwrap();
+        writeln!(out, "        proxy_set_header X-Forwarded-Proto $scheme;").unwrap();
+        if rule.upstream.starts_with("https://") {
+            writeln!(out, "        proxy_ssl_server_name on;").unwrap();
+        }
+        if rule.websocket {
+            writeln!(out, "        proxy_set_header Upgrade $http_upgrade;").unwrap();
+            writeln!(out, "        proxy_set_header Connection \"upgrade\";").unwrap();
+        }
+        if rule.cache_seconds > 0 {
+            writeln!(out, "        expires {}s;", rule.cache_seconds).unwrap();
+        }
+        writeln!(out, "    }}").unwrap();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_rewrite_presets_hotlink_ip_filter_and_htpasswd() {
+        assert!(rewrite_snippet("php", "wordpress").unwrap().contains("xmlrpc.php"));
+        assert!(rewrite_snippet("php", "thinkphp").unwrap().contains("index.php?s="));
+        assert!(rewrite_snippet("static", "wordpress").is_err());
+
+        let hl = validate_hotlink(&HotlinkConfig {
+            enabled: true,
+            allow_empty_referer: true,
+            domains: vec!["*.example.com".into()],
+            extensions: "png,jpg,webp".into(),
+        })
+        .unwrap();
+        assert_eq!(hl.extensions, "png|jpg|webp");
+
+        let ipf = validate_ip_filter(&IpFilterConfig {
+            mode: "allow".into(),
+            entries: vec!["10.0.0.0/8".into(), "192.168.1.5".into()],
+        })
+        .unwrap();
+        assert_eq!(ipf.entries.len(), 2);
+        assert!(validate_ip_filter(&IpFilterConfig {
+            mode: "deny".into(),
+            entries: vec!["1.2.3.4; evil".into()],
+        })
+        .is_err());
+
+        let entry = build_htpasswd_entry("ops", "SecretPass123").unwrap();
+        assert!(entry.starts_with("ops:{SHA}"));
+    }
+}

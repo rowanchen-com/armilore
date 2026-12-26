@@ -1,5 +1,13 @@
 import { useEffect, useId, useState, type SubmitEvent } from 'react';
-import { Eye, EyeOff, KeyRound, Lock, Moon, Sun, User } from 'lucide-react';
+import {
+  Eye,
+  EyeSlash as EyeOff,
+  Key as KeyRound,
+  LockKey as Lock,
+  MoonStars as Moon,
+  Sun,
+  UserCircle as User,
+} from '@phosphor-icons/react';
 import { useLocation, useNavigate } from 'react-router';
 
 import armiloreLogo from '@/assets/armilore.svg';
@@ -74,9 +82,9 @@ export function LoginPage() {
   const mfaCodeId = `${fieldId}-mfa-code`;
 
   return (
-    <div className="flex min-h-screen w-full flex-col justify-between bg-background bg-dot-grid p-4 sm:p-6">
-      <div className="flex items-center justify-end gap-2">
-        <LanguageMenu />
+    <div className="flex min-h-screen w-full flex-col justify-between bg-shell bg-dot-grid p-4 sm:p-6">
+      <div className="flex items-center justify-end gap-1.5">
+        <LanguageMenu bordered />
         <Button
           variant="outline"
           size="icon"
@@ -88,10 +96,14 @@ export function LoginPage() {
       </div>
 
       <div className="mx-auto my-auto w-full max-w-login py-8">
-        <Card className="p-6 shadow-sm sm:p-8">
-          <div className="mb-6 flex flex-col items-center text-center">
-            <img src={armiloreLogo} alt="Armilore" className="mb-3 size-11" />
-            <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Armilore</h1>
+        <Card className="rounded-[18px] border-border/80 p-7 shadow-[0_2px_6px_rgba(16,18,24,0.04),0_18px_40px_-20px_rgba(16,18,24,0.14)] sm:p-9 dark:border-white/[0.08] dark:shadow-none">
+          <div className="mb-7 flex flex-col items-center text-center">
+            <div className="mb-3.5 flex size-13 items-center justify-center rounded-[14px] border border-border bg-muted/60 shadow-2xs">
+              <img src={armiloreLogo} alt="Armilore" className="size-8" />
+            </div>
+            <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-foreground">
+              Armilore
+            </h1>
             <p className="mt-1 text-sm text-muted-foreground">{t('brand.subtitle')}</p>
           </div>
 

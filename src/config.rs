@@ -10,16 +10,27 @@ use std::path::{Path, PathBuf};
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Directories under the data root (`/opt/armilore` in production).
+///
+/// Top-level layout is strictly capped to 5 cleanly separated domains:
+/// - `panel/`  — panel-owned config, database, certs, logs, recovery snapshots, appstore cache & tmp
+/// - `server/` — managed native services & runtimes (nginx, php, mysql, redis, ...)
+/// - `docker/` — container compose stacks and container app data (`docker/apps/`, `docker/compose/`)
+/// - `sites/`  — website document roots
+/// - `backup/` — backups and restore archives (`0700` on Unix)
 #[derive(Debug, Clone)]
 pub struct Layout {
     pub root: PathBuf,
+    panel_dir: PathBuf,
     conf_dir: PathBuf,
     pub data_dir: PathBuf,
     cert_dir: PathBuf,
+    pub site_cert_dir: PathBuf,
     logs_dir: PathBuf,
+    pub recovery_dir: PathBuf,
+    pub appstore_dir: PathBuf,
     tmp_dir: PathBuf,
-    apps_dir: PathBuf,
-    docker_dir: PathBuf,
+    pub server_dir: PathBuf,
+    pub docker_dir: PathBuf,
     pub sites_dir: PathBuf,
     pub backup_dir: PathBuf,
 }
@@ -28,13 +39,18 @@ impl Layout {
     pub fn new(root: impl AsRef<Path>) -> Self {
         let root = root.as_ref().to_path_buf();
         let panel_dir = root.join("panel");
+        let cert_dir = panel_dir.join("cert");
         Self {
             conf_dir: panel_dir.join("conf"),
             data_dir: panel_dir.join("data"),
-            cert_dir: panel_dir.join("cert"),
+            site_cert_dir: cert_dir.join("sites"),
+            cert_dir,
             logs_dir: panel_dir.join("logs"),
+            recovery_dir: panel_dir.join("recovery"),
+            appstore_dir: panel_dir.join("appstore"),
             tmp_dir: panel_dir.join("tmp"),
-            apps_dir: root.join("apps"),
+            panel_dir,
+            server_dir: root.join("server"),
             docker_dir: root.join("docker"),
             sites_dir: root.join("sites"),
             backup_dir: root.join("backup"),
@@ -42,15 +58,19 @@ impl Layout {
         }
     }
 
-    /// Creates every directory. On Unix the ones holding secrets are made owner-only.
+    /// Creates core directories. On Unix every directory holding secrets, logs, database files,
+    /// recovery snapshots, temp files, or backups is restricted to owner-only (`0700`).
     pub fn ensure_dirs(&self) -> Result<()> {
         for dir in [
+            &self.panel_dir,
             &self.conf_dir,
             &self.data_dir,
             &self.cert_dir,
+            &self.site_cert_dir,
             &self.logs_dir,
+            &self.recovery_dir,
             &self.tmp_dir,
-            &self.apps_dir,
+            &self.server_dir,
             &self.docker_dir,
             &self.sites_dir,
             &self.backup_dir,
@@ -59,7 +79,10 @@ impl Layout {
             #[cfg(unix)]
             if dir == &self.data_dir
                 || dir == &self.cert_dir
+                || dir == &self.site_cert_dir
                 || dir == &self.conf_dir
+                || dir == &self.logs_dir
+                || dir == &self.recovery_dir
                 || dir == &self.backup_dir
                 || dir == &self.tmp_dir
             {
@@ -74,8 +97,42 @@ impl Layout {
         Ok(())
     }
 
+    /// Held across the service lifetime or an offline restore. SQLite handles page locking.
+    pub fn lock_service(&self) -> Result<fs::File> {
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.data_dir.join("service.lock"))?;
+        file.try_lock().map_err(|err| {
+            anyhow::anyhow!("data root busy; stop the Armilore service and retry: {err}")
+        })?;
+        Ok(file)
+    }
+
     pub fn db_path(&self) -> PathBuf {
         self.data_dir.join("armilore.db")
+    }
+
+    pub fn tmp_dir(&self) -> &Path {
+        &self.tmp_dir
+    }
+
+    pub fn logs_dir(&self) -> &Path {
+        &self.logs_dir
+    }
+
+    pub fn appstore_dir(&self) -> &Path {
+        &self.appstore_dir
+    }
+
+    pub(crate) fn cert_dir(&self) -> &Path {
+        &self.cert_dir
+    }
+
+    pub fn site_cert_dir(&self) -> &Path {
+        &self.site_cert_dir
     }
 
     pub fn config_path(&self) -> PathBuf {
@@ -188,22 +245,72 @@ pub fn random_alnum(len: usize) -> String {
         .collect()
 }
 
-/// Catalog directory: `--catalog`, else `apps/catalog` under the data root, else a sibling
-/// `armilore-appstore/apps` checkout for development, else `apps/catalog` again.
+/// Catalog directory discovery order:
+/// 1. Explicit `--catalog` CLI argument
+/// 2. Synced store under `<root>/panel/appstore/apps` (or `<root>/panel/appstore` if flat)
+/// 3. Sibling `../armilore-appstore/apps` checkout during local development
+/// 4. Legacy `<root>/appstore/apps` or `<root>/apps/catalog` if already populated
+/// 5. Default target `<root>/panel/appstore/apps`
 pub fn discover_catalog_dir(layout: &Layout, explicit: Option<&Path>) -> PathBuf {
     if let Some(p) = explicit {
         return p.to_path_buf();
     }
-    let prod = layout.apps_dir.join("catalog");
-    if prod.exists() {
-        return prod;
+    let synced_apps = layout.appstore_dir.join("apps");
+    if synced_apps.is_dir() {
+        return synced_apps;
+    }
+    if layout.appstore_dir.is_dir()
+        && fs::read_dir(&layout.appstore_dir)
+            .ok()
+            .is_some_and(|mut rd| rd.next().is_some())
+    {
+        return layout.appstore_dir.clone();
     }
     let sibling = std::env::current_dir().ok().and_then(|cwd| {
         cwd.parent()
             .map(|p| p.join("armilore-appstore").join("apps"))
     });
-    match sibling {
-        Some(dir) if dir.exists() => dir,
-        _ => prod,
+    if let Some(dir) = sibling
+        && dir.is_dir()
+    {
+        return dir;
+    }
+    for legacy in [
+        layout.root.join("appstore").join("apps"),
+        layout.root.join("apps").join("catalog"),
+    ] {
+        if legacy.is_dir() {
+            return legacy;
+        }
+    }
+    synced_apps
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ensure_dirs_creates_exact_five_top_level_domains() {
+        let base = std::env::temp_dir().join(format!("armilore-layout-{}", random_alnum(10)));
+        let layout = Layout::new(&base);
+        layout.ensure_dirs().expect("ensure_dirs");
+
+        let mut top: Vec<String> = fs::read_dir(&base)
+            .expect("read root")
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        top.sort();
+        assert_eq!(top, vec!["backup", "docker", "panel", "server", "sites"]);
+
+        assert!(layout.panel_dir.join("conf").is_dir());
+        assert!(layout.panel_dir.join("data").is_dir());
+        assert!(layout.panel_dir.join("cert").join("sites").is_dir());
+        assert!(layout.panel_dir.join("logs").is_dir());
+        assert!(layout.panel_dir.join("recovery").is_dir());
+        assert!(layout.panel_dir.join("tmp").is_dir());
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

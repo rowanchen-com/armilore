@@ -12,6 +12,7 @@ import operations from './operations';
 import mcp from './mcp';
 import settings from './settings';
 import status from './status';
+import enterprise from './enterprise';
 
 export default {
   ...common,
@@ -28,4 +29,5 @@ export default {
   ...mcp,
   ...settings,
   ...status,
+  ...enterprise,
 };

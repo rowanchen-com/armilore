@@ -160,7 +160,11 @@ fn lookup_token(db: &Database, token: &str) -> Result<Option<(String, String)>> 
     let hash = sha256_hex(token);
     let now = Utc::now().timestamp();
     db.with_conn(|c| {
-        let mut stmt = c.prepare("SELECT id, scope, name FROM api_tokens WHERE token_hash = ?1")?;
+        let mut stmt = c.prepare(
+            "SELECT t.id,t.scope,t.name FROM api_tokens t
+            WHERE t.token_hash=?1 AND (t.member_id IS NULL OR EXISTS
+                (SELECT 1 FROM users WHERE id=t.member_id AND enabled=1 AND role='admin'))",
+        )?;
         let mut rows = stmt.query(params![hash])?;
         if let Some(r) = rows.next()? {
             let id: i64 = r.get(0)?;

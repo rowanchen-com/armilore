@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BellRing, Save } from 'lucide-react';
+import { BellRinging as BellRing, FloppyDisk as Save, XCircle } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { AsyncButton } from '@/components/async-button';
@@ -18,7 +18,7 @@ import {
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
-import { formatBytes, formatTimestamp } from '@/lib/format';
+import { formatBytes, formatPercent, formatTimestamp } from '@/lib/format';
 
 interface AlertRule {
   metric: string;
@@ -49,25 +49,29 @@ export function MonitorPage() {
   const [snap, setSnap] = useState<SystemSnap | null>(null);
 
   const load = useCallback(
-    () =>
+    (silent = false) =>
       Promise.all([
-        api.get<AlertRule[]>('/monitor/thresholds'),
-        api.get<AlertEvent[]>('/monitor/alerts'),
-        api.get<SystemSnap>('/system/info'),
+        api.get<AlertRule[]>('/monitor/thresholds', silent),
+        api.get<AlertEvent[]>('/monitor/alerts', silent),
+        api.get<SystemSnap>('/system/info', silent),
       ])
         .then(([r, a, s]) => {
-          setRules(r || []);
+          if (!silent) setRules(r || []);
           setAlerts(a || []);
           setSnap(s);
         })
         .catch((err: unknown) => {
-          toast.error(errorMessage(err));
+          if (!silent) toast.error(errorMessage(err));
         }),
     [],
   );
 
   useEffect(() => {
-    void load();
+    void load(false);
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void load(true);
+    }, 5000);
+    return () => clearInterval(timer);
   }, [load]);
 
   async function saveRules() {
@@ -80,12 +84,23 @@ export function MonitorPage() {
     }
   }
 
+  async function killProcess(pid: number) {
+    if (!isAdmin) return;
+    try {
+      await api.post('/system/processes/kill', { pid });
+      toast.success(t('mon.killed', { pid }));
+      await load(true);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
+
   return (
     <div className="space-y-grid">
       <Card>
-        <CardHeader>
+        <CardHeader className="flex-wrap">
           <CardTitle>{t('mon.cpuCores', { count: snap?.cpu.cores ?? 0 })}</CardTitle>
-          <span className="max-w-[360px] truncate text-xs text-muted-foreground">
+          <span className="text-xs text-muted-foreground break-words">
             {snap?.cpu.model_name}
           </span>
         </CardHeader>
@@ -95,7 +110,7 @@ export function MonitorPage() {
               <div key={idx} className="rounded-md border bg-muted p-2.5">
                 <div className="flex items-center justify-between font-mono text-xs tabular-nums">
                   <span className="text-muted-foreground">C{idx}</span>
-                  <span className="font-semibold">{val.toFixed(0)}%</span>
+                  <span className="font-semibold">{formatPercent(val)}</span>
                 </div>
                 <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-border">
                   <div
@@ -122,15 +137,38 @@ export function MonitorPage() {
                   <TableHead>{t('common.name')}</TableHead>
                   <TableHead>{t('mon.cpu')}</TableHead>
                   <TableHead>{t('mon.rss')}</TableHead>
+                  {isAdmin && <TableHead className="w-12 text-right">{t('common.actions')}</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {(snap?.top_cpu || []).map((p) => (
                   <TableRow key={p.pid}>
                     <TableCell className="font-mono tabular-nums">{p.pid}</TableCell>
-                    <TableCell className="max-w-[200px] truncate font-medium">{p.name}</TableCell>
-                    <TableCell className="font-mono tabular-nums">{p.cpu.toFixed(1)}%</TableCell>
+                    <TableCell title={p.name} className="font-medium break-all">
+                      {p.name}
+                    </TableCell>
+                    <TableCell className="font-mono tabular-nums">{formatPercent(p.cpu)}</TableCell>
                     <TableCell className="font-mono tabular-nums">{formatBytes(p.rss)}</TableCell>
+                    {isAdmin && (
+                      <TableCell className="text-right">
+                        <AsyncButton
+                          variant="ghost"
+                          size="icon-sm"
+                          disabled={p.pid <= 1}
+                          aria-label={t('mon.killProcess')}
+                          title={t('mon.killProcess')}
+                          confirm={{
+                            title: t('mon.killTitle', { name: p.name, pid: p.pid }),
+                            description: t('mon.killDesc'),
+                            confirmText: t('mon.killProcess'),
+                            destructive: true,
+                          }}
+                          onClick={() => killProcess(p.pid)}
+                        >
+                          <XCircle className="size-4 text-destructive" />
+                        </AsyncButton>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -150,15 +188,38 @@ export function MonitorPage() {
                   <TableHead>{t('common.name')}</TableHead>
                   <TableHead>{t('mon.rss')}</TableHead>
                   <TableHead>{t('mon.cpu')}</TableHead>
+                  {isAdmin && <TableHead className="w-12 text-right">{t('common.actions')}</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {(snap?.top_memory || []).map((p) => (
                   <TableRow key={p.pid}>
                     <TableCell className="font-mono tabular-nums">{p.pid}</TableCell>
-                    <TableCell className="max-w-[200px] truncate font-medium">{p.name}</TableCell>
+                    <TableCell title={p.name} className="font-medium break-all">
+                      {p.name}
+                    </TableCell>
                     <TableCell className="font-mono tabular-nums">{formatBytes(p.rss)}</TableCell>
-                    <TableCell className="font-mono tabular-nums">{p.cpu.toFixed(1)}%</TableCell>
+                    <TableCell className="font-mono tabular-nums">{formatPercent(p.cpu)}</TableCell>
+                    {isAdmin && (
+                      <TableCell className="text-right">
+                        <AsyncButton
+                          variant="ghost"
+                          size="icon-sm"
+                          disabled={p.pid <= 1}
+                          aria-label={t('mon.killProcess')}
+                          title={t('mon.killProcess')}
+                          confirm={{
+                            title: t('mon.killTitle', { name: p.name, pid: p.pid }),
+                            description: t('mon.killDesc'),
+                            confirmText: t('mon.killProcess'),
+                            destructive: true,
+                          }}
+                          onClick={() => killProcess(p.pid)}
+                        >
+                          <XCircle className="size-4 text-destructive" />
+                        </AsyncButton>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -257,7 +318,7 @@ export function MonitorPage() {
                     <TableRow key={a.id}>
                       <TableCell className="font-mono uppercase tabular-nums">{a.metric}</TableCell>
                       <TableCell className="font-mono tabular-nums">
-                        {a.value.toFixed(1)}%
+                        {formatPercent(a.value)}
                       </TableCell>
                       <TableCell className="font-mono tabular-nums">{a.threshold}%</TableCell>
                       <TableCell className="font-mono tabular-nums">

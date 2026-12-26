@@ -1,6 +1,5 @@
 //! Stored site certificates: list, create (self-signed or uploaded PEM) and delete.
 
-use crate::auth::sha256_hex;
 use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
 use crate::http::extract::{AdminUser, AuthUser, client_ip};
 use crate::state::AppState;
@@ -72,7 +71,7 @@ pub async fn create_certificate(
     }
     let now = Utc::now().timestamp();
 
-    let (source, domains, issuer, fingerprint, not_after, cert_pem, key_pem) = match req
+    let (source, domains, issuer, fingerprint, not_before, not_after, cert_pem, key_pem) = match req
         .source
         .as_str()
     {
@@ -83,6 +82,7 @@ pub async fn create_certificate(
                 cert.sans,
                 "Armilore Self-Signed (20y)".to_string(),
                 cert.fingerprint,
+                now,
                 cert.not_after,
                 cert.cert_pem,
                 cert.key_pem,
@@ -94,13 +94,18 @@ pub async fn create_certificate(
                     "valid PEM certificate and private key required",
                 ));
             }
-            let fp = sha256_hex(&req.cert_pem);
+            let fp = crate::tls::check_site_pair(&req.cert_pem, &req.key_pem, &[])
+                .map_err(|e| ApiError::bad_request(e.to_string()))?;
+            let (from, to) = crate::tls::certificate_dates(&req.cert_pem)
+                .await
+                .map_err(|e| ApiError::bad_request(format!("openssl x509: {e}")))?;
             (
                 "manual".to_string(),
                 req.domains,
                 "Manual PEM Upload".to_string(),
                 fp,
-                now + 365 * 86400,
+                from,
+                to,
                 req.cert_pem.trim().to_string(),
                 req.key_pem.trim().to_string(),
             )
@@ -116,8 +121,8 @@ pub async fn create_certificate(
     let id = state.db.with_conn(|c| {
         c.execute(
             "INSERT INTO certificates (name, source, domains_json, issuer, fingerprint, not_before, not_after, cert_pem, key_pem, bound_panel, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?6)",
-            params![name, source, domains_json, issuer, fingerprint, now, not_after, cert_pem, key_pem],
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?10)",
+            params![name, source, domains_json, issuer, fingerprint, not_before, not_after, cert_pem, key_pem,now],
         )?;
         Ok(c.last_insert_rowid())
     })?;
@@ -140,23 +145,37 @@ pub async fn delete_certificate(
     AdminUser(user): AdminUser,
     headers: HeaderMap,
 ) -> ApiResult {
-    let bound: i64 = state.db.with_conn(|c| {
-        Ok(c.query_row(
-            "SELECT bound_panel FROM certificates WHERE id = ?1",
-            params![id],
-            |r| r.get(0),
-        )
-        .unwrap_or(0))
+    let _guard = crate::sites::apply::lock().await;
+    let deleted = state.db.with_conn(|c| {
+        Ok(c.execute(
+            "DELETE FROM certificates WHERE id=?1 AND bound_panel=0 AND NOT EXISTS
+         (SELECT 1 FROM websites WHERE json_extract(spec_json,'$.certificate_id')=?1)",
+            [id],
+        )?)
     })?;
-    if bound != 0 {
+    if deleted == 0 {
         return Err(ApiError::bad_request(
-            "cannot delete certificate currently bound to panel",
+            "certificate is in use or does not exist",
         ));
     }
-    state.db.with_conn(|c| {
-        c.execute("DELETE FROM certificates WHERE id = ?1", params![id])?;
-        Ok(())
-    })?;
+    for extension in ["pem", "key"] {
+        for file in [
+            state
+                .layout
+                .site_cert_dir()
+                .join(format!("site-{id}.{extension}")),
+            state
+                .layout
+                .root
+                .join(format!("panel/cert/site-{id}.{extension}")),
+        ] {
+            if let Err(err) = std::fs::remove_file(file)
+                && err.kind() != std::io::ErrorKind::NotFound
+            {
+                tracing::warn!("certificate file cleanup: {err}");
+            }
+        }
+    }
     state.db.log_operation(
         "certificate",
         "delete",

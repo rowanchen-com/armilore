@@ -7,7 +7,7 @@ function Card({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="card"
       className={cn(
-        'rounded-lg border bg-card text-card-foreground transition-[border-color,box-shadow]',
+        'rounded-[12px] border border-border/90 bg-card text-card-foreground shadow-[0_1px_2px_rgba(16,18,24,0.025)] transition-colors dark:shadow-none',
         className,
       )}
       {...props}
@@ -25,13 +25,13 @@ function CardHeader({ className, ...props }: React.ComponentProps<'div'>) {
   );
 }
 
-/** Card heading with the 3px brand tick in front of the text. */
+/** Clean typographic card heading — zero decorative stripes. */
 function CardTitle({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="card-title"
       className={cn(
-        "flex items-center gap-2 text-title font-semibold tracking-tight before:h-[15px] before:w-[3px] before:shrink-0 before:rounded-[2px] before:bg-primary before:content-['']",
+        'flex items-center gap-2 text-title font-semibold tracking-tight text-foreground',
         className,
       )}
       {...props}

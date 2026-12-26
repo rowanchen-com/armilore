@@ -1,15 +1,26 @@
 import type { Translate } from '@/lib/i18n';
 
-export function formatBytes(bytes: number, decimals = 1): string {
+export function formatDecimal(value: number, maxDecimals = 2): string {
+  if (!Number.isFinite(value)) return '0';
+  return Number(value.toFixed(maxDecimals)).toFixed(maxDecimals);
+}
+
+export function formatPercent(value: number, maxDecimals = 2): string {
+  if (!Number.isFinite(value)) return '0.00%';
+  return `${Number(value.toFixed(maxDecimals)).toFixed(maxDecimals)}%`;
+}
+
+export function formatBytes(bytes: number, decimals = 2): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1) return `${bytes.toFixed(decimals)} B`;
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
-  const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  const i = Math.max(0, Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024))));
   const value = bytes / Math.pow(1024, i);
   return `${value.toFixed(i === 0 ? 0 : decimals)} ${units[i]}`;
 }
 
 export function formatSpeed(bytesPerSec: number): string {
-  return `${formatBytes(bytesPerSec, 1)}/s`;
+  return `${formatBytes(bytesPerSec, 2)}/s`;
 }
 
 /** Uptime in days, hours and minutes, with the unit words of the current locale (`3d 4h 12m`). */

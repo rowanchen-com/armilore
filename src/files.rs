@@ -1,20 +1,29 @@
-//! File manager. Paths are confined to the file workspace (`/` with full host access, else
-//! the sites directory) and symbolic links are refused. Saves are atomic and guarded by a
-//! content revision. Overwritten and deleted files are kept as recovery copies under
-//! `panel/data/recovery`, which can be restored.
+//! File manager (Baota + 1Panel feature parity). Paths are confined to the file workspace
+//! (`/` with full host access, else the panel root) and symbolic links are refused. Saves
+//! are atomic and guarded by a content revision. Supports upload, streaming download,
+//! recursive copy/move, chmod, safe archive compress/extract (with Zip-Slip & symlink
+//! validation), and recovery copies under `panel/recovery`.
 
 use crate::auth::sha256_hex;
 use crate::state::AppState;
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::process::Command;
 use std::sync::Mutex;
 
-/// Largest text file that can be read or saved.
+/// Largest text file that can be read or edited inline.
 const LIMIT: usize = 2 * 1024 * 1024;
+/// Largest binary file upload accepted by `POST /files/upload`.
+pub const MAX_UPLOAD_BYTES: usize = 64 * 1024 * 1024;
+/// Cap for recursive directory copy to prevent accidental disk exhaustion.
+const MAX_COPY_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_COPY_ENTRIES: usize = 5_000;
+const MAX_ARCHIVE_ENTRIES: usize = 5_000;
+
 /// Serializes every change, so a revision check and its write cannot interleave.
 static WRITER: Mutex<()> = Mutex::new(());
 
@@ -24,13 +33,25 @@ pub struct EditRequest {
     pub action: String,
     pub path: String,
     #[serde(default)]
-    target: String,
+    pub target: String,
     #[serde(default)]
-    content: String,
+    pub content: String,
     #[serde(default)]
-    revision: String,
+    pub revision: String,
     #[serde(default)]
-    confirm: bool,
+    pub mode: String,
+    #[serde(default)]
+    pub format: String,
+    #[serde(default)]
+    pub confirm: bool,
+}
+
+/// Removes the Windows `\\?\` extended-length verbatim prefix before returning paths to the UI.
+fn clean_path_str(path: &Path) -> String {
+    let raw = path.to_string_lossy();
+    raw.strip_prefix(r"\\?\")
+        .map(str::to_owned)
+        .unwrap_or_else(|| raw.into_owned())
 }
 
 /// The workspace root and the recovery directory, both canonical.
@@ -38,15 +59,16 @@ fn roots(state: &AppState) -> Result<(PathBuf, PathBuf)> {
     let root = if state.full_host_access {
         PathBuf::from("/")
     } else {
-        state.layout.sites_dir.canonicalize()?
+        state.layout.root.canonicalize()?
     };
-    Ok((root, state.layout.data_dir.canonicalize()?.join("recovery")))
+    fs::create_dir_all(&state.layout.recovery_dir)?;
+    Ok((root, state.layout.recovery_dir.canonicalize()?))
 }
 
 /// Resolves an absolute path inside the workspace and outside the recovery directory. With
 /// `create`, only the parent has to exist; otherwise the path must exist and not be a
 /// symbolic link.
-fn resolve(state: &AppState, raw: &str, create: bool) -> Result<PathBuf> {
+pub fn resolve(state: &AppState, raw: &str, create: bool) -> Result<PathBuf> {
     let (root, bin) = roots(state)?;
     let p = if raw.is_empty() {
         if state.full_host_access {
@@ -100,6 +122,18 @@ fn text(path: &Path) -> Result<String> {
     Ok(value)
 }
 
+fn format_mode(_meta: &fs::Metadata) -> String {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        format!("{:04o}", _meta.permissions().mode() & 0o777)
+    }
+    #[cfg(not(unix))]
+    {
+        "—".to_string()
+    }
+}
+
 /// Lists a directory, folders first, then by lower-cased name. The recovery directory and
 /// entries that are neither files nor folders are left out.
 pub fn list(state: &AppState, raw: &str) -> Result<Value> {
@@ -115,9 +149,9 @@ pub fn list(state: &AppState, raw: &str) -> Result<Value> {
         if !meta.is_file() && !meta.is_dir() {
             continue;
         }
-        let Some(full) = item.path().to_str().map(str::to_owned) else {
+        if item.path().to_str().is_none() {
             continue;
-        };
+        }
         let modified = meta
             .modified()
             .ok()
@@ -125,10 +159,11 @@ pub fn list(state: &AppState, raw: &str) -> Result<Value> {
             .map(|d| d.as_secs())
             .unwrap_or(0);
         rows.push(json!({
-            "path": full,
+            "path": clean_path_str(&item.path()),
             "name": item.file_name().to_string_lossy(),
             "is_dir": meta.is_dir(),
             "size": meta.len(),
+            "mode": format_mode(&meta),
             "modified": modified
         }));
     }
@@ -141,8 +176,14 @@ pub fn list(state: &AppState, raw: &str) -> Result<Value> {
     let parent = dir
         .parent()
         .filter(|p| p.starts_with(&root))
-        .unwrap_or(Path::new(""));
-    Ok(json!({ "path": dir, "parent": parent, "entries": rows }))
+        .map(clean_path_str)
+        .unwrap_or_default();
+    Ok(json!({
+        "path": clean_path_str(&dir),
+        "parent": parent,
+        "supports_chmod": cfg!(unix),
+        "entries": rows
+    }))
 }
 
 /// A text file with its revision, the SHA-256 that a later save must present.
@@ -150,10 +191,94 @@ pub fn read(state: &AppState, raw: &str) -> Result<Value> {
     let path = resolve(state, raw, false)?;
     let content = text(&path)?;
     Ok(json!({
-        "path": path,
+        "path": clean_path_str(&path),
         "revision": sha256_hex(&content),
         "size": content.len(),
         "content": content
+    }))
+}
+
+/// Resolves a regular non-symlink file path ready for streaming download.
+pub fn resolve_download(state: &AppState, raw: &str) -> Result<(PathBuf, String, u64)> {
+    ensure!(!raw.trim().is_empty(), "path required");
+    let path = resolve(state, raw, false)?;
+    let meta = fs::symlink_metadata(&path)?;
+    ensure!(meta.is_file(), "only regular files can be downloaded");
+    let name = path
+        .file_name()
+        .context("invalid filename")?
+        .to_string_lossy()
+        .into_owned();
+    Ok((path, name, meta.len()))
+}
+
+/// Writes an uploaded binary payload atomically into `dir/name`. Existing targets are
+/// rejected unless `overwrite` is true, in which case the previous file is archived to
+/// recovery before atomic replacement.
+pub fn upload(
+    state: &AppState,
+    dir_raw: &str,
+    filename: &str,
+    bytes: &[u8],
+    overwrite: bool,
+) -> Result<Value> {
+    let _lock = WRITER
+        .lock()
+        .map_err(|_| anyhow::anyhow!("file writer unavailable"))?;
+    ensure!(bytes.len() <= MAX_UPLOAD_BYTES, "uploaded file exceeds 64 MiB limit");
+    let name = filename.trim();
+    ensure!(
+        !name.is_empty()
+            && name.len() <= 255
+            && !matches!(name, "." | "..")
+            && !name.contains(['/', '\\', '\0', ':'])
+            && !name.chars().any(char::is_control),
+        "invalid upload filename"
+    );
+
+    let (root, bin) = roots(state)?;
+    let dir = resolve(state, dir_raw, false)?;
+    ensure!(fs::symlink_metadata(&dir)?.is_dir(), "target is not a directory");
+
+    let target = dir.join(name);
+    ensure!(
+        target.starts_with(&root) && !target.starts_with(&bin),
+        "outside file workspace"
+    );
+
+    let existed = match fs::symlink_metadata(&target) {
+        Ok(meta) => {
+            ensure!(meta.is_file(), "cannot overwrite a directory or symlink");
+            ensure!(overwrite, "file already exists");
+            true
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => return Err(e.into()),
+    };
+
+    let tmp = dir.join(format!(".armilore-upload-{}", uuid::Uuid::new_v4().simple()));
+    let write_res = (|| -> Result<()> {
+        save_copy(&tmp, bytes)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o644));
+        }
+        if existed {
+            keep(&bin, &target, None)?;
+        }
+        fs::rename(&tmp, &target)?;
+        Ok(())
+    })();
+    if write_res.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    write_res?;
+
+    Ok(json!({
+        "path": clean_path_str(&target),
+        "name": name,
+        "size": bytes.len()
     }))
 }
 
@@ -233,9 +358,221 @@ fn entry(bin: &Path, id: &str) -> Result<Value> {
     Ok(meta)
 }
 
-/// Applies one change: `mkdir`, `create`, `save`, `rename`, `delete` (needs `confirm`) or
-/// `restore`. A restored history copy is written next to the original as
-/// `<name>.restored-<id prefix>`.
+fn copy_recursive(
+    src: &Path,
+    dst: &Path,
+    bin: &Path,
+    total_bytes: &mut u64,
+    total_entries: &mut usize,
+) -> Result<()> {
+    let meta = fs::symlink_metadata(src)?;
+    ensure!(!meta.file_type().is_symlink(), "cannot copy symbolic links");
+    ensure!(!src.starts_with(bin), "cannot copy recovery directory");
+    *total_entries += 1;
+    ensure!(
+        *total_entries <= MAX_COPY_ENTRIES,
+        "too many entries to copy (max {MAX_COPY_ENTRIES})"
+    );
+
+    if meta.is_file() {
+        *total_bytes = total_bytes.saturating_add(meta.len());
+        ensure!(
+            *total_bytes <= MAX_COPY_BYTES,
+            "copy exceeds 256 MiB safety limit"
+        );
+        fs::copy(src, dst)?;
+        return Ok(());
+    }
+    if meta.is_dir() {
+        fs::create_dir(dst)?;
+        for child in fs::read_dir(src)? {
+            let child = child?;
+            let child_src = child.path();
+            if child_src == bin {
+                continue;
+            }
+            let child_dst = dst.join(child.file_name());
+            copy_recursive(&child_src, &child_dst, bin, total_bytes, total_entries)?;
+        }
+        return Ok(());
+    }
+    bail!("unsupported file type")
+}
+
+pub fn parse_octal_mode(raw: &str) -> Result<u32> {
+    let trimmed = raw.trim();
+    ensure!(
+        (3..=4).contains(&trimmed.len()) && trimmed.bytes().all(|b| (b'0'..=b'7').contains(&b)),
+        "mode must be 3 or 4 octal digits (e.g. 644 or 0755)"
+    );
+    let mode = u32::from_str_radix(trimmed, 8)?;
+    ensure!(mode <= 0o777, "special setuid/setgid/sticky bits are not allowed");
+    Ok(mode)
+}
+
+/// Rejects absolute paths, drive prefixes, and `..` traversal components inside an archive.
+pub fn validate_archive_member_path(member: &str) -> Result<()> {
+    let trimmed = member.trim();
+    ensure!(!trimmed.is_empty(), "empty archive entry");
+    ensure!(
+        !trimmed.starts_with('/') && !trimmed.starts_with('\\'),
+        "archive contains absolute path: {trimmed}"
+    );
+    let normalized = trimmed.replace('\\', "/");
+    if normalized.as_bytes().get(1) == Some(&b':') {
+        bail!("archive contains Windows drive path: {trimmed}");
+    }
+    for seg in normalized.split('/') {
+        ensure!(seg != "..", "archive contains path traversal (..): {trimmed}");
+    }
+    Ok(())
+}
+
+/// Rejects symlink (`l`), hardlink (`h`), and special device (`c`, `b`, `p`) lines in `tar -tvf`.
+pub fn validate_tar_verbose_line(line: &str) -> Result<()> {
+    let first = line.chars().next().unwrap_or(' ');
+    ensure!(
+        matches!(first, '-' | 'd'),
+        "archive contains disallowed entry type '{first}' (symlinks/devices are blocked)"
+    );
+    Ok(())
+}
+
+fn compress_entry(src: &Path, dst: &Path, format: &str) -> Result<()> {
+    let parent = src.parent().context("source has no parent directory")?;
+    let name = src
+        .file_name()
+        .context("invalid source name")?
+        .to_string_lossy()
+        .into_owned();
+    let fmt = if format.trim().eq_ignore_ascii_case("zip") {
+        "zip"
+    } else {
+        "tar.gz"
+    };
+
+    let output = if fmt == "zip" {
+        if cfg!(windows) {
+            Command::new("tar")
+                .arg("-a")
+                .arg("-cf")
+                .arg(dst)
+                .arg("-C")
+                .arg(parent)
+                .arg(&name)
+                .output()
+                .context("failed to execute tar for zip archive")?
+        } else {
+            match Command::new("zip")
+                .arg("-rq")
+                .arg(dst)
+                .arg(&name)
+                .current_dir(parent)
+                .output()
+            {
+                Ok(out) => out,
+                Err(_) => Command::new("tar")
+                    .arg("-a")
+                    .arg("-cf")
+                    .arg(dst)
+                    .arg("-C")
+                    .arg(parent)
+                    .arg(&name)
+                    .output()
+                    .context("neither zip nor bsdtar is installed")?,
+            }
+        }
+    } else {
+        Command::new("tar")
+            .arg("-czf")
+            .arg(dst)
+            .arg("-C")
+            .arg(parent)
+            .arg(&name)
+            .output()
+            .context("failed to execute tar")?
+    };
+
+    if !output.status.success() {
+        let _ = fs::remove_file(dst);
+        bail!(
+            "archive creation failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    Ok(())
+}
+
+fn extract_archive(archive: &Path, dest_dir: &Path) -> Result<()> {
+    ensure!(fs::symlink_metadata(archive)?.is_file(), "archive is not a regular file");
+    ensure!(fs::symlink_metadata(dest_dir)?.is_dir(), "destination is not a directory");
+
+    let lower = archive
+        .file_name()
+        .map(|s| s.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    ensure!(
+        lower.ends_with(".tar.gz")
+            || lower.ends_with(".tgz")
+            || lower.ends_with(".tar")
+            || lower.ends_with(".zip"),
+        "supported archive formats are .tar.gz, .tgz, .tar, and .zip"
+    );
+
+    // 1. Pre-inspect member names to block Zip-Slip (`..` or absolute paths).
+    let list_out = Command::new("tar")
+        .arg("-tf")
+        .arg(archive)
+        .output()
+        .context("failed to inspect archive with tar")?;
+    ensure!(
+        list_out.status.success(),
+        "failed to read archive entries: {}",
+        String::from_utf8_lossy(&list_out.stderr).trim()
+    );
+    let members = String::from_utf8_lossy(&list_out.stdout);
+    let mut count = 0usize;
+    for line in members.lines().filter(|l| !l.trim().is_empty()) {
+        count += 1;
+        ensure!(
+            count <= MAX_ARCHIVE_ENTRIES,
+            "archive contains too many entries (max {MAX_ARCHIVE_ENTRIES})"
+        );
+        validate_archive_member_path(line)?;
+    }
+
+    // 2. Pre-inspect verbose mode flags to block symlinks / hardlinks / special devices.
+    let verbose_out = Command::new("tar")
+        .arg("-tvf")
+        .arg(archive)
+        .output()
+        .context("failed to verify archive metadata")?;
+    ensure!(verbose_out.status.success(), "failed to verify archive metadata");
+    for line in String::from_utf8_lossy(&verbose_out.stdout)
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+    {
+        validate_tar_verbose_line(line)?;
+    }
+
+    // 3. Extract safely into validated destination directory.
+    let extract_out = Command::new("tar")
+        .arg("-xf")
+        .arg(archive)
+        .arg("-C")
+        .arg(dest_dir)
+        .output()
+        .context("failed to extract archive")?;
+    ensure!(
+        extract_out.status.success(),
+        "archive extraction failed: {}",
+        String::from_utf8_lossy(&extract_out.stderr).trim()
+    );
+    Ok(())
+}
+
+/// Applies one change: `mkdir`, `create`, `save`, `rename`, `copy`, `move`, `chmod`,
+/// `compress`, `extract`, `delete` (needs `confirm`), or `restore`.
 pub fn edit(state: &AppState, req: &EditRequest) -> Result<()> {
     let _lock = WRITER
         .lock()
@@ -319,13 +656,82 @@ pub fn edit(state: &AppState, req: &EditRequest) -> Result<()> {
             }
             result?;
         }
-        "rename" => {
+        "rename" | "move" => {
             let target = resolve(state, &req.target, true)?;
+            ensure!(!target.starts_with(&path), "cannot move a folder inside itself");
             ensure!(
                 matches!(fs::symlink_metadata(&target), Err(e) if e.kind()==std::io::ErrorKind::NotFound),
                 "destination exists"
             );
-            fs::rename(path, target)?;
+            if fs::rename(&path, &target).is_err() {
+                // Cross-filesystem fallback: recursive copy then remove source.
+                let mut bytes = 0u64;
+                let mut entries = 0usize;
+                copy_recursive(&path, &target, &bin, &mut bytes, &mut entries)?;
+                if fs::symlink_metadata(&path)?.is_dir() {
+                    fs::remove_dir_all(&path)?;
+                } else {
+                    fs::remove_file(&path)?;
+                }
+            }
+        }
+        "copy" => {
+            let target = resolve(state, &req.target, true)?;
+            ensure!(!target.starts_with(&path), "cannot copy a folder inside itself");
+            ensure!(
+                matches!(fs::symlink_metadata(&target), Err(e) if e.kind()==std::io::ErrorKind::NotFound),
+                "destination exists"
+            );
+            let mut bytes = 0u64;
+            let mut entries = 0usize;
+            copy_recursive(&path, &target, &bin, &mut bytes, &mut entries)?;
+        }
+        "chmod" => {
+            let mode = parse_octal_mode(&req.mode)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&path, fs::Permissions::from_mode(mode))?;
+            }
+            #[cfg(not(unix))]
+            {
+                let _ = mode;
+                bail!("changing POSIX file permissions requires a Linux host");
+            }
+        }
+        "compress" => {
+            let fmt = if req.format.trim().eq_ignore_ascii_case("zip") {
+                "zip"
+            } else {
+                "tar.gz"
+            };
+            let target_raw = if req.target.trim().is_empty() {
+                let base = path
+                    .file_name()
+                    .context("invalid filename")?
+                    .to_string_lossy();
+                let ext = if fmt == "zip" { "zip" } else { "tar.gz" };
+                path.with_file_name(format!("{base}.{ext}"))
+                    .to_string_lossy()
+                    .into_owned()
+            } else {
+                req.target.clone()
+            };
+            let dst = resolve(state, &target_raw, true)?;
+            ensure!(
+                matches!(fs::symlink_metadata(&dst), Err(e) if e.kind()==std::io::ErrorKind::NotFound),
+                "archive destination already exists"
+            );
+            compress_entry(&path, &dst, fmt)?;
+        }
+        "extract" => {
+            let dest_dir = if req.target.trim().is_empty() {
+                path.parent().context("missing parent")?.to_path_buf()
+            } else {
+                resolve(state, &req.target, false)?
+            };
+            ensure!(dest_dir.starts_with(&root) && !dest_dir.starts_with(&bin), "outside workspace");
+            extract_archive(&path, &dest_dir)?;
         }
         "delete" => {
             ensure!(req.confirm, "confirmation required");
@@ -334,4 +740,146 @@ pub fn edit(state: &AppState, req: &EditRequest) -> Result<()> {
         _ => anyhow::bail!("unsupported file action"),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::CatalogService;
+    use crate::config::{Layout, PanelConfig};
+    use crate::db::Database;
+    use crate::telemetry::TelemetryService;
+    use std::sync::{Arc, RwLock};
+
+    struct TempTestDir(PathBuf);
+    impl TempTestDir {
+        fn new(prefix: &str) -> Self {
+            let p = std::env::temp_dir().join(format!(
+                "armilore-test-{prefix}-{}",
+                uuid::Uuid::new_v4().simple()
+            ));
+            fs::create_dir_all(&p).unwrap();
+            Self(p)
+        }
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+    impl Drop for TempTestDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn test_state() -> (TempTestDir, AppState) {
+        let dir = TempTestDir::new("files");
+        let layout = Layout::new(dir.path());
+        layout.ensure_dirs().unwrap();
+        let db = Database::open(&layout.db_path()).unwrap();
+        let catalog = CatalogService::new(dir.path().join("apps"), dir.path().to_path_buf(), db.clone());
+        let telemetry = TelemetryService::new(db.clone());
+        let state = AppState {
+            layout,
+            config: Arc::new(RwLock::new(PanelConfig::default())),
+            db,
+            telemetry,
+            catalog,
+            dev_mode: true,
+            tls_active: false,
+            full_host_access: false,
+        };
+        (dir, state)
+    }
+
+    #[test]
+    fn validates_octal_modes_and_blocks_zip_slip_and_symlinks() {
+        assert_eq!(parse_octal_mode("644").unwrap(), 0o644);
+        assert_eq!(parse_octal_mode("0755").unwrap(), 0o755);
+        assert!(parse_octal_mode("4755").is_err());
+        assert!(parse_octal_mode("999").is_err());
+
+        assert!(validate_archive_member_path("site/index.html").is_ok());
+        assert!(validate_archive_member_path("../etc/passwd").is_err());
+        assert!(validate_archive_member_path("foo/../../bar").is_err());
+        assert!(validate_archive_member_path("/etc/passwd").is_err());
+        assert!(validate_archive_member_path("C:\\Windows\\system.ini").is_err());
+
+        assert!(validate_tar_verbose_line("-rw-r--r-- 0 root root 12 Jan 1 a.txt").is_ok());
+        assert!(validate_tar_verbose_line("drwxr-xr-x 0 root root 0 Jan 1 dir/").is_ok());
+        assert!(validate_tar_verbose_line("lrwxrwxrwx 0 root root 0 Jan 1 link -> /etc/shadow").is_err());
+    }
+
+    #[tokio::test]
+    async fn upload_copy_move_compress_and_extract_roundtrip() {
+        let (_dir, state) = test_state();
+        let sites_dir = state.layout.sites_dir.clone();
+        let sites_str = sites_dir.to_string_lossy().to_string();
+
+        // 1. Upload
+        upload(&state, &sites_str, "hello.txt", b"armilore-file-test", false).unwrap();
+        let uploaded = sites_dir.join("hello.txt");
+        assert_eq!(fs::read_to_string(&uploaded).unwrap(), "armilore-file-test");
+
+        // Reject duplicate without overwrite, allow with overwrite
+        assert!(upload(&state, &sites_str, "hello.txt", b"v2", false).is_err());
+        upload(&state, &sites_str, "hello.txt", b"v2", true).unwrap();
+        assert_eq!(fs::read_to_string(&uploaded).unwrap(), "v2");
+
+        // 2. Copy
+        let copied = sites_dir.join("hello-copy.txt");
+        edit(
+            &state,
+            &EditRequest {
+                action: "copy".into(),
+                path: uploaded.to_string_lossy().into(),
+                target: copied.to_string_lossy().into(),
+                content: String::new(),
+                revision: String::new(),
+                mode: String::new(),
+                format: String::new(),
+                confirm: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(fs::read_to_string(&copied).unwrap(), "v2");
+
+        // 3. Compress (.tar.gz) & Extract to subfolder
+        let archive = sites_dir.join("bundle.tar.gz");
+        edit(
+            &state,
+            &EditRequest {
+                action: "compress".into(),
+                path: uploaded.to_string_lossy().into(),
+                target: archive.to_string_lossy().into(),
+                content: String::new(),
+                revision: String::new(),
+                mode: String::new(),
+                format: "tar.gz".into(),
+                confirm: false,
+            },
+        )
+        .unwrap();
+        assert!(archive.is_file());
+
+        let extract_dir = sites_dir.join("unpacked");
+        fs::create_dir(&extract_dir).unwrap();
+        edit(
+            &state,
+            &EditRequest {
+                action: "extract".into(),
+                path: archive.to_string_lossy().into(),
+                target: extract_dir.to_string_lossy().into(),
+                content: String::new(),
+                revision: String::new(),
+                mode: String::new(),
+                format: String::new(),
+                confirm: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            fs::read_to_string(extract_dir.join("hello.txt")).unwrap(),
+            "v2"
+        );
+    }
 }

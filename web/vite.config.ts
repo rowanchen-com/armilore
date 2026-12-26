@@ -29,6 +29,12 @@ export default defineConfig({
           if (/[\\/]node_modules[\\/](@radix-ui|radix-ui|@floating-ui|cmdk|sonner)[\\/]/.test(id)) {
             return 'ui';
           }
+          if (/[\\/]node_modules[\\/](echarts|zrender)[\\/]/.test(id)) {
+            return 'echarts';
+          }
+          if (/[\\/]node_modules[\\/]@xterm[\\/]/.test(id)) {
+            return 'xterm';
+          }
         },
       },
     },

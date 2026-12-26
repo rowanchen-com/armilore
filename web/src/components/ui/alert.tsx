@@ -3,17 +3,20 @@ import { cva, type VariantProps } from 'class-variance-authority';
 
 import { cn } from '@/lib/utils';
 
-/** Inline callout. Tinted variants mirror the Badge palette. */
+/** Inline callout with a crisp 3px architectural accent rail and high-contrast foreground text. */
 const alertVariants = cva(
-  'relative grid w-full grid-cols-[0_1fr] items-start gap-y-0.5 rounded-md border px-3 py-2 text-sm has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2.5 [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>svg]:text-current',
+  'relative grid w-full grid-cols-[0_1fr] items-start gap-y-0.5 rounded-[8px] border px-3.5 py-2.5 text-sm has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2.5 [&>svg]:size-4 [&>svg]:translate-y-0.5',
   {
     variants: {
       variant: {
-        default: 'bg-card text-card-foreground',
-        info: 'border-primary/30 bg-primary/10 text-primary',
-        success: 'border-success/40 bg-success/12 text-success',
-        warning: 'border-warning/30 bg-warning/14 text-warning',
-        destructive: 'border-destructive/30 bg-destructive/12 text-destructive',
+        default: 'border-border bg-card text-card-foreground [&>svg]:text-subtle-foreground',
+        info: 'border-border border-l-[3px] border-l-foreground/75 bg-muted/35 text-foreground [&>svg]:text-foreground',
+        success:
+          'border-emerald-600/25 border-l-[3px] border-l-emerald-600 bg-card text-foreground dark:border-emerald-500/25 dark:border-l-emerald-400 dark:bg-emerald-500/[0.06] [&>svg]:text-emerald-600 dark:[&>svg]:text-emerald-400',
+        warning:
+          'border-amber-600/25 border-l-[3px] border-l-amber-500 bg-card text-foreground dark:border-amber-500/25 dark:border-l-amber-400 dark:bg-amber-500/[0.06] [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400',
+        destructive:
+          'border-destructive/30 border-l-[3px] border-l-destructive bg-card text-destructive dark:border-destructive/35 dark:bg-destructive/[0.07] [&>svg]:text-destructive',
       },
     },
     defaultVariants: {

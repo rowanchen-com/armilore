@@ -17,7 +17,8 @@ use serde_json::json;
 pub async fn list_api_tokens(State(state): State<AppState>, _: AdminUser) -> ApiResult {
     let items = state.db.with_conn(|c| {
         let mut stmt = c.prepare(
-            "SELECT id, name, scope, last_used_at, created_at FROM api_tokens ORDER BY id DESC",
+            "SELECT t.id,t.name,t.scope,t.last_used_at,t.created_at,u.username
+            FROM api_tokens t LEFT JOIN users u ON u.id=t.member_id ORDER BY t.id DESC",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(json!({
@@ -25,7 +26,8 @@ pub async fn list_api_tokens(State(state): State<AppState>, _: AdminUser) -> Api
                 "name": r.get::<_, String>(1)?,
                 "scope": r.get::<_, String>(2)?,
                 "last_used_at": r.get::<_, Option<i64>>(3)?,
-                "created_at": r.get::<_, i64>(4)?
+                "created_at": r.get::<_, i64>(4)?,
+                "owner": r.get::<_,Option<String>>(5)?
             }))
         })?;
         Ok(rows.flatten().collect::<Vec<_>>())
@@ -61,10 +63,12 @@ pub async fn create_api_token(
     let hash = sha256_hex(&raw_token);
     let now = Utc::now().timestamp();
     let id = state.db.with_conn(|c| {
-        c.execute(
-            "INSERT INTO api_tokens (name, scope, token_hash, created_at) VALUES (?1, ?2, ?3, ?4)",
-            params![req.name.trim(), req.scope.trim(), hash, now],
+        let created = c.execute(
+            "INSERT INTO api_tokens(name,scope,token_hash,created_at,member_id)
+             SELECT ?1,?2,?3,?4,id FROM users WHERE id=?5 AND enabled=1 AND role='admin'",
+            params![req.name.trim(), req.scope.trim(), hash, now, user.id],
         )?;
+        anyhow::ensure!(created == 1, "administrator account is no longer active");
         Ok(c.last_insert_rowid())
     })?;
     state.db.log_operation(

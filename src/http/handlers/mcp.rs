@@ -1,4 +1,9 @@
-//! MCP gateway settings: the on/off switch, the tool catalog, keys and the call history.
+//! MCP gateway administration: status, enable/disable toggle, and scoped access key management.
+
+mod rpc;
+mod tools;
+
+pub use rpc::mcp_rpc;
 
 use crate::auth::sha256_hex;
 use crate::config::random_alnum;
@@ -12,40 +17,7 @@ use chrono::Utc;
 use rusqlite::params;
 use serde::Deserialize;
 use serde_json::json;
-
-/// `(name, scope, description)` of every tool the gateway offers.
-const MCP_TOOLS: &[(&str, &str, &str)] = &[
-    (
-        "armilore.overview",
-        "read",
-        "Get host metrics, CPU, memory, disks and panel summary",
-    ),
-    (
-        "armilore.apps.list",
-        "read",
-        "List app store packages and installation status",
-    ),
-    (
-        "armilore.websites.list",
-        "read",
-        "List configured websites and upstream targets",
-    ),
-    (
-        "armilore.tasks.list",
-        "read",
-        "Inspect recent panel jobs and command output",
-    ),
-    (
-        "armilore.logs.list",
-        "read",
-        "Read recent audit and operation logs",
-    ),
-    (
-        "armilore.apps.action",
-        "write",
-        "Execute lifecycle actions on installed packages",
-    ),
-];
+use tools::{MCP_PROTOCOL_VERSION, MCP_TOOLS};
 
 pub async fn mcp_status(State(state): State<AppState>, _: AdminUser) -> ApiResult {
     let enabled = state.db.get_setting("mcp_enabled")?.as_deref() == Some("true");
@@ -92,11 +64,19 @@ pub async fn mcp_status(State(state): State<AppState>, _: AdminUser) -> ApiResul
 
     let tools: Vec<_> = MCP_TOOLS
         .iter()
-        .map(|(name, scope, desc)| json!({ "name": name, "scope": scope, "description": desc }))
+        .map(|tool| {
+            json!({
+                "name": tool.name,
+                "scope": tool.scope,
+                "description": tool.description,
+                "inputSchema": (tool.input_schema)()
+            })
+        })
         .collect();
 
     ok_value(json!({
         "enabled": enabled,
+        "protocol_version": MCP_PROTOCOL_VERSION,
         "endpoint": format!("/{}/api/v1/mcp/rpc", state.entrance()),
         "tools": tools,
         "keys": keys,
@@ -115,17 +95,23 @@ pub async fn mcp_toggle(
     headers: HeaderMap,
     Json(req): Json<ToggleMcpRequest>,
 ) -> ApiResult {
-    state
-        .db
-        .set_setting("mcp_enabled", if req.enabled { "true" } else { "false" })?;
-    state.db.log_operation(
+    let ip = client_ip(&headers);
+    crate::ops::run_audited(
+        &state.db,
+        "mcp",
         "mcp",
         "toggle",
         if req.enabled { "on" } else { "off" },
         &user.username,
-        &client_ip(&headers),
-        "success",
-    );
+        &ip,
+        || async {
+            state
+                .db
+                .set_setting("mcp_enabled", if req.enabled { "true" } else { "false" })?;
+            Ok(())
+        },
+    )
+    .await?;
     ok_value(json!({ "enabled": req.enabled }))
 }
 
@@ -150,31 +136,126 @@ pub async fn create_mcp_key(
     headers: HeaderMap,
     Json(req): Json<CreateMcpKeyRequest>,
 ) -> ApiResult {
-    if req.name.trim().is_empty() {
-        return Err(ApiError::bad_request("key name required"));
+    if user.id == 0 {
+        return Err(ApiError::forbidden(
+            "an administrator session is required to issue MCP keys",
+        ));
     }
+    let name = req.name.trim();
+    if name.is_empty() || name.len() > 80 {
+        return Err(ApiError::bad_request(
+            "key name is required (max 80 characters)",
+        ));
+    }
+    let requested_tools: Vec<String> = if req.tools.is_empty() {
+        MCP_TOOLS
+            .iter()
+            .filter(|t| t.scope == "read")
+            .map(|t| t.name.to_string())
+            .collect()
+    } else {
+        let mut unique = Vec::new();
+        for tool_name in req.tools {
+            if !MCP_TOOLS.iter().any(|t| t.name == tool_name) {
+                return Err(ApiError::bad_request(format!(
+                    "unknown MCP tool: {tool_name}"
+                )));
+            }
+            if !unique.contains(&tool_name) {
+                unique.push(tool_name);
+            }
+        }
+        unique
+    };
+
     let raw_key = format!("amcp_{}", random_alnum(36));
     let hash = sha256_hex(&raw_key);
     let now = Utc::now().timestamp();
     let exp = now + req.ttl_days.clamp(1, 3650) * 86400;
-    let tools_json = serde_json::to_string(&req.tools).unwrap_or_else(|_| "[]".into());
-    let id = state.db.with_conn(|c| {
-        c.execute(
-            "INSERT INTO mcp_keys (name, member_id, token_hash, tools_json, enabled, expires_at, created_at)
-             VALUES (?1, ?2, ?3, ?4, 1, ?5, ?6)",
-            params![req.name.trim(), user.id, hash, tools_json, exp, now],
-        )?;
-        Ok(c.last_insert_rowid())
-    })?;
-    state.db.log_operation(
+    let tools_json = serde_json::to_string(&requested_tools).unwrap_or_else(|_| "[]".into());
+    let ip = client_ip(&headers);
+
+    let id = crate::ops::run_audited(
+        &state.db,
+        "mcp",
         "mcp",
         "create_key",
-        req.name.trim(),
+        name,
         &user.username,
-        &client_ip(&headers),
-        "success",
-    );
-    ok_value(json!({ "id": id, "token": raw_key }))
+        &ip,
+        || async {
+            state.db.with_conn(|c| {
+                let created = c.execute(
+                    "INSERT INTO mcp_keys (name, member_id, token_hash, tools_json, enabled, expires_at, created_at)
+                     SELECT ?1,id,?3,?4,1,?5,?6 FROM users WHERE id=?2 AND enabled=1 AND role='admin'",
+                    params![name, user.id, hash, tools_json, exp, now],
+                )?;
+                anyhow::ensure!(created == 1, "administrator account is no longer active");
+                Ok(c.last_insert_rowid())
+            })
+        },
+    )
+    .await?;
+
+    ok_value(json!({ "id": id, "token": raw_key, "tools": requested_tools }))
+}
+
+#[derive(Deserialize)]
+pub struct ToggleMcpKeyRequest {
+    enabled: bool,
+}
+
+/// Enables or pauses an MCP access key without revoking its secret. Re-enabling verifies
+/// that the owning administrator account is still enabled and holds the `admin` role.
+pub async fn toggle_mcp_key(
+    State(state): State<AppState>,
+    Path((_entrance, id)): Path<(String, i64)>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Json(req): Json<ToggleMcpKeyRequest>,
+) -> ApiResult {
+    let ip = client_ip(&headers);
+    let target = format!("key#{id}");
+    crate::ops::run_audited(
+        &state.db,
+        "mcp",
+        "mcp",
+        if req.enabled {
+            "enable_key"
+        } else {
+            "disable_key"
+        },
+        &target,
+        &user.username,
+        &ip,
+        || async {
+            state.db.with_conn(|c| {
+                let changed = if req.enabled {
+                    c.execute(
+                        "UPDATE mcp_keys SET enabled = 1
+                         WHERE id = ?1 AND EXISTS(
+                           SELECT 1 FROM users WHERE id = mcp_keys.member_id AND role = 'admin' AND enabled = 1
+                         )",
+                        params![id],
+                    )?
+                } else {
+                    c.execute("UPDATE mcp_keys SET enabled = 0 WHERE id = ?1", params![id])?
+                };
+                anyhow::ensure!(
+                    changed == 1,
+                    if req.enabled {
+                        "MCP key not found or owning administrator is inactive"
+                    } else {
+                        "MCP key not found"
+                    }
+                );
+                Ok(())
+            })
+        },
+    )
+    .await
+    .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    ok_value(json!({ "id": id, "enabled": req.enabled }))
 }
 
 pub async fn delete_mcp_key(
@@ -183,17 +264,23 @@ pub async fn delete_mcp_key(
     AdminUser(user): AdminUser,
     headers: HeaderMap,
 ) -> ApiResult {
-    state.db.with_conn(|c| {
-        c.execute("DELETE FROM mcp_keys WHERE id = ?1", params![id])?;
-        Ok(())
-    })?;
-    state.db.log_operation(
+    let ip = client_ip(&headers);
+    let target = id.to_string();
+    crate::ops::run_audited(
+        &state.db,
+        "mcp",
         "mcp",
         "delete_key",
-        &id.to_string(),
+        &target,
         &user.username,
-        &client_ip(&headers),
-        "success",
-    );
+        &ip,
+        || async {
+            state.db.with_conn(|c| {
+                c.execute("DELETE FROM mcp_keys WHERE id = ?1", params![id])?;
+                Ok(())
+            })
+        },
+    )
+    .await?;
     ok_value(json!({ "deleted": id }))
 }

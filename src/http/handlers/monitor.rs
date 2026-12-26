@@ -28,14 +28,37 @@ pub async fn overview(
 ) -> ApiResult {
     let snap = state.telemetry.snapshot();
     let history = state.telemetry.samples_for_range(&q.range);
-    let packages = state.catalog.list_packages().unwrap_or_default();
+    let catalog_count = state.catalog.package_count().unwrap_or_default();
+    let installed_instances = state.catalog.list_installed_instances().unwrap_or_default();
 
-    let installed_apps: Vec<_> = packages.iter().filter(|p| p.installed).collect();
-    // Quick apps are only installed apps pinned to the dashboard.
-    let quick_apps: Vec<_> = packages
-        .iter()
-        .filter(|p| p.installed && p.preference.home)
-        .cloned()
+    // Quick apps follow the user-curated Dashboard order (`dashboard_quick_apps`) when set,
+    // falling back to instances marked `home = true` in their installed order.
+    let ordered_quick: Vec<_> = state
+        .catalog
+        .load_dashboard_quick_app_ids()?
+        .into_iter()
+        .filter_map(|id| {
+            installed_instances
+                .iter()
+                .find(|inst| inst.install_id == id)
+        })
+        .collect();
+    let quick_apps: Vec<serde_json::Value> = ordered_quick
+        .into_iter()
+        .map(|inst| {
+            json!({
+                "install_id": inst.install_id,
+                "id": inst.package,
+                "name": inst.app_name,
+                "instance_name": inst.name,
+                "version": inst.version,
+                "has_logo": inst.has_logo,
+                "service_status": inst.service_status,
+                "deployment": inst.deployment,
+                "web_ui": inst.web_ui,
+                "port": inst.port
+            })
+        })
         .collect();
 
     let (website_count, schedule_count, recent_tasks, db_profile_count) =
@@ -77,11 +100,11 @@ pub async fn overview(
         "history": history,
         "range": q.range,
         "summary": {
-            "installed_apps": installed_apps.len(),
-            "catalog_apps": packages.len(),
+            "installed_apps": installed_instances.len(),
+            "catalog_apps": catalog_count,
             "websites": website_count,
             "databases": db_profile_count,
-            "containers": 0,
+            "containers": state.telemetry.container_count(),
             "schedules": schedule_count
         },
         "quick_apps": quick_apps,
@@ -182,6 +205,38 @@ pub async fn save_memo(
     Json(req): Json<SaveMemoRequest>,
 ) -> ApiResult {
     state.db.set_setting("dashboard_memo", &req.memo)?;
+    ok_value(json!({ "saved": true }))
+}
+
+#[derive(Deserialize)]
+pub struct SaveQuickAppsRequest {
+    install_ids: Vec<i64>,
+}
+
+pub async fn save_quick_apps(
+    State(state): State<AppState>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Json(req): Json<SaveQuickAppsRequest>,
+) -> ApiResult {
+    if req.install_ids.len() > crate::catalog::CatalogService::MAX_DASHBOARD_QUICK_APPS {
+        return Err(ApiError::bad_request(format!(
+            "at most {} quick apps can be pinned to the dashboard",
+            crate::catalog::CatalogService::MAX_DASHBOARD_QUICK_APPS
+        )));
+    }
+    state
+        .catalog
+        .save_dashboard_quick_apps(&req.install_ids)
+        .map_err(|err| ApiError::bad_request(err.to_string()))?;
+    state.db.log_operation(
+        "monitor",
+        "quick_apps",
+        &format!("{} apps", req.install_ids.len()),
+        &user.username,
+        &client_ip(&headers),
+        "success",
+    );
     ok_value(json!({ "saved": true }))
 }
 

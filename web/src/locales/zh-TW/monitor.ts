@@ -17,4 +17,8 @@ export default {
   'mon.raisedAt': '觸發時間',
   'mon.resolved': '已恢復',
   'mon.firing': '告警中',
+  'mon.killProcess': '結束程序',
+  'mon.killTitle': '結束程序 {name} (PID {pid})？',
+  'mon.killDesc': '僅於 Linux 正式主機生效；系統關鍵程序與面板本身受保護無法終止。',
+  'mon.killed': '已向程序 PID {pid} 傳送終止訊號',
 } satisfies Messages<typeof source>;

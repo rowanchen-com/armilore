@@ -1,0 +1,166 @@
+name: Release Linux Binaries
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.0.1)'
+        required: true
+        default: 'v0.0.1'
+
+permissions:
+  contents: write
+
+jobs:
+  build-web:
+    name: Build Embedded Web UI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: Lint & Build
+        run: |
+          pnpm --dir web lint
+          pnpm --dir web build
+
+      - name: Upload web/dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-web-dist
+          path: web/dist
+          retention-days: 1
+
+  # Built inside Debian 11 (glibc 2.31) so the resulting binaries run cleanly across all
+  # supported modern Linux distros: Debian 11/12/13+, Ubuntu 22.04/24.04+, OpenCloudOS 9+,
+  # Alibaba Cloud Linux 3+, Rocky/Alma/RHEL/OL 9+, openEuler 22.03+, Anolis 23+, Fedora 40+.
+  build-linux:
+    name: Build Linux (${{ matrix.arch }})
+    needs: build-web
+    runs-on: ubuntu-latest
+    container:
+      image: debian:11
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            target: x86_64-unknown-linux-gnu
+          - arch: arm64
+            target: aarch64-unknown-linux-gnu
+    steps:
+      - name: Install Debian 11 build toolchain
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            ca-certificates curl git build-essential pkg-config binutils
+          if [ "${{ matrix.arch }}" = "arm64" ]; then
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+              gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Download embedded web/dist
+        uses: actions/download-artifact@v4
+        with:
+          name: release-web-dist
+          path: web/dist
+
+      - name: Install Rust stable toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "${HOME}/.cargo/bin" >> "${GITHUB_PATH}"
+          "${HOME}/.cargo/bin/rustc" --version
+          if [ "${{ matrix.arch }}" = "arm64" ]; then
+            "${HOME}/.cargo/bin/rustup" target add aarch64-unknown-linux-gnu
+          fi
+
+      - name: Run Rust test suite (amd64 native)
+        if: matrix.arch == 'amd64'
+        run: cargo test --no-fail-fast
+
+      - name: Build release binary (${{ matrix.target }})
+        env:
+          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
+          AR_aarch64_unknown_linux_gnu: aarch64-linux-gnu-ar
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+        run: |
+          touch src/http/spa.rs
+          cargo build --release --target "${{ matrix.target }}"
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/armilore" "dist/armilore-linux-${{ matrix.arch }}"
+          chmod 0755 "dist/armilore-linux-${{ matrix.arch }}"
+          ls -lh "dist/armilore-linux-${{ matrix.arch }}"
+          echo "Max GLIBC versions linked:"
+          readelf -V "dist/armilore-linux-${{ matrix.arch }}" | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu | tail -n 5 || true
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: armilore-linux-${{ matrix.arch }}
+          path: dist/armilore-linux-${{ matrix.arch }}
+          retention-days: 1
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build-linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download amd64 binary
+        uses: actions/download-artifact@v4
+        with:
+          name: armilore-linux-amd64
+          path: release-assets
+
+      - name: Download arm64 binary
+        uses: actions/download-artifact@v4
+        with:
+          name: armilore-linux-arm64
+          path: release-assets
+
+      - name: Resolve tag & compute SHA256SUMS.txt
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          cp install.sh release-assets/install.sh
+          chmod 0755 release-assets/armilore-linux-amd64 release-assets/armilore-linux-arm64 release-assets/install.sh
+          (
+            cd release-assets
+            sha256sum armilore-linux-amd64 armilore-linux-arm64 install.sh > SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Armilore ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            release-assets/armilore-linux-amd64
+            release-assets/armilore-linux-arm64
+            release-assets/install.sh
+            release-assets/SHA256SUMS.txt

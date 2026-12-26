@@ -29,6 +29,8 @@ pub async fn serve(args: ServeArgs) -> Result<()> {
     let root = resolve_root(root, dev);
     let layout = Layout::new(std::path::absolute(root)?);
     layout.ensure_dirs()?;
+    crate::logging::attach_logs_dir(layout.logs_dir().to_path_buf());
+    let _service_guard = layout.lock_service()?;
 
     let mut cfg = PanelConfig::load_or_create(&layout.config_path())?;
     if dev && listen.is_none() {
@@ -78,8 +80,17 @@ pub async fn serve(args: ServeArgs) -> Result<()> {
     }
 
     let telemetry = TelemetryService::new(db.clone());
-    let catalog_dir = discover_catalog_dir(&layout, catalog.as_deref());
-    let catalog = CatalogService::new(catalog_dir.clone(), db.clone());
+    let catalog_dir = if catalog.is_none() {
+        db.get_setting("catalog_synced_dir")
+            .ok()
+            .flatten()
+            .map(std::path::PathBuf::from)
+            .filter(|p| p.is_dir())
+            .unwrap_or_else(|| discover_catalog_dir(&layout, None))
+    } else {
+        discover_catalog_dir(&layout, catalog.as_deref())
+    };
+    let catalog = CatalogService::new(catalog_dir.clone(), layout.root.clone(), db.clone());
 
     let tls_enabled = cfg.tls_enabled && !dev;
     let entrance_str = cfg.entrance.clone();
@@ -95,6 +106,32 @@ pub async fn serve(args: ServeArgs) -> Result<()> {
         full_host_access: cfg!(target_os = "linux") && !dev,
     };
 
+    if let Ok(reconciled) = crate::task_recovery::reconcile_interrupted_tasks(&state.db)
+        && reconciled > 0
+    {
+        tracing::warn!("reconciled {reconciled} interrupted task(s) from prior run");
+    }
+    http::resume_firewall_switch(&state);
+    if state.full_host_access {
+        let catalog = state.catalog.clone();
+        if let Err(err) = tokio::task::spawn_blocking(move || catalog.retain_existing()).await? {
+            tracing::warn!("could not backfill installed runners: {err}");
+        }
+    }
+    {
+        let acme_state = state.clone();
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(std::time::Duration::from_secs(3600));
+            ticker.tick().await;
+            loop {
+                ticker.tick().await;
+                crate::acme::renew_due_orders(&acme_state).await;
+            }
+        });
+    }
+    if let Err(e) = crate::agent::protect_existing(&state) {
+        tracing::error!("could not migrate existing agent credentials: {e}");
+    }
     jobs::start(state.clone())?;
     let app = http::router(state);
     let scheme = if tls_enabled { "https" } else { "http" };

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpCircle } from 'lucide-react';
-import { Outlet, useLocation } from 'react-router';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { ArrowCircleUp } from '@phosphor-icons/react';
+import { Outlet, useLocation, useNavigate } from 'react-router';
 
 import { CommandPalette } from '@/components/command-palette';
 import { AppHeader } from '@/components/layout/app-header';
@@ -12,15 +12,66 @@ import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useRequestProgress } from '@/hooks/use-request-progress';
+import { useTheme } from '@/hooks/use-theme';
+import { cn } from '@/lib/utils';
 
+import { api, errorMessage } from '@/lib/api';
+import { agentPath, type AgentTarget } from '@/lib/agent-target';
+import { Button } from '@/components/ui/button';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+
+const AgentWorkspace = lazy(() => import('@/components/nodes/agent-workspace'));
 const COLLAPSED_KEY = 'armilore_sidebar_collapsed';
 
-/** Authenticated shell: sidebar, top bar, routed page and footer. */
+/**
+ * Authenticated shell supporting Armilore Horizon workspace modes:
+ * - `inset` (default): macOS Sequoia warm-stone matte outer frame + floating rounded canvas sheet
+ * - `top`: Vercel / Stripe dual-tier top navigation with 100% full-width widescreen canvas
+ */
 export function AppLayout() {
   const { t } = useI18n();
   const { session, isAdmin } = useAuth();
+  const { layout } = useTheme();
   const location = useLocation();
   const mobile = useIsMobile();
+  const navigate = useNavigate();
+  const params = new URLSearchParams(location.search);
+  const remote = params.has('node') || params.has('binding');
+  const [inventory, setInventory] = useState<{ nodes: AgentTarget[]; error?: string }>();
+  const [locked, lock] = useState(false);
+  const nodes = inventory?.nodes ?? [];
+  const selected = nodes.find(
+    (n) => String(n.id) === params.get('node') && n.binding === params.get('binding'),
+  );
+  const local = () => navigate(location.pathname);
+  const targetSelector = isAdmin && (remote || nodes.length > 0) && (
+    <NativeSelect
+      aria-label={t('nav.nodes')}
+      wrapperClassName={mobile ? 'w-28' : 'w-40'}
+      disabled={locked}
+      value={remote ? (selected?.id ?? 'unavailable') : 0}
+      onChange={(e) => {
+        if (e.target.value === '0') {
+          local();
+          return;
+        }
+        const next = nodes.find((n) => String(n.id) === e.target.value);
+        if (next) navigate(agentPath(location.pathname, next));
+      }}
+    >
+      <NativeSelectOption value="0">{t('agx.localNode')}</NativeSelectOption>
+      {remote && !selected && (
+        <NativeSelectOption disabled value="unavailable">
+          {t('agx.unavailable')}
+        </NativeSelectOption>
+      )}
+      {nodes.map((n) => (
+        <NativeSelectOption key={n.id} value={n.id}>
+          {n.name}
+        </NativeSelectOption>
+      ))}
+    </NativeSelect>
+  );
   const showProgress = useRequestProgress();
 
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === 'true');
@@ -33,6 +84,23 @@ export function AppLayout() {
     localStorage.setItem(COLLAPSED_KEY, String(collapsed));
   }, [collapsed]);
 
+  useEffect(() => {
+    if (!isAdmin) return;
+    let active = true;
+    async function load() {
+      try {
+        const data = await api.get<AgentTarget[]>('/nodes', true);
+        if (active) setInventory({ nodes: data.filter((n) => n.agent_ready && n.binding) });
+      } catch (e) {
+        if (active) setInventory({ nodes: [], error: errorMessage(e) });
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [isAdmin, location.pathname, refreshSeed, remote]);
+
   const currentNav = useMemo(() => {
     const items = getVisibleNavGroups(isAdmin).flatMap((group) => group.items);
     return (
@@ -42,16 +110,19 @@ export function AppLayout() {
     );
   }, [isAdmin, location.pathname]);
 
+  const isTopMode = layout === 'top' && !mobile;
+  const isInsetMode = !isTopMode && !mobile;
+
   return (
     <TooltipProvider delayDuration={180}>
-      <div className="flex h-screen w-screen overflow-hidden bg-background">
-        {showProgress && (
-          <div className="pointer-events-none fixed inset-x-0 top-0 z-60 h-0.5 overflow-hidden">
-            <div className="size-full animate-progress bg-primary" />
-          </div>
+      <div
+        className={cn(
+          'flex h-screen w-screen overflow-hidden',
+          isTopMode ? 'flex-col bg-background' : 'bg-shell',
         )}
-
-        {!mobile && (
+      >
+        {/* Left Sidebar (hidden in desktop Top Horizon mode) */}
+        {!mobile && !isTopMode && (
           <aside
             data-collapsed={collapsed}
             className="h-full w-sidebar shrink-0 overflow-hidden transition-[width] duration-220 ease-snappy will-change-[width] data-[collapsed=true]:w-sidebar-collapsed"
@@ -63,6 +134,7 @@ export function AppLayout() {
           </aside>
         )}
 
+        {/* Mobile Drawer */}
         {mobile && drawerOpen && (
           <div className="fixed inset-0 z-50 flex">
             <div className="fixed inset-0 bg-black/45" onClick={() => setDrawerOpen(false)} />
@@ -77,41 +149,77 @@ export function AppLayout() {
           </div>
         )}
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          <AppHeader
-            currentNav={currentNav}
-            mobile={mobile}
-            onOpenMenu={() => setDrawerOpen(true)}
-            onOpenSearch={() => setSearchOpen(true)}
-            onRefresh={() => setRefreshSeed((seed) => seed + 1)}
-          />
+        {/* Right Workspace Shell (elevated floating sheet in `inset` mode) */}
+        <div
+          className={cn(
+            'flex min-h-0 min-w-0 flex-1 flex-col',
+            isInsetMode && 'py-2.5 pr-2.5 pl-0.5',
+          )}
+        >
+          <div
+            className={cn(
+              'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background',
+              isInsetMode &&
+                'rounded-[16px] border border-border/85 shadow-[0_1px_2px_rgba(16,18,24,0.04),0_10px_28px_-14px_rgba(16,18,24,0.08)] dark:border-white/[0.08] dark:shadow-none',
+            )}
+          >
+            <AppHeader
+              currentNav={currentNav}
+              targetSelector={targetSelector}
+              mobile={mobile}
+              topNavMode={isTopMode}
+              onOpenMenu={() => setDrawerOpen(true)}
+              onOpenSearch={() => setSearchOpen(true)}
+              onRefresh={() => setRefreshSeed((seed) => seed + 1)}
+            />
 
-          <main className="min-h-0 flex-1 overflow-y-auto p-page">
-            <div key={`${location.pathname}-${refreshSeed}`} className="w-full animate-page-enter">
-              <Outlet />
-            </div>
-          </main>
+            <main className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-x-hidden overflow-y-scroll p-page">
+              <div
+                key={`${location.pathname}-${selected?.binding ?? ''}-${refreshSeed}`}
+                className="w-full animate-page-enter"
+              >
+                {!remote ? (
+                  <Outlet />
+                ) : isAdmin && selected ? (
+                  <Suspense fallback={t('common.loading')}>
+                    <AgentWorkspace node={selected} lock={lock} />
+                  </Suspense>
+                ) : (
+                  <div className="space-y-3 rounded-lg border p-card" role="status">
+                    <p>
+                      {isAdmin && !inventory
+                        ? t('common.loading')
+                        : inventory?.error || t('agx.unavailable')}
+                    </p>
+                    <Button variant="outline" onClick={local}>
+                      {t('agx.returnLocal')}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </main>
 
-          <footer className="flex h-footer shrink-0 items-center justify-between border-t bg-card px-4 text-xs text-muted-foreground">
-            <div className="flex items-center gap-2">
-              {showProgress && (
-                <span className="inline-flex items-center gap-1.5 text-primary">
-                  <span className="size-1.5 animate-pulse rounded-full bg-primary" />
-                  <span>{t('common.loading')}</span>
-                </span>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setVersionOpen(true)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm px-2 py-1 font-mono text-xs text-subtle-foreground tabular-nums transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <span>Armilore</span>
-              <span>·</span>
-              <span>v{session?.version}</span>
-              <ArrowUpCircle className="size-3.5 text-primary" />
-            </button>
-          </footer>
+            <footer className="flex h-footer shrink-0 items-center justify-between border-t border-border/80 bg-background px-6 text-xs text-muted-foreground">
+              <div className="flex items-center gap-2">
+                {showProgress && (
+                  <span className="inline-flex items-center gap-1.5 text-primary">
+                    <span className="size-1.5 animate-pulse rounded-full bg-primary" />
+                    <span>{t('common.loading')}</span>
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setVersionOpen(true)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm px-2 py-1 font-mono text-xs text-subtle-foreground tabular-nums transition-colors hover:bg-accent hover:text-foreground"
+              >
+                <span>Armilore</span>
+                <span>·</span>
+                <span>v{session?.version}</span>
+                <ArrowCircleUp className="size-4 text-primary" />
+              </button>
+            </footer>
+          </div>
         </div>
       </div>
 

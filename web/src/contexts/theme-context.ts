@@ -1,9 +1,14 @@
 import { createContext } from 'react';
 
-/** Accent presets; each maps to a `[data-accent]` block in `styles/globals.css`. */
-export const ACCENTS = ['cobalt', 'indigo', 'emerald', 'amber', 'rose'] as const;
+/** Selectable accent presets; default is Armilore Obsidian Ink (high-contrast monochrome). */
+export const ACCENTS = ['ink', 'cobalt', 'gold', 'indigo', 'emerald', 'rose'] as const;
 export type Accent = (typeof ACCENTS)[number];
-export const DEFAULT_ACCENT: Accent = 'cobalt';
+export const DEFAULT_ACCENT: Accent = 'ink';
+
+/** Selectable workspace shell architectures: macOS Inset Canvas or Dual Top Horizon. */
+export const LAYOUTS = ['inset', 'top'] as const;
+export type LayoutMode = (typeof LAYOUTS)[number];
+export const DEFAULT_LAYOUT: LayoutMode = 'inset';
 
 export interface ThemeContextValue {
   dark: boolean;
@@ -11,6 +16,8 @@ export interface ThemeContextValue {
   toggleDark: () => void;
   accent: Accent;
   setAccent: (accent: Accent) => void;
+  layout: LayoutMode;
+  setLayout: (layout: LayoutMode) => void;
 }
 
 export const ThemeContext = createContext<ThemeContextValue | null>(null);

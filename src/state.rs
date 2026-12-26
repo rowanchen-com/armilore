@@ -13,8 +13,7 @@ pub struct AppState {
     pub db: Database,
     pub telemetry: TelemetryService,
     pub catalog: CatalogService,
-    /// `serve --dev`: loopback HTTP with fixed credentials; app actions and site applies are
-    /// simulated.
+    /// Development mode uses loopback HTTP. Package scripts are disabled and site changes skip Nginx.
     pub dev_mode: bool,
     /// Whether this process actually serves HTTPS (TLS configured and not in dev mode).
     pub tls_active: bool,

@@ -34,6 +34,11 @@ pub async fn login(
 ) -> ApiResult {
     let username = req.username.trim();
     let client = client_ip(&headers);
+    let ua = headers
+        .get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
     let now = Utc::now().timestamp();
     if req.password.len() > 1024 || username.len() > 100 || req.code.len() > 128 {
         return Err(ApiError::unauthorized("invalid credentials"));
@@ -55,6 +60,9 @@ pub async fn login(
         Ok(Some(c.last_insert_rowid()))
     })?;
     let Some(attempt) = attempt else {
+        state
+            .db
+            .log_panel_login(username, &client, &ua, "failed", "rate_limited");
         return Err(ApiError {
             status: StatusCode::TOO_MANY_REQUESTS,
             message: "Too many attempts. Retry in one minute.".into(),
@@ -86,10 +94,16 @@ pub async fn login(
     })?;
 
     let Some((user_id, uname, hash, role, enabled, mfa_enabled, mfa_secret)) = row else {
+        state
+            .db
+            .log_panel_login(username, &client, &ua, "failed", "invalid_credentials");
         return Err(ApiError::unauthorized("invalid username or password"));
     };
 
     if enabled == 0 {
+        state
+            .db
+            .log_panel_login(&uname, &client, &ua, "failed", "account_disabled");
         return Err(ApiError::forbidden("account disabled"));
     }
 
@@ -99,6 +113,9 @@ pub async fn login(
         .await
         .map_err(|e| ApiError::internal(e.to_string()))?
     {
+        state
+            .db
+            .log_panel_login(&uname, &client, &ua, "failed", "invalid_credentials");
         return Err(ApiError::unauthorized("invalid username or password"));
     }
 
@@ -111,11 +128,17 @@ pub async fn login(
             return ok_value(json!({ "mfa_required": true }));
         }
         if !verify_totp_code(&mfa_secret, &uname, code) {
+            state
+                .db
+                .log_panel_login(&uname, &client, &ua, "failed", "invalid_mfa");
             return Err(ApiError::unauthorized("invalid verification code"));
         }
     }
 
     let token = create_session(&state.db, user_id, &client, &hash, &mfa_secret, attempt)?;
+    state
+        .db
+        .log_panel_login(&uname, &client, &ua, "success", "");
     state
         .db
         .log_operation("auth", "login", &uname, &uname, &client, "success");
@@ -211,6 +234,7 @@ pub async fn change_password(
         anyhow::ensure!(updated == 1, "Account changed");
         tx.execute("DELETE FROM sessions WHERE user_id=?1", [user.id])?;
         tx.execute("DELETE FROM mcp_keys WHERE member_id=?1", [user.id])?;
+        tx.execute("DELETE FROM api_tokens WHERE member_id=?1", [user.id])?;
         tx.execute("DELETE FROM pending_mfa WHERE user_id=?1", [user.id])?;
         tx.commit()?;
         Ok(())

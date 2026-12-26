@@ -1,31 +1,19 @@
-//! The operation (audit) log: the 120 most recent rows.
+//! Full-stack Logs & Audit Center:
+//! 1. Panel Logs: Operation audit, Panel sign-in (access) audit, Daily system logs, Task logs
+//! 2. Host Logs: Linux `journalctl` (or Windows Event Log in dev environments)
+//! 3. SSH Login Logs: Linux OpenSSH auth log parser + CSV export
+//! 4. Website Logs: Nginx access & error log viewer, live tail, download, and truncate
 
-use crate::http::error::{ApiResult, ok_json};
-use crate::http::extract::AdminUser;
-use crate::state::AppState;
-use axum::extract::State;
-use serde_json::json;
+mod common;
+mod host;
+mod panel;
+mod ssh;
+mod website;
 
-pub async fn list_operation_logs(State(state): State<AppState>, _: AdminUser) -> ApiResult {
-    let items = state.db.with_conn(|c| {
-        let mut stmt = c.prepare(
-            "SELECT id, resource, action, target, actor, auth_type, client_ip, status, created_at
-             FROM operation_logs ORDER BY id DESC LIMIT 120",
-        )?;
-        let rows = stmt.query_map([], |r| {
-            Ok(json!({
-                "id": r.get::<_, i64>(0)?,
-                "resource": r.get::<_, String>(1)?,
-                "action": r.get::<_, String>(2)?,
-                "target": r.get::<_, String>(3)?,
-                "actor": r.get::<_, String>(4)?,
-                "auth_type": r.get::<_, String>(5)?,
-                "client_ip": r.get::<_, String>(6)?,
-                "status": r.get::<_, String>(7)?,
-                "created_at": r.get::<_, i64>(8)?
-            }))
-        })?;
-        Ok(rows.flatten().collect::<Vec<_>>())
-    })?;
-    ok_json(items)
-}
+pub use host::list_host_logs;
+pub use panel::{
+    clear_access_logs, clear_operation_logs, clear_system_log, clear_task_logs, get_system_logs,
+    list_access_logs, list_operation_logs, list_task_logs,
+};
+pub use ssh::{export_ssh_logs, list_ssh_logs};
+pub use website::{clear_website_log, get_website_logs};

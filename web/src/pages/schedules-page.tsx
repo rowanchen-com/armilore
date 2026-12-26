@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash as Trash2 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
+import { DatabaseTarget } from '@/components/backups/database-target';
 import { AsyncButton } from '@/components/async-button';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -15,7 +16,10 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import type { StorageTarget } from '@/components/backups/cloud-storage-tab';
 import { Spinner } from '@/components/ui/spinner';
+import { Switch } from '@/components/ui/switch';
 import {
   Table,
   TableBody,
@@ -36,6 +40,10 @@ interface ScheduleItem {
   action: string;
   enabled: boolean;
   retain: number;
+  target?: string;
+  backup_scope?: string;
+  database_name?: string;
+  storage_id?: number;
   next?: number;
   last_run?: number;
   last_status?: string;
@@ -43,7 +51,7 @@ interface ScheduleItem {
 }
 
 /** Job actions the editor offers; each has a `jobs.<action>` label. */
-const JOB_ACTIONS = ['backup', 'verify'] as const;
+const JOB_ACTIONS = ['backup', 'object_backup', 'verify'] as const;
 type JobAction = (typeof JOB_ACTIONS)[number];
 
 function isJobAction(action: string): action is JobAction {
@@ -62,6 +70,7 @@ export function SchedulesPage() {
   const { t } = useI18n();
   const fieldId = useId();
   const [items, setItems] = useState<ScheduleItem[]>([]);
+  const [targets, setTargets] = useState<StorageTarget[]>([]);
   const [draft, edit] = useState<ScheduleItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
@@ -81,6 +90,10 @@ export function SchedulesPage() {
 
   useEffect(() => {
     void load();
+    void api
+      .get<StorageTarget[]>('/backup-targets', true)
+      .then(setTargets)
+      .catch((e: unknown) => toast.error(errorMessage(e)));
     const timer = window.setInterval(() => {
       if (!document.hidden) void load();
     }, 10000);
@@ -97,8 +110,24 @@ export function SchedulesPage() {
         const task = await api.post<{ id: number }>('/schedules/' + row.id + '/run', {});
         toast.success(t('jobs.queued') + ' #' + task.id);
       } else {
-        const { id, name, expression, action, enabled, retain } = row;
-        await api.post('/schedules', { id, name, expression, action, enabled, retain });
+        const { id, name, expression, action, enabled, retain, target, storage_id, backup_scope } =
+          row;
+        await api.post('/schedules', {
+          id,
+          name,
+          expression,
+          action,
+          enabled,
+          retain,
+          ...(action === 'object_backup'
+            ? {
+                target,
+                database_name: backup_scope === 'database' ? row.database_name?.trim() || '' : '',
+                storage_id: storage_id ?? 0,
+                backup_scope: backup_scope || 'panel',
+              }
+            : {}),
+        });
         edit(null);
       }
       await load();
@@ -131,7 +160,7 @@ export function SchedulesPage() {
           <p className="mt-2 text-xs text-muted-foreground">{t('jobs.hint')}</p>
         </div>
         <Button onClick={() => edit(newJob())}>
-          <Plus />
+          <Plus weight="bold" />
           {t('common.create')}
         </Button>
       </CardHeader>
@@ -165,6 +194,16 @@ export function SchedulesPage() {
                   <strong>{row.name}</strong>
                   <div className="text-xs text-muted-foreground">
                     {isJobAction(row.action) ? t(`jobs.${row.action}`) : row.action}
+                    {row.action === 'object_backup' && (
+                      <div className="text-xs text-muted-foreground">
+                        {row.target}
+                        {row.database_name ? ' / ' + row.database_name : ''} ·{' '}
+                        {row.storage_id
+                          ? (targets.find((tg) => tg.id === row.storage_id)?.name ??
+                            '#' + row.storage_id)
+                          : t('bk.localOnly')}
+                      </div>
+                    )}
                   </div>
                 </TableCell>
                 <TableCell>
@@ -279,7 +318,64 @@ export function SchedulesPage() {
                   onChange={(e) => edit({ ...draft, expression: e.target.value })}
                 />
               </div>
-              {draft.action === 'backup' && (
+              {draft.action === 'object_backup' && (
+                <div className="space-y-2">
+                  <Label>{t('bk.scope')}</Label>
+                  <NativeSelect
+                    aria-label={t('bk.scope')}
+                    value={draft.backup_scope || 'panel'}
+                    onChange={(e) =>
+                      edit({
+                        ...draft,
+                        backup_scope: e.target.value,
+                        target: '',
+                        database_name: '',
+                      })
+                    }
+                  >
+                    <NativeSelectOption value="panel">{t('bk.scopePanel')}</NativeSelectOption>
+                    <NativeSelectOption value="website">{t('bk.scopeWebsite')}</NativeSelectOption>
+                    <NativeSelectOption value="database">
+                      {t('bk.scopeDatabase')}
+                    </NativeSelectOption>
+                    <NativeSelectOption value="app">{t('bk.scopeApp')}</NativeSelectOption>
+                  </NativeSelect>
+                  {draft.backup_scope === 'database' ? (
+                    <DatabaseTarget
+                      profile={draft.target ?? ''}
+                      database={draft.database_name ?? ''}
+                      onChange={(profile, db) =>
+                        edit({ ...draft, target: profile, database_name: db })
+                      }
+                    />
+                  ) : (
+                    draft.backup_scope &&
+                    draft.backup_scope !== 'panel' && (
+                      <Input
+                        required
+                        placeholder={t('bk.targetName')}
+                        value={draft.target ?? ''}
+                        onChange={(e) => edit({ ...draft, target: e.target.value })}
+                      />
+                    )
+                  )}
+                  <Label>{t('bk.storage')}</Label>
+                  <NativeSelect
+                    aria-label={t('bk.storage')}
+                    value={String(draft.storage_id ?? 0)}
+                    onChange={(e) => edit({ ...draft, storage_id: Number(e.target.value) })}
+                  >
+                    <NativeSelectOption value="0">{t('bk.localOnly')}</NativeSelectOption>
+                    {targets.map((tg) => (
+                      <NativeSelectOption key={tg.id} value={String(tg.id)}>
+                        {tg.name} ({tg.kind.toUpperCase()})
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                  <p className="text-xs text-muted-foreground">{t('jobs.objectHint')}</p>
+                </div>
+              )}
+              {(draft.action === 'backup' || draft.action === 'object_backup') && (
                 <div className="space-y-1.5">
                   <Label htmlFor={retainId}>{t('jobs.retain')}</Label>
                   <Input
@@ -292,14 +388,13 @@ export function SchedulesPage() {
                   />
                 </div>
               )}
-              <div className="flex items-center gap-2">
-                <input
-                  id={enabledId}
-                  type="checkbox"
-                  checked={draft.enabled}
-                  onChange={(e) => edit({ ...draft, enabled: e.target.checked })}
-                />
+              <div className="flex items-center justify-between gap-3 rounded-md border bg-muted px-3 py-2.5">
                 <Label htmlFor={enabledId}>{t('common.enabled')}</Label>
+                <Switch
+                  id={enabledId}
+                  checked={draft.enabled}
+                  onCheckedChange={(checked) => edit({ ...draft, enabled: checked })}
+                />
               </div>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => edit(null)}>

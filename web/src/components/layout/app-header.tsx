@@ -1,131 +1,277 @@
-import { useEffect, useState } from 'react';
-import { LogOut, Menu, Moon, RefreshCw, Search, Sun } from 'lucide-react';
-import { useNavigate } from 'react-router';
+import {
+  AppWindow,
+  ArrowsClockwise,
+  Check,
+  List,
+  MagnifyingGlass,
+  MoonStars,
+  SidebarSimple,
+  SignOut,
+  Sun,
+} from '@phosphor-icons/react';
+import { useLocation, useNavigate } from 'react-router';
 
+import armiloreLogo from '@/assets/armilore.svg';
 import { LanguageMenu } from '@/components/language-menu';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
-import type { NavItem } from '@/config/navigation';
+import { getVisibleNavGroups, isNavPathActive, type NavItem } from '@/config/navigation';
+import type { LayoutMode } from '@/contexts/theme-context';
+import { useTargetPath } from '@/lib/agent-target';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { useTheme } from '@/hooks/use-theme';
-import { api } from '@/lib/api';
+import type { MessageKey } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
+
+const LAYOUT_OPTIONS: { id: LayoutMode; labelKey: MessageKey; icon: typeof SidebarSimple }[] = [
+  { id: 'inset', labelKey: 'set.layoutInset', icon: SidebarSimple },
+  { id: 'top', labelKey: 'set.layoutTop', icon: AppWindow },
+];
 
 interface AppHeaderProps {
+  targetSelector?: React.ReactNode;
   currentNav: NavItem;
   mobile: boolean;
+  topNavMode?: boolean;
   onOpenMenu: () => void;
   onOpenSearch: () => void;
   onRefresh: () => void;
 }
 
 export function AppHeader({
+  targetSelector,
   currentNav,
   mobile,
+  topNavMode = false,
   onOpenMenu,
   onOpenSearch,
   onRefresh,
 }: AppHeaderProps) {
   const { t } = useI18n();
-  const { dark, toggleDark } = useTheme();
-  const { session, logout } = useAuth();
+  const { dark, toggleDark, layout, setLayout } = useTheme();
+  const { session, isAdmin, logout } = useAuth();
+  const location = useLocation();
   const navigate = useNavigate();
-  const [hostname, setHostname] = useState('');
-
-  useEffect(() => {
-    api
-      .get<{ host?: { hostname?: string } }>('/system/info', true)
-      .then((info) => setHostname(info?.host?.hostname ?? ''))
-      .catch(() => {});
-  }, []);
+  const targetPath = useTargetPath();
 
   const username = session?.user.username ?? '';
+  const navGroups = getVisibleNavGroups(isAdmin);
+  const activeGroup =
+    navGroups.find((g) => g.items.some((item) => isNavPathActive(item.path, location.pathname))) ??
+    navGroups[0];
 
-  return (
-    <header className="flex h-topbar shrink-0 items-center justify-between gap-3 border-b bg-card px-4">
-      <div className="flex min-w-0 items-center gap-2.5">
-        {mobile && (
-          <Button variant="ghost" size="icon-sm" onClick={onOpenMenu} aria-label={t('common.menu')}>
-            <Menu className="size-5" />
-          </Button>
-        )}
-        {!mobile && hostname && (
-          <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-            <span className="size-2 rounded-full bg-success" />
-            <span className="font-mono tabular-nums">{hostname}</span>
-            <span>/</span>
-          </span>
-        )}
-        <h1 className="truncate text-title font-semibold">{t(currentNav.labelKey)}</h1>
-      </div>
+  const ActiveLayoutIcon = LAYOUT_OPTIONS.find((opt) => opt.id === layout)?.icon ?? SidebarSimple;
 
-      <div className="flex items-center gap-2">
-        {!mobile && (
-          <button
-            type="button"
-            onClick={onOpenSearch}
-            className="inline-flex h-control w-[240px] cursor-pointer items-center justify-between gap-2 rounded-md border bg-muted px-3 text-sm text-muted-foreground transition-colors hover:border-border-strong"
-          >
-            <span className="inline-flex min-w-0 items-center gap-2">
-              <Search className="size-4 shrink-0" />
-              <span className="truncate">{t('common.search')}</span>
-            </span>
-            <KbdGroup>
-              <Kbd>Ctrl</Kbd>
-              <Kbd>K</Kbd>
-            </KbdGroup>
-          </button>
-        )}
-
-        <Button variant="outline" size="icon" onClick={onRefresh} title={t('common.refresh')}>
-          <RefreshCw />
-        </Button>
-
-        <LanguageMenu compact={mobile} />
-
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={toggleDark}
-          aria-label={t('common.toggleTheme')}
+  const rightTools = (
+    <div className="flex shrink-0 items-center gap-1">
+      {targetSelector}
+      {!mobile && (
+        <button
+          type="button"
+          onClick={onOpenSearch}
+          title={t('common.search')}
+          className={cn(
+            'mr-1.5 inline-flex h-control cursor-pointer items-center rounded-[9px] border border-border bg-muted/55 text-xs text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground',
+            topNavMode
+              ? 'w-control justify-center px-0 xl:w-auto xl:min-w-[200px] xl:justify-between xl:gap-3 xl:px-3'
+              : 'min-w-[240px] justify-between gap-3 px-3',
+          )}
         >
-          {dark ? <Sun /> : <Moon />}
-        </Button>
+          <span className="inline-flex items-center gap-2 whitespace-nowrap">
+            <MagnifyingGlass className="size-4 shrink-0" />
+            <span className={topNavMode ? 'hidden xl:inline' : undefined}>
+              {t('common.search')}
+            </span>
+          </span>
+          <KbdGroup className={cn('shrink-0', topNavMode && 'hidden xl:inline-flex')}>
+            <Kbd>Ctrl</Kbd>
+            <Kbd>K</Kbd>
+          </KbdGroup>
+        </button>
+      )}
 
+      <Button variant="ghost" size="icon" onClick={onRefresh} title={t('common.refresh')}>
+        <ArrowsClockwise weight="regular" className="size-[18px]" />
+      </Button>
+
+      {/* Live Layout Switcher (Inset Canvas / Top Horizon) */}
+      {!mobile && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="gap-2 px-2.5">
-              <span className="inline-flex size-6 items-center justify-center rounded-sm bg-primary/10 text-xs font-semibold text-primary uppercase">
-                {username.slice(0, 1)}
-              </span>
-              {!mobile && <span className="max-w-[100px] truncate">{username}</span>}
+            <Button
+              variant="ghost"
+              size="icon"
+              title={t('set.layout')}
+              aria-label={t('set.layout')}
+            >
+              <ActiveLayoutIcon className="size-[18px]" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-[168px]">
-            <DropdownMenuItem onSelect={() => navigate('/settings')}>
-              {t('nav.settings')}
-            </DropdownMenuItem>
+          <DropdownMenuContent align="end" className="min-w-[180px]">
+            <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+              {t('set.layout')}
+            </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              variant="destructive"
-              onSelect={async () => {
-                await logout();
-                navigate('/login', { replace: true });
-              }}
-            >
-              {t('nav.logout')}
-              <LogOut className="size-3.5" />
-            </DropdownMenuItem>
+            {LAYOUT_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              return (
+                <DropdownMenuItem
+                  key={opt.id}
+                  onSelect={() => setLayout(opt.id)}
+                  className="justify-between"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Icon className="size-4 text-muted-foreground" />
+                    <span>{t(opt.labelKey)}</span>
+                  </span>
+                  {layout === opt.id && <Check weight="bold" className="size-3.5 text-primary" />}
+                </DropdownMenuItem>
+              );
+            })}
           </DropdownMenuContent>
         </DropdownMenu>
+      )}
+
+      <LanguageMenu compact={mobile} />
+
+      <Button variant="ghost" size="icon" onClick={toggleDark} aria-label={t('common.toggleTheme')}>
+        {dark ? <Sun className="size-[18px]" /> : <MoonStars className="size-[18px]" />}
+      </Button>
+
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" className="ml-0.5 gap-2 px-2">
+            <span className="inline-flex size-6.5 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground uppercase">
+              {username.slice(0, 1)}
+            </span>
+            {!mobile && (
+              <span className="max-w-[100px] truncate text-sm font-medium">{username}</span>
+            )}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-[172px]">
+          <DropdownMenuItem onSelect={() => navigate(targetPath('/settings'))}>
+            {t('nav.settings')}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            onSelect={async () => {
+              await logout();
+              navigate('/login', { replace: true });
+            }}
+          >
+            {t('nav.logout')}
+            <SignOut weight="regular" className="size-4" />
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+
+  // Dual-Tier Top Horizon Navigation (full-width desktop mode)
+  if (topNavMode && !mobile) {
+    return (
+      <div className="shrink-0 bg-background">
+        <header className="flex h-topbar items-center justify-between gap-4 border-b border-border/80 px-6">
+          <div className="flex min-w-0 items-center gap-4">
+            <button
+              type="button"
+              onClick={() => navigate(targetPath('/'))}
+              className="flex shrink-0 cursor-pointer items-center gap-2.5 rounded-md focus-visible:outline-none"
+            >
+              <img src={armiloreLogo} alt="Armilore" className="size-[26px] shrink-0" />
+              <span className="text-title font-semibold tracking-[-0.02em] text-foreground">
+                Armilore
+              </span>
+            </button>
+
+            <span className="h-4 w-px bg-border" aria-hidden="true" />
+
+            <nav className="flex shrink-0 items-center gap-1" aria-label="Primary modules">
+              {navGroups.map((group) => {
+                const isCurrentGroup = group.labelKey === activeGroup?.labelKey;
+                const firstTarget = group.items[0]?.path ?? '/';
+                return (
+                  <button
+                    key={group.labelKey}
+                    type="button"
+                    onClick={() => {
+                      if (!isCurrentGroup) navigate(targetPath(firstTarget));
+                    }}
+                    className={cn(
+                      'shrink-0 cursor-pointer rounded-[8px] px-3 py-1.5 text-[13.5px] font-medium whitespace-nowrap transition-colors',
+                      isCurrentGroup
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-subtle-foreground hover:bg-muted hover:text-foreground',
+                    )}
+                  >
+                    {t(group.labelKey)}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          {rightTools}
+        </header>
+
+        {activeGroup && (
+          <nav
+            className="flex h-[44px] items-center gap-1 overflow-x-auto border-b border-border bg-shell/60 px-6"
+            aria-label="Section navigation"
+          >
+            {activeGroup.items.map((item) => {
+              const Icon = item.icon;
+              const active = isNavPathActive(item.path, location.pathname);
+              return (
+                <button
+                  key={item.path}
+                  type="button"
+                  onClick={() => navigate(targetPath(item.path))}
+                  className={cn(
+                    'relative inline-flex h-full shrink-0 cursor-pointer items-center gap-2 px-3 text-[13.5px] font-medium transition-colors',
+                    active
+                      ? 'text-foreground after:absolute after:right-2 after:bottom-0 after:left-2 after:h-[2px] after:rounded-full after:bg-primary'
+                      : 'text-subtle-foreground hover:text-foreground',
+                  )}
+                >
+                  <Icon
+                    className={cn('size-[18px]', active ? 'text-primary' : 'text-muted-foreground')}
+                  />
+                  <span>{t(item.labelKey)}</span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
       </div>
+    );
+  }
+
+  return (
+    <header className="flex h-topbar shrink-0 items-center justify-between gap-3 border-b border-border/80 bg-background px-6">
+      <div className="flex min-w-0 items-center gap-2">
+        {mobile && (
+          <Button variant="ghost" size="icon-sm" onClick={onOpenMenu} aria-label={t('common.menu')}>
+            <List weight="bold" className="size-5" />
+          </Button>
+        )}
+        <h1 className="truncate text-title font-semibold tracking-[-0.015em] text-foreground">
+          {t(currentNav.labelKey)}
+        </h1>
+      </div>
+
+      {rightTools}
     </header>
   );
 }

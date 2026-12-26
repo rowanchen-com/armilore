@@ -22,7 +22,10 @@ function TableBody({ className, ...props }: React.ComponentProps<'tbody'>) {
   return (
     <tbody
       data-slot="table-body"
-      className={cn('[&_tr:last-child]:border-0', className)}
+      className={cn(
+        '[&_tr:last-child]:border-0 [&_tr:not(:has(>td[colspan]))]:hover:bg-muted/45',
+        className,
+      )}
       {...props}
     />
   );
@@ -42,10 +45,7 @@ function TableRow({ className, ...props }: React.ComponentProps<'tr'>) {
   return (
     <tr
       data-slot="table-row"
-      className={cn(
-        'border-b transition-colors hover:bg-muted data-[state=selected]:bg-muted',
-        className,
-      )}
+      className={cn('border-b transition-colors data-[state=selected]:bg-muted', className)}
       {...props}
     />
   );
@@ -56,7 +56,7 @@ function TableHead({ className, ...props }: React.ComponentProps<'th'>) {
     <th
       data-slot="table-head"
       className={cn(
-        'bg-muted px-3.5 py-2.5 text-left align-middle text-xs font-semibold whitespace-nowrap text-muted-foreground',
+        'bg-muted/45 px-3.5 py-2.5 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground',
         className,
       )}
       {...props}

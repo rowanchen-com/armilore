@@ -1,6 +1,7 @@
 //! SQLite handle shared by the whole panel, plus the settings table and the operation log.
 
 mod migrations;
+pub(crate) use migrations::stage_for_restore;
 
 use anyhow::Result;
 use rusqlite::{Connection, params};
@@ -76,14 +77,73 @@ impl Database {
         status: &str,
     ) {
         let now = chrono::Utc::now().timestamp();
-        let _ = self.with_conn(|c| {
+        let auth_type = if actor.starts_with("token:") {
+            "token"
+        } else if actor.starts_with("mcp:") {
+            "mcp"
+        } else {
+            "session"
+        };
+        if let Err(err)=self.with_conn(|c| {
             c.execute(
                 "INSERT INTO operation_logs (resource, action, target, actor, auth_type, client_ip, status, created_at)
-                 VALUES (?1, ?2, ?3, ?4, 'session', ?5, ?6, ?7)",
-                params![resource, action, target, actor, client_ip, status, now],
+                 VALUES (?1, ?2, ?3, ?4, ?8, ?5, ?6, ?7)",
+                params![resource, action, target, actor, client_ip, status, now,auth_type],
+            )?;
+            Ok(())
+        }){tracing::error!("failed to write audit record for {resource}/{action}: {err}");}
+    }
+
+    pub fn log_panel_login(
+        &self,
+        username: &str,
+        client_ip: &str,
+        user_agent: &str,
+        status: &str,
+        reason: &str,
+    ) {
+        let now = chrono::Utc::now().timestamp();
+        let location = classify_ip_location(client_ip);
+        let ua: String = user_agent.chars().take(512).collect();
+        let _ = self.with_conn(|c| {
+            c.execute(
+                "INSERT INTO panel_login_logs (username, client_ip, location, user_agent, status, reason, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![username, client_ip, location, ua, status, reason, now],
             )?;
             Ok(())
         });
+    }
+}
+
+/// Classifies loopback / RFC1918 / ULA addresses locally without external network lookups.
+pub fn classify_ip_location(ip_raw: &str) -> String {
+    let trimmed = ip_raw.trim().trim_matches(|c| c == '[' || c == ']');
+    let Ok(ip) = trimmed.parse::<std::net::IpAddr>() else {
+        return String::new();
+    };
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            if v4.is_loopback() {
+                "Localhost".to_string()
+            } else if v4.is_private() || v4.is_link_local() {
+                "LAN".to_string()
+            } else {
+                String::new()
+            }
+        }
+        std::net::IpAddr::V6(v6) => {
+            if v6.is_loopback() {
+                "Localhost".to_string()
+            } else {
+                let seg0 = v6.segments()[0];
+                if (seg0 & 0xfe00) == 0xfc00 || (seg0 & 0xffc0) == 0xfe80 {
+                    "LAN".to_string()
+                } else {
+                    String::new()
+                }
+            }
+        }
     }
 }
 

@@ -1,4 +1,5 @@
 import { lazy, type ComponentType, type ReactNode } from 'react';
+import { IconContext } from '@phosphor-icons/react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 
 import { AppLayout } from '@/components/layout/app-layout';
@@ -84,15 +85,17 @@ function AppRoutes() {
 
 export function App() {
   return (
-    <ThemeProvider>
-      <I18nProvider>
-        <AuthProvider>
-          <ConfirmProvider>
-            <Toaster position="top-right" richColors />
-            <AppRoutes />
-          </ConfirmProvider>
-        </AuthProvider>
-      </I18nProvider>
-    </ThemeProvider>
+    <IconContext.Provider value={{ weight: 'duotone' }}>
+      <ThemeProvider>
+        <I18nProvider>
+          <AuthProvider>
+            <ConfirmProvider>
+              <Toaster position="bottom-left" richColors />
+              <AppRoutes />
+            </ConfirmProvider>
+          </AuthProvider>
+        </I18nProvider>
+      </ThemeProvider>
+    </IconContext.Provider>
   );
 }

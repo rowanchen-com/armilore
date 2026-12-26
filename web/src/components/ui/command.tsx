@@ -1,6 +1,6 @@
 import * as React from 'react';
+import { MagnifyingGlass } from '@phosphor-icons/react';
 import { Command as CommandPrimitive } from 'cmdk';
-import { SearchIcon } from 'lucide-react';
 
 import {
   Dialog,
@@ -64,7 +64,7 @@ function CommandInput({
       data-slot="command-input-wrapper"
       className="flex items-center gap-2 border-b px-3.5 py-2.5"
     >
-      <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
+      <MagnifyingGlass className="size-4 shrink-0 text-muted-foreground" />
       <CommandPrimitive.Input
         data-slot="command-input"
         className={cn(

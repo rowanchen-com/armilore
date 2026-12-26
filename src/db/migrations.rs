@@ -37,7 +37,332 @@ const MIGRATIONS: &[Migration] = &[
         name: "schedules_active_from",
         up: schedules_active_from,
     },
+    Migration {
+        version: 3,
+        name: "app_states_deployment",
+        up: app_states_deployment,
+    },
+    Migration {
+        version: 4,
+        name: "app_states_config",
+        up: app_states_config,
+    },
+    Migration {
+        version: 5,
+        name: "app_installs_multi",
+        up: app_installs_multi,
+    },
+    Migration {
+        version: 6,
+        name: "panel_login_logs",
+        up: panel_login_logs,
+    },
+    Migration {
+        version: 7,
+        name: "app_installs_snapshot",
+        up: app_installs_snapshot,
+    },
+    Migration {
+        version: 8,
+        name: "firewall_rules_and_node_status",
+        up: firewall_rules_and_node_status,
+    },
+    Migration {
+        version: 9,
+        name: "instances_authoritative",
+        up: instances_authoritative,
+    },
+    Migration {
+        version: 10,
+        name: "api_token_owner",
+        up: api_token_owner,
+    },
+    Migration {
+        version: 11,
+        name: "instance_permissions",
+        up: instance_permissions,
+    },
+    Migration {
+        version: 12,
+        name: "firewall_rule_identity",
+        up: firewall_rule_identity,
+    },
+    Migration {
+        version: 13,
+        name: "recover_saved_instance_versions",
+        up: recover_saved_instance_versions,
+    },
+    Migration {
+        version: 14,
+        name: "enterprise_ops_platform",
+        up: enterprise_ops_platform,
+    },
+    Migration {
+        version: 15,
+        name: "node_agent_token_store",
+        up: node_agent_token_store,
+    },
+    Migration {
+        version: 16,
+        name: "object_backup_policies",
+        up: object_backup_policies,
+    },
+    Migration {
+        version: 17,
+        name: "backup_recovery_state",
+        up: backup_recovery_state,
+    },
+    Migration {
+        version: 18,
+        name: "operations_and_bindings",
+        up: operations_and_bindings,
+    },
+    Migration {
+        version: 19,
+        name: "site_config_revisions",
+        up: site_config_revisions,
+    },
 ];
+
+fn site_config_revisions(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "ALTER TABLE websites ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE websites ADD COLUMN custom_config TEXT NOT NULL DEFAULT '';",
+    )
+}
+
+fn operations_and_bindings(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "ALTER TABLE task_checkpoints ADD COLUMN retried_by INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE backup_records ADD COLUMN schedule_id INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE app_installs ADD COLUMN adopted INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE app_installs ADD COLUMN service_unit TEXT NOT NULL DEFAULT '';
+         ALTER TABLE app_installs ADD COLUMN binary_path TEXT NOT NULL DEFAULT '';
+         ALTER TABLE app_installs ADD COLUMN config_path TEXT NOT NULL DEFAULT '';
+         ALTER TABLE host_nodes ADD COLUMN agent_status TEXT NOT NULL DEFAULT 'unknown';
+         ALTER TABLE host_nodes ADD COLUMN agent_latency_ms INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE host_nodes ADD COLUMN ssh_status TEXT NOT NULL DEFAULT 'unknown';
+         ALTER TABLE host_nodes ADD COLUMN ssh_latency_ms INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE host_nodes ADD COLUMN ssh_last_seen INTEGER NOT NULL DEFAULT 0;
+         UPDATE host_nodes SET status='unknown',latency_ms=0,last_seen_at=0;
+         UPDATE task_checkpoints SET recoverable=0;",
+    )
+}
+
+fn backup_recovery_state(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "ALTER TABLE backup_records ADD COLUMN restore_state TEXT NOT NULL DEFAULT '';
+         ALTER TABLE backup_records ADD COLUMN restore_error TEXT NOT NULL DEFAULT '';
+         ALTER TABLE backup_records ADD COLUMN restore_time INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE backup_records ADD COLUMN safety_id INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE backup_records ADD COLUMN database_name TEXT NOT NULL DEFAULT '';
+         ALTER TABLE schedules ADD COLUMN database_name TEXT NOT NULL DEFAULT '';",
+    )
+}
+
+fn object_backup_policies(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "ALTER TABLE schedules ADD COLUMN storage_id INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE schedules ADD COLUMN backup_scope TEXT NOT NULL DEFAULT '';
+         ALTER TABLE backup_records ADD COLUMN source_ref TEXT NOT NULL DEFAULT '';
+         ALTER TABLE firewall_forwards ADD COLUMN marker TEXT NOT NULL DEFAULT '';
+         ALTER TABLE firewall_forwards ADD COLUMN zone TEXT NOT NULL DEFAULT '';
+         ALTER TABLE firewall_ip_rules ADD COLUMN marker TEXT NOT NULL DEFAULT '';
+         ALTER TABLE firewall_ip_rules ADD COLUMN zone TEXT NOT NULL DEFAULT '';",
+    )
+}
+
+fn node_agent_token_store(conn: &Connection) -> rusqlite::Result<()> {
+    let present: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM pragma_table_info('node_agent_tokens') WHERE name='token_plain'",
+        [],
+        |r| r.get(0),
+    )?;
+    if present == 0 {
+        conn.execute(
+            "ALTER TABLE node_agent_tokens ADD COLUMN token_plain TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+    }
+    Ok(())
+}
+
+fn enterprise_ops_platform(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS acme_accounts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE,
+            email TEXT NOT NULL,
+            provider TEXT NOT NULL DEFAULT 'letsencrypt',
+            directory_url TEXT NOT NULL,
+            key_pem TEXT NOT NULL,
+            account_url TEXT NOT NULL DEFAULT '',
+            eab_kid TEXT NOT NULL DEFAULT '',
+            eab_hmac TEXT NOT NULL DEFAULT '',
+            created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS acme_dns_providers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE,
+            provider TEXT NOT NULL,
+            credentials_json TEXT NOT NULL DEFAULT '{}',
+            created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS acme_orders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            certificate_id INTEGER NOT NULL DEFAULT 0,
+            account_id INTEGER NOT NULL,
+            dns_provider_id INTEGER NOT NULL DEFAULT 0,
+            domains_json TEXT NOT NULL DEFAULT '[]',
+            challenge_type TEXT NOT NULL DEFAULT 'http01',
+            auto_renew INTEGER NOT NULL DEFAULT 1,
+            renew_before_days INTEGER NOT NULL DEFAULT 30,
+            status TEXT NOT NULL DEFAULT 'pending',
+            last_error TEXT NOT NULL DEFAULT '',
+            last_attempt_at INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS backup_targets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE,
+            kind TEXT NOT NULL,
+            endpoint TEXT NOT NULL DEFAULT '',
+            bucket TEXT NOT NULL DEFAULT '',
+            region TEXT NOT NULL DEFAULT '',
+            prefix TEXT NOT NULL DEFAULT '',
+            username TEXT NOT NULL DEFAULT '',
+            secret TEXT NOT NULL DEFAULT '',
+            extra_json TEXT NOT NULL DEFAULT '{}',
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS backup_records (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            scope TEXT NOT NULL,
+            target_name TEXT NOT NULL,
+            storage_id INTEGER NOT NULL DEFAULT 0,
+            filename TEXT NOT NULL,
+            remote_path TEXT NOT NULL DEFAULT '',
+            size INTEGER NOT NULL DEFAULT 0,
+            sha256 TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'success',
+            error TEXT NOT NULL DEFAULT '',
+            created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_backup_records_created ON backup_records(created_at DESC);
+        CREATE TABLE IF NOT EXISTS file_favorites (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            label TEXT NOT NULL,
+            path TEXT NOT NULL UNIQUE,
+            created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS firewall_forwards (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            protocol TEXT NOT NULL DEFAULT 'tcp',
+            src_port INTEGER NOT NULL,
+            target_ip TEXT NOT NULL,
+            target_port INTEGER NOT NULL,
+            comment TEXT NOT NULL DEFAULT '',
+            backend TEXT NOT NULL DEFAULT '',
+            created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS firewall_ip_rules (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            address TEXT NOT NULL,
+            action TEXT NOT NULL DEFAULT 'deny',
+            comment TEXT NOT NULL DEFAULT '',
+            backend TEXT NOT NULL DEFAULT '',
+            created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS node_agent_tokens (
+            node_id INTEGER PRIMARY KEY,
+            token_hash TEXT NOT NULL,
+            ca_pem TEXT NOT NULL,
+            client_cert_pem TEXT NOT NULL,
+            client_key_pem TEXT NOT NULL,
+            server_cert_pem TEXT NOT NULL DEFAULT '',
+            server_key_pem TEXT NOT NULL DEFAULT '',
+            agent_version TEXT NOT NULL DEFAULT '',
+            os_info TEXT NOT NULL DEFAULT '',
+            last_heartbeat_at INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS task_checkpoints (
+            task_id INTEGER PRIMARY KEY,
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            retry_count INTEGER NOT NULL DEFAULT 0,
+            max_retries INTEGER NOT NULL DEFAULT 3,
+            recoverable INTEGER NOT NULL DEFAULT 0,
+            snapshot_dir TEXT NOT NULL DEFAULT '',
+            updated_at INTEGER NOT NULL
+        );",
+    )
+}
+
+// Legacy rows may have a version in the original installation parameters only.
+// An image tag, a package revision and a Compose release are distinct values.
+fn recover_saved_instance_versions(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "WITH recorded AS (
+           SELECT id, json_extract(CASE WHEN json_valid(params_json) THEN params_json ELSE '{}' END, '$.version') AS saved
+           FROM app_installs WHERE version=''
+         )
+         UPDATE app_installs AS i SET version=r.saved
+         FROM recorded AS r WHERE i.id=r.id AND i.version='' AND typeof(r.saved)='text'
+           AND length(r.saved) BETWEEN 1 AND 64 AND instr(r.saved, '..')=0
+           AND instr(r.saved,char(0))=0 AND r.saved NOT GLOB '*[^A-Za-z0-9._-]*';"
+    )
+}
+
+/// Legacy rows were not tied to any host firewall. Keep these as unverified records.
+fn firewall_rule_identity(conn: &Connection) -> rusqlite::Result<()> {
+    for key in ["backend", "marker", "zone"] {
+        let present: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('firewall_rules') WHERE name=?1)",
+            [key],
+            |r| r.get(0),
+        )?;
+        if !present {
+            conn.execute(
+                &format!("ALTER TABLE firewall_rules ADD COLUMN {key} TEXT NOT NULL DEFAULT ''"),
+                [],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Only upgrade a private staging copy. A future or unrelated schema cannot replace
+/// a live panel, even if its highest migration number happens to match.
+pub(crate) fn stage_for_restore(staged: &mut Connection, live: &Connection) -> Result<()> {
+    fn history(conn: &Connection) -> Result<Vec<(i64, String)>> {
+        let mut stmt =
+            conn.prepare("SELECT version,name FROM schema_migrations ORDER BY version")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+    let expected: Vec<_> = MIGRATIONS
+        .iter()
+        .map(|m| (m.version, m.name.to_owned()))
+        .collect();
+    let original = history(staged)?;
+    anyhow::ensure!(
+        !original.is_empty() && expected.starts_with(&original),
+        "unknown or newer snapshot schema"
+    );
+    anyhow::ensure!(
+        history(live)? == expected,
+        "start this panel version once before restoring"
+    );
+    staged.pragma_update(None, "foreign_keys", "ON")?;
+    run(staged)?;
+    anyhow::ensure!(
+        history(staged)? == expected,
+        "incomplete snapshot migration"
+    );
+    Ok(())
+}
 
 /// Applies every pending migration in order.
 pub fn run(conn: &mut Connection) -> Result<()> {
@@ -318,30 +643,277 @@ fn schedules_active_from(conn: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// Adds `app_states.deployment` so packages installed under an alternative deployment
+/// (such as system Nginx/PHP) remember their active manifest variant.
+fn app_states_deployment(conn: &Connection) -> rusqlite::Result<()> {
+    let present: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM pragma_table_info('app_states') WHERE name='deployment'",
+        [],
+        |r| r.get(0),
+    )?;
+    if present == 0 {
+        conn.execute(
+            "ALTER TABLE app_states ADD COLUMN deployment TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+    }
+    Ok(())
+}
+
+/// Adds persistent installation metadata, saved parameters, container advanced settings,
+/// custom compose YAML, WebUI URL, service status and install timestamp to `app_states`.
+fn app_states_config(conn: &Connection) -> rusqlite::Result<()> {
+    let columns = [
+        ("instance_name", "TEXT NOT NULL DEFAULT ''"),
+        ("params_json", "TEXT NOT NULL DEFAULT '{}'"),
+        ("advanced_json", "TEXT NOT NULL DEFAULT '{}'"),
+        ("compose_yaml", "TEXT NOT NULL DEFAULT ''"),
+        ("web_ui", "TEXT NOT NULL DEFAULT ''"),
+        ("service_status", "TEXT NOT NULL DEFAULT ''"),
+        ("installed_at", "INTEGER NOT NULL DEFAULT 0"),
+    ];
+    for (name, typedef) in columns {
+        let present: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('app_states') WHERE name = ?1",
+            [name],
+            |r| r.get(0),
+        )?;
+        if present == 0 {
+            conn.execute(
+                &format!("ALTER TABLE app_states ADD COLUMN {name} {typedef}"),
+                [],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Adds `app_installs` table for 1Panel-style multi-instance container apps and
+/// multi-version native runtimes, migrating any existing `app_states` rows seamlessly.
+fn app_installs_multi(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS app_installs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            package TEXT NOT NULL,
+            name TEXT NOT NULL UNIQUE,
+            deployment TEXT NOT NULL DEFAULT '',
+            version TEXT NOT NULL DEFAULT '',
+            params_json TEXT NOT NULL DEFAULT '{}',
+            advanced_json TEXT NOT NULL DEFAULT '{}',
+            compose_yaml TEXT NOT NULL DEFAULT '',
+            web_ui TEXT NOT NULL DEFAULT '',
+            service_status TEXT NOT NULL DEFAULT 'running',
+            home INTEGER NOT NULL DEFAULT 0,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            installed_at INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_app_installs_pkg ON app_installs(package);",
+    )?;
+    conn.execute(
+        "INSERT OR IGNORE INTO app_installs (
+            package, name, deployment, version, params_json, advanced_json,
+            compose_yaml, web_ui, service_status, home, sort_order, installed_at, updated_at
+        )
+        SELECT
+            s.package,
+            CASE WHEN s.instance_name != '' THEN s.instance_name ELSE s.package END,
+            s.deployment,
+            s.actual,
+            s.params_json,
+            s.advanced_json,
+            s.compose_yaml,
+            s.web_ui,
+            CASE WHEN s.service_status != '' THEN s.service_status ELSE 'running' END,
+            COALESCE(p.home, 0),
+            COALESCE(p.position, 0),
+            s.installed_at,
+            s.updated_at
+        FROM app_states s
+        LEFT JOIN app_preferences p ON p.package = s.package
+        WHERE s.installed = 1",
+        [],
+    )?;
+    Ok(())
+}
+
+/// Adds `panel_login_logs` for persistent panel sign-in auditing (IP, location, UA, status).
+fn panel_login_logs(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS panel_login_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL DEFAULT '',
+            client_ip TEXT NOT NULL DEFAULT '',
+            location TEXT NOT NULL DEFAULT '',
+            user_agent TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'success',
+            reason TEXT NOT NULL DEFAULT '',
+            created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_panel_login_logs_created ON panel_login_logs(created_at DESC);
+        INSERT INTO panel_login_logs (username, client_ip, location, user_agent, status, reason, created_at)
+        SELECT target, client_ip, '', '', status, '', created_at
+        FROM operation_logs
+        WHERE resource = 'auth' AND action = 'login';",
+    )
+}
+
+/// Persists an offline-resilient metadata snapshot on each `app_installs` row so installed
+/// apps remain 100% manageable even if the app store catalog is offline or removed.
+fn app_installs_snapshot(conn: &Connection) -> rusqlite::Result<()> {
+    for (name, typedef) in [
+        ("app_name", "TEXT NOT NULL DEFAULT ''"),
+        ("app_group", "TEXT NOT NULL DEFAULT ''"),
+        ("app_kind", "TEXT NOT NULL DEFAULT ''"),
+        ("description_json", "TEXT NOT NULL DEFAULT '{}'"),
+        ("actions_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("mounts_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("install_dir", "TEXT NOT NULL DEFAULT ''"),
+        ("deep_manage", "INTEGER NOT NULL DEFAULT 0"),
+        ("has_logo", "INTEGER NOT NULL DEFAULT 0"),
+        ("last_probed_at", "INTEGER NOT NULL DEFAULT 0"),
+    ] {
+        let present: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('app_installs') WHERE name = ?1",
+            [name],
+            |r| r.get(0),
+        )?;
+        if present == 0 {
+            conn.execute(
+                &format!("ALTER TABLE app_installs ADD COLUMN {name} {typedef}"),
+                [],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Adds managed `firewall_rules` storage and live reachability metadata on `host_nodes`.
+fn firewall_rules_and_node_status(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS firewall_rules (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            port TEXT NOT NULL,
+            protocol TEXT NOT NULL DEFAULT 'tcp',
+            action TEXT NOT NULL DEFAULT 'allow',
+            source TEXT NOT NULL DEFAULT '0.0.0.0/0',
+            comment TEXT NOT NULL DEFAULT '',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            created_at INTEGER NOT NULL
+        );",
+    )?;
+    for (name, typedef) in [
+        ("status", "TEXT NOT NULL DEFAULT 'unknown'"),
+        ("latency_ms", "INTEGER NOT NULL DEFAULT 0"),
+        ("last_seen_at", "INTEGER NOT NULL DEFAULT 0"),
+    ] {
+        let present: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('host_nodes') WHERE name = ?1",
+            [name],
+            |r| r.get(0),
+        )?;
+        if present == 0 {
+            conn.execute(
+                &format!("ALTER TABLE host_nodes ADD COLUMN {name} {typedef}"),
+                [],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Operators receive explicit grants per installation. An uninstall removes the grants
+/// even if the same application is installed again under its previous name.
+fn instance_permissions(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS app_grants(
+            member_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            install_id INTEGER NOT NULL REFERENCES app_installs(id) ON DELETE CASCADE,
+            PRIMARY KEY(member_id,install_id)
+         );
+         CREATE TABLE IF NOT EXISTS task_owners(
+            task_id INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+            member_id INTEGER NOT NULL,
+            install_id INTEGER NOT NULL,
+            FOREIGN KEY(member_id,install_id) REFERENCES app_grants(member_id,install_id) ON DELETE CASCADE
+         );"
+    )
+}
+
+/// Pre-existing API tokens have no recorded creator. Keep them visibly unassigned.
+fn api_token_owner(conn: &Connection) -> rusqlite::Result<()> {
+    let present: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('api_tokens') WHERE name='member_id')",
+        [],
+        |r| r.get(0),
+    )?;
+    if !present {
+        conn.execute_batch("ALTER TABLE api_tokens ADD COLUMN member_id INTEGER REFERENCES users(id) ON DELETE CASCADE;")?;
+    }
+    conn.execute_batch(
+        "UPDATE mcp_keys SET enabled=0 WHERE NOT EXISTS (
+        SELECT 1 FROM users WHERE users.id=mcp_keys.member_id AND role='admin' AND enabled=1
+    );",
+    )
+}
+
+/// A pre-v9 client could install a package through /tasks/run and only populate app_states.
+/// Fill missing packages once. Never replace a newer app_installs row or resurrect a sibling.
+fn instances_authoritative(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "INSERT OR IGNORE INTO app_installs
+         (package,name,deployment,version,params_json,advanced_json,compose_yaml,web_ui,
+          service_status,home,sort_order,installed_at,updated_at)
+         SELECT s.package,COALESCE(NULLIF(s.instance_name,''),s.package),s.deployment,s.actual,
+                s.params_json,s.advanced_json,s.compose_yaml,s.web_ui,'unknown',
+                COALESCE(p.home,0),COALESCE(p.position,0),s.installed_at,s.updated_at
+         FROM app_states s LEFT JOIN app_preferences p ON p.package=s.package
+         WHERE s.installed=1 AND NOT EXISTS
+           (SELECT 1 FROM app_installs i WHERE i.package=s.package);
+         UPDATE app_installs SET service_status='unknown',last_probed_at=0;
+         DELETE FROM settings WHERE key='catalog_index_cache';",
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const TABLES: [&str; 23] = [
+    const TABLES: [&str; 38] = [
+        "acme_accounts",
+        "acme_dns_providers",
+        "acme_orders",
         "alert_events",
         "alert_rules",
         "api_tokens",
+        "app_grants",
+        "app_installs",
         "app_preferences",
         "app_states",
         "backup_artifacts",
+        "backup_records",
+        "backup_targets",
         "certificates",
         "database_profiles",
+        "file_favorites",
+        "firewall_forwards",
+        "firewall_ip_rules",
+        "firewall_rules",
         "host_nodes",
         "login_failures",
         "mcp_keys",
         "mcp_logs",
+        "node_agent_tokens",
         "operation_logs",
+        "panel_login_logs",
         "pending_mfa",
         "schedule_runs",
         "schedules",
         "schema_migrations",
         "sessions",
         "settings",
+        "task_checkpoints",
+        "task_owners",
         "tasks",
         "users",
         "website_applications",
@@ -426,7 +998,13 @@ mod tests {
         assert_eq!(names(&conn, "table"), TABLES);
         assert_eq!(
             names(&conn, "index"),
-            ["artifacts_source", "login_failures_time"]
+            [
+                "artifacts_source",
+                "idx_app_installs_pkg",
+                "idx_backup_records_created",
+                "idx_panel_login_logs_created",
+                "login_failures_time"
+            ]
         );
         assert_eq!(
             count(
@@ -464,16 +1042,17 @@ mod tests {
         initial_schema(&conn).unwrap();
         schedules_active_from(&conn).unwrap();
         seed(&conn);
-        let schema_before = schema(&conn);
 
         run(&mut conn).unwrap();
 
-        let mut expected = schema_before;
-        expected.retain(|(_, name, _)| name != "schema_migrations");
-        let mut actual = schema(&conn);
-        actual.retain(|(_, name, _)| name != "schema_migrations");
-        assert_eq!(actual, expected);
         assert_eq!(versions(&conn), all_versions());
+        assert_eq!(
+            count(
+                &conn,
+                "SELECT COUNT(*) FROM pragma_table_info('app_states') WHERE name = 'deployment'"
+            ),
+            1
+        );
         assert_eq!(count(&conn, "SELECT COUNT(*) FROM sessions"), 1);
         assert_eq!(
             count(&conn, "SELECT COUNT(*) FROM schedules WHERE enabled = 1"),

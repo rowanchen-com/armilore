@@ -1,31 +1,31 @@
 import {
-  Activity,
   Archive,
-  Box,
-  Clock,
+  ClockClockwise,
   Cpu,
+  Cube,
   Database,
-  FileCode2,
+  FileCode,
   FolderOpen,
-  Globe,
-  LayoutGrid,
+  Gauge,
+  GearSix,
+  GlobeHemisphereEast,
+  Graph,
+  HardDrives,
   ListChecks,
-  Network,
-  ScrollText,
-  Server,
-  Settings,
-  Shield,
-  Store,
-  Terminal,
-  type LucideIcon,
-} from 'lucide-react';
+  Scroll,
+  ShieldCheck,
+  SquaresFour,
+  Storefront,
+  TerminalWindow,
+  type Icon,
+} from '@phosphor-icons/react';
 
 import type { MessageKey } from '@/lib/i18n';
 
 export interface NavItem {
   path: string;
   labelKey: MessageKey;
-  icon: LucideIcon;
+  icon: Icon;
   /** Requires the admin role; hidden from non-admin navigation. */
   adminOnly?: boolean;
 }
@@ -39,29 +39,29 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     labelKey: 'nav.group.workspace',
     items: [
-      { path: '/', labelKey: 'nav.dashboard', icon: LayoutGrid },
-      { path: '/apps', labelKey: 'nav.apps', icon: Store },
-      { path: '/monitor', labelKey: 'nav.monitor', icon: Activity },
+      { path: '/', labelKey: 'nav.dashboard', icon: SquaresFour },
+      { path: '/monitor', labelKey: 'nav.monitor', icon: Gauge },
+      { path: '/apps', labelKey: 'nav.apps', icon: Storefront },
     ],
   },
   {
     labelKey: 'nav.group.services',
     items: [
-      { path: '/websites', labelKey: 'nav.websites', icon: Globe },
-      { path: '/runtimes', labelKey: 'nav.runtimes', icon: FileCode2 },
+      { path: '/websites', labelKey: 'nav.websites', icon: GlobeHemisphereEast },
+      { path: '/runtimes', labelKey: 'nav.runtimes', icon: FileCode },
       { path: '/databases', labelKey: 'nav.databases', icon: Database, adminOnly: true },
-      { path: '/containers', labelKey: 'nav.containers', icon: Box, adminOnly: true },
+      { path: '/containers', labelKey: 'nav.containers', icon: Cube, adminOnly: true },
     ],
   },
   {
     labelKey: 'nav.group.ops',
     items: [
       { path: '/files', labelKey: 'nav.files', icon: FolderOpen, adminOnly: true },
-      { path: '/terminal', labelKey: 'nav.terminal', icon: Terminal, adminOnly: true },
-      { path: '/schedules', labelKey: 'nav.schedules', icon: Clock, adminOnly: true },
-      { path: '/firewall', labelKey: 'nav.firewall', icon: Shield, adminOnly: true },
+      { path: '/terminal', labelKey: 'nav.terminal', icon: TerminalWindow, adminOnly: true },
+      { path: '/schedules', labelKey: 'nav.schedules', icon: ClockClockwise, adminOnly: true },
+      { path: '/firewall', labelKey: 'nav.firewall', icon: ShieldCheck, adminOnly: true },
       { path: '/system', labelKey: 'nav.system', icon: Cpu },
-      { path: '/nodes', labelKey: 'nav.nodes', icon: Server, adminOnly: true },
+      { path: '/nodes', labelKey: 'nav.nodes', icon: HardDrives, adminOnly: true },
       { path: '/backups', labelKey: 'nav.backups', icon: Archive, adminOnly: true },
     ],
   },
@@ -69,9 +69,9 @@ export const NAV_GROUPS: NavGroup[] = [
     labelKey: 'nav.group.system',
     items: [
       { path: '/tasks', labelKey: 'nav.tasks', icon: ListChecks, adminOnly: true },
-      { path: '/logs', labelKey: 'nav.logs', icon: ScrollText, adminOnly: true },
-      { path: '/mcp', labelKey: 'nav.mcp', icon: Network, adminOnly: true },
-      { path: '/settings', labelKey: 'nav.settings', icon: Settings },
+      { path: '/logs', labelKey: 'nav.logs', icon: Scroll, adminOnly: true },
+      { path: '/mcp', labelKey: 'nav.mcp', icon: Graph, adminOnly: true },
+      { path: '/settings', labelKey: 'nav.settings', icon: GearSix },
     ],
   },
 ];

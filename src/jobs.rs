@@ -1,34 +1,17 @@
-//! Scheduled jobs: 5-field UTC cron parsing, the per-minute scheduler, and SQLite snapshot
-//! backups with checksum and integrity verification.
+//! Scheduled jobs: 5-field UTC cron parsing and the per-minute scheduler.
+//! SQLite snapshot primitives live in [`snapshots`] so `backup_engine` can use them
+//! without creating a module cycle.
 
-use crate::{config::random_alnum, state::AppState};
+pub mod snapshots;
+
+pub use snapshots::{backup, valid_name, verify};
+pub(crate) use snapshots::{delete_snapshot, digest, snapshot};
+
+use crate::state::AppState;
 use anyhow::{Context, Result, ensure};
 use chrono::{DateTime, Datelike, Timelike, Utc};
-use rusqlite::{Connection, OpenFlags, params};
-use sha2::{Digest, Sha256};
-use std::{
-    fs,
-    io::Read,
-    path::Path,
-    sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
-};
-
-/// Set while a backup or verification runs; only one may run at a time.
-static BUSY: AtomicBool = AtomicBool::new(false);
-struct Lease;
-impl Drop for Lease {
-    fn drop(&mut self) {
-        BUSY.store(false, Ordering::Release);
-    }
-}
-fn lock() -> Result<Lease> {
-    ensure!(
-        !BUSY.swap(true, Ordering::AcqRel),
-        "another backup operation is running"
-    );
-    Ok(Lease)
-}
+use rusqlite::params;
+use std::time::Duration;
 
 /// A parsed 5-field cron expression, one bit mask per field. As in Vixie cron, a day
 /// matches either the day of month or the day of week when both fields are restricted.
@@ -131,136 +114,6 @@ impl Cron {
     }
 }
 
-pub fn valid_name(name: &str) -> bool {
-    name.starts_with("armilore-db-")
-        && name.ends_with(".sqlite")
-        && name.len() <= 100
-        && name
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'.')
-}
-fn digest(path: &Path) -> Result<String> {
-    let metadata = fs::symlink_metadata(path)?;
-    ensure!(metadata.is_file(), "not a regular file");
-    let mut file = fs::File::open(path)?;
-    let mut buf = [0u8; 65536];
-    let mut hash = Sha256::new();
-    loop {
-        let n = file.read(&mut buf)?;
-        if n == 0 {
-            break;
-        };
-        hash.update(&buf[..n]);
-    }
-    Ok(hex::encode(hash.finalize()))
-}
-pub fn verify(state: &AppState, name: &str) -> Result<String> {
-    ensure!(valid_name(name), "invalid backup name");
-    let path = state.layout.backup_dir.join(name);
-    let sha = digest(&path)?;
-    let known = state.db.with_conn(|c| {
-        let mut stmt = c.prepare("SELECT digest FROM backup_artifacts WHERE name=?1")?;
-        Ok(stmt
-            .query_row([name], |r| r.get::<_, String>(0))
-            .map(Some)
-            .or_else(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => Ok(None),
-                _ => Err(e),
-            })?)
-    })?;
-    if let Some(expected) = known {
-        ensure!(sha == expected, "backup checksum mismatch");
-    }
-    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    let result: String = conn.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
-    ensure!(result == "ok", "SQLite integrity check failed");
-    let tables:i64=conn.query_row("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('users','settings','websites','tasks')",[],|r|r.get(0))?;
-    ensure!(tables == 4, "missing Armilore schema");
-    Ok(sha)
-}
-
-fn snapshot(state: &AppState, id: i64, retain: i64) -> Result<String> {
-    let dir = &state.layout.backup_dir;
-    fs::create_dir_all(dir)?;
-    ensure!(
-        fs::symlink_metadata(dir)?.is_dir(),
-        "invalid backup directory"
-    );
-    let filename = format!(
-        "armilore-db-{}-{}.sqlite",
-        Utc::now().format("%Y%m%d-%H%M%S"),
-        random_alnum(12)
-    );
-    let dest = dir.join(&filename);
-    let temp = dir.join(format!(".snapshot-{}", random_alnum(24)));
-    let mut opts = fs::OpenOptions::new();
-    opts.create_new(true).write(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
-    }
-    drop(opts.open(&temp)?);
-    let result = (|| -> Result<String> {
-        let db =
-            Connection::open_with_flags(state.layout.db_path(), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        db.busy_timeout(Duration::from_secs(5))?;
-        db.execute(
-            "VACUUM INTO ?1",
-            [temp.to_str().context("invalid backup path")?],
-        )?;
-        let copy = Connection::open(&temp)?;
-        copy.execute_batch(
-            "PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; DELETE FROM sessions;",
-        )?;
-        let check: String = copy.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
-        ensure!(check == "ok", "snapshot integrity check failed");
-        drop(copy);
-        fs::File::open(&temp)?.sync_all()?;
-        let hash = digest(&temp)?;
-        fs::hard_link(&temp, &dest)?;
-        state.db.with_conn(|c|{
-   c.execute("INSERT INTO backup_artifacts(name,schedule_id,digest,created_at) VALUES(?1,?2,?3,?4)",params![filename,id,hash,Utc::now().timestamp()])?;
-   Ok(())
-  })?;
-        Ok(filename)
-    })();
-    let _ = fs::remove_file(&temp);
-    let name = result?;
-    if id > 0 && retain > 0 {
-        let old=state.db.with_conn(|c|{
-   let mut stmt=c.prepare("SELECT name,digest FROM backup_artifacts WHERE schedule_id=?1 ORDER BY rowid DESC LIMIT 32 OFFSET ?2")?;
-   let rows=stmt.query_map(params![id,retain],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?)))?;
-   Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
-  })?;
-        for (item, expected) in old {
-            let file = dir.join(&item);
-            if !valid_name(&item) || item == name || digest(&file).ok().as_ref() != Some(&expected)
-            {
-                continue;
-            }
-            state.db.with_conn(|c|{
-    let active:bool=c.query_row("SELECT EXISTS(SELECT 1 FROM schedules WHERE id=?1 AND enabled=1 AND retain=?2 AND action='backup')",params![id,retain],|r|r.get(0))?;
-    if active{
-      fs::remove_file(&file)?;
-      c.execute("DELETE FROM backup_artifacts WHERE name=?1",[&item])?;
-    }
-    Ok(())
-   })?;
-        }
-    }
-    Ok(name)
-}
-
-pub async fn backup(state: AppState, id: i64, retain: i64) -> Result<String> {
-    let lease = lock()?;
-    tokio::task::spawn_blocking(move || {
-        let _lease = lease;
-        snapshot(&state, id, retain)
-    })
-    .await?
-}
-
 pub fn launch(state: &AppState, id: i64, minute: Option<i64>) -> Result<Option<i64>> {
     let now = Utc::now();
     let run=state.db.with_conn(|c|{
@@ -268,7 +121,16 @@ pub fn launch(state: &AppState, id: i64, minute: Option<i64>) -> Result<Option<i
   let (label,action,expression,target,package,enabled,retain,active_from):(String,String,String,String,String,bool,i64,i64)=tx.query_row(
    "SELECT name,action,expression,target,package,enabled,retain,active_from FROM schedules WHERE id=?1",[id],
    |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?,r.get(7)?)))?;
-  ensure!(package.is_empty()&&target.is_empty()&&matches!(action.as_str(),"backup"|"verify"),"edit the old schedule before running it");
+  let policy=if action=="object_backup"{
+      let (scope,storage,database):(String,i64,String)=tx.query_row("SELECT backup_scope,storage_id,database_name FROM schedules WHERE id=?1",[id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
+      ensure!(matches!(scope.as_str(),"panel"|"website"|"app"|"database") && !target.is_empty() && storage>=0,"invalid backup policy");
+      Some((scope,target,storage,database))
+  }else{
+      ensure!(package.is_empty()&&target.is_empty()&&matches!(action.as_str(),"backup"|"verify"),"edit the old schedule before running it");
+      None
+  };
+  let running:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM schedule_runs r JOIN tasks t ON t.id=r.task_id WHERE r.schedule_id=?1 AND t.status='running')",[id],|r|r.get(0))?;
+  if running {ensure!(minute.is_some(),"schedule is already running");return Ok(None)}
   if let Some(slot)=minute{
    if !enabled||active_from>slot||!Cron::parse(&expression)?.matches(DateTime::from_timestamp(slot*60,0).context("invalid schedule time")?){return Ok(None)}
    if tx.query_row("SELECT EXISTS(SELECT 1 FROM schedule_runs WHERE schedule_id=?1 AND minute=?2)",params![id,slot],|r|r.get::<_,bool>(0))?{return Ok(None)}
@@ -277,19 +139,50 @@ pub fn launch(state: &AppState, id: i64, minute: Option<i64>) -> Result<Option<i
   let task=tx.last_insert_rowid();
   tx.execute("INSERT INTO schedule_runs(schedule_id,minute,task_id) VALUES(?1,?2,?3)",params![id,minute.unwrap_or(-task),task])?;
   tx.commit()?;
-  Ok(Some((task,action,retain)))
+  Ok(Some((task,action,retain,policy)))
  })?;
-    let Some((task, action, retain)) = run else {
+    let Some((task, action, retain, policy)) = run else {
         return Ok(None);
     };
     let state = state.clone();
     tokio::spawn(async move {
-        let result = if action == "backup" {
+        let result = if let Some((scope, target, storage, database)) = policy {
+            let _guard = crate::ops::lock_resource("backup").await;
+            async {
+                let record = crate::backup_engine::run_scheduled_backup(
+                    &state,
+                    &scope,
+                    &target,
+                    storage,
+                    &database,
+                    Some(task),
+                )
+                .await?;
+                let name = record["filename"]
+                    .as_str()
+                    .context("missing backup filename")?;
+                ensure!(
+                    record["status"] == "success",
+                    "{name}: {}",
+                    record["error"].as_str().unwrap_or("upload incomplete")
+                );
+                let record_id = record["id"].as_i64().context("missing backup ID")?;
+                let removed =
+                    crate::backup_engine::retention::after_success(&state, id, record_id, retain)
+                        .await?;
+                Ok::<_, anyhow::Error>(format!(
+                    "{} {} · pruned {removed}",
+                    name,
+                    record["remote_path"].as_str().unwrap_or("")
+                ))
+            }
+            .await
+        } else if action == "backup" {
             backup(state.clone(), id, retain).await
         } else {
             let s = state.clone();
             tokio::task::spawn_blocking(move || -> Result<String> {
-                let _lease = lock()?;
+                let _lease = snapshots::lock()?;
                 let file: String = s.db.with_conn(|c| {
                     Ok(c.query_row(
                         "SELECT name FROM backup_artifacts ORDER BY rowid DESC LIMIT 1",
@@ -297,18 +190,25 @@ pub fn launch(state: &AppState, id: i64, minute: Option<i64>) -> Result<Option<i
                         |r| r.get(0),
                     )?)
                 })?;
-                Ok(format!("{} · SHA-256 {}", file, verify(&s, &file)?))
+                Ok(format!(
+                    "{} · SHA-256 {}",
+                    file,
+                    snapshots::verify_locked(&s, &file)?
+                ))
             })
             .await
             .unwrap_or_else(|err| Err(err.into()))
         };
         let (status, output) = match result {
             Ok(v) => ("success", v),
+            Err(err) if err.is::<crate::task_recovery::Cancelled>() => {
+                ("cancelled", err.to_string())
+            }
             Err(err) => ("failed", err.to_string()),
         };
         if let Err(err) = state.db.with_conn(|c| {
             c.execute(
-                "UPDATE tasks SET status=?1,output=?2,finished_at=?3 WHERE id=?4",
+                "UPDATE tasks SET status=?1,output=?2,finished_at=?3 WHERE id=?4 AND status='running'",
                 params![status, output, Utc::now().timestamp(), task],
             )?;
             Ok(())
@@ -320,15 +220,24 @@ pub fn launch(state: &AppState, id: i64, minute: Option<i64>) -> Result<Option<i
 }
 
 pub fn start(state: AppState) -> Result<()> {
+    if let Err(err) = snapshots::recover_pending_deletions(&state) {
+        tracing::error!("snapshot deletion recovery: {err:#}");
+    }
     state.db.with_conn(|c| {
         c.execute(
-            "UPDATE tasks SET status='interrupted',finished_at=?1 WHERE status='running'",
+            "UPDATE backup_records SET status='partial',error='Upload interrupted; verify the remote copy' WHERE status='uploading'",
+            [],
+        )?;
+        c.execute(
+            "UPDATE backup_records SET restore_state='interrupted',restore_time=?1
+             WHERE restore_state='applying'",
             [Utc::now().timestamp()],
         )?;
         Ok(())
     })?;
     tokio::spawn(async move {
         let mut previous = -1;
+        let mut tick_count: u64 = 0;
         loop {
             let minute = Utc::now().timestamp() / 60;
             if previous != minute {
@@ -348,9 +257,69 @@ pub fn start(state: AppState) -> Result<()> {
                     }
                     Err(e) => tracing::warn!("read schedules: {e}"),
                 }
+                // Check smart App Store auto-sync schedule (with backoff & circuit breaker).
+                crate::catalog::sync::maybe_trigger_auto_sync(&state);
             }
+            // Probe real container/systemd liveness every 30s without blocking scheduler ticks.
+            if tick_count.is_multiple_of(6) {
+                let probe_state = state.clone();
+                tokio::spawn(async move {
+                    crate::catalog::probe::probe_all_installed(&probe_state).await;
+                });
+            }
+            tick_count = tick_count.wrapping_add(1);
             tokio::time::sleep(Duration::from_secs(5)).await;
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Layout;
+    use crate::db::Database;
+    use std::fs;
+    use std::path::PathBuf;
+
+    struct TempTestDir(PathBuf);
+    impl TempTestDir {
+        fn new(prefix: &str) -> Self {
+            let p = std::env::temp_dir().join(format!(
+                "armilore-test-{prefix}-{}",
+                uuid::Uuid::new_v4().simple()
+            ));
+            fs::create_dir_all(&p).unwrap();
+            Self(p)
+        }
+    }
+    impl Drop for TempTestDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn snapshot_creates_integrity_checked_backup_on_all_platforms() {
+        let dir = TempTestDir::new("jobs-backup");
+        let layout = Layout::new(dir.0.clone());
+        layout.ensure_dirs().unwrap();
+        let db = Database::open(&layout.db_path()).unwrap();
+
+        let filename = snapshot(&layout, &db, 0, 0).unwrap();
+        assert!(valid_name(&filename));
+        let full = layout.backup_dir.join(&filename);
+        assert!(full.is_file());
+        let sha = digest(&full).unwrap();
+        let stored_sha: String = db
+            .with_conn(|c| {
+                Ok(c.query_row(
+                    "SELECT digest FROM backup_artifacts WHERE name = ?1",
+                    [&filename],
+                    |r| r.get(0),
+                )?)
+            })
+            .unwrap();
+        assert_eq!(sha, stored_sha);
+    }
 }

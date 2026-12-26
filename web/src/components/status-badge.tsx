@@ -26,6 +26,8 @@ const STATUS_META = new Map<string, StatusMeta>(
     success: { variant: 'success', labelKey: 'status.success' },
     failed: { variant: 'destructive', labelKey: 'status.failed' },
     timeout: { variant: 'warning', labelKey: 'status.timeout' },
+    interrupted: { variant: 'warning', labelKey: 'tasks.interrupted' },
+    cancelling: { variant: 'secondary', labelKey: 'tkx.stopping', busy: true },
     cancelled: { variant: 'secondary', labelKey: 'status.cancelled' },
     canceled: { variant: 'secondary', labelKey: 'status.cancelled' },
     // Website config apply
@@ -60,7 +62,14 @@ export function StatusBadge({ status, ...props }: StatusBadgeProps) {
     );
   }
   return (
-    <Badge variant={meta.variant} {...props}>
+    <Badge
+      variant={meta.variant}
+      dot={!meta.busy}
+      className={
+        meta.busy ? 'rounded-full border-border bg-card px-2.5 text-foreground' : undefined
+      }
+      {...props}
+    >
       {meta.busy && <Spinner aria-hidden />}
       {t(meta.labelKey)}
     </Badge>

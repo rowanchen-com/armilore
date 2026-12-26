@@ -19,12 +19,58 @@ pub struct Cli {
 pub enum Command {
     /// Start the Armilore panel server
     Serve(ServeArgs),
+    /// Start the mTLS remote node agent daemon
+    Agent {
+        /// Root containing this agent's managed sites, Compose projects and state.
+        #[arg(long, default_value = "/opt/armilore")]
+        root: PathBuf,
+        /// Listen address (e.g. 0.0.0.0:18443)
+        #[arg(long, default_value = "0.0.0.0:18443")]
+        listen: String,
+        /// Path to node CA certificate PEM
+        #[arg(long)]
+        ca: PathBuf,
+        /// Path to agent server certificate PEM
+        #[arg(long)]
+        cert: PathBuf,
+        /// Path to agent server private key PEM
+        #[arg(long)]
+        key: PathBuf,
+        /// Legacy enrollment token. Prefer --token-file to keep it out of process lists.
+        #[arg(
+            long,
+            conflicts_with = "token_file",
+            required_unless_present = "token_file"
+        )]
+        token: Option<String>,
+        /// Owner-only file containing the enrollment token.
+        #[arg(long)]
+        token_file: Option<PathBuf>,
+        /// Allow interactive terminals for administrators of the enrolled control panel.
+        #[arg(long)]
+        allow_terminal: bool,
+    },
     /// Show version information
     Version,
     /// Print current panel status and entrance
     Status {
         #[arg(long)]
         root: Option<PathBuf>,
+    },
+    /// Restore the panel SQLite database offline from a verified snapshot.
+    Restore {
+        #[arg(long)]
+        root: Option<PathBuf>,
+        #[arg(long)]
+        backup: String,
+        #[arg(long)]
+        sha256: String,
+        /// Give restored administrators access to still-enrolled nodes whose identity matches the snapshot.
+        #[arg(long)]
+        keep_agents: bool,
+        /// Confirm rollback of panel users/settings and revocation of all API and MCP keys.
+        #[arg(long)]
+        confirm: bool,
     },
     /// Reset security entrance to a new random string
     ResetEntrance {
@@ -146,6 +192,7 @@ pub fn reset_password(
         )?;
         tx.execute("DELETE FROM sessions WHERE user_id=?1", [id])?;
         tx.execute("DELETE FROM mcp_keys WHERE member_id=?1", [id])?;
+        tx.execute("DELETE FROM api_tokens WHERE member_id=?1", [id])?;
         tx.commit()?;
         Ok(account.unwrap_or_default())
     })?;

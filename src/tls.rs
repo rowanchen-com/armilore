@@ -33,6 +33,70 @@ pub struct GeneratedCert {
     pub sans: Vec<String>,
 }
 
+/// Validate the actual leaf and key, independently of user-supplied metadata.
+pub fn check_site_pair(cert: &str, key: &str, names: &[String]) -> Result<String> {
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, pem::PemObject};
+    anyhow::ensure!(
+        !cert.contains("PRIVATE KEY"),
+        "private key supplied in certificate chain"
+    );
+    let chain = CertificateDer::pem_slice_iter(cert.as_bytes())
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let private = PrivateKeyDer::from_pem_slice(key.as_bytes())?;
+    let pair = rustls::sign::CertifiedKey::from_der(chain, private, &crypto_provider())?;
+    pair.keys_match()?;
+    let leaf = pair.end_entity_cert()?;
+    let parsed = rustls::server::ParsedCertificate::try_from(leaf)?;
+    for name in names {
+        rustls::client::verify_server_name(&parsed, &ServerName::try_from(name.as_str())?)
+            .map_err(|_| anyhow::anyhow!("certificate does not cover {name}"))?;
+    }
+    Ok(sha256_hex(leaf.as_ref()))
+}
+
+/// OpenSSL receives only the public certificate on stdin. Never invent a validity period.
+pub async fn certificate_dates(cert: &str) -> Result<(i64, i64)> {
+    use std::process::Stdio;
+    use tokio::io::AsyncWriteExt;
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        let mut child = tokio::process::Command::new("openssl")
+            .args(["x509", "-noout", "-dates"])
+            .env("LC_ALL", "C")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()?;
+        let end = cert
+            .find("-----END CERTIFICATE-----")
+            .ok_or_else(|| anyhow::anyhow!("missing certificate"))?
+            + "-----END CERTIFICATE-----".len();
+        let mut stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| anyhow::anyhow!("cannot open openssl stdin"))?;
+        stdin.write_all(&cert.as_bytes()[..end]).await?;
+        stdin.write_all(b"\n").await?;
+        drop(stdin);
+        let out = child.wait_with_output().await?;
+        anyhow::ensure!(out.status.success(), "cannot parse certificate dates");
+        let dates = String::from_utf8(out.stdout)?;
+        let read = |prefix: &str| -> Result<i64> {
+            let date = dates
+                .lines()
+                .find_map(|line| line.strip_prefix(prefix))
+                .ok_or_else(|| anyhow::anyhow!("missing certificate date"))?;
+            Ok(
+                chrono::NaiveDateTime::parse_from_str(date, "%b %e %T %Y GMT")?
+                    .and_utc()
+                    .timestamp(),
+            )
+        };
+        Ok((read("notBefore=")?, read("notAfter=")?))
+    })
+    .await?
+}
+
 /// Generate a fresh unique 20-year self-signed ECDSA P-256 certificate for Armilore panel HTTPS.
 pub fn generate_self_signed_20y(hosts: &[String]) -> Result<GeneratedCert> {
     let mut params = CertificateParams::default();
@@ -83,7 +147,11 @@ pub fn generate_self_signed_20y(hosts: &[String]) -> Result<GeneratedCert> {
         cert_pem,
         key_pem,
         fingerprint,
-        not_after: expiry.timestamp(),
+        not_after: expiry
+            .date_naive()
+            .and_time(chrono::NaiveTime::MIN)
+            .and_utc()
+            .timestamp(),
         sans,
     })
 }
