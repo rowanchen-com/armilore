@@ -32,6 +32,8 @@ export default {
   'set.updateTitle': 'Phiên bản và cập nhật',
   'set.currentVersion': 'Phiên bản hiện tại',
   'set.upToDate': 'Đã cập nhật',
+  'set.checkUpdate': 'Kiểm tra cập nhật',
+  'set.updateCheckFailed': 'Không lấy được thông tin phiên bản. Vui lòng thử lại sau.',
   'set.account': 'Tài khoản và bảo mật',
   'set.accountPassword': 'Đổi mật khẩu',
   'set.accountHint': 'Đổi mật khẩu đăng nhập, bật hoặc tắt xác thực hai yếu tố (TOTP) tại đây.',

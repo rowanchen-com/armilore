@@ -1,169 +1,93 @@
-name: Release Linux Binaries
+name: Release
+run-name: "${{ github.ref == 'refs/heads/main' && inputs.channel != 'stable' && 'Dev' || 'Stable' }} · ${{ github.ref_name }}"
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
+    tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
-      tag:
-        description: 'Release tag (e.g. v0.0.1)'
+      channel:
+        description: 'Publish main as Dev, or create a new stable version'
+        type: choice
         required: true
-        default: 'v0.0.1'
+        options: [dev, stable]
+      tag:
+        description: 'Stable only, e.g. v0.0.1 (must match Cargo.toml)'
+        type: string
 
 permissions:
   contents: read
 
 jobs:
-  build-web:
-    name: Build Embedded Web UI
+  plan:
+    if: >-
+      github.event_name != 'release' ||
+      (!github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v'))
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      channel: ${{ steps.plan.outputs.channel }}
+      tag: ${{ steps.plan.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          package_json_file: web/package.json
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm --dir web install --frozen-lockfile
-
-      - name: Lint & Build
-        run: |
-          pnpm --dir web lint
-          pnpm --dir web build
-
-      - name: Upload web/dist
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-web-dist
-          path: web/dist
-          retention-days: 1
-
-  # Built natively inside Debian 11 (glibc 2.31) on amd64 & arm64 runners so the resulting
-  # binaries run cleanly across all supported modern Linux distros: Debian 11/12/13+,
-  # Ubuntu 22.04/24.04+, OpenCloudOS 9+, Alibaba Cloud Linux 3+, Rocky/Alma/RHEL/OL 9+,
-  # openEuler 22.03+, Anolis 23+, Fedora 40+.
-  build-linux:
-    name: Build Linux (${{ matrix.arch }})
-    needs: build-web
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-    runs-on: ${{ matrix.runner }}
-    container:
-      image: debian:11
-    steps:
-      - name: Install Debian 11 build toolchain (glibc 2.31 baseline)
-        run: |
-          printf '%s\n' \
-            'deb http://archive.debian.org/debian bullseye main contrib non-free' \
-            'deb http://archive.debian.org/debian-security bullseye-security main contrib non-free' \
-            >/etc/apt/sources.list
-          rm -f /etc/apt/sources.list.d/*
-          printf 'Acquire::Check-Valid-Until "false";\n' >/etc/apt/apt.conf.d/99no-check-valid-until
-          apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            ca-certificates curl git build-essential cmake pkg-config binutils
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Download embedded web/dist
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-web-dist
-          path: web/dist
-
-      - name: Install Rust stable toolchain
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
-          echo "${HOME}/.cargo/bin" >> "${GITHUB_PATH}"
-          "${HOME}/.cargo/bin/rustc" --version
-
-      - name: Run Rust test suite (amd64)
-        if: matrix.arch == 'amd64'
-        run: cargo test --locked --no-fail-fast
-
-      - name: Build release binary (${{ matrix.target }})
-        run: |
-          touch src/http/spa.rs
-          cargo build --locked --release --target "${{ matrix.target }}"
-          mkdir -p dist
-          cp "target/${{ matrix.target }}/release/armilore" "dist/armilore-linux-${{ matrix.arch }}"
-          chmod 0755 "dist/armilore-linux-${{ matrix.arch }}"
-          ls -lh "dist/armilore-linux-${{ matrix.arch }}"
-          echo "Max GLIBC versions linked:"
-          readelf -V "dist/armilore-linux-${{ matrix.arch }}" | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu | tail -n 5 || true
-
-      - name: Upload binary artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: armilore-linux-${{ matrix.arch }}
-          path: dist/armilore-linux-${{ matrix.arch }}
-          retention-days: 1
-
-  publish-release:
-    permissions:
-      contents: write
-    name: Publish GitHub Release
-    needs: build-linux
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Download amd64 binary
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: armilore-linux-amd64
-          path: release-assets
-
-      - name: Download arm64 binary
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: armilore-linux-arm64
-          path: release-assets
-
-      - name: Resolve tag & compute SHA256SUMS.txt
-        id: meta
+          persist-credentials: false
+      - id: plan
+        name: Resolve channel and validate the release ref
         env:
-          TAG: ${{ inputs.tag || github.ref_name }}
+          REQUEST: ${{ inputs.channel }}
+          TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || exit 2
-          [[ $TAG == "v$(sed -n 's/^version = "\([^"]*\)"$/\1/p' Cargo.toml | head -n1)" ]] || {
-            echo "::error::Release tag must match Cargo.toml"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo '::error::Run manual releases from main.'
             exit 1
-          }
-          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
-          cp install.sh release-assets/install.sh
-          chmod 0755 release-assets/armilore-linux-amd64 release-assets/armilore-linux-arm64 release-assets/install.sh
-          (
-            cd release-assets
-            sha256sum armilore-linux-amd64 armilore-linux-arm64 install.sh > SHA256SUMS.txt
-            cat SHA256SUMS.txt
-          )
+          fi
+          if [[ "$GITHUB_REF" == refs/heads/main && "$REQUEST" != stable ]]; then
+            [[ -z "$TAG" ]] || { echo '::error::Dev does not take a version tag.'; exit 1; }
+            echo channel=dev >> "$GITHUB_OUTPUT"
+            echo tag=dev >> "$GITHUB_OUTPUT"
+          else
+            if [[ "$GITHUB_REF" == refs/tags/* ]]; then TAG="$GITHUB_REF_NAME"; fi
+            version=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' Cargo.toml | head -1)
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$TAG" == "v$version" ]] || {
+              echo "::error::Stable tag must match v$version"
+              exit 1
+            }
+            echo channel=stable >> "$GITHUB_OUTPUT"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Publish Release
-        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+  build:
+    needs: plan
+    uses: ./.github/workflows/build.yml
+    with:
+      channel: ${{ needs.plan.outputs.channel }}
+
+  publish:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: publish-${{ needs.plan.outputs.tag }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          name: Armilore ${{ steps.meta.outputs.tag }}
-          generate_release_notes: true
-          files: |
-            release-assets/armilore-linux-amd64
-            release-assets/armilore-linux-arm64
-            release-assets/install.sh
-            release-assets/SHA256SUMS.txt
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: armilore-${{ github.sha }}
+          path: dist
+      - name: Verify and publish the checked build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CHANNEL: ${{ needs.plan.outputs.channel }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: bash scripts/publish.sh

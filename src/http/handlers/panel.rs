@@ -1,9 +1,10 @@
 //! Panel health and version, access settings (listen address, entrance, TLS, bind domain)
 //! and the panel certificate.
 
-use crate::config::{VERSION, sanitize_entrance};
+use crate::config::{BUILD_CHANNEL, BUILD_ID, BUILD_SHA, BUILD_TIME, VERSION, sanitize_entrance};
 use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
-use crate::http::extract::{AdminUser, client_ip};
+use crate::http::extract::{AdminUser, AuthUser, client_ip};
+use crate::net_http::{self, HttpRequest};
 use crate::state::AppState;
 use crate::tls::{generate_self_signed_20y, write_pem_pair};
 use axum::Json;
@@ -27,13 +28,88 @@ pub async fn version_info(State(state): State<AppState>) -> ApiResult {
         .map_err(|_| ApiError::internal("config lock"))?;
     ok_value(json!({
         "version": VERSION,
-        "latest": VERSION,
-        "has_update": false,
+        "channel": BUILD_CHANNEL,
+        "build_id": BUILD_ID,
+        "commit": BUILD_SHA,
+        "built_at": BUILD_TIME,
         "runtime": format!("Rust ({})", std::env::consts::ARCH),
         "os": std::env::consts::OS,
         "dev_mode": state.dev_mode,
         "locale": cfg.locale,
-        "release_notes": "Armilore v0.0.1 — Rust + React 19 + Tailwind CSS v4 + shadcn/ui."
+        "release_notes": format!("Armilore v{VERSION} — Rust + React 19 + Tailwind CSS v4 + shadcn/ui.")
+    }))
+}
+
+// Only an explicit, authenticated check contacts GitHub. A failed request never
+// implies the binary is current, and the server never executes a downloaded file.
+pub async fn check_version(_: AuthUser) -> ApiResult {
+    let endpoint = match BUILD_CHANNEL {
+        "dev" => "tags/dev",
+        "stable" => "latest",
+        _ => return Err(ApiError::bad_request("No release channel for local builds")),
+    };
+    let mut request = HttpRequest::new(
+        "GET",
+        format!("https://api.github.com/repos/rowanchen-com/armilore/releases/{endpoint}"),
+    );
+    request.block_private_ips = true;
+    request.max_response_bytes = 256 * 1024;
+    request.timeout_secs = 5;
+    let response =
+        tokio::time::timeout(std::time::Duration::from_secs(8), net_http::send(&request))
+            .await
+            .map_err(|_| ApiError::internal("Release check timed out"))??;
+    let invalid = || ApiError::internal("Release metadata is unavailable");
+    if response.status != 200 {
+        return Err(invalid());
+    }
+    let release: serde_json::Value =
+        serde_json::from_slice(&response.body).map_err(|_| invalid())?;
+    let tag = release["tag_name"].as_str().ok_or_else(invalid)?;
+    let dev = BUILD_CHANNEL == "dev";
+    if release["draft"].as_bool() != Some(false) || release["prerelease"].as_bool() != Some(dev) {
+        return Err(invalid());
+    }
+    let (latest, build) = if dev {
+        if tag != "dev" {
+            return Err(invalid());
+        }
+        let fields = release["body"]
+            .as_str()
+            .and_then(|body| {
+                body.lines()
+                    .find_map(|line| line.strip_prefix("<!-- armilore-build "))
+            })
+            .and_then(|line| line.strip_suffix(" -->"))
+            .ok_or_else(invalid)?;
+        let (version, rest) = fields.split_once(' ').ok_or_else(invalid)?;
+        let (id, _) = rest.split_once(' ').ok_or_else(invalid)?;
+        (version, Some(id.parse::<u64>().map_err(|_| invalid())?))
+    } else {
+        (tag.strip_prefix('v').ok_or_else(invalid)?, None)
+    };
+    let parts = |version: &str| -> Option<[u64; 3]> {
+        let mut iter = version.split('.');
+        let numbers = [
+            iter.next()?.parse().ok()?,
+            iter.next()?.parse().ok()?,
+            iter.next()?.parse().ok()?,
+        ];
+        iter.next().is_none().then_some(numbers)
+    };
+    let available = parts(latest).ok_or_else(invalid)?;
+    let installed = parts(VERSION).ok_or_else(invalid)?;
+    let newer = if let Some(id) = build {
+        id > BUILD_ID
+            .and_then(|value| value.parse::<u64>().ok())
+            .ok_or_else(invalid)?
+    } else {
+        available > installed
+    };
+    ok_value(json!({
+        "latest": latest,
+        "build_id": build.map(|n| n.to_string()),
+        "has_update": newer
     }))
 }
 

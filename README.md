@@ -56,7 +56,7 @@ See the [API routes](src/http.rs) and [web application](web/src/app.tsx) for the
 
 ### Validation and known limitations
 
-- **Delivery** — [CI](.github/workflows/ci.yml) checks the web build, shell syntax, Rust lints and tests. The [release workflow](.github/workflows/release.yml) builds Linux binaries separately. CI cannot verify every distribution or application upgrade.
+- **Delivery** — [Release](.github/workflows/release.yml) calls [Build](.github/workflows/build.yml), which runs [CI](.github/workflows/ci.yml) before compiling both Linux binaries with the same embedded UI. CI cannot verify every distribution or application upgrade.
 - **Website and HTTPS validation** — Check Nginx includes, credential file permissions, PHP-FPM sockets and ACME issuance and renewal on each target distribution. Manual rollback restores Nginx text only. Manage site files, databases and certificates separately.
 - **Remote operations** — The default `armilore agent --root` is `/opt/armilore`. Remote edits are confined to `<root>/sites/`. UFW, firewalld and iptables port rules are tracked in a separate agent ledger. Management ports are protected. External rules remain read-only. Monitoring history and alert settings are local.
 - **Recovery limits** — Stop application writes before restoring. Directory copies do not provide consistent snapshots of separately mounted volumes. Individual databases must already exist. PostgreSQL cluster imports can conflict with existing databases or roles. Prefer named database backups. MySQL and cross-database imports can leave partial changes. Cloud retrieval needs the original ledger and target configuration. Object copies require manual cleanup.
@@ -126,6 +126,19 @@ pnpm --dir web build         # tsc -b + vite build
 ```
 
 [install.sh](install.sh) handles Linux installation, systemd setup, upgrades and removal. See the [frontend guide](web/README.md) for UI conventions.
+
+### Builds and update channels
+
+| Action | Result |
+|---|---|
+| Open a PR or run CI manually | Checks and tests with read-only permissions |
+| Push to `main` | Run checks, build AMD64 and ARM64, then update the [Dev prerelease](https://github.com/rowanchen-com/armilore/releases/tag/dev) |
+| Run Build manually | Download both architectures from Actions for 14 days without publishing |
+| Push a `vX.Y.Z` tag matching Cargo or run Release from main with the stable channel and tag | Build the [stable release](https://github.com/rowanchen-com/armilore/releases/latest) and preserve existing published stable assets and tags |
+
+The repository installer defaults to Stable on new installations. To try Dev, download the [Dev installer](https://github.com/rowanchen-com/armilore/releases/download/dev/install.sh) and run `sudo bash install.sh --channel dev`. After a successful online installation, `--upgrade` keeps the saved channel. Override with `--channel stable` or `--channel dev`. Back up data before switching to older builds. Binary rollback does not reverse schema migrations.
+
+The version dialog and `armilore version` show the channel, build ID, commit and timestamp. The dialog contacts GitHub only on request and compares Dev build IDs or Stable version numbers. Use a current installer for channel selection. Existing copies of earlier installers lack that option.
 
 ---
 

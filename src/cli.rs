@@ -2,7 +2,9 @@
 //! except `serve`.
 
 use crate::auth::hash_password;
-use crate::config::{Layout, PanelConfig, VERSION, random_alnum};
+use crate::config::{
+    BUILD_CHANNEL, BUILD_ID, BUILD_SHA, BUILD_TIME, Layout, PanelConfig, VERSION, random_alnum,
+};
 use crate::db::Database;
 use anyhow::Result;
 use clap::{Args, Parser, Subcommand};
@@ -128,13 +130,16 @@ pub fn resolve_root(explicit: Option<PathBuf>, dev: bool) -> PathBuf {
 
 pub fn version() {
     println!("Armilore v{VERSION} (Rust/{})", std::env::consts::ARCH);
+    if let (Some(id), Some(sha), Some(time)) = (BUILD_ID, BUILD_SHA, BUILD_TIME) {
+        println!("{BUILD_CHANNEL} #{id} {sha:.12} {time}");
+    }
 }
 
 pub fn status(root: Option<PathBuf>) -> Result<()> {
     let layout = Layout::new(resolve_root(root, false));
     let cfg = PanelConfig::load_or_create(&layout.config_path())?;
     let scheme = if cfg.tls_enabled { "https" } else { "http" };
-    println!("Armilore v{VERSION}");
+    version();
     println!("Root     : {}", layout.root.display());
     println!("Listen   : {}", cfg.listen);
     println!("Entrance : {scheme}://<host>/{}/", cfg.entrance);

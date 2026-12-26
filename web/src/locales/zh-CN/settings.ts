@@ -31,6 +31,8 @@ export default {
   'set.updateTitle': '版本与更新',
   'set.currentVersion': '当前版本',
   'set.upToDate': '已是最新版本',
+  'set.checkUpdate': '检查更新',
+  'set.updateCheckFailed': '暂时无法获取版本信息，请稍后重试。',
   'set.account': '账户与安全',
   'set.accountPassword': '修改登录密码',
   'set.accountHint': '在这里修改自己的登录密码，并设置或关闭两步验证（TOTP）。',

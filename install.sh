@@ -11,6 +11,9 @@ set -Eeuo pipefail
 export LC_ALL=C
 
 VERSION="0.0.1"
+# The Dev workflow changes the default in its own installer only.
+DEFAULT_CHANNEL=stable
+CHANNEL="${ARMILORE_CHANNEL:-}"
 REPO="${ARMILORE_REPO:-rowanchen-com/armilore}"
 APPSTORE_REPO="${ARMILORE_APPSTORE_REPO:-rowanchen-com/armilore-appstore}"
 MIRROR_PREFIX="${ARMILORE_MIRROR:-}"
@@ -118,6 +121,7 @@ Options:
   --entrance <slug>     Panel security entrance slug (default: random 12-char alphanumeric)
   --docker              Install Docker CE automatically if missing
   --no-docker           Skip Docker installation
+  --channel <name>      Download stable or dev (default: ${DEFAULT_CHANNEL}, keep channel on upgrade)
   --binary <path>       Install from local Linux binary file (offline / self-built)
   --url <http-url>      Download binary from custom direct URL
   --sha256 <hex>        Expected SHA-256 checksum for the binary
@@ -139,6 +143,12 @@ parse_args() {
       --entrance)    PANEL_ENTRANCE="${2:?missing --entrance value}"; shift 2 ;;
       --docker)      INSTALL_DOCKER="y"; shift ;;
       --no-docker)   INSTALL_DOCKER="n"; shift ;;
+      --channel)
+        case "${2:-}" in
+          stable|dev) CHANNEL="$2" ;;
+          *) err "--channel 仅支持 stable 或 dev"; exit 2 ;;
+        esac
+        shift 2 ;;
       --binary)      BIN_SOURCE="${2:?missing --binary value}"; shift 2 ;;
       --url)         BIN_URL="${2:?missing --url value}"; shift 2 ;;
       --sha256)      BIN_SHA256="${2:?missing --sha256 value}"; shift 2 ;;
@@ -148,6 +158,10 @@ parse_args() {
       *) err "未知参数: $1（使用 --help 查看用法）"; exit 2 ;;
     esac
   done
+  case "$CHANNEL" in
+    ''|stable|dev) ;;
+    *) err "ARMILORE_CHANNEL 仅支持 stable 或 dev"; exit 2 ;;
+  esac
 }
 
 print_banner() {
@@ -480,7 +494,7 @@ apply_mirror() {
 
 # ---------- Auto-discover Sibling Offline Package Assets ----------
 discover_local_assets() {
-  if [[ -z "${BIN_SOURCE}" ]]; then
+  if [[ -z "${BIN_SOURCE}" && -z "${BIN_URL}" && -z "${CHANNEL}" ]]; then
     for cand in \
       "${SCRIPT_DIR}/armilore-linux-${ARCH}" \
       "${SCRIPT_DIR}/armilore" \
@@ -575,7 +589,7 @@ collect_options() {
   elif [[ -n "${BIN_URL}" ]]; then
     printf "  安装来源   : 自定义地址 (%s)\n" "${BIN_URL}"
   else
-    printf "  安装来源   : GitHub Release (%s)\n" "${REPO}"
+    printf "  安装来源   : GitHub Release (%s / %s)\n" "${REPO}" "${CHANNEL:-$DEFAULT_CHANNEL}"
   fi
   echo ""
 
@@ -688,6 +702,23 @@ install_docker_if_needed() {
 }
 
 # ---------- Fetch & Stage Binary ----------
+release_base() {
+  case "$1" in
+    stable) printf 'https://github.com/%s/releases/latest/download' "$REPO" ;;
+    dev)    printf 'https://github.com/%s/releases/download/dev' "$REPO" ;;
+    *) return 2 ;;
+  esac
+}
+
+remember_channel() {
+  if [[ -z "$BIN_SOURCE" && -z "$BIN_URL" ]]; then
+    local record="$INSTALL_ROOT/panel/conf/update-channel" tmp
+    tmp="$(mktemp "$record.XXXXXXXX")"
+    printf '%s\n' "$CHANNEL" > "$tmp"
+    mv -fT -- "$tmp" "$record"
+  fi
+}
+
 stage_binary() {
   INSTALL_STAGE="binary"
   TMP_DIR="$(mktemp -d)"
@@ -701,11 +732,17 @@ stage_binary() {
     info "使用本地离线二进制: ${BIN_SOURCE}"
     cp -f "${BIN_SOURCE}" "${STAGED_BIN}"
   else
-    local url
+    local url base
     if [[ -n "${BIN_URL}" ]]; then
       url="${BIN_URL}"
     else
-      url="$(apply_mirror "https://github.com/${REPO}/releases/latest/download/armilore-linux-${ARCH}")"
+      if [[ -z "$CHANNEL" && "$MODE" == upgrade && -f "$INSTALL_ROOT/panel/conf/update-channel" ]]; then
+        CHANNEL="$(< "$INSTALL_ROOT/panel/conf/update-channel")"
+      fi
+      CHANNEL="${CHANNEL:-$DEFAULT_CHANNEL}"
+      base="$(release_base "$CHANNEL")" || { err "无效的更新渠道，请指定 --channel stable 或 dev。"; exit 1; }
+      info "更新渠道: $CHANNEL"
+      url="$(apply_mirror "$base/armilore-linux-${ARCH}")"
     fi
     info "正在下载 Armilore 二进制 (linux/${ARCH})..."
     if ! curl --proto '=https' --proto-redir '=https' -fSL --retry 3 --connect-timeout 15 -o "${STAGED_BIN}" "${url}"; then
@@ -715,10 +752,13 @@ stage_binary() {
     fi
     if [[ -z "${BIN_SHA256}" && -z "${BIN_URL}" ]]; then
       local sums_url
-      sums_url="$(apply_mirror "https://github.com/${REPO}/releases/latest/download/SHA256SUMS.txt")"
-      if curl --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 10 -o "${TMP_DIR}/SHA256SUMS.txt" "${sums_url}" 2>/dev/null; then
-        BIN_SHA256="$(awk -v f="armilore-linux-${ARCH}" '$2 == f || $2 == ("*" f) {print $1; exit}' "${TMP_DIR}/SHA256SUMS.txt")"
+      sums_url="$(apply_mirror "$base/SHA256SUMS.txt")"
+      if ! curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --connect-timeout 10 -o "${TMP_DIR}/SHA256SUMS.txt" "${sums_url}"; then
+        err "无法下载 $CHANNEL 校验清单，安装已停止。"
+        exit 1
       fi
+      BIN_SHA256="$(awk -v f="armilore-linux-${ARCH}" '$2 == f || $2 == ("*" f) {print $1}' "${TMP_DIR}/SHA256SUMS.txt")"
+      [[ "$BIN_SHA256" =~ ^[[:xdigit:]]{64}$ ]] || { err "校验清单缺失或无效。"; exit 1; }
     fi
   fi
 
@@ -921,6 +961,7 @@ EOF
   fi
   ok "armilore.service 已启动并监听端口 ${PANEL_PORT}"
 
+  remember_channel
   open_firewall_port "${PANEL_PORT}"
   print_summary "安装完成"
 }
@@ -973,6 +1014,7 @@ run_upgrade() {
   wait_for_port "${PANEL_PORT}" || exit 1
   UPGRADE_ACTIVE=0
 
+  remember_channel
   ln -sf "${target_bin}" /usr/local/bin/armilore
   if [[ -n "${APPSTORE_SOURCE}" ]]; then
     INSTALL_STAGE="upgrade-catalog"

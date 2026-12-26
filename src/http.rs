@@ -29,6 +29,7 @@ pub fn router(state: AppState) -> Router {
     let api = Router::new()
         .route("/health", get(panel::health))
         .route("/version", get(panel::version_info))
+        .route("/version/check", get(panel::check_version))
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/session", get(auth::session_info))

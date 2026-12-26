@@ -56,7 +56,7 @@ Nginx 和 PHP 默认在本机编译。数据库根据引擎选择本机编译、
 
 ### 验证范围与已知限制
 
-- **交付** — [CI](.github/workflows/ci.yml) 检查前端构建、Shell 语法、Rust 代码和测试。[发布工作流](.github/workflows/release.yml) 单独构建 Linux 二进制文件。各发行版的安装与升级仍需实机验证。
+- **交付** — [Release](.github/workflows/release.yml) 调用 [Build](.github/workflows/build.yml)，由 [CI](.github/workflows/ci.yml) 先检查前端、Shell 和 Rust。两个 Linux 架构共用同一份前端产物。各发行版的安装与升级仍需实机验证。
 - **网站与 HTTPS 验证范围** — 需在目标发行版上验证 Nginx 加载路径、认证文件读取权限、PHP-FPM 套接字和 ACME 签发续签。手动配置的回退仅还原 Nginx 文本，网站文件、数据库与证书需另行管理。
 - **远程运维范围** — `armilore agent --root` 默认使用 `/opt/armilore`。文件编辑范围为 `<root>/sites/`。端口规则支持 UFW、firewalld 和 iptables，Agent 独立保存自己的规则记录。管理端口受保护，未托管的规则只供查看。远程监控提供当前采样，历史曲线和告警配置仍在本机。
 - **恢复限制** — 请先停止相关写入。目录备份不包含独立挂载卷的一致性快照。单库恢复要求目标库存在。PostgreSQL 整实例导入可能遇到已有角色和数据库冲突，优先使用单库备份。MySQL 和跨库导入中断时可能留下部分修改。云端取回依赖现有备份记录和存储配置。对象副本需要手动清理。
@@ -126,6 +126,19 @@ pnpm --dir web build         # tsc -b + vite build
 ```
 
 [install.sh](install.sh) 负责 Linux 安装、systemd 服务配置、升级和卸载。前端约定见 [web/README.md](web/README.md)。
+
+### 构建与更新渠道
+
+| 操作 | 结果 |
+|---|---|
+| 提交 PR 或手动运行 CI | 执行检查和测试，无发布权限 |
+| 推送到 `main` | 检查通过后自动构建 AMD64 和 ARM64，更新 [Dev 预发布](https://github.com/rowanchen-com/armilore/releases/tag/dev) |
+| 手动运行 Build | 生成双架构下载包，Actions 保留 14 天，不更新下载渠道 |
+| 推送与 Cargo 版本一致的 `vX.Y.Z` 标签或从 main 手动运行 Release 并选择 stable | 构建并发布[正式版](https://github.com/rowanchen-com/armilore/releases/latest)，保留已有正式版文件和标签 |
+
+仓库里的安装脚本默认新装 Stable。使用最新开发版时，先从 [Dev 下载安装器](https://github.com/rowanchen-com/armilore/releases/download/dev/install.sh)，运行 `sudo bash install.sh --channel dev`。在线安装成功后，`--upgrade` 沿用上次渠道，显式指定 `--channel stable` 或 `--channel dev` 可覆盖。切换到较早的构建前请备份数据，程序回滚不会撤销数据库迁移。
+
+在面板版本窗口或 `armilore version` 可查看渠道、构建编号、提交和构建时间。点击「检查更新」才会访问 GitHub，Dev 按构建编号判断，Stable 按版本判断。首次切换渠道请使用新版脚本，历史安装脚本不会自动变化。
 
 ---
 

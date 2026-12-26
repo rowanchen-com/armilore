@@ -34,6 +34,8 @@ export default {
   'set.updateTitle': 'Версия и обновления',
   'set.currentVersion': 'Текущая версия',
   'set.upToDate': 'Установлена последняя версия',
+  'set.checkUpdate': 'Проверить обновления',
+  'set.updateCheckFailed': 'Не удалось получить информацию о версии. Повторите попытку позже.',
   'set.account': 'Аккаунт и безопасность',
   'set.accountPassword': 'Изменить пароль',
   'set.accountHint': 'Измените пароль входа, включите или отключите двухфакторную проверку (TOTP).',

@@ -36,6 +36,8 @@ export default {
   'set.updateTitle': 'Version & Updates',
   'set.currentVersion': 'Current Version',
   'set.upToDate': 'Up to date',
+  'set.checkUpdate': 'Check for updates',
+  'set.updateCheckFailed': 'Version information is unavailable. Try again later.',
   'set.account': 'Account & Security',
   'set.accountPassword': 'Change Password',
   'set.accountHint':

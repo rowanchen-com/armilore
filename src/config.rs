@@ -8,6 +8,13 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const BUILD_CHANNEL: &str = match option_env!("ARMILORE_BUILD_CHANNEL") {
+    Some(channel) => channel,
+    None => "local",
+};
+pub const BUILD_ID: Option<&str> = option_env!("ARMILORE_BUILD_ID");
+pub const BUILD_SHA: Option<&str> = option_env!("ARMILORE_BUILD_SHA");
+pub const BUILD_TIME: Option<&str> = option_env!("ARMILORE_BUILD_TIME");
 
 /// Directories under the data root (`/opt/armilore` in production).
 ///
