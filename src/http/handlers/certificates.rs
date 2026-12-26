@@ -7,7 +7,7 @@ use crate::tls::generate_self_signed_20y;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use serde::Deserialize;
 use serde_json::json;
@@ -69,7 +69,7 @@ pub async fn create_certificate(
     if name.is_empty() {
         return Err(ApiError::bad_request("certificate name required"));
     }
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
 
     let (source, domains, issuer, fingerprint, not_before, not_after, cert_pem, key_pem) = match req
         .source

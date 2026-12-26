@@ -34,13 +34,15 @@ export default {
     'Leave blank to keep the password. Re-enter it when changing the destination.',
   'sql.clear': 'Clear saved password',
   'sql.invalid': 'Check the connection fields and port (1–65535).',
-  'sql.profileOnly': 'Saving stores the profile locally. Use Test Connection to verify TCP reachability and latency.',
+  'sql.profileOnly':
+    'Saving stores the profile locally. Use Test Connection to verify TCP reachability and latency.',
   'sql.testConnection': 'Test Connection',
   'sql.reachable': 'Reachable',
   'sql.unreachable': 'Unreachable',
   'sql.testSuccess': 'Connection reachable ({ms} ms)',
   'sql.testFailed': 'Connection failed: {error}',
-  'sql.pgGrant': 'This action manages PostgreSQL CONNECT privileges only.',
+  'sql.pgGrant':
+    'Includes database connections and temporary tables, use and creation in public, and all privileges on existing tables and sequences there. Revocation preserves ownership and inherited access.',
   'sql.timeout': 'The task may still be running. Check its status in Tasks.',
   'sql.selectTarget': 'Select a database',
   'sql.source': 'Database instance',

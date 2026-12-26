@@ -54,6 +54,8 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
   const [hotlinkDomains, setHotlinkDomains] = useState((spec.hotlink?.domains || []).join(' '));
 
   const [authOn, setAuthOn] = useState(Boolean(spec.basic_auth?.enabled));
+  const [authPath, setAuthPath] = useState(spec.basic_auth?.path || '/');
+  const [savedPath, setSavedPath] = useState(spec.basic_auth?.path || '/');
   const [authRealm, setAuthRealm] = useState(spec.basic_auth?.realm || 'Restricted');
   const [authUser, setAuthUser] = useState(spec.basic_auth?.username || '');
   const [authPass, setAuthPass] = useState('');
@@ -138,7 +140,7 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
           realm: authRealm.trim() || 'Restricted',
           username: authUser.trim(),
           password: authPass,
-          path: spec.basic_auth?.path || '/',
+          path: authPath.trim() || '/',
         },
         ip_filter: {
           mode: ipMode,
@@ -169,6 +171,7 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
       });
       setAuthPass('');
       setAuthConfigured(authOn);
+      setSavedPath(authPath.trim() || '/');
       toast.success(t('wb.savedWorkbench'));
       await onSaved();
       setRevision('');
@@ -212,6 +215,16 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
         <DialogHeader>
           <DialogTitle>{t('wb.title', { domain: site.primary_domain })}</DialogTitle>
         </DialogHeader>
+        {rawContent &&
+          ((authConfigured &&
+            (!rawContent.includes('auth_basic_user_file') ||
+              (savedPath !== '/' && !rawContent.includes('$armilore_auth_orig_')))) ||
+            (rawContent.includes('fastcgi_pass ') &&
+              !rawContent.includes('fastcgi_param PATH_INFO'))) && (
+            <Alert>
+              <AlertDescription>{t('sysx.authResave')}</AlertDescription>
+            </Alert>
+          )}
 
         <Tabs value={tab} onValueChange={(v) => setTab(v as WbTab)}>
           <TabsList className="w-full justify-start">
@@ -411,6 +424,15 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
               </div>
               {authOn && (
                 <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-3">
+                  <label className="space-y-1 text-xs sm:col-span-3">
+                    {t('sysx.authPath')}
+                    <Input
+                      className="font-mono"
+                      placeholder="/"
+                      value={authPath}
+                      onChange={(e) => setAuthPath(e.target.value)}
+                    />
+                  </label>
                   <Input
                     value={authRealm}
                     onChange={(e) => setAuthRealm(e.target.value)}

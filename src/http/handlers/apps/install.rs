@@ -108,6 +108,13 @@ pub async fn install_app(
         req.version.trim()
     };
     if !req_ver.is_empty() {
+        if package.deployment == "standalone"
+            && params
+                .get("version")
+                .is_some_and(|v| !v.is_empty() && v != req_ver)
+        {
+            return Err(ApiError::bad_request("conflicting install versions"));
+        }
         for key in ["tag", "version"] {
             if install_action.fields.iter().any(|f| f.key == key)
                 && params.get(key).map(|v| v.trim().is_empty()).unwrap_or(true)

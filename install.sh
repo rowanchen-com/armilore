@@ -59,8 +59,36 @@ ok()    { printf "%s[  OK   ]%s %s\n" "${C_GREEN}" "${C_RESET}" "$*"; }
 warn()  { printf "%s[ WARN  ]%s %s\n" "${C_YELLOW}" "${C_RESET}" "$*"; }
 err()   { printf "%s[ ERROR ]%s %s\n" "${C_RED}" "${C_RESET}" "$*" >&2; }
 
+UPGRADE_DIR=""
+UPGRADE_ACTIVE=0
+rollback_upgrade() {
+  local target="${INSTALL_ROOT}/panel/bin/armilore"
+  local backup="${target}.prev"
+  err "升级未通过，尝试恢复原版本。"
+  if ! systemctl stop armilore.service ||
+     ! cp -p -- "${backup}" "${UPGRADE_DIR}/restore" ||
+     ! mv -fT -- "${UPGRADE_DIR}/restore" "${target}"; then
+    err "无法自动恢复二进制，请从 ${backup} 手动恢复。"
+    return 1
+  fi
+  apply_selinux_context "${target}"
+  if systemctl start armilore.service && wait_for_port "${PANEL_PORT}"; then
+    warn "已恢复原二进制，服务已重新监听 ${PANEL_PORT}。请查看 journalctl -u armilore -n 80。"
+    return 0
+  fi
+  err "已还原二进制，但原服务未通过启动检查。请查看 journalctl -u armilore -n 80。"
+  return 1
+}
+
 cleanup() {
   local code=$?
+  if [[ "${UPGRADE_ACTIVE}" == 1 ]]; then
+    rollback_upgrade || true
+  fi
+  if [[ -n "${UPGRADE_DIR}" && -d "${UPGRADE_DIR}" ]]; then
+    rm -f -- "${UPGRADE_DIR}/new" "${UPGRADE_DIR}/previous" "${UPGRADE_DIR}/restore"
+    rmdir -- "${UPGRADE_DIR}" || true
+  fi
   [[ -n "${TMP_DIR}" && -d "${TMP_DIR}" ]] && rm -rf -- "${TMP_DIR}"
   if [[ $code -ne 0 ]]; then
     echo ""
@@ -338,7 +366,12 @@ ensure_base_deps() {
 # ---------- Network & Utility Helpers ----------
 random_alnum() {
   local len="${1:-12}"
-  LC_ALL=C tr -dc 'A-HJ-NP-Za-km-z2-9' </dev/urandom | head -c "${len}"
+  local result="" part
+  while (( ${#result} < len )); do
+    part="$(openssl rand -base64 48 | LC_ALL=C tr -dc 'A-HJ-NP-Za-km-z2-9')" || return 1
+    result+="${part}"
+  done
+  printf '%s' "${result:0:len}"
 }
 
 port_in_use() {
@@ -892,6 +925,14 @@ EOF
   print_summary "安装完成"
 }
 
+# Use the same SHA-256 tool as release verification, including on minimal installations.
+verify_staged_copy() {
+  local source_hash copy_hash
+  source_hash="$(sha256sum < "$1")" || return 1
+  copy_hash="$(sha256sum < "$2")" || return 1
+  [[ -n "${source_hash}" && "${source_hash}" == "${copy_hash}" ]]
+}
+
 # ---------- Smooth In-Place Upgrade with Automatic Rollback ----------
 run_upgrade() {
   INSTALL_STAGE="upgrade"
@@ -912,27 +953,31 @@ run_upgrade() {
   stage_binary
 
   local backup_bin="${INSTALL_ROOT}/panel/bin/armilore.prev"
-  cp -a "${target_bin}" "${backup_bin}"
+  INSTALL_STAGE="upgrade-stage"
+  # Stage on the destination filesystem, including ext3. No preallocation or cross-device rename.
+  UPGRADE_DIR="$(mktemp -d "${INSTALL_ROOT}/panel/bin/.upgrade.XXXXXXXX")"
+  install -m 0755 -- "${STAGED_BIN}" "${UPGRADE_DIR}/new"
+  verify_staged_copy "${STAGED_BIN}" "${UPGRADE_DIR}/new" || { err "新版本写入校验失败，原服务未停止。"; exit 1; }
+  cp -p -- "${target_bin}" "${UPGRADE_DIR}/previous"
+  verify_staged_copy "${target_bin}" "${UPGRADE_DIR}/previous" || { err "旧版本备份校验失败，原服务未停止。"; exit 1; }
+  mv -fT -- "${UPGRADE_DIR}/previous" "${backup_bin}"
   ok "已备份当前二进制至 ${backup_bin}"
 
-  systemctl stop armilore.service >/dev/null 2>&1 || true
-  install -m 0755 "${STAGED_BIN}" "${target_bin}"
-  ln -sf "${target_bin}" /usr/local/bin/armilore
+  # Preserve the deployed unit, including local overrides and service limits.
+  INSTALL_STAGE="upgrade-switch"
+  UPGRADE_ACTIVE=1
+  systemctl stop armilore.service
+  mv -fT -- "${UPGRADE_DIR}/new" "${target_bin}"
   apply_selinux_context "${target_bin}"
+  systemctl start armilore.service
+  wait_for_port "${PANEL_PORT}" || exit 1
+  UPGRADE_ACTIVE=0
 
-  [[ -n "${APPSTORE_SOURCE}" ]] && sync_catalog
-
-  write_systemd_unit
-  systemctl restart armilore.service >/dev/null 2>&1 || true
-
-  if ! wait_for_port "${PANEL_PORT}"; then
-    err "新版 Armilore 启动失败，正在自动回退到旧版本 (${backup_bin})..."
-    systemctl stop armilore.service >/dev/null 2>&1 || true
-    cp -a "${backup_bin}" "${target_bin}"
-    apply_selinux_context "${target_bin}"
-    systemctl start armilore.service >/dev/null 2>&1 || true
-    err "已回退旧版本，请执行 journalctl -u armilore -n 80 查看失败原因。"
-    exit 1
+  ln -sf "${target_bin}" /usr/local/bin/armilore
+  if [[ -n "${APPSTORE_SOURCE}" ]]; then
+    INSTALL_STAGE="upgrade-catalog"
+    info "新版已启动，开始单独同步应用商店。"
+    sync_catalog
   fi
 
   ok "Armilore 原地升级并健康验证通过！"

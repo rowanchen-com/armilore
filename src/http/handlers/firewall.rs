@@ -14,7 +14,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
 use backend::Host;
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -491,7 +491,7 @@ pub async fn create_rule_inner(
                 action,
                 source,
                 comment,
-                created_at: Utc::now().timestamp(),
+                created_at: Timestamp::now().as_second(),
                 marker: format!("armilore-{}", uuid::Uuid::new_v4().simple()),
                 backend: host.manager.into(),
                 zone,

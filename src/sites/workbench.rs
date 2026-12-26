@@ -83,10 +83,8 @@ mod tests {
 
     #[tokio::test]
     async fn raw_config_sets_custom_fingerprint_and_rollback_restores_previous() {
-        let root = std::env::temp_dir().join(format!(
-            "armilore-wb-{}",
-            uuid::Uuid::new_v4().simple()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("armilore-wb-{}", uuid::Uuid::new_v4().simple()));
         let layout = Layout::new(&root);
         layout.ensure_dirs().unwrap();
         let db = Database::open(&layout.db_path()).unwrap();
@@ -94,7 +92,7 @@ mod tests {
             layout: layout.clone(),
             config: Arc::new(RwLock::new(PanelConfig::default())),
             db: db.clone(),
-            telemetry: TelemetryService::new(db.clone()),
+            telemetry: TelemetryService::new(db.clone()).expect("telemetry initialization"),
             catalog: CatalogService::new(root.join("apps"), root.clone(), db.clone()),
             dev_mode: true,
             tls_active: false,

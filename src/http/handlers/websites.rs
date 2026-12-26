@@ -9,7 +9,7 @@ use crate::state::AppState;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -358,7 +358,7 @@ async fn save_locked(
     }
     let spec_json =
         serde_json::to_string(&spec).map_err(|err| ApiError::bad_request(err.to_string()))?;
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
 
     let requested: std::collections::HashSet<&String> = std::iter::once(&domain)
         .chain(options.aliases.iter())

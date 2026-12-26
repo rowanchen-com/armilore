@@ -252,8 +252,7 @@ export function RealtimeChartCard({
                   className="size-2 rounded-full"
                   style={{ backgroundColor: dark ? CPU_COLOR_DARK : CPU_COLOR_LIGHT }}
                 />
-                {t('dash.cpu')}{' '}
-                <strong className="text-foreground">{formatPercent(cpuPct)}</strong>
+                {t('dash.cpu')} <strong className="text-foreground">{formatPercent(cpuPct)}</strong>
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span
@@ -305,9 +304,7 @@ export function RealtimeChartCard({
                   style={{ backgroundColor: dark ? MEMORY_COLOR_DARK : MEMORY_COLOR_LIGHT }}
                 />
                 {t('dash.series.write')}{' '}
-                <strong className="text-foreground">
-                  {formatSpeed(latestSample?.write ?? 0)}
-                </strong>
+                <strong className="text-foreground">{formatSpeed(latestSample?.write ?? 0)}</strong>
               </span>
             </>
           )}
@@ -319,21 +316,15 @@ export function RealtimeChartCard({
                   style={{ backgroundColor: dark ? CPU_COLOR_DARK : CPU_COLOR_LIGHT }}
                 />
                 {t('dash.detail.load1')}{' '}
-                <strong className="text-foreground">
-                  {formatDecimal(snap?.load.load1 ?? 0)}
-                </strong>
+                <strong className="text-foreground">{formatDecimal(snap?.load.load1 ?? 0)}</strong>
               </span>
               <span>
                 {t('dash.detail.load5')}{' '}
-                <strong className="text-foreground">
-                  {formatDecimal(snap?.load.load5 ?? 0)}
-                </strong>
+                <strong className="text-foreground">{formatDecimal(snap?.load.load5 ?? 0)}</strong>
               </span>
               <span>
                 {t('dash.detail.load15')}{' '}
-                <strong className="text-foreground">
-                  {formatDecimal(snap?.load.load15 ?? 0)}
-                </strong>
+                <strong className="text-foreground">{formatDecimal(snap?.load.load15 ?? 0)}</strong>
               </span>
             </>
           )}

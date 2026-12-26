@@ -1,3 +1,4 @@
+import { showBatchFailures } from '@/components/batch-failures';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
@@ -185,17 +186,7 @@ export function FilesPage() {
         failures?: { path: string; error: string }[];
       }>('/files/batch', { action: 'delete', paths: selected });
       if (res.failed > 0) {
-        const detail = (res.failures || [])
-          .slice(0, 3)
-          .map((f) => `${f.path}: ${f.error}`)
-          .join('; ');
-        toast.error(
-          t('fsx.batchPartialFail', {
-            processed: res.processed,
-            failed: res.failed,
-            detail,
-          }),
-        );
+        showBatchFailures(t, res.processed, res.failed, res.failures || []);
       } else {
         toast.success(t('common.success'));
       }
@@ -505,7 +496,9 @@ export function FilesPage() {
 
           {favorites.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
-              <span className="text-2xs font-medium text-muted-foreground">{t('fsx.favorites')}:</span>
+              <span className="text-2xs font-medium text-muted-foreground">
+                {t('fsx.favorites')}:
+              </span>
               {favorites.map((fav) => (
                 <span
                   key={fav.id}
@@ -535,7 +528,9 @@ export function FilesPage() {
 
           {selected.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
-              <span className="font-medium">{t('fsx.batchSelected', { count: selected.length })}</span>
+              <span className="font-medium">
+                {t('fsx.batchSelected', { count: selected.length })}
+              </span>
               <Button size="xs" variant="outline" onClick={() => setBatchAction('copy')}>
                 {t('fsx.batchCopy')}
               </Button>
@@ -676,7 +671,11 @@ export function FilesPage() {
                             aria-label={t('fs.download')}
                             title={t('fs.download')}
                           >
-                            <a href={apiUrl(`/files/download?path=${encodeURIComponent(entry.path)}`)}>
+                            <a
+                              href={apiUrl(
+                                `/files/download?path=${encodeURIComponent(entry.path)}`,
+                              )}
+                            >
                               <DownloadSimple className="size-4" />
                             </a>
                           </Button>

@@ -47,6 +47,33 @@ pub struct LifecycleSpec {
     pub verify: String,
     #[serde(default)]
     pub rollback: String,
+    /// Empty means the package handles compatibility itself.
+    #[serde(default)]
+    pub upgrade_scope: String,
+}
+
+impl LifecycleSpec {
+    pub(crate) fn permits_upgrade(&self, current: &str, target: &str) -> bool {
+        let depth = match self.upgrade_scope.as_str() {
+            "" => return true,
+            "major" => 1,
+            "series" => 2,
+            _ => return false,
+        };
+        let numeric = |version: &str| {
+            version.split('.').count() >= depth
+                && version
+                    .split('.')
+                    .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+        };
+        numeric(current)
+            && numeric(target)
+            && current
+                .split('.')
+                .take(depth)
+                .eq(target.split('.').take(depth))
+            && !super::compare_version(current, target).is_gt()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -294,6 +321,7 @@ pub struct AppPackage {
 /// Docker Compose apps and multi-version native runtimes like PHP 8.3 + PHP 8.4).
 #[derive(Debug, Clone, Serialize)]
 pub struct InstalledAppInstance {
+    pub capabilities: Vec<String>,
     pub adopted: bool,
     pub service_unit: String,
     pub install_id: i64,

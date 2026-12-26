@@ -222,10 +222,32 @@ pub fn upload(
     bytes: &[u8],
     overwrite: bool,
 ) -> Result<Value> {
-    let _lock = WRITER
-        .lock()
-        .map_err(|_| anyhow::anyhow!("file writer unavailable"))?;
-    ensure!(bytes.len() <= MAX_UPLOAD_BYTES, "uploaded file exceeds 64 MiB limit");
+    ensure!(
+        bytes.len() <= MAX_UPLOAD_BYTES,
+        "uploaded file exceeds 64 MiB limit"
+    );
+    let staged = prepare_upload(state, dir_raw, filename, overwrite)?;
+    save_copy(&staged.tmp, bytes)?;
+    staged.commit(state)
+}
+
+pub(crate) struct StagedUpload {
+    pub(crate) tmp: PathBuf,
+    target: PathBuf,
+    original: Option<fs::Metadata>,
+}
+impl Drop for StagedUpload {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.tmp);
+    }
+}
+
+pub(crate) fn prepare_upload(
+    state: &AppState,
+    dir_raw: &str,
+    filename: &str,
+    overwrite: bool,
+) -> Result<StagedUpload> {
     let name = filename.trim();
     ensure!(
         !name.is_empty()
@@ -238,7 +260,10 @@ pub fn upload(
 
     let (root, bin) = roots(state)?;
     let dir = resolve(state, dir_raw, false)?;
-    ensure!(fs::symlink_metadata(&dir)?.is_dir(), "target is not a directory");
+    ensure!(
+        fs::symlink_metadata(&dir)?.is_dir(),
+        "target is not a directory"
+    );
 
     let target = dir.join(name);
     ensure!(
@@ -246,40 +271,133 @@ pub fn upload(
         "outside file workspace"
     );
 
-    let existed = match fs::symlink_metadata(&target) {
+    let original = match fs::symlink_metadata(&target) {
         Ok(meta) => {
-            ensure!(meta.is_file(), "cannot overwrite a directory or symlink");
-            ensure!(overwrite, "file already exists");
-            true
+            ensure!(
+                meta.is_file() && overwrite,
+                "target exists or is not a regular file"
+            );
+            Some(meta)
         }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(e.into()),
     };
+    let tmp = dir.join(format!(
+        ".armilore-upload-{}",
+        uuid::Uuid::new_v4().simple()
+    ));
+    Ok(StagedUpload {
+        tmp,
+        target,
+        original,
+    })
+}
 
-    let tmp = dir.join(format!(".armilore-upload-{}", uuid::Uuid::new_v4().simple()));
-    let write_res = (|| -> Result<()> {
-        save_copy(&tmp, bytes)?;
+impl StagedUpload {
+    pub(crate) fn commit(self, state: &AppState) -> Result<Value> {
+        let _lock = WRITER
+            .lock()
+            .map_err(|_| anyhow::anyhow!("file writer unavailable"))?;
+        let target = &self.target;
+        let (_, bin) = roots(state)?;
+        ensure!(
+            resolve(state, &clean_path_str(target), true)? == *target,
+            "upload directory changed"
+        );
+        let meta = self.tmp.symlink_metadata()?;
+        ensure!(
+            meta.is_file() && meta.len() <= MAX_UPLOAD_BYTES as u64,
+            "invalid staged upload"
+        );
+        if let Some(before) = &self.original {
+            let current = target.symlink_metadata()?;
+            ensure!(
+                current.is_file()
+                    && before.len() == current.len()
+                    && before.modified()? == current.modified()?,
+                "file changed during upload"
+            );
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::{MetadataExt, PermissionsExt};
+                ensure!(
+                    before.dev() == current.dev() && before.ino() == current.ino(),
+                    "file replaced during upload"
+                );
+                std::os::unix::fs::chown(&self.tmp, Some(current.uid()), Some(current.gid()))?;
+                fs::set_permissions(
+                    &self.tmp,
+                    fs::Permissions::from_mode(current.mode() & 0o777),
+                )?;
+            }
+            // Keep the original in place until the final same-directory atomic replacement.
+            keep_copy(&bin, target)?;
+            fs::rename(&self.tmp, target)?;
+        } else {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&self.tmp, fs::Permissions::from_mode(0o644))?;
+            }
+            // Linking never overwrites a file created by a concurrent writer.
+            fs::hard_link(&self.tmp, target)?;
+        }
+        Ok(
+            json!({"path":clean_path_str(target),"name":target.file_name().unwrap_or_default().to_string_lossy(),"size":meta.len()}),
+        )
+    }
+}
+
+fn keep_copy(bin: &Path, path: &Path) -> Result<()> {
+    fs::create_dir_all(bin)?;
+    ensure!(bin.symlink_metadata()?.is_dir(), "invalid recovery path");
+    let id = uuid::Uuid::new_v4().to_string();
+    let dir = bin.join(&id);
+    fs::create_dir(&dir)?;
+    let result = (|| -> Result<()> {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o644));
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))?;
         }
-        if existed {
-            keep(&bin, &target, None)?;
-        }
-        fs::rename(&tmp, &target)?;
+        copy_regular(path, &dir.join("data"))?;
+        let info =
+            json!({"id":id,"path":path,"time":jiff::Timestamp::now().as_second(),"history":false});
+        save_copy(&dir.join("meta.json"), &serde_json::to_vec(&info)?)?;
         Ok(())
     })();
-    if write_res.is_err() {
-        let _ = fs::remove_file(&tmp);
+    if result.is_err() {
+        let _ = fs::remove_file(dir.join("data"));
+        let _ = fs::remove_file(dir.join("meta.json"));
+        let _ = fs::remove_dir(dir);
     }
-    write_res?;
+    result
+}
 
-    Ok(json!({
-        "path": clean_path_str(&target),
-        "name": name,
-        "size": bytes.len()
-    }))
+fn copy_regular(src: &Path, dest: &Path) -> Result<()> {
+    let mut reader = fs::File::open(src)?;
+    let meta = reader.metadata()?;
+    ensure!(meta.is_file(), "regular file required");
+    let mut opts = fs::OpenOptions::new();
+    opts.create_new(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut writer = opts.open(dest)?;
+    ensure!(
+        std::io::copy(&mut reader, &mut writer)? == meta.len(),
+        "file size changed while copying"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        std::os::unix::fs::chown(dest, Some(meta.uid()), Some(meta.gid()))?;
+        writer.set_permissions(fs::Permissions::from_mode(meta.mode() & 0o777))?;
+    }
+    writer.sync_all()?;
+    Ok(())
 }
 
 /// Every valid recovery entry, newest first.
@@ -323,7 +441,7 @@ fn keep(bin: &Path, path: &Path, old: Option<&str>) -> Result<()> {
     let value = json!({
         "id": id,
         "path": path,
-        "time": chrono::Utc::now().timestamp(),
+        "time": jiff::Timestamp::now().as_second(),
         "history": old.is_some()
     });
     save_copy(&folder.join("meta.json"), &serde_json::to_vec(&value)?)?;
@@ -406,7 +524,10 @@ pub fn parse_octal_mode(raw: &str) -> Result<u32> {
         "mode must be 3 or 4 octal digits (e.g. 644 or 0755)"
     );
     let mode = u32::from_str_radix(trimmed, 8)?;
-    ensure!(mode <= 0o777, "special setuid/setgid/sticky bits are not allowed");
+    ensure!(
+        mode <= 0o777,
+        "special setuid/setgid/sticky bits are not allowed"
+    );
     Ok(mode)
 }
 
@@ -423,7 +544,10 @@ pub fn validate_archive_member_path(member: &str) -> Result<()> {
         bail!("archive contains Windows drive path: {trimmed}");
     }
     for seg in normalized.split('/') {
-        ensure!(seg != "..", "archive contains path traversal (..): {trimmed}");
+        ensure!(
+            seg != "..",
+            "archive contains path traversal (..): {trimmed}"
+        );
     }
     Ok(())
 }
@@ -504,8 +628,14 @@ fn compress_entry(src: &Path, dst: &Path, format: &str) -> Result<()> {
 }
 
 fn extract_archive(archive: &Path, dest_dir: &Path) -> Result<()> {
-    ensure!(fs::symlink_metadata(archive)?.is_file(), "archive is not a regular file");
-    ensure!(fs::symlink_metadata(dest_dir)?.is_dir(), "destination is not a directory");
+    ensure!(
+        fs::symlink_metadata(archive)?.is_file(),
+        "archive is not a regular file"
+    );
+    ensure!(
+        fs::symlink_metadata(dest_dir)?.is_dir(),
+        "destination is not a directory"
+    );
 
     let lower = archive
         .file_name()
@@ -547,7 +677,10 @@ fn extract_archive(archive: &Path, dest_dir: &Path) -> Result<()> {
         .arg(archive)
         .output()
         .context("failed to verify archive metadata")?;
-    ensure!(verbose_out.status.success(), "failed to verify archive metadata");
+    ensure!(
+        verbose_out.status.success(),
+        "failed to verify archive metadata"
+    );
     for line in String::from_utf8_lossy(&verbose_out.stdout)
         .lines()
         .filter(|l| !l.trim().is_empty())
@@ -596,7 +729,21 @@ pub fn edit(state: &AppState, req: &EditRequest) -> Result<()> {
                 matches!(fs::symlink_metadata(&target), Err(e) if e.kind()==std::io::ErrorKind::NotFound),
                 "destination already exists"
             );
-            fs::rename(folder.join("data"), target)?;
+            let data = folder.join("data");
+            if let Err(e) = fs::rename(&data, &target) {
+                if e.kind() != std::io::ErrorKind::CrossesDevices
+                    || !data.symlink_metadata()?.is_file()
+                {
+                    return Err(e.into());
+                }
+                let tmp =
+                    target.with_file_name(format!(".armilore-restore-{}", uuid::Uuid::new_v4()));
+                let result = copy_regular(&data, &tmp)
+                    .and_then(|_| fs::hard_link(&tmp, &target).context("publish restored file"));
+                let _ = fs::remove_file(tmp);
+                result?;
+                fs::remove_file(data)?;
+            }
             let _ = fs::remove_file(folder.join("meta.json"));
             let _ = fs::remove_dir(folder);
         }
@@ -658,7 +805,10 @@ pub fn edit(state: &AppState, req: &EditRequest) -> Result<()> {
         }
         "rename" | "move" => {
             let target = resolve(state, &req.target, true)?;
-            ensure!(!target.starts_with(&path), "cannot move a folder inside itself");
+            ensure!(
+                !target.starts_with(&path),
+                "cannot move a folder inside itself"
+            );
             ensure!(
                 matches!(fs::symlink_metadata(&target), Err(e) if e.kind()==std::io::ErrorKind::NotFound),
                 "destination exists"
@@ -677,7 +827,10 @@ pub fn edit(state: &AppState, req: &EditRequest) -> Result<()> {
         }
         "copy" => {
             let target = resolve(state, &req.target, true)?;
-            ensure!(!target.starts_with(&path), "cannot copy a folder inside itself");
+            ensure!(
+                !target.starts_with(&path),
+                "cannot copy a folder inside itself"
+            );
             ensure!(
                 matches!(fs::symlink_metadata(&target), Err(e) if e.kind()==std::io::ErrorKind::NotFound),
                 "destination exists"
@@ -730,7 +883,10 @@ pub fn edit(state: &AppState, req: &EditRequest) -> Result<()> {
             } else {
                 resolve(state, &req.target, false)?
             };
-            ensure!(dest_dir.starts_with(&root) && !dest_dir.starts_with(&bin), "outside workspace");
+            ensure!(
+                dest_dir.starts_with(&root) && !dest_dir.starts_with(&bin),
+                "outside workspace"
+            );
             extract_archive(&path, &dest_dir)?;
         }
         "delete" => {
@@ -776,8 +932,12 @@ mod tests {
         let layout = Layout::new(dir.path());
         layout.ensure_dirs().unwrap();
         let db = Database::open(&layout.db_path()).unwrap();
-        let catalog = CatalogService::new(dir.path().join("apps"), dir.path().to_path_buf(), db.clone());
-        let telemetry = TelemetryService::new(db.clone());
+        let catalog = CatalogService::new(
+            dir.path().join("apps"),
+            dir.path().to_path_buf(),
+            db.clone(),
+        );
+        let telemetry = TelemetryService::new(db.clone()).expect("telemetry initialization");
         let state = AppState {
             layout,
             config: Arc::new(RwLock::new(PanelConfig::default())),
@@ -806,7 +966,10 @@ mod tests {
 
         assert!(validate_tar_verbose_line("-rw-r--r-- 0 root root 12 Jan 1 a.txt").is_ok());
         assert!(validate_tar_verbose_line("drwxr-xr-x 0 root root 0 Jan 1 dir/").is_ok());
-        assert!(validate_tar_verbose_line("lrwxrwxrwx 0 root root 0 Jan 1 link -> /etc/shadow").is_err());
+        assert!(
+            validate_tar_verbose_line("lrwxrwxrwx 0 root root 0 Jan 1 link -> /etc/shadow")
+                .is_err()
+        );
     }
 
     #[tokio::test]
@@ -816,7 +979,14 @@ mod tests {
         let sites_str = sites_dir.to_string_lossy().to_string();
 
         // 1. Upload
-        upload(&state, &sites_str, "hello.txt", b"armilore-file-test", false).unwrap();
+        upload(
+            &state,
+            &sites_str,
+            "hello.txt",
+            b"armilore-file-test",
+            false,
+        )
+        .unwrap();
         let uploaded = sites_dir.join("hello.txt");
         assert_eq!(fs::read_to_string(&uploaded).unwrap(), "armilore-file-test");
 

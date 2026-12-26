@@ -3,8 +3,8 @@
 use crate::net_http::{self, HttpRequest};
 use anyhow::{Context, Result, bail, ensure};
 use base64::Engine;
-use chrono::Utc;
 use hmac::{Hmac, KeyInit, Mac};
+use jiff::Timestamp;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -194,7 +194,7 @@ async fn aliyun_rpc(
     params.insert("SignatureNonce".into(), uuid::Uuid::new_v4().to_string());
     params.insert(
         "Timestamp".into(),
-        Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+        Timestamp::now().strftime("%Y-%m-%dT%H:%M:%SZ").to_string(),
     );
     let signature = sign_aliyun_rpc(&params, secret);
     params.insert("Signature".into(), signature);
@@ -247,9 +247,9 @@ async fn find_aliyun_zone(kid: &str, secret: &str, domain: &str) -> Result<Strin
 
 async fn dnspod_rpc(sid: &str, key: &str, action: &str, body: Value) -> Result<Value> {
     let payload = serde_json::to_string(&body)?;
-    let now = Utc::now();
-    let ts = now.timestamp();
-    let date = now.format("%Y-%m-%d").to_string();
+    let now = Timestamp::now();
+    let ts = now.as_second();
+    let date = now.strftime("%Y-%m-%d").to_string();
     let auth = sign_tencent_tc3(
         sid,
         key,
@@ -483,7 +483,7 @@ pub async fn cleanup_txt_record(handle: &DnsRecordHandle, creds: &Value) {
                 params.insert("SignatureNonce".into(), uuid::Uuid::new_v4().to_string());
                 params.insert(
                     "Timestamp".into(),
-                    Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+                    Timestamp::now().strftime("%Y-%m-%dT%H:%M:%SZ").to_string(),
                 );
                 let sig = sign_aliyun_rpc(&params, sec.trim());
                 params.insert("Signature".into(), sig);
@@ -512,9 +512,9 @@ pub async fn cleanup_txt_record(handle: &DnsRecordHandle, creds: &Value) {
                 handle.record_id.parse::<u64>(),
             ) {
                 let payload = json!({ "Domain": handle.zone_id, "RecordId": rid }).to_string();
-                let now = Utc::now();
-                let ts = now.timestamp();
-                let date = now.format("%Y-%m-%d").to_string();
+                let now = Timestamp::now();
+                let ts = now.as_second();
+                let date = now.strftime("%Y-%m-%d").to_string();
                 if let Ok(auth) = sign_tencent_tc3(
                     sid.trim(),
                     skey.trim(),

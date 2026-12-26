@@ -37,7 +37,7 @@ export default {
   'web.certSelfSigned': 'Generate 20-Year Self-Signed',
   'web.certManual': 'Upload Custom PEM',
   'web.certNote':
-    'Supports 20-year self-signed certificates and manual PEM import; ACME automation is planned for a later milestone.',
+    'Use a 20-year self-signed certificate or import PEM files here. Use ACME for automatic issuance.',
   'web.configStatus': 'Config Status',
   'web.apply': 'Apply Config',
   'web.applying': 'Applying...',

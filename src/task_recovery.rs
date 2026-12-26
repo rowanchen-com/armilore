@@ -3,7 +3,7 @@
 
 use crate::db::Database;
 use anyhow::{Result, ensure};
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -175,12 +175,12 @@ pub fn store_replay(
             "target, release or parameters changed; submit a new action"
         );
         ensure!(tx.execute("UPDATE task_checkpoints SET retried_by=?1,updated_at=?2 WHERE task_id=?3 AND retried_by=0",
-            params![id,Utc::now().timestamp(),previous])?==1,"already retried");
+            params![id,Timestamp::now().as_second(),previous])?==1,"already retried");
         count = n + 1;
         limit = cap;
     }
     tx.execute("INSERT INTO task_checkpoints(task_id,payload_json,retry_count,max_retries,recoverable,updated_at)
-        VALUES(?1,?2,?3,?4,1,?5)",params![id,serde_json::to_string(replay)?,count,limit,Utc::now().timestamp()])?;
+        VALUES(?1,?2,?3,?4,1,?5)",params![id,serde_json::to_string(replay)?,count,limit,Timestamp::now().as_second()])?;
     Ok(())
 }
 
@@ -200,7 +200,7 @@ pub fn replay(db: &Database, id: i64) -> Result<Replay> {
 /// Marks any task left in `'running'` state before this panel process started as
 /// `'interrupted'` and records a checkpoint row so administrators can inspect or retry it.
 pub fn reconcile_interrupted_tasks(db: &Database) -> Result<usize> {
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     db.with_conn(|c| {
         let tx = c.unchecked_transaction()?;
         let mut stmt = tx.prepare("SELECT id, package, action, target FROM tasks WHERE status = 'running'")?;
@@ -307,10 +307,8 @@ mod tests {
         assert_eq!(ctrl.close().as_deref(), Some("admin"));
         assert_eq!(flags(99101), (false, false));
 
-        let dir = std::env::temp_dir().join(format!(
-            "armilore-replay-{}",
-            uuid::Uuid::new_v4().simple()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("armilore-replay-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&dir).unwrap();
         let db = Database::open(&dir.join("panel.db")).unwrap();
 

@@ -36,7 +36,7 @@ export default {
   'web.addCert': '新增憑證',
   'web.certSelfSigned': '產生 20 年自簽憑證',
   'web.certManual': '手動上傳 PEM 憑證',
-  'web.certNote': '目前版本支援 20 年自簽憑證與手動 PEM 上傳，ACME 自動簽發將在後續版本補齊。',
+  'web.certNote': '支援 20 年自簽憑證與手動 PEM 匯入。自動簽發請使用 ACME。',
   'web.configStatus': '設定狀態',
   'web.apply': '套用設定',
   'web.applying': '套用中...',

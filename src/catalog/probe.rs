@@ -1,8 +1,8 @@
 //! Bounded background observations. Never infer a running service from an install row.
 use crate::{catalog::ContainerAdvancedConfig, state::AppState};
 use anyhow::{Context, Result, ensure};
-use chrono::Utc;
 use futures_util::{StreamExt, stream};
+use jiff::Timestamp;
 use rusqlite::params;
 use std::{
     path::Path,
@@ -23,7 +23,7 @@ pub(super) fn visible_status(raw: &str, checked: i64) -> String {
     if raw == "installed" && checked > 0 {
         return "installed".into();
     }
-    let age = Utc::now().timestamp().saturating_sub(checked);
+    let age = Timestamp::now().as_second().saturating_sub(checked);
     if !(0..=180).contains(&age)
         || !matches!(
             raw,
@@ -153,7 +153,7 @@ async fn observe(state: &AppState, inst: Instance) -> Result<()> {
         }
         system_status(units).await
     };
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     state.db.with_conn(|c| {
         c.execute(
             "UPDATE app_installs SET service_status=?1,last_probed_at=?2

@@ -6,12 +6,25 @@ import { AsyncButton } from '@/components/async-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CardContent } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
@@ -128,7 +141,11 @@ export function AcmeTab({ isAdmin, onCertificatesChanged }: Props) {
           : dnsProvider === 'aliyun'
             ? { access_key_id: keyId.trim(), access_key_secret: keySecret.trim() }
             : { secret_id: keyId.trim(), secret_key: keySecret.trim() };
-      await api.post('/acme/dns-providers', { name: dnsName.trim(), provider: dnsProvider, credentials });
+      await api.post('/acme/dns-providers', {
+        name: dnsName.trim(),
+        provider: dnsProvider,
+        credentials,
+      });
       toast.success(t('common.create'));
       setDnsOpen(false);
       setDnsName('');
@@ -223,13 +240,20 @@ export function AcmeTab({ isAdmin, onCertificatesChanged }: Props) {
                     <TableCell>
                       <Badge
                         variant={
-                          o.status === 'valid' ? 'success' : o.status === 'error' ? 'destructive' : 'secondary'
+                          o.status === 'valid'
+                            ? 'success'
+                            : o.status === 'error'
+                              ? 'destructive'
+                              : 'secondary'
                         }
                       >
                         {o.status}
                       </Badge>
                       {o.last_error && (
-                        <div className="mt-1 max-w-64 truncate text-2xs text-destructive" title={o.last_error}>
+                        <div
+                          className="mt-1 max-w-64 truncate text-2xs text-destructive"
+                          title={o.last_error}
+                        >
                           {o.last_error}
                         </div>
                       )}
@@ -376,16 +400,32 @@ export function AcmeTab({ isAdmin, onCertificatesChanged }: Props) {
             <DialogTitle>{t('acme.addAccount')}</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
-            <Input value={acctName} onChange={(e) => setAcctName(e.target.value)} placeholder={t('common.name')} />
-            <Input value={acctEmail} onChange={(e) => setAcctEmail(e.target.value)} placeholder={t('acme.email')} />
+            <Input
+              value={acctName}
+              onChange={(e) => setAcctName(e.target.value)}
+              placeholder={t('common.name')}
+            />
+            <Input
+              value={acctEmail}
+              onChange={(e) => setAcctEmail(e.target.value)}
+              placeholder={t('acme.email')}
+            />
             <NativeSelect value={acctProvider} onChange={(e) => setAcctProvider(e.target.value)}>
-              <NativeSelectOption value="letsencrypt">Let’s Encrypt (Production)</NativeSelectOption>
-              <NativeSelectOption value="letsencrypt_staging">Let’s Encrypt (Staging)</NativeSelectOption>
+              <NativeSelectOption value="letsencrypt">
+                Let’s Encrypt (Production)
+              </NativeSelectOption>
+              <NativeSelectOption value="letsencrypt_staging">
+                Let’s Encrypt (Staging)
+              </NativeSelectOption>
               <NativeSelectOption value="zerossl">ZeroSSL (EAB)</NativeSelectOption>
             </NativeSelect>
             {acctProvider === 'zerossl' && (
               <>
-                <Input value={eabKid} onChange={(e) => setEabKid(e.target.value)} placeholder={t('acme.eabKid')} />
+                <Input
+                  value={eabKid}
+                  onChange={(e) => setEabKid(e.target.value)}
+                  placeholder={t('acme.eabKid')}
+                />
                 <Input
                   type="password"
                   value={eabHmac}
@@ -410,14 +450,20 @@ export function AcmeTab({ isAdmin, onCertificatesChanged }: Props) {
             <DialogTitle>{t('acme.addDns')}</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
-            <Input value={dnsName} onChange={(e) => setDnsName(e.target.value)} placeholder={t('common.name')} />
+            <Input
+              value={dnsName}
+              onChange={(e) => setDnsName(e.target.value)}
+              placeholder={t('common.name')}
+            />
             <NativeSelect
               value={dnsProvider}
               onChange={(e) => setDnsProvider(e.target.value as 'cloudflare' | 'aliyun' | 'dnspod')}
             >
               <NativeSelectOption value="cloudflare">Cloudflare API Token</NativeSelectOption>
               <NativeSelectOption value="aliyun">Aliyun DNS (AccessKey)</NativeSelectOption>
-              <NativeSelectOption value="dnspod">Tencent DNSPod (TC3 SecretId/Key)</NativeSelectOption>
+              <NativeSelectOption value="dnspod">
+                Tencent DNSPod (TC3 SecretId/Key)
+              </NativeSelectOption>
             </NativeSelect>
             {dnsProvider === 'cloudflare' ? (
               <Input
@@ -428,7 +474,11 @@ export function AcmeTab({ isAdmin, onCertificatesChanged }: Props) {
               />
             ) : (
               <>
-                <Input value={keyId} onChange={(e) => setKeyId(e.target.value)} placeholder="AccessKeyId / SecretId" />
+                <Input
+                  value={keyId}
+                  onChange={(e) => setKeyId(e.target.value)}
+                  placeholder="AccessKeyId / SecretId"
+                />
                 <Input
                   type="password"
                   value={keySecret}

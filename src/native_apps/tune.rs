@@ -326,8 +326,8 @@ fn map_redis_key(front_key: &str) -> Option<&'static str> {
 mod tests {
     use super::*;
     use crate::catalog::CatalogService;
-    use crate::db::Database;
     use crate::catalog::supports_deep_management;
+    use crate::db::Database;
     use std::fs;
     use std::path::{Path, PathBuf};
 

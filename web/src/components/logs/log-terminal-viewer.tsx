@@ -1,11 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import {
-  Check,
-  Copy,
-  DownloadSimple,
-  TextAlignLeft,
-  Trash,
-} from '@phosphor-icons/react';
+import { Check, Copy, DownloadSimple, TextAlignLeft, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -73,9 +67,10 @@ function renderSystemLine(line: string, needle: string, lineIdx: number): ReactN
             : 'text-slate-500';
     return (
       <>
-        <span className="text-slate-500">{ts}</span>{' '}
-        <span className={levelClass}>{level}</span>{' '}
-        <span className="text-emerald-400/85">{highlightSearch(target, needle, `${lineIdx}-t`)}</span>
+        <span className="text-slate-500">{ts}</span> <span className={levelClass}>{level}</span>{' '}
+        <span className="text-emerald-400/85">
+          {highlightSearch(target, needle, `${lineIdx}-t`)}
+        </span>
         <span className="text-slate-200">{highlightSearch(rest, needle, `${lineIdx}-m`)}</span>
       </>
     );
@@ -95,8 +90,7 @@ function renderSystemLine(line: string, needle: string, lineIdx: number): ReactN
           : 'text-slate-500';
     return (
       <>
-        <span className="text-slate-500">{ts}</span>{' '}
-        <span className={levelClass}>{lvl}</span>
+        <span className="text-slate-500">{ts}</span> <span className={levelClass}>{lvl}</span>
         <span className="text-slate-200">{highlightSearch(rest, needle, `${lineIdx}-b`)}</span>
       </>
     );
@@ -114,15 +108,17 @@ function renderNginxLine(line: string, needle: string, lineIdx: number): ReactNo
     const [, ts, lvl, rest] = errMatch;
     const lower = lvl.toLowerCase();
     const levelClass =
-      lower.includes('error') || lower.includes('crit') || lower.includes('emerg') || lower.includes('alert')
+      lower.includes('error') ||
+      lower.includes('crit') ||
+      lower.includes('emerg') ||
+      lower.includes('alert')
         ? 'text-rose-400 font-semibold'
         : lower.includes('warn')
           ? 'text-amber-300 font-semibold'
           : 'text-sky-400';
     return (
       <>
-        <span className="text-slate-500">{ts}</span>{' '}
-        <span className={levelClass}>{lvl}</span>
+        <span className="text-slate-500">{ts}</span> <span className={levelClass}>{lvl}</span>
         <span className="text-slate-200">{highlightSearch(rest, needle, `${lineIdx}-e`)}</span>
       </>
     );
@@ -151,8 +147,7 @@ function renderNginxLine(line: string, needle: string, lineIdx: number): ReactNo
         <span className="text-slate-500">{q1}</span>
         <span className="text-sky-300 font-medium">{method}</span>
         <span className="text-amber-100/90">{highlightSearch(uri, needle, `${lineIdx}-uri`)}</span>
-        <span className="text-slate-500">{q2}</span>{' '}
-        <span className={statusClass}>{status}</span>
+        <span className="text-slate-500">{q2}</span> <span className={statusClass}>{status}</span>
         <span className="text-slate-400">{bytes}</span>
         <span className="text-slate-400/90">{highlightSearch(rest, needle, `${lineIdx}-r`)}</span>
       </>
@@ -253,7 +248,11 @@ export function LogTerminalViewer({
             onClick={handleCopy}
             className="h-7 px-2 text-xs text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-35"
           >
-            {copied ? <Check weight="bold" className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />}
+            {copied ? (
+              <Check weight="bold" className="size-3.5 text-emerald-400" />
+            ) : (
+              <Copy className="size-3.5" />
+            )}
             {t('common.copy')}
           </Button>
           <Button

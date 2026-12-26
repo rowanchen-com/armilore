@@ -95,7 +95,7 @@ pub(crate) fn select_template(
         .context("missing Compose template")?;
     ensure!(valid_version_segment(version), "invalid release directory");
     let path = dir.join("versions").join(version).join("data.yml");
-    let data: serde_yaml::Value = serde_yaml::from_slice(
+    let data: yaml_serde::Value = yaml_serde::from_slice(
         &fs::read(&path)
             .with_context(|| format!("unreadable release metadata: {}", path.display()))?,
     )?;
@@ -117,6 +117,80 @@ pub(crate) fn select_template(
     Ok(())
 }
 
+// Match catalogcheck's standalone matrix, including the implicit tag on older manifests.
+fn standalone_tag(id: &str, version: &str, data: &yaml_serde::Value) -> Result<String> {
+    let prefix = format!("pkg-{id}");
+    let tag = match data.get("release_tag") {
+        None | Some(yaml_serde::Value::Null) => "",
+        Some(value) => value.as_str().context("expected a release tag string")?,
+    };
+    let tag = if tag.is_empty() {
+        format!("{prefix}-{version}")
+    } else {
+        tag.to_owned()
+    };
+    ensure!(
+        tag.len() <= 128
+            && (tag == prefix || tag.starts_with(&format!("{prefix}-")))
+            && !tag.contains("..")
+            && !tag.ends_with('.')
+            && !tag.ends_with(".lock")
+            && tag
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
+        "{id}/{version}: invalid release tag"
+    );
+    Ok(tag)
+}
+
+pub(super) struct RuntimeRelease {
+    pub tag: String,
+    pub source_sha256: Option<String>,
+}
+
+pub(super) fn runtime_release(
+    pkg: &AppPackage,
+    dir: &Path,
+    version: &str,
+) -> Result<Option<RuntimeRelease>> {
+    if pkg.deployment != "standalone" || pkg.versions.is_empty() {
+        return Ok(None);
+    }
+    ensure!(
+        valid_version_segment(version) && pkg.versions.iter().any(|v| v == version),
+        "{}: undeclared package version {version}",
+        pkg.id
+    );
+    let path = dir.join("versions").join(version).join("data.yml");
+    ensure!(
+        path.symlink_metadata()?.is_file(),
+        "invalid version manifest"
+    );
+    let data: yaml_serde::Value = yaml_serde::from_slice(&fs::read(path)?)?;
+    ensure!(
+        data["version"].as_str() == Some(version),
+        "version mismatch"
+    );
+    let source_sha256 = data
+        .get("source_sha256")
+        .map(|value| {
+            let hash = value.as_str().context("expected source_sha256 string")?;
+            ensure!(
+                hash.len() == 64
+                    && hash
+                        .bytes()
+                        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
+                "invalid source_sha256"
+            );
+            Ok::<_, anyhow::Error>(hash.to_owned())
+        })
+        .transpose()?;
+    Ok(Some(RuntimeRelease {
+        tag: standalone_tag(&pkg.id, version, &data)?,
+        source_sha256,
+    }))
+}
+
 impl CachedManifest {
     pub(super) fn read(dir: &Path, strict: bool) -> Result<Self> {
         let id = dir
@@ -132,7 +206,7 @@ impl CachedManifest {
             path.symlink_metadata()?.is_file(),
             "expected regular manifest for {id}"
         );
-        let mut raw: RawManifest = serde_yaml::from_slice(&fs::read(path)?)
+        let mut raw: RawManifest = yaml_serde::from_slice(&fs::read(path)?)
             .with_context(|| format!("invalid manifest {id}"))?;
         ensure!(
             raw.id == id && !raw.name.trim().is_empty(),
@@ -170,6 +244,11 @@ impl CachedManifest {
                     matches!(lifecycle.verify.as_str(), "installed" | "running"),
                     "{id}: missing verification policy"
                 );
+                ensure!(
+                    matches!(lifecycle.upgrade_scope.as_str(), "" | "major" | "series")
+                        && (lifecycle.upgrade_scope.is_empty() || mode == "standalone"),
+                    "{id}: invalid upgrade scope"
+                );
                 check_actions(actions, id)?;
                 if let Some(spec) = wb {
                     check_workbench(spec)?;
@@ -182,6 +261,7 @@ impl CachedManifest {
             "{id}: missing container version template"
         );
         let mut default = None;
+        let mut release_tags = HashSet::new();
         for version in &versions {
             let root = dir.join("versions").join(version);
             let meta = root.join("data.yml");
@@ -192,12 +272,12 @@ impl CachedManifest {
                 meta.symlink_metadata()?.is_file(),
                 "{id}/{version}: version metadata must be a regular file"
             );
-            let data: serde_yaml::Value = serde_yaml::from_slice(&fs::read(&meta)?)?;
+            let data: yaml_serde::Value = yaml_serde::from_slice(&fs::read(&meta)?)?;
             if strict {
                 let mut files = HashSet::new();
                 for f in data
                     .get("files")
-                    .and_then(serde_yaml::Value::as_sequence)
+                    .and_then(yaml_serde::Value::as_sequence)
                     .into_iter()
                     .flatten()
                 {
@@ -224,6 +304,10 @@ impl CachedManifest {
                 data["version"].as_str() == Some(version.as_str()),
                 "{id}/{version}: invalid version metadata"
             );
+            if raw.deployment == "standalone" {
+                let tag = standalone_tag(id, version, &data)?;
+                ensure!(release_tags.insert(tag), "{id}: duplicate release tag");
+            }
             if data["default"].as_bool() == Some(true) {
                 ensure!(
                     default.replace(version.clone()).is_none(),
@@ -240,7 +324,7 @@ impl CachedManifest {
                     compose.symlink_metadata()?.is_file(),
                     "expected a regular compose file"
                 );
-                let services: serde_yaml::Value = serde_yaml::from_slice(&fs::read(compose)?)?;
+                let services: yaml_serde::Value = yaml_serde::from_slice(&fs::read(compose)?)?;
                 ensure!(
                     services["services"]
                         .as_mapping()

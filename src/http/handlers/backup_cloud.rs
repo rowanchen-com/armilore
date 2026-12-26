@@ -10,7 +10,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::Response;
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -129,7 +129,7 @@ pub async fn save_target(
     } else {
         &empty
     })?;
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let ip = client_ip(&headers);
 
     let id = crate::ops::run_audited(

@@ -11,7 +11,7 @@ use crate::state::AppState;
 use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use serde::Deserialize;
 use serde_json::json;
@@ -39,7 +39,7 @@ pub async fn login(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
         .to_string();
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     if req.password.len() > 1024 || username.len() > 100 || req.code.len() > 128 {
         return Err(ApiError::unauthorized("invalid credentials"));
     }
@@ -224,7 +224,7 @@ pub async fn change_password(
         return Err(ApiError::unauthorized("current password is incorrect"));
     }
     let new_hash = hash_password(&req.new_password)?;
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     state.db.with_conn(|c| {
         let tx = c.unchecked_transaction()?;
         let updated = tx.execute(
@@ -285,7 +285,7 @@ pub async fn mfa_action(
     if user.id == 0 {
         return Err(ApiError::forbidden("session required"));
     }
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     match req.action.as_str() {
         "setup" if !user.mfa_enabled => {
             let hash: String = state.db.with_conn(|c| {
@@ -334,7 +334,7 @@ pub async fn mfa_action(
             if !verify_totp_code(req.secret.trim(), &user.username, req.code.trim()) {
                 return Err(ApiError::bad_request("invalid verification code"));
             }
-            let now = Utc::now().timestamp();
+            let now = Timestamp::now().as_second();
             state.db.with_conn(|c| {
                 let tx = c.unchecked_transaction()?;
                 anyhow::ensure!(
@@ -386,7 +386,7 @@ pub async fn mfa_action(
             if !verify_password(&req.password, &hash) {
                 return Err(ApiError::unauthorized("password is incorrect"));
             }
-            let now = Utc::now().timestamp();
+            let now = Timestamp::now().as_second();
             state.db.with_conn(|c| {
                 let tx = c.unchecked_transaction()?;
                 anyhow::ensure!(

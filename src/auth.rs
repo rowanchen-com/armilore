@@ -5,7 +5,7 @@ use crate::db::Database;
 use anyhow::{Result, anyhow};
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use axum::http::{HeaderMap, header};
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -54,7 +54,7 @@ pub fn sha256_hex(data: impl AsRef<[u8]>) -> String {
 
 /// Creates the first administrator unless one already exists.
 pub fn ensure_admin_user(db: &Database, username: &str, password: &str) -> Result<()> {
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let count: i64 = db.with_conn(|c| {
         let mut stmt = c.prepare("SELECT COUNT(*) FROM users WHERE role = 'admin'")?;
         Ok(stmt.query_row([], |r| r.get(0))?)
@@ -91,7 +91,7 @@ pub fn create_session(
         uuid::Uuid::new_v4().simple(),
         uuid::Uuid::new_v4().simple()
     );
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let exp = now + SESSION_TTL_SECS;
     db.with_conn(|c| {
         let active: bool = c.query_row(
@@ -126,7 +126,7 @@ pub fn delete_session(db: &Database, token: &str) -> Result<()> {
 }
 
 fn lookup_session(db: &Database, token: &str) -> Result<Option<Principal>> {
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     db.with_conn(|c| {
         let mut stmt = c.prepare(
             "SELECT u.id, u.username, u.role, u.mfa_enabled, u.sites_json, u.nodes_json
@@ -155,7 +155,7 @@ fn lookup_session(db: &Database, token: &str) -> Result<Option<Principal>> {
 /// Looks up an API token and stamps `last_used_at`. Returns `(scope, name)`.
 fn lookup_token(db: &Database, token: &str) -> Result<Option<(String, String)>> {
     let hash = sha256_hex(token);
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     db.with_conn(|c| {
         let mut stmt = c.prepare(
             "SELECT t.id,t.scope,t.name FROM api_tokens t

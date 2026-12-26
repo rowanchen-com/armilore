@@ -8,14 +8,14 @@ use crate::state::AppState;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use serde::Deserialize;
 use serde_json::json;
 
 /// Each schedule with its next run (if enabled) and its most recent task.
 pub async fn list_schedules(State(state): State<AppState>, _: AdminUser) -> ApiResult {
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let items = state.db.with_conn(|c| {
         let mut stmt = c.prepare(
             "SELECT s.id,s.name,s.expression,s.action,s.target,s.enabled,s.retain,s.created_at,t.id,t.status,t.created_at,t.output,s.backup_scope,s.storage_id,s.database_name
@@ -78,7 +78,7 @@ pub async fn create_schedule(
     headers: HeaderMap,
     Json(req): Json<SaveScheduleRequest>,
 ) -> ApiResult {
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let name = req.name.trim();
     let expr = req.expression.trim();
     let object = req.action == "object_backup";

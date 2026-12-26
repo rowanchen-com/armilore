@@ -13,7 +13,7 @@ use crate::state::AppState;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use serde::Deserialize;
 use serde_json::json;
@@ -170,7 +170,7 @@ pub async fn create_mcp_key(
 
     let raw_key = format!("amcp_{}", random_alnum(36));
     let hash = sha256_hex(&raw_key);
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let exp = now + req.ttl_days.clamp(1, 3650) * 86400;
     let tools_json = serde_json::to_string(&requested_tools).unwrap_or_else(|_| "[]".into());
     let ip = client_ip(&headers);

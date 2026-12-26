@@ -174,7 +174,7 @@ pub fn reset_password(
         "Password must be 12–256 bytes"
     );
     let hash = hash_password(&new_pass)?;
-    let now = chrono::Utc::now().timestamp();
+    let now = jiff::Timestamp::now().as_second();
     let account = db.with_conn(|c| {
         let tx = c.unchecked_transaction()?;
         let (count, id, account): (i64, Option<i64>, Option<String>) = tx.query_row(

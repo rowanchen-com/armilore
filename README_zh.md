@@ -90,7 +90,7 @@
 ### 前置条件
 
 - 要体验完整主机能力需要 Linux。Windows 可以运行 dev 服务做界面/API 开发，但主机能力受限。
-- Rust 1.89 或更新（锁定依赖要求的最低版本，已写入 `rust-version`）、Node.js 与 pnpm（版本见 `web/package.json`）。
+- Rust 1.95 或更新版本、Node.js 26 LTS 与 pnpm 12（版本见 `web/package.json`）。
 
 ### 构建并运行（dev 模式）
 
@@ -175,4 +175,4 @@ armilore/
 
 [MIT License](LICENSE) · Copyright © 2026 Rowan Chen.
 
-应用商店目录单独维护在 [armilore-appstore](https://github.com/rowanchen-com/armilore-appstore)。
+[armilore-appstore](https://github.com/rowanchen-com/armilore-appstore) 提供清单、编译配方和生命周期脚本。Nginx 和 PHP 默认在本机编译，也可从 [armilore-packages](https://github.com/rowanchen-com/armilore-packages) 下载预编译包。数据库按引擎使用本机编译、预编译优先或上游二进制安装。

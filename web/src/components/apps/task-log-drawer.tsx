@@ -4,13 +4,7 @@ import { CheckCircle as CheckCircle2, XCircle } from '@phosphor-icons/react';
 import { CopyButton } from '@/components/copy-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Sheet,
-  SheetBody,
-  SheetContent,
-  SheetFooter,
-  SheetHeader,
-} from '@/components/ui/sheet';
+import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader } from '@/components/ui/sheet';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { errorMessage } from '@/lib/api';
@@ -51,21 +45,23 @@ function TaskLogDrawerBody({
       (out) => {
         if (!cancelled) setOutput(out);
       },
-    ).then((res) => {
-      if (cancelled || res.outcome === 'cancelled') return;
-      if (res.output) setOutput(res.output);
-      if (res.outcome === 'timeout') {
+    )
+      .then((res) => {
+        if (cancelled || res.outcome === 'cancelled') return;
+        if (res.output) setOutput(res.output);
+        if (res.outcome === 'timeout') {
+          setStatus('unknown');
+          return;
+        }
+        const next = res.outcome === 'success' ? 'success' : 'failed';
+        setStatus(next);
+        completedRef.current?.(next);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
         setStatus('unknown');
-        return;
-      }
-      const next = res.outcome === 'success' ? 'success' : 'failed';
-      setStatus(next);
-      completedRef.current?.(next);
-    }).catch((err: unknown) => {
-      if (cancelled) return;
-      setStatus('unknown');
-      setOutput((prev) => [prev, errorMessage(err)].filter(Boolean).join('\n'));
-    });
+        setOutput((prev) => [prev, errorMessage(err)].filter(Boolean).join('\n'));
+      });
     return () => {
       cancelled = true;
     };
@@ -86,7 +82,10 @@ function TaskLogDrawerBody({
           onBack={onClose}
           extra={
             status === 'running' ? (
-              <Badge variant="secondary" className="gap-1.5 rounded-full bg-card px-2.5 text-foreground">
+              <Badge
+                variant="secondary"
+                className="gap-1.5 rounded-full bg-card px-2.5 text-foreground"
+              >
                 <Spinner className="size-3 text-primary" />
                 {t('apps.taskRunning')}
               </Badge>

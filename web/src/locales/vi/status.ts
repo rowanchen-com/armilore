@@ -1,0 +1,18 @@
+export default {
+  'status.running': 'Đang chạy',
+  'status.pending': 'Đang chờ',
+  'status.queued': 'Trong hàng đợi',
+  'status.success': 'Thành công',
+  'status.failed': 'Không đạt',
+  'status.timeout': 'Hết thời gian',
+  'status.cancelled': 'Đã hủy',
+  'status.draft': 'Chưa áp dụng',
+  'status.applied': 'Đã áp dụng',
+  'status.error': 'Lỗi',
+  'status.valid': 'Hợp lệ',
+  'status.expiring': 'Sắp hết hạn',
+  'status.expired': 'Đã hết hạn',
+  'status.enabled': 'Đã bật',
+  'status.disabled': 'Đã tắt',
+  'status.started': 'Đã bắt đầu',
+} as const;

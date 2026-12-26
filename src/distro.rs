@@ -200,10 +200,7 @@ pub fn parse_os_release(raw: &str) -> DistroProfile {
         .cloned()
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let pretty_name = kv
-        .get("PRETTY_NAME")
-        .cloned()
-        .unwrap_or_else(|| id.clone());
+    let pretty_name = kv.get("PRETTY_NAME").cloned().unwrap_or_else(|| id.clone());
     let version = kv.get("VERSION_ID").cloned().unwrap_or_default();
 
     let (supported, tier, support_reason) = evaluate_support(&id, &version);
@@ -212,8 +209,17 @@ pub fn parse_os_release(raw: &str) -> DistroProfile {
         || (id != "centos" && (id_like.contains("debian") || id_like.contains("ubuntu")));
     let is_dnf_rhel = matches!(
         id.as_str(),
-        "opencloudos" | "alinux" | "rocky" | "almalinux" | "rhel" | "ol" | "openeuler" | "anolis" | "fedora"
-    ) || (id != "centos" && (id_like.contains("rhel") || id_like.contains("fedora")));
+        "opencloudos"
+            | "alinux"
+            | "rocky"
+            | "almalinux"
+            | "rhel"
+            | "ol"
+            | "openeuler"
+            | "anolis"
+            | "fedora"
+    ) || (id != "centos"
+        && (id_like.contains("rhel") || id_like.contains("fedora")));
 
     if is_debian {
         DistroProfile {
@@ -348,18 +354,23 @@ mod tests {
     #[test]
     fn enforces_modern_linux_matrix_and_rejects_centos_and_eol() {
         // Recommended tier
-        let deb12 = parse_os_release("ID=debian\nVERSION_ID=\"12\"\nPRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"");
+        let deb12 = parse_os_release(
+            "ID=debian\nVERSION_ID=\"12\"\nPRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"",
+        );
         assert!(deb12.supported);
         assert_eq!(deb12.support_tier, "recommended");
         assert_eq!(deb12.package_manager, "apt");
         assert_eq!(deb12.preferred_firewall, "ufw");
 
-        let ubuntu22 = parse_os_release("ID=ubuntu\nVERSION_ID=\"22.04\"\nPRETTY_NAME=\"Ubuntu 22.04.5 LTS\"");
+        let ubuntu22 =
+            parse_os_release("ID=ubuntu\nVERSION_ID=\"22.04\"\nPRETTY_NAME=\"Ubuntu 22.04.5 LTS\"");
         assert!(ubuntu22.supported);
         assert_eq!(ubuntu22.support_tier, "recommended");
 
         // OpenCloudOS 9 (Tencent Cloud) — note: no ID_LIKE=rhel!
-        let ocos9 = parse_os_release("ID=\"opencloudos\"\nVERSION_ID=\"9.2\"\nPRETTY_NAME=\"OpenCloudOS 9.2\"");
+        let ocos9 = parse_os_release(
+            "ID=\"opencloudos\"\nVERSION_ID=\"9.2\"\nPRETTY_NAME=\"OpenCloudOS 9.2\"",
+        );
         assert!(ocos9.supported);
         assert_eq!(ocos9.support_tier, "recommended");
         assert_eq!(ocos9.family, "rhel");
@@ -369,27 +380,36 @@ mod tests {
         assert_eq!(ocos9.redis_unit, "redis");
 
         // Alibaba Cloud Linux 3
-        let alinux3 = parse_os_release("ID=\"alinux\"\nID_LIKE=\"rhel fedora centos\"\nVERSION_ID=\"3\"\nPRETTY_NAME=\"Alibaba Cloud Linux 3 (Soaring Falcon)\"");
+        let alinux3 = parse_os_release(
+            "ID=\"alinux\"\nID_LIKE=\"rhel fedora centos\"\nVERSION_ID=\"3\"\nPRETTY_NAME=\"Alibaba Cloud Linux 3 (Soaring Falcon)\"",
+        );
         assert!(alinux3.supported);
         assert_eq!(alinux3.support_tier, "recommended");
         assert_eq!(alinux3.family, "rhel");
         assert_eq!(alinux3.package_manager, "dnf");
 
-        let rocky9 = parse_os_release("ID=\"rocky\"\nID_LIKE=\"rhel centos fedora\"\nVERSION_ID=\"9.4\"\nPRETTY_NAME=\"Rocky Linux 9.4\"");
+        let rocky9 = parse_os_release(
+            "ID=\"rocky\"\nID_LIKE=\"rhel centos fedora\"\nVERSION_ID=\"9.4\"\nPRETTY_NAME=\"Rocky Linux 9.4\"",
+        );
         assert!(rocky9.supported);
         assert_eq!(rocky9.support_tier, "recommended");
 
         // Compatible tier: Debian 11 + openEuler 22.03 + Anolis 23
-        let deb11 = parse_os_release("ID=debian\nVERSION_ID=\"11\"\nPRETTY_NAME=\"Debian GNU/Linux 11 (bullseye)\"");
+        let deb11 = parse_os_release(
+            "ID=debian\nVERSION_ID=\"11\"\nPRETTY_NAME=\"Debian GNU/Linux 11 (bullseye)\"",
+        );
         assert!(deb11.supported);
         assert_eq!(deb11.support_tier, "compatible");
 
-        let oe22 = parse_os_release("ID=\"openEuler\"\nVERSION_ID=\"22.03\"\nPRETTY_NAME=\"openEuler 22.03 (LTS-SP4)\"");
+        let oe22 = parse_os_release(
+            "ID=\"openEuler\"\nVERSION_ID=\"22.03\"\nPRETTY_NAME=\"openEuler 22.03 (LTS-SP4)\"",
+        );
         assert!(oe22.supported);
         assert_eq!(oe22.support_tier, "compatible");
         assert_eq!(oe22.package_manager, "dnf");
 
-        let anolis23 = parse_os_release("ID=\"anolis\"\nVERSION_ID=\"23\"\nPRETTY_NAME=\"Anolis OS 23\"");
+        let anolis23 =
+            parse_os_release("ID=\"anolis\"\nVERSION_ID=\"23\"\nPRETTY_NAME=\"Anolis OS 23\"");
         assert!(anolis23.supported);
         assert_eq!(anolis23.support_tier, "compatible");
 

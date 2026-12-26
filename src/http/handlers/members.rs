@@ -10,7 +10,7 @@ use anyhow::{Result, ensure};
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::json;
@@ -91,7 +91,7 @@ fn apply_member_update(
         None
     };
 
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     db.with_conn(|c| {
         let tx = c.unchecked_transaction()?;
         let row: Option<(String, String, bool)> = tx
@@ -192,7 +192,7 @@ pub async fn create_member(
         _ => "viewer",
     };
     let hash = hash_password(&req.password)?;
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let ip = client_ip(&headers);
     let id = crate::ops::run_audited(
         &state.db,
@@ -321,7 +321,7 @@ mod tests {
     fn member_update_enforces_last_admin_and_revokes_sessions() {
         let dir = TempTestDir::new("members");
         let db = Database::open(&dir.0.join("test.sqlite")).unwrap();
-        let now = Utc::now().timestamp();
+        let now = Timestamp::now().as_second();
         let hash = hash_password("initial-secret-123").unwrap();
 
         let (admin_id, ops_id) = db

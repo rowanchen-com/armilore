@@ -39,6 +39,25 @@ import { WorkbenchToolsTab } from './workbench/tools-tab';
 import { SERVICE_ACTION_IDS, getTuneSchema, type WorkbenchTab } from './workbench/tune-schemas';
 import { WorkbenchTuneTab } from './workbench/tune-tab';
 
+const moduleLabels = {
+  opcache: 'phpModule.opcache',
+  pdo_mysql: 'phpModule.pdo_mysql',
+  pdo_pgsql: 'phpModule.pdo_pgsql',
+  gd: 'phpModule.gd',
+  intl: 'phpModule.intl',
+  mbstring: 'phpModule.mbstring',
+  sodium: 'phpModule.sodium',
+  redis: 'phpModule.redis',
+  apcu: 'phpModule.apcu',
+  imagick: 'phpModule.imagick',
+  swoole: 'phpModule.swoole',
+  igbinary: 'phpModule.igbinary',
+  memcached: 'phpModule.memcached',
+  mongodb: 'phpModule.mongodb',
+  xdebug: 'phpModule.xdebug',
+  yaml: 'phpModule.yaml',
+} as const;
+
 interface NativeAppWorkbenchProps {
   instances: InstalledAppInstance[];
   instance: InstalledAppInstance | null;
@@ -111,14 +130,14 @@ function NativeAppWorkbenchBody({
   const [loadingProfile, setLoadingProfile] = useState(hasDeepProfile);
 
   const tuneGroups = useMemo(() => {
-    const builtin = getTuneSchema(appId);
+    const builtin = getTuneSchema(appId, t);
     if (builtin.length > 0) return builtin;
     const declared = profile?.tune_fields;
     if (!declared || declared.length === 0) return [];
     return [
       {
         id: 'general',
-        label: '参数调优',
+        label: t('apps.tab.tune'),
         fields: declared.map((f) => ({
           key: f.key,
           label: f.label ? `${f.label} (${f.directive || f.key})` : f.directive || f.key,
@@ -127,12 +146,12 @@ function NativeAppWorkbenchBody({
         })),
       },
     ];
-  }, [appId, profile?.tune_fields]);
+  }, [appId, profile?.tune_fields, t]);
 
-  const [tuneGroupId, setTuneGroupId] = useState(() => getTuneSchema(appId)[0]?.id ?? 'general');
+  const [tuneGroupId, setTuneGroupId] = useState(() => getTuneSchema(appId, t)[0]?.id ?? 'general');
   const [tuneValues, setTuneValues] = useState<Record<string, string>>({});
   const [scenario, setScenario] = useState(() =>
-    isPhp ? '50' : appId === 'redis' ? 'mixed' : 'ssd',
+    isPhp ? '50' : ['redis', 'valkey'].includes(appId) ? 'mixed' : 'ssd',
   );
   const [savingTune, setSavingTune] = useState(false);
 
@@ -234,9 +253,9 @@ function NativeAppWorkbenchBody({
     let generated: Record<string, string> = {};
     if (appId === 'nginx') generated = nginxPreset(prof);
     else if (appId === 'php') generated = phpPreset(prof);
-    else if (appId === 'mysql' || appId === 'mariadb') generated = mysqlPreset(prof);
+    else if (['mysql', 'mariadb', 'percona'].includes(appId)) generated = mysqlPreset(prof);
     else if (appId === 'postgresql') generated = postgresqlPreset(prof);
-    else if (appId === 'redis') generated = redisPreset(prof);
+    else if (['redis', 'valkey'].includes(appId)) generated = redisPreset(prof);
 
     setTuneValues((prev) => ({ ...prev, ...generated }));
     toast.success(t('apps.native.presetApplied', { cpu, mem }));
@@ -283,7 +302,7 @@ function NativeAppWorkbenchBody({
     if (!isAdmin || busy || extBusySlug) return;
     const ext = profile?.extensions.find((item) => item.slug === slug);
     const act = instance.actions.find((item) => item.id === (install ? 'add' : 'remove'));
-    if (!ext || !act || ext.core) return;
+    if (!ext || !act || ext.core || !ext.manageable) return;
     if (
       !install &&
       !(await confirm({
@@ -434,7 +453,12 @@ function NativeAppWorkbenchBody({
 
   const activeTuneGroup = tuneGroups.find((g) => g.id === tuneGroupId) ?? tuneGroups[0];
   const filteredExts = useMemo(() => {
-    const list = profile?.extensions ?? [];
+    const list = (profile?.extensions ?? []).map((item) => {
+      const slug = item.slug as keyof typeof moduleLabels;
+      return Object.hasOwn(moduleLabels, slug)
+        ? { ...item, description: t(moduleLabels[slug]) }
+        : item;
+    });
     const q = extQuery.trim().toLowerCase();
     if (!q) return list;
     return list.filter(
@@ -443,7 +467,7 @@ function NativeAppWorkbenchBody({
         e.slug.toLowerCase().includes(q) ||
         e.description.toLowerCase().includes(q),
     );
-  }, [profile?.extensions, extQuery]);
+  }, [profile?.extensions, extQuery, t]);
 
   return (
     <Sheet open onOpenChange={(open) => !open && !busy && onClose()}>
@@ -555,9 +579,7 @@ function NativeAppWorkbenchBody({
               onApplyPreset={applyRecommendedPreset}
               onSaveTune={() => void handleSaveTune()}
               onSelectGroup={setTuneGroupId}
-              onChangeValue={(key, value) =>
-                setTuneValues((prev) => ({ ...prev, [key]: value }))
-              }
+              onChangeValue={(key, value) => setTuneValues((prev) => ({ ...prev, [key]: value }))}
             />
           ) : tab === 'config' ? (
             <WorkbenchConfigTab

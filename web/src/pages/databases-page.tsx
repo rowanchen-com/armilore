@@ -101,7 +101,10 @@ export function DatabasesPage() {
     setModal(true);
   }
 
-  async function testConnection(target: { engine: string; host: string; port: number }, profileName?: string) {
+  async function testConnection(
+    target: { engine: string; host: string; port: number },
+    profileName?: string,
+  ) {
     try {
       const res = await api.post<DbTestResult>('/database-profiles/test', target);
       if (profileName) {
@@ -227,7 +230,10 @@ export function DatabasesPage() {
                             variant="outline"
                             size="sm"
                             onClick={() =>
-                              testConnection({ engine: p.engine, host: p.host, port: p.port }, p.name)
+                              testConnection(
+                                { engine: p.engine, host: p.host, port: p.port },
+                                p.name,
+                              )
                             }
                           >
                             <PlugsConnected className="size-3.5" />
@@ -264,9 +270,7 @@ export function DatabasesPage() {
 
       <CapabilityAppsCard title={t('nav.databases')} groups={DATABASE_GROUPS} />
 
-      {opsProfile && (
-        <RemoteDbOpsDialog profile={opsProfile} onClose={() => setOpsProfile(null)} />
-      )}
+      {opsProfile && <RemoteDbOpsDialog profile={opsProfile} onClose={() => setOpsProfile(null)} />}
 
       <Dialog
         open={modal}

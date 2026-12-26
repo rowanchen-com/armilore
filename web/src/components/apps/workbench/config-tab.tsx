@@ -43,9 +43,7 @@ export function WorkbenchConfigTab({
     <div className="space-y-3.5">
       <Alert variant="warning">
         <AlertDescription className="text-xs">
-          {appId === 'nginx'
-            ? t('apps.native.configWarningNginx')
-            : t('apps.native.configWarning')}
+          {appId === 'nginx' ? t('apps.native.configWarningNginx') : t('apps.native.configWarning')}
         </AlertDescription>
       </Alert>
 

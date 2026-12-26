@@ -3,7 +3,7 @@
 use super::{jobs, load_storage_target, record_path, storage};
 use crate::state::AppState;
 use anyhow::{Context, Result, ensure};
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use std::fs;
 use std::path::PathBuf;
@@ -108,7 +108,7 @@ pub(super) fn begin(state: &AppState, id: i64, safety: i64) -> Result<()> {
             "UPDATE backup_records SET restore_state='applying', restore_error='',restore_time=?1,
                safety_id=CASE WHEN restore_state IN ('failed','interrupted') AND safety_id>0 THEN safety_id ELSE ?2 END
              WHERE id=?3 AND restore_state<>'applying'",
-            params![Utc::now().timestamp(),safety,id])?;
+            params![Timestamp::now().as_second(),safety,id])?;
         ensure!(changed==1,"backup record no longer available");
         Ok(())
     })
@@ -122,7 +122,7 @@ pub(super) fn finish(state: &AppState, id: i64, error: Option<&str>) -> Result<(
         .collect::<String>();
     state.db.with_conn(|conn|{
         let tx=conn.unchecked_transaction()?;
-        let now=Utc::now().timestamp();
+        let now=Timestamp::now().as_second();
         let changed=tx.execute(
             "UPDATE backup_records SET restore_state=?1,restore_error=?2,restore_time=?3
              WHERE id=?4 AND restore_state='applying'",

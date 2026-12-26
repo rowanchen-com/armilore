@@ -8,7 +8,14 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
@@ -138,7 +145,9 @@ export function RemoteDbOpsDialog({ profile, onClose }: Props) {
         >
           <TabsList>
             <TabsTrigger value="dbs">{t('dbops.databases')}</TabsTrigger>
-            {profile.engine !== 'redis' && <TabsTrigger value="users">{t('dbops.users')}</TabsTrigger>}
+            {profile.engine !== 'redis' && (
+              <TabsTrigger value="users">{t('dbops.users')}</TabsTrigger>
+            )}
             <TabsTrigger value="slow">{t('dbops.slowQueries')}</TabsTrigger>
           </TabsList>
         </Tabs>
@@ -180,7 +189,9 @@ export function RemoteDbOpsDialog({ profile, onClose }: Props) {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>{profile.engine === 'redis' ? t('dbops.redisInfo') : t('dbops.dbName')}</TableHead>
+                    <TableHead>
+                      {profile.engine === 'redis' ? t('dbops.redisInfo') : t('dbops.dbName')}
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -255,7 +266,10 @@ export function RemoteDbOpsDialog({ profile, onClose }: Props) {
                 <TableBody>
                   {(inv?.users || []).length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={2} className="py-6 text-center text-xs text-muted-foreground">
+                      <TableCell
+                        colSpan={2}
+                        className="py-6 text-center text-xs text-muted-foreground"
+                      >
                         {t('common.empty')}
                       </TableCell>
                     </TableRow>
@@ -263,7 +277,9 @@ export function RemoteDbOpsDialog({ profile, onClose }: Props) {
                     (inv?.users || []).map((u, idx) => (
                       <TableRow key={`${u.username}-${idx}`}>
                         <TableCell className="font-mono text-xs">{u.username}</TableCell>
-                        <TableCell className="font-mono text-xs text-muted-foreground">{u.host}</TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {u.host}
+                        </TableCell>
                       </TableRow>
                     ))
                   )}

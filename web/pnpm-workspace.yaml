@@ -1,0 +1,2 @@
+# Allow the same-day release cycle for UI updates while retaining an age check.
+minimumReleaseAge: 720

@@ -4,7 +4,13 @@ import { toast } from 'sonner';
 
 import { AsyncButton } from '@/components/async-button';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -71,8 +77,14 @@ export function DaemonConfigDialog({ open, onClose, submitDockerOp }: Props) {
     try {
       await api.put('/containers/daemon', {
         config: {
-          registry_mirrors: mirrors.split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
-          insecure_registries: insecure.split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
+          registry_mirrors: mirrors
+            .split(/\r?\n/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+          insecure_registries: insecure
+            .split(/\r?\n/)
+            .map((s) => s.trim())
+            .filter(Boolean),
           log_driver: logDriver.trim(),
           log_max_size: logMaxSize.trim(),
           log_max_file: logMaxFile.trim(),
@@ -124,15 +136,27 @@ export function DaemonConfigDialog({ open, onClose, submitDockerOp }: Props) {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="space-y-1">
               <Label className="text-xs">{t('dk.logDriver')}</Label>
-              <Input className="font-mono" value={logDriver} onChange={(e) => setLogDriver(e.target.value)} />
+              <Input
+                className="font-mono"
+                value={logDriver}
+                onChange={(e) => setLogDriver(e.target.value)}
+              />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">{t('dk.logMaxSize')}</Label>
-              <Input className="font-mono" value={logMaxSize} onChange={(e) => setLogMaxSize(e.target.value)} />
+              <Input
+                className="font-mono"
+                value={logMaxSize}
+                onChange={(e) => setLogMaxSize(e.target.value)}
+              />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">{t('dk.logMaxFile')}</Label>
-              <Input className="font-mono" value={logMaxFile} onChange={(e) => setLogMaxFile(e.target.value)} />
+              <Input
+                className="font-mono"
+                value={logMaxFile}
+                onChange={(e) => setLogMaxFile(e.target.value)}
+              />
             </div>
           </div>
           <div className="space-y-1">

@@ -24,6 +24,7 @@ import {
   type NativeAppProfile,
 } from '@/lib/app-catalog';
 import { formatTimestamp } from '@/lib/format';
+import { InstanceUsage } from './instance-usage';
 import { DEPLOY_KEYS } from './tune-schemas';
 
 interface WorkbenchStatusTabProps {
@@ -61,7 +62,10 @@ export function WorkbenchStatusTab({
   const { locale, t } = useI18n();
   const navigate = useNavigate();
   const appId = instance.package;
-  const isDatabaseApp = appId === 'mysql' || appId === 'mariadb' || appId === 'postgresql';
+  const isDatabaseApp =
+    !instance.adopted &&
+    (instance.capabilities?.includes('database.sql') ??
+      ['mysql', 'mariadb', 'percona', 'postgresql'].includes(appId));
 
   return (
     <>
@@ -125,27 +129,35 @@ export function WorkbenchStatusTab({
       )}
 
       {/* Live Load Status Cards */}
-      {profile && profile.load.length > 0 && (
-        <div className="space-y-2">
-          <div className="text-xs font-medium text-muted-foreground">
-            {t('apps.native.loadStatus')}
-          </div>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            {profile.load.map((m) => (
-              <div
-                key={m.name}
-                className="rounded-[8px] border border-border bg-card px-3.5 py-2.5"
-              >
-                <div className="truncate text-2xs text-muted-foreground">
-                  {m.name === 'Processes' ? t('apps.native.processCount') : m.name}
+      {isAdmin &&
+      instance.deployment !== 'container' &&
+      instance.install_id > 0 &&
+      (profile?.supported || instance.adopted || serviceActions.length > 0) ? (
+        <InstanceUsage key={instance.install_id} instance={instance} />
+      ) : (
+        profile &&
+        profile.load.length > 0 && (
+          <div className="space-y-2">
+            <div className="text-xs font-medium text-muted-foreground">
+              {t('apps.native.loadStatus')}
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {profile.load.map((m) => (
+                <div
+                  key={m.name}
+                  className="rounded-[8px] border border-border bg-card px-3.5 py-2.5"
+                >
+                  <div className="truncate text-2xs text-muted-foreground">
+                    {m.name === 'Processes' ? t('apps.native.processCount') : m.name}
+                  </div>
+                  <div className="mt-1 font-mono text-sm font-semibold text-foreground tabular-nums">
+                    {m.value}
+                  </div>
                 </div>
-                <div className="mt-1 font-mono text-sm font-semibold text-foreground tabular-nums">
-                  {m.value}
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
+        )
       )}
 
       {isDatabaseApp && isAdmin && (

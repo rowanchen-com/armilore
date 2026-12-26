@@ -179,7 +179,11 @@ impl Codec {
             return result.join("\n");
         }
 
-        let new_line = format!("{}{}", self.append_indent, self.format_line(key, &clean_val));
+        let new_line = format!(
+            "{}{}",
+            self.append_indent,
+            self.format_line(key, &clean_val)
+        );
         if !self.sections {
             result.push(new_line);
         } else if let Some(idx) = section_end {

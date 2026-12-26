@@ -10,11 +10,11 @@ use crate::jobs::snapshots as jobs;
 use crate::state::AppState;
 use crate::storage::{self, StorageTarget};
 use anyhow::{Context, Result, bail, ensure};
-use chrono::Utc;
 use database::Profile;
 use flate2::Compression;
 use flate2::read::MultiGzDecoder;
 use flate2::write::GzEncoder;
+use jiff::Timestamp;
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 use std::fs::{self, File};
@@ -437,7 +437,7 @@ pub(crate) async fn run_scheduled_backup(
     );
     let ts = format!(
         "{}-{}",
-        Utc::now().format("%Y%m%d-%H%M%S"),
+        Timestamp::now().strftime("%Y%m%d-%H%M%S"),
         uuid::Uuid::new_v4().simple()
     );
     ensure!(storage_id >= 0, "invalid storage id");
@@ -497,7 +497,7 @@ pub(crate) async fn run_scheduled_backup(
     let file = local_path.clone();
     let sha = tokio::task::spawn_blocking(move || jobs::digest(&file)).await??;
 
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let initial = if remote.is_some() {
         "uploading"
     } else {
@@ -724,7 +724,7 @@ mod tests {
             layout: layout.clone(),
             config: Arc::new(RwLock::new(PanelConfig::default())),
             db: db.clone(),
-            telemetry: TelemetryService::new(db.clone()),
+            telemetry: TelemetryService::new(db.clone()).expect("telemetry initialization"),
             catalog: CatalogService::new(root.join("apps"), root.clone(), db),
             dev_mode: true,
             tls_active: false,
@@ -755,10 +755,8 @@ mod tests {
 
     #[tokio::test]
     async fn scheduled_retention_prunes_only_excess_unprotected_scheduled_copies() {
-        let root = std::env::temp_dir().join(format!(
-            "armilore-bkret-{}",
-            uuid::Uuid::new_v4().simple()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("armilore-bkret-{}", uuid::Uuid::new_v4().simple()));
         let layout = Layout::new(&root);
         layout.ensure_dirs().unwrap();
         let db = Database::open(&layout.db_path()).unwrap();
@@ -766,7 +764,7 @@ mod tests {
             layout: layout.clone(),
             config: Arc::new(RwLock::new(PanelConfig::default())),
             db: db.clone(),
-            telemetry: TelemetryService::new(db.clone()),
+            telemetry: TelemetryService::new(db.clone()).expect("telemetry initialization"),
             catalog: CatalogService::new(root.join("apps"), root.clone(), db.clone()),
             dev_mode: true,
             tls_active: false,
@@ -820,7 +818,13 @@ mod tests {
             })
             .unwrap();
         assert_eq!(remaining_ids, vec![manual_id, s2_id, s3_id]);
-        assert!(!layout.backup_dir.join("objects").join(s1["filename"].as_str().unwrap()).exists());
+        assert!(
+            !layout
+                .backup_dir
+                .join("objects")
+                .join(s1["filename"].as_str().unwrap())
+                .exists()
+        );
 
         let _ = fs::remove_dir_all(&root);
     }

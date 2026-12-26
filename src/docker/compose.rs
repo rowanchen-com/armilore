@@ -85,45 +85,73 @@ pub(super) async fn logs(base: &Path, name: &str, tail: u16) -> Result<Value> {
         .iter()
         .find(|v| v["Name"] == name)
         .context("Compose project not found")?;
-    let text = if entry["Managed"] == true {
-        let file = project_file(base, name)?;
-        run(
-            &[
-                "compose",
-                "--ansi",
-                "never",
-                "--project-name",
-                name,
-                "--file",
-                file.to_str().context("invalid Compose path")?,
-                "logs",
-                "--timestamps",
-                "--tail",
-                &n,
-            ],
-            20,
-            512 * 1024,
-        )
-        .await?
-    } else {
-        run(
-            &[
-                "compose",
-                "--ansi",
-                "never",
-                "--project-name",
-                name,
-                "logs",
-                "--timestamps",
-                "--tail",
-                &n,
-            ],
-            20,
-            512 * 1024,
-        )
-        .await?
-    };
-    Ok(json!({ "text": text }))
+    let filter = format!("label=com.docker.compose.project={name}");
+    let members = run(
+        &[
+            "ps",
+            "-a",
+            "--no-trunc",
+            "--filter",
+            &filter,
+            "--format",
+            "{{json .}}",
+        ],
+        10,
+        2 * 1024 * 1024,
+    )
+    .await?;
+    let containers: Vec<Value> = rows(&members)?
+        .iter()
+        .map(|item| json!({"id":item["ID"],"name":item["Names"],"state":item["State"]}))
+        .collect();
+    let text = async {
+        if entry["Managed"] == true {
+            let file = project_file(base, name)?;
+            run(
+                &[
+                    "compose",
+                    "--ansi",
+                    "never",
+                    "--project-name",
+                    name,
+                    "--file",
+                    file.to_str().context("invalid Compose path")?,
+                    "logs",
+                    "--timestamps",
+                    "--tail",
+                    &n,
+                ],
+                20,
+                512 * 1024,
+            )
+            .await
+        } else {
+            run(
+                &[
+                    "compose",
+                    "--ansi",
+                    "never",
+                    "--project-name",
+                    name,
+                    "logs",
+                    "--timestamps",
+                    "--tail",
+                    &n,
+                ],
+                20,
+                512 * 1024,
+            )
+            .await
+        }
+    }
+    .await;
+    match text {
+        Ok(text) => Ok(json!({"text":text,"containers":containers})),
+        Err(error) if !containers.is_empty() => {
+            Ok(json!({"text":"","containers":containers,"error":error.to_string()}))
+        }
+        Err(error) => Err(error),
+    }
 }
 
 pub(super) fn validate(req: &Action) -> Result<()> {
@@ -136,8 +164,8 @@ pub(super) fn validate(req: &Action) -> Result<()> {
             !req.yaml.trim().is_empty() && req.yaml.len() <= 256 * 1024,
             "Compose YAML must be nonempty and at most 256 KiB"
         );
-        let doc: serde_yaml::Value =
-            serde_yaml::from_str(&req.yaml).map_err(|_| anyhow::anyhow!("invalid Compose YAML"))?;
+        let doc: yaml_serde::Value =
+            yaml_serde::from_str(&req.yaml).map_err(|_| anyhow::anyhow!("invalid Compose YAML"))?;
         ensure!(
             doc["services"].as_mapping().is_some_and(|s| !s.is_empty()),
             "Compose requires services"

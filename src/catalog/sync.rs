@@ -5,7 +5,7 @@ use crate::catalog::runner;
 use crate::db::Database;
 use crate::state::AppState;
 use anyhow::{Result, bail, ensure};
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -102,7 +102,7 @@ pub fn maybe_trigger_auto_sync(state: &AppState) {
             return;
         }
     }
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     if settings.next_auto_sync_at <= 0 {
         settings.next_auto_sync_at = compute_next_auto_sync(
             now,
@@ -237,7 +237,7 @@ fn append_log(db: &Database, task_id: i64, line: &str) {
 }
 
 fn finish_task(db: &Database, task_id: i64, status: &str) {
-    let done = Utc::now().timestamp();
+    let done = Timestamp::now().as_second();
     let _ = db.with_conn(|c| {
         c.execute(
             "UPDATE tasks SET status = ?1, finished_at = ?2 WHERE id = ?3",
@@ -277,14 +277,14 @@ async fn run_git(repo: Option<&Path>, args: &[&str]) -> Result<(bool, String)> {
 
 pub fn spawn(state: AppState, job: SyncJob) {
     tokio::spawn(async move {
-        let now = Utc::now().timestamp();
+        let now = Timestamp::now().as_second();
         if let Ok(mut settings) = state.catalog.load_store_settings() {
             settings.last_sync_status = "syncing".to_string();
             let _ = state.catalog.save_store_settings(&settings);
         }
 
         let res = execute_sync(&state, &job).await;
-        let finished_at = Utc::now().timestamp();
+        let finished_at = Timestamp::now().as_second();
 
         match res {
             Ok((commit, message)) => {

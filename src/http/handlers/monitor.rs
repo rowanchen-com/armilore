@@ -15,6 +15,8 @@ use serde_json::json;
 pub struct RangeQuery {
     #[serde(default = "default_range")]
     range: String,
+    #[serde(default)]
+    metrics_only: bool,
 }
 
 fn default_range() -> String {
@@ -27,9 +29,23 @@ pub async fn overview(
     _: AuthUser,
 ) -> ApiResult {
     let snap = state.telemetry.snapshot();
-    let history = state.telemetry.samples_for_range(&q.range);
-    let catalog_count = state.catalog.package_count().unwrap_or_default();
-    let installed_instances = state.catalog.list_installed_instances().unwrap_or_default();
+    let telemetry = state.telemetry.clone();
+    let range = q.range.clone();
+    let history = tokio::task::spawn_blocking(move || telemetry.samples_for_range(&range))
+        .await
+        .map_err(|e| ApiError::internal(e.to_string()))?;
+    if q.metrics_only {
+        return ok_value(json!({"snapshot":snap,"history":history,"range":q.range}));
+    }
+    let catalog = state.catalog.clone();
+    let (catalog_count, installed_instances) = tokio::task::spawn_blocking(move || {
+        (
+            catalog.package_count().unwrap_or_default(),
+            catalog.list_installed_instances().unwrap_or_default(),
+        )
+    })
+    .await
+    .map_err(|e| ApiError::internal(e.to_string()))?;
 
     // Quick apps follow the user-curated Dashboard order (`dashboard_quick_apps`) when set,
     // falling back to instances marked `home = true` in their installed order.
@@ -262,9 +278,9 @@ pub async fn kill_process(
             "refusing to terminate system process",
         ));
     }
-    let mut sys = sysinfo::System::new_all();
-    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    let mut sys = sysinfo::System::new().map_err(|e| ApiError::internal(e.to_string()))?;
     let pid = sysinfo::Pid::from_u32(req.pid);
+    sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
     if sys.process(pid).is_some_and(|process| process.kill()) {
         state.db.log_operation(
             "system",

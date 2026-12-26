@@ -38,7 +38,8 @@ export default {
   'sql.unreachable': '不可達',
   'sql.testSuccess': '資料庫連線測試通過（{ms} ms）',
   'sql.testFailed': '連線失敗：{error}',
-  'sql.pgGrant': 'PostgreSQL 此處只管理 CONNECT 權限。',
+  'sql.pgGrant':
+    '包含資料庫連線和暫存表權限、public 結構描述的使用與建立權限，以及現有資料表與序列的所有權限。撤銷不影響所有權及繼承權限。',
   'sql.timeout': '工作可能仍在執行，請至工作中心確認結果。',
   'sql.selectTarget': '請選擇資料庫',
   'sql.source': '資料庫執行個體',

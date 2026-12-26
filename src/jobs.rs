@@ -9,7 +9,7 @@ pub(crate) use snapshots::{delete_snapshot, digest, snapshot};
 
 use crate::state::AppState;
 use anyhow::{Context, Result, ensure};
-use chrono::{DateTime, Datelike, Timelike, Utc};
+use jiff::{Timestamp, civil::DateTime, tz::TimeZone};
 use rusqlite::params;
 use std::time::Duration;
 
@@ -66,10 +66,10 @@ impl Cron {
             week_any: fields[4] == "*",
         })
     }
-    fn matches(&self, dt: DateTime<Utc>) -> bool {
-        let hit = |i: usize, n: u32| self.fields[i] & (1u64 << n) != 0;
+    fn matches(&self, dt: DateTime) -> bool {
+        let hit = |i: usize, n: i8| self.fields[i] & (1u64 << n) != 0;
         let day = hit(2, dt.day());
-        let week = hit(4, dt.weekday().num_days_from_sunday());
+        let week = hit(4, dt.weekday().to_sunday_zero_offset());
         hit(0, dt.minute())
             && hit(1, dt.hour())
             && hit(3, dt.month())
@@ -81,12 +81,12 @@ impl Cron {
     }
     pub fn next(&self, now: i64) -> Option<i64> {
         let start = now.div_euclid(60) * 60 + 60;
-        let mut at = DateTime::from_timestamp(start, 0)?;
+        let mut at = TimeZone::UTC.to_datetime(Timestamp::from_second(start).ok()?);
         for _ in 0..(366 * 9) {
-            let day = at.date_naive();
+            let day = at.date();
             if self.fields[3] & (1u64 << at.month()) != 0 {
                 let d = self.fields[2] & (1u64 << at.day()) != 0;
-                let w = self.fields[4] & (1u64 << at.weekday().num_days_from_sunday()) != 0;
+                let w = self.fields[4] & (1u64 << at.weekday().to_sunday_zero_offset()) != 0;
                 if if self.day_any || self.week_any {
                     d && w
                 } else {
@@ -100,7 +100,10 @@ impl Cron {
                             if self.fields[0] & (1u64 << m) == 0 {
                                 continue;
                             }
-                            let next = day.and_hms_opt(h, m, 0)?.and_utc().timestamp();
+                            let next = TimeZone::UTC
+                                .to_timestamp(day.at(h, m, 0, 0))
+                                .ok()?
+                                .as_second();
                             if next >= start {
                                 return Some(next);
                             }
@@ -108,14 +111,14 @@ impl Cron {
                     }
                 }
             }
-            at = day.succ_opt()?.and_hms_opt(0, 0, 0)?.and_utc();
+            at = day.tomorrow().ok()?.at(0, 0, 0, 0);
         }
         None
     }
 }
 
 pub fn launch(state: &AppState, id: i64, minute: Option<i64>) -> Result<Option<i64>> {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let run=state.db.with_conn(|c|{
   let tx=c.unchecked_transaction()?;
   let (label,action,expression,target,package,enabled,retain,active_from):(String,String,String,String,String,bool,i64,i64)=tx.query_row(
@@ -132,10 +135,10 @@ pub fn launch(state: &AppState, id: i64, minute: Option<i64>) -> Result<Option<i
   let running:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM schedule_runs r JOIN tasks t ON t.id=r.task_id WHERE r.schedule_id=?1 AND t.status='running')",[id],|r|r.get(0))?;
   if running {ensure!(minute.is_some(),"schedule is already running");return Ok(None)}
   if let Some(slot)=minute{
-   if !enabled||active_from>slot||!Cron::parse(&expression)?.matches(DateTime::from_timestamp(slot*60,0).context("invalid schedule time")?){return Ok(None)}
+   if !enabled||active_from>slot||!Cron::parse(&expression)?.matches(TimeZone::UTC.to_datetime(Timestamp::from_second(slot.checked_mul(60).context("invalid schedule time")?)?)){return Ok(None)}
    if tx.query_row("SELECT EXISTS(SELECT 1 FROM schedule_runs WHERE schedule_id=?1 AND minute=?2)",params![id,slot],|r|r.get::<_,bool>(0))?{return Ok(None)}
   }
-  tx.execute("INSERT INTO tasks(action,target,status,created_at) VALUES(?1,?2,'running',?3)",params![action,label,now.timestamp()])?;
+  tx.execute("INSERT INTO tasks(action,target,status,created_at) VALUES(?1,?2,'running',?3)",params![action,label,now.as_second()])?;
   let task=tx.last_insert_rowid();
   tx.execute("INSERT INTO schedule_runs(schedule_id,minute,task_id) VALUES(?1,?2,?3)",params![id,minute.unwrap_or(-task),task])?;
   tx.commit()?;
@@ -209,7 +212,7 @@ pub fn launch(state: &AppState, id: i64, minute: Option<i64>) -> Result<Option<i
         if let Err(err) = state.db.with_conn(|c| {
             c.execute(
                 "UPDATE tasks SET status=?1,output=?2,finished_at=?3 WHERE id=?4 AND status='running'",
-                params![status, output, Utc::now().timestamp(), task],
+                params![status, output, Timestamp::now().as_second(), task],
             )?;
             Ok(())
         }) {
@@ -231,7 +234,7 @@ pub fn start(state: AppState) -> Result<()> {
         c.execute(
             "UPDATE backup_records SET restore_state='interrupted',restore_time=?1
              WHERE restore_state='applying'",
-            [Utc::now().timestamp()],
+            [Timestamp::now().as_second()],
         )?;
         Ok(())
     })?;
@@ -239,7 +242,7 @@ pub fn start(state: AppState) -> Result<()> {
         let mut previous = -1;
         let mut tick_count: u64 = 0;
         loop {
-            let minute = Utc::now().timestamp() / 60;
+            let minute = Timestamp::now().as_second() / 60;
             if previous != minute {
                 previous = minute;
                 let jobs = state.db.with_conn(|c| {

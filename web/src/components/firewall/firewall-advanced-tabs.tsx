@@ -9,7 +9,14 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
 
@@ -91,14 +98,38 @@ export function ForwardsTab() {
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-6">
-          <NativeSelect value={protocol} onChange={(e) => setProtocol(e.target.value as 'tcp' | 'udp')}>
+          <NativeSelect
+            value={protocol}
+            onChange={(e) => setProtocol(e.target.value as 'tcp' | 'udp')}
+          >
             <NativeSelectOption value="tcp">TCP</NativeSelectOption>
             <NativeSelectOption value="udp">UDP</NativeSelectOption>
           </NativeSelect>
-          <Input className="font-mono" type="number" placeholder={t('fwx.listenPort')} value={srcPort} onChange={(e) => setSrcPort(e.target.value)} />
-          <Input className="font-mono" placeholder={t('fwx.targetHost')} value={targetIp} onChange={(e) => setTargetIp(e.target.value)} />
-          <Input className="font-mono" type="number" placeholder={t('fwx.targetPort')} value={targetPort} onChange={(e) => setTargetPort(e.target.value)} />
-          <Input placeholder={t('fw.comment')} value={comment} onChange={(e) => setComment(e.target.value)} />
+          <Input
+            className="font-mono"
+            type="number"
+            placeholder={t('fwx.listenPort')}
+            value={srcPort}
+            onChange={(e) => setSrcPort(e.target.value)}
+          />
+          <Input
+            className="font-mono"
+            placeholder={t('fwx.targetHost')}
+            value={targetIp}
+            onChange={(e) => setTargetIp(e.target.value)}
+          />
+          <Input
+            className="font-mono"
+            type="number"
+            placeholder={t('fwx.targetPort')}
+            value={targetPort}
+            onChange={(e) => setTargetPort(e.target.value)}
+          />
+          <Input
+            placeholder={t('fw.comment')}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+          />
           <AsyncButton size="sm" onClick={add}>
             <Plus weight="bold" className="size-3.5" />
             {t('fwx.addForward')}
@@ -131,7 +162,10 @@ export function ForwardsTab() {
                       {r.target_ip}:{r.target_port}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
-                      {r.comment || '—'} <Badge variant="outline" className="ml-1 font-mono text-2xs">{r.backend}</Badge>
+                      {r.comment || '—'}{' '}
+                      <Badge variant="outline" className="ml-1 font-mono text-2xs">
+                        {r.backend}
+                      </Badge>
                     </TableCell>
                     <TableCell className="text-right">
                       <AsyncButton
@@ -200,12 +234,24 @@ export function IpRulesTab() {
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-          <Input className="font-mono" placeholder={t('fwx.ipCidr')} value={address} onChange={(e) => setAddress(e.target.value)} />
-          <NativeSelect value={action} onChange={(e) => setAction(e.target.value as 'deny' | 'allow')}>
+          <Input
+            className="font-mono"
+            placeholder={t('fwx.ipCidr')}
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+          />
+          <NativeSelect
+            value={action}
+            onChange={(e) => setAction(e.target.value as 'deny' | 'allow')}
+          >
             <NativeSelectOption value="deny">{t('fw.deny')}</NativeSelectOption>
             <NativeSelectOption value="allow">{t('fw.allow')}</NativeSelectOption>
           </NativeSelect>
-          <Input placeholder={t('fw.comment')} value={comment} onChange={(e) => setComment(e.target.value)} />
+          <Input
+            placeholder={t('fw.comment')}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+          />
           <AsyncButton size="sm" onClick={add}>
             <Plus weight="bold" className="size-3.5" />
             {t('fwx.addIpRule')}
@@ -237,7 +283,9 @@ export function IpRulesTab() {
                         {r.action === 'allow' ? t('fw.allow') : t('fw.deny')}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">{r.comment || '—'}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {r.comment || '—'}
+                    </TableCell>
                     <TableCell className="text-right">
                       <AsyncButton
                         size="icon-sm"
@@ -309,13 +357,28 @@ export function Fail2banTab() {
           </Badge>
         </div>
         <div className="flex items-center gap-1.5">
-          <AsyncButton size="sm" variant="outline" disabled={!f2b?.installed} onClick={() => operate({ action: 'start' })}>
+          <AsyncButton
+            size="sm"
+            variant="outline"
+            disabled={!f2b?.installed}
+            onClick={() => operate({ action: 'start' })}
+          >
             {t('sysx.start')}
           </AsyncButton>
-          <AsyncButton size="sm" variant="outline" disabled={!f2b?.installed} onClick={() => operate({ action: 'restart' })}>
+          <AsyncButton
+            size="sm"
+            variant="outline"
+            disabled={!f2b?.installed}
+            onClick={() => operate({ action: 'restart' })}
+          >
             {t('sysx.restart')}
           </AsyncButton>
-          <AsyncButton size="sm" variant="outline" disabled={!f2b?.installed} onClick={() => operate({ action: 'stop' })}>
+          <AsyncButton
+            size="sm"
+            variant="outline"
+            disabled={!f2b?.installed}
+            onClick={() => operate({ action: 'stop' })}
+          >
             {t('sysx.stop')}
           </AsyncButton>
         </div>
@@ -324,15 +387,30 @@ export function Fail2banTab() {
         <div className="grid grid-cols-1 items-end gap-3 rounded-md border bg-muted/20 p-3 sm:grid-cols-4">
           <div className="space-y-1">
             <Label className="text-2xs text-muted-foreground">{t('fwx.f2bMaxRetry')}</Label>
-            <Input className="font-mono" type="number" value={maxretry} onChange={(e) => setMaxretry(e.target.value)} />
+            <Input
+              className="font-mono"
+              type="number"
+              value={maxretry}
+              onChange={(e) => setMaxretry(e.target.value)}
+            />
           </div>
           <div className="space-y-1">
             <Label className="text-2xs text-muted-foreground">{t('fwx.f2bFindTime')}</Label>
-            <Input className="font-mono" type="number" value={findtime} onChange={(e) => setFindtime(e.target.value)} />
+            <Input
+              className="font-mono"
+              type="number"
+              value={findtime}
+              onChange={(e) => setFindtime(e.target.value)}
+            />
           </div>
           <div className="space-y-1">
             <Label className="text-2xs text-muted-foreground">{t('fwx.f2bBanTime')}</Label>
-            <Input className="font-mono" type="number" value={bantime} onChange={(e) => setBantime(e.target.value)} />
+            <Input
+              className="font-mono"
+              type="number"
+              value={bantime}
+              onChange={(e) => setBantime(e.target.value)}
+            />
           </div>
           <AsyncButton
             size="sm"
@@ -379,7 +457,10 @@ export function Fail2banTab() {
           ) : (
             <div className="flex flex-wrap gap-2">
               {f2b?.sshd_banned.map((ip) => (
-                <div key={ip} className="inline-flex items-center gap-2 rounded-md border px-2.5 py-1 font-mono text-xs">
+                <div
+                  key={ip}
+                  className="inline-flex items-center gap-2 rounded-md border px-2.5 py-1 font-mono text-xs"
+                >
                   <span>{ip}</span>
                   <Button
                     size="xs"

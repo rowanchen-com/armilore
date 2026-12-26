@@ -30,8 +30,13 @@ fn accepts_gzip(headers: &HeaderMap) -> bool {
         .get(header::ACCEPT_ENCODING)
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| {
-            v.split(',')
-                .any(|part| part.trim().split(';').next().unwrap_or("").eq_ignore_ascii_case("gzip"))
+            v.split(',').any(|part| {
+                part.trim()
+                    .split(';')
+                    .next()
+                    .unwrap_or("")
+                    .eq_ignore_ascii_case("gzip")
+            })
         })
 }
 

@@ -9,10 +9,10 @@ use hyper::body::Bytes;
 use hyper::header::{HeaderName, HeaderValue};
 use hyper::{Method, Request, Uri};
 use hyper_util::rt::TokioIo;
+use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use rustls::{ClientConfig, RootCertStore};
 use std::collections::BTreeMap;
-use std::io::BufReader;
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::sync::Arc;
@@ -124,8 +124,7 @@ fn load_system_roots() -> Result<RootCertStore> {
         let Ok(bytes) = std::fs::read(&path) else {
             continue;
         };
-        let mut reader = BufReader::new(bytes.as_slice());
-        for cert in rustls_pemfile::certs(&mut reader).flatten() {
+        for cert in CertificateDer::pem_slice_iter(&bytes).flatten() {
             if store.add(cert).is_ok() {
                 loaded += 1;
             }
@@ -140,9 +139,8 @@ fn load_system_roots() -> Result<RootCertStore> {
 
 fn load_ca_store(ca_pem: &str) -> Result<RootCertStore> {
     let mut store = RootCertStore::empty();
-    let mut reader = BufReader::new(ca_pem.as_bytes());
     let mut count = 0usize;
-    for cert in rustls_pemfile::certs(&mut reader) {
+    for cert in CertificateDer::pem_slice_iter(ca_pem.as_bytes()) {
         store.add(cert.context("invalid CA certificate PEM")?)?;
         count += 1;
     }
@@ -154,15 +152,12 @@ fn load_client_identity(
     cert_pem: &str,
     key_pem: &str,
 ) -> Result<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>)> {
-    let mut cert_reader = BufReader::new(cert_pem.as_bytes());
-    let certs: Vec<CertificateDer<'static>> = rustls_pemfile::certs(&mut cert_reader)
+    let certs: Vec<CertificateDer<'static>> = CertificateDer::pem_slice_iter(cert_pem.as_bytes())
         .collect::<std::result::Result<_, _>>()
         .context("invalid client certificate PEM")?;
     ensure!(!certs.is_empty(), "client certificate PEM is empty");
-    let mut key_reader = BufReader::new(key_pem.as_bytes());
-    let key = rustls_pemfile::private_key(&mut key_reader)
-        .context("invalid client private key PEM")?
-        .context("client private key PEM is empty")?;
+    let key = PrivateKeyDer::from_pem_slice(key_pem.as_bytes())
+        .context("invalid or missing client private key PEM")?;
     Ok((certs, key))
 }
 
@@ -202,7 +197,7 @@ async fn send_with_tls(
     req: &HttpRequest,
     tls_config: Option<Arc<ClientConfig>>,
     file: Option<&Path>,
-    download: Option<(&Path, u64)>,
+    download: Option<(&Path, Option<u64>)>,
 ) -> Result<HttpResponse> {
     let uri: Uri = req.url.parse().context("invalid request URL")?;
     let scheme = uri.scheme_str().unwrap_or("");
@@ -304,19 +299,25 @@ async fn send_with_tls(
 
     if let Some((dest, expected)) = download {
         use tokio::io::AsyncWriteExt;
-        ensure!(status == 200, "cloud download failed (HTTP {status})");
-        if let Some(size) = headers.get("content-length") {
+        ensure!(status == 200, "download failed (HTTP {status})");
+        let limit = expected.unwrap_or(req.max_response_bytes as u64);
+        let declared = headers
+            .get("content-length")
+            .map(|s| s.parse::<u64>())
+            .transpose()?;
+        if let Some(size) = declared {
             ensure!(
-                size.parse::<u64>()? == expected,
+                expected.is_none_or(|n| n == size),
                 "remote object has changed size"
             );
+            ensure!(size <= limit, "download exceeds {limit} byte safety limit");
         }
-        let mut out = tokio::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(dest)
-            .await?;
-        let mut remaining = expected;
+        let mut opts = tokio::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        opts.mode(0o600);
+        let mut out = opts.open(dest).await?;
+        let mut remaining = limit;
         while let Some(frame) = tokio::time::timeout(timeout, resp.body_mut().frame())
             .await
             .context("cloud transfer stalled")?
@@ -325,11 +326,14 @@ async fn send_with_tls(
             if let Some(chunk) = frame.data_ref() {
                 remaining = remaining
                     .checked_sub(chunk.len() as u64)
-                    .context("oversized remote backup")?;
+                    .context("download exceeded size limit")?;
                 out.write_all(chunk).await?;
             }
         }
-        ensure!(remaining == 0, "incomplete remote backup");
+        ensure!(
+            expected.or(declared).is_none_or(|n| n == limit - remaining),
+            "incomplete download"
+        );
         out.flush().await?;
         out.sync_all().await?;
         return Ok(HttpResponse {
@@ -385,17 +389,35 @@ pub async fn download_file(req: &HttpRequest, dest: &Path, size: u64) -> Result<
     );
     tokio::time::timeout(
         Duration::from_secs(3600),
-        send_body(req, None, Some((dest, size))),
+        send_body(req, None, Some((dest, Some(size)))),
     )
     .await
     .context("cloud download timed out")??;
     Ok(())
 }
 
+/// Stream untrusted downloads to a fresh staging path without preallocation.
+pub(crate) async fn download_limited(req: &HttpRequest, dest: &Path) -> Result<()> {
+    ensure!(
+        req.method == "GET"
+            && req.body.is_empty()
+            && req.block_private_ips
+            && req.max_response_bytes > 0,
+        "invalid download request"
+    );
+    tokio::time::timeout(
+        Duration::from_secs(req.timeout_secs.clamp(2, 180)),
+        send_body(req, None, Some((dest, None))),
+    )
+    .await
+    .context("remote download timed out")??;
+    Ok(())
+}
+
 async fn send_body(
     req: &HttpRequest,
     file: Option<&Path>,
-    download: Option<(&Path, u64)>,
+    download: Option<(&Path, Option<u64>)>,
 ) -> Result<HttpResponse> {
     let tls_cfg = if req.url.starts_with("https://") {
         let roots = load_system_roots()?;

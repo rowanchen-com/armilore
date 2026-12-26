@@ -3,8 +3,8 @@
 
 use crate::net_http::{self, HttpRequest};
 use anyhow::{Context, Result, ensure};
-use chrono::Utc;
 use hmac::{Hmac, KeyInit, Mac};
+use jiff::Timestamp;
 use sha2::{Digest, Sha256};
 
 type HmacSha256 = Hmac<Sha256>;
@@ -152,9 +152,9 @@ pub async fn put_object(
     } else {
         cfg.region.trim()
     };
-    let now = Utc::now();
-    let amz_date = now.format("%Y%m%dT%H%M%SZ").to_string();
-    let date_stamp = now.format("%Y%m%d").to_string();
+    let now = Timestamp::now();
+    let amz_date = now.strftime("%Y%m%dT%H%M%SZ").to_string();
+    let date_stamp = now.strftime("%Y%m%d").to_string();
     ensure!(
         payload_hash.len() == 64 && payload_hash.bytes().all(|c| c.is_ascii_hexdigit()),
         "invalid backup digest"
@@ -193,9 +193,9 @@ fn object_request(cfg: &S3Config<'_>, method: &str, key: &str) -> Result<HttpReq
     } else {
         cfg.region.trim()
     };
-    let now = Utc::now();
-    let amz_date = now.format("%Y%m%dT%H%M%SZ").to_string();
-    let date_stamp = now.format("%Y%m%d").to_string();
+    let now = Timestamp::now();
+    let amz_date = now.strftime("%Y%m%dT%H%M%SZ").to_string();
+    let date_stamp = now.strftime("%Y%m%d").to_string();
     let empty_hash = hex::encode(Sha256::digest(b""));
     let auth = sign_v4(
         method,
@@ -249,9 +249,9 @@ pub async fn test_connection(cfg: &S3Config<'_>) -> Result<()> {
     } else {
         cfg.region.trim()
     };
-    let now = Utc::now();
-    let amz_date = now.format("%Y%m%dT%H%M%SZ").to_string();
-    let date_stamp = now.format("%Y%m%d").to_string();
+    let now = Timestamp::now();
+    let amz_date = now.strftime("%Y%m%dT%H%M%SZ").to_string();
+    let date_stamp = now.strftime("%Y%m%d").to_string();
     let empty_hash = hex::encode(Sha256::digest(b""));
     let auth = sign_v4(
         "GET",

@@ -34,6 +34,7 @@ export function DashboardPage() {
   const [memo, setMemo] = useState('');
   const memoDirty = useRef(false);
   const memoRevision = useRef(0);
+  const lastFull = useRef(0);
   const overviewRequest = useRef<AbortController | null>(null);
 
   const loadOverview = useCallback(async (r: string, silent = false, poll = false) => {
@@ -42,12 +43,21 @@ export function DashboardPage() {
     const controller = new AbortController();
     overviewRequest.current = controller;
     try {
-      const res = await apiRequest<OverviewData>(`/overview?range=${r}`, {
-        method: 'GET',
-        signal: controller.signal,
-        silent,
-      });
+      const metricsOnly = poll && Date.now() - lastFull.current < 30000;
+      const res = await apiRequest<OverviewData>(
+        `/overview?range=${r}${metricsOnly ? '&metrics_only=true' : ''}`,
+        {
+          method: 'GET',
+          signal: controller.signal,
+          silent,
+        },
+      );
       if (controller.signal.aborted) return;
+      if (metricsOnly) {
+        setData((old) => (old ? { ...old, snapshot: res.snapshot, history: res.history } : old));
+        return;
+      }
+      lastFull.current = Date.now();
       setData(res);
       if (!memoDirty.current) setMemo(res.memo || '');
     } catch (err) {
@@ -155,13 +165,7 @@ export function DashboardPage() {
           </div>
         </Card>
 
-        <HostStatusCard
-          snap={snap}
-          cpuPct={cpuPct}
-          memPct={memPct}
-          loadPct={loadPct}
-          dark={dark}
-        />
+        <HostStatusCard snap={snap} cpuPct={cpuPct} memPct={memPct} loadPct={loadPct} dark={dark} />
 
         <RealtimeChartCard
           history={data?.history}
@@ -187,11 +191,7 @@ export function DashboardPage() {
           onSaveMemo={handleSaveMemo}
         />
 
-        <QuickAppsCard
-          apps={data?.quick_apps || []}
-          isAdmin={isAdmin}
-          onRefresh={refreshSilent}
-        />
+        <QuickAppsCard apps={data?.quick_apps || []} isAdmin={isAdmin} onRefresh={refreshSilent} />
 
         <Card>
           <CardHeader>

@@ -37,7 +37,10 @@ pub(super) fn snapshot(state: &AppState, task_id: i64, install_id: i64) -> Resul
     private_dir(&parent)?;
     let directory = parent.join(install_id.to_string());
     private_dir(&directory)?;
-    let name = format!("{}-{task_id}", chrono::Utc::now().format("%Y%m%d-%H%M%S"));
+    let name = format!(
+        "{}-{task_id}",
+        jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S")
+    );
     let staged = directory.join(format!(".stage-{}", uuid::Uuid::new_v4()));
     private_dir(&staged)?;
     let final_path = directory.join(name);

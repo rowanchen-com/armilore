@@ -112,9 +112,7 @@ export function CapabilityAppsCard({ title, groups }: CapabilityAppsCardProps) {
                 const inst = installed.find((i) => i.package === a.id);
                 const multi = isMultiInstallApp(a);
                 const versionText =
-                  a.installed && !a.actual
-                    ? t('apps.unknownVersion')
-                    : `v${a.actual || a.version}`;
+                  a.installed && !a.actual ? t('apps.unknownVersion') : `v${a.actual || a.version}`;
                 return (
                   <div
                     key={a.id}

@@ -108,8 +108,7 @@ export function AppStoreSettings({
     }
   }
 
-  const circuitPaused =
-    settings.auto_sync_interval_hours > 0 && settings.consecutive_failures >= 3;
+  const circuitPaused = settings.auto_sync_interval_hours > 0 && settings.consecutive_failures >= 3;
 
   const syncStatusBadge =
     settings.last_sync_status === 'syncing' || syncing ? (
@@ -192,7 +191,10 @@ export function AppStoreSettings({
               />
             </div>
             <div className="space-y-1.5 md:col-span-2">
-              <Label htmlFor={`${idPrefix}-cadence`} className="text-xs font-medium text-foreground">
+              <Label
+                htmlFor={`${idPrefix}-cadence`}
+                className="text-xs font-medium text-foreground"
+              >
                 {t('apps.storeSettings.autoSyncLabel')}
               </Label>
               <NativeSelect

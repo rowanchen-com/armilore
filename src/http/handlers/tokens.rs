@@ -9,7 +9,7 @@ use crate::state::AppState;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use serde::Deserialize;
 use serde_json::json;
@@ -61,7 +61,7 @@ pub async fn create_api_token(
     }
     let raw_token = format!("arm_{}", random_alnum(36));
     let hash = sha256_hex(&raw_token);
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let id = state.db.with_conn(|c| {
         let created = c.execute(
             "INSERT INTO api_tokens(name,scope,token_hash,created_at,member_id)

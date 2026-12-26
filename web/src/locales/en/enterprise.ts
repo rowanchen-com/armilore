@@ -1,4 +1,24 @@
 export default {
+  'sysx.limitRestart':
+    'Running services restart when limits change. Stopped services stay stopped.',
+  'sysx.sync': 'Sync system time',
+  'sysx.syncConfirm': 'Sync the host clock and enable network time if needed? The clock may jump.',
+  'sysx.synced': 'Host clock synchronized',
+  'sysx.memCap': 'Memory limit (MiB)',
+  'sysx.burst': 'Start limit per interval',
+  'sysx.capHint':
+    'Leave blank for system defaults. The first start counts. The interval is the limit × 15 seconds.',
+  'sysx.authPath': 'Protected path and subpaths',
+  'sysx.authResave':
+    'Review and apply the updated authentication or PATH_INFO rules. Back up custom configuration first.',
+  'sysx.allLogs': 'All containers',
+  'sysx.desc': 'Description',
+  'sysx.module': 'Extension',
+  'sysx.externalModule': 'Externally loaded, read-only',
+  'sysx.batchResult': '{processed} succeeded, {failed} failed',
+  'sysx.usage': 'Instance usage (100% = one core)',
+  'sysx.ioRead': 'Disk read',
+  'sysx.ioWrite': 'Disk write',
   'wb.btn': 'Workbench',
   'wb.title': 'Site Workbench — {domain}',
   'wb.tabGeneral': 'General & Rewrite',

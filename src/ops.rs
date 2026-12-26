@@ -251,8 +251,8 @@ mod tests {
         let added = dir.path().join("extra.conf");
         fs::write(&existing, b"worker_processes 2;\n").unwrap();
 
-        let mut backup = FileBackup::capture_optional(&[existing.as_path(), added.as_path()])
-            .unwrap();
+        let mut backup =
+            FileBackup::capture_optional(&[existing.as_path(), added.as_path()]).unwrap();
         backup
             .apply_writes(&[
                 (existing.as_path(), b"worker_processes INVALID;\n"),

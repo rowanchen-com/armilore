@@ -2,7 +2,7 @@
 //! keeps 24 hours of metric samples in memory, and raises or resolves threshold alerts.
 
 use crate::db::Database;
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -117,8 +117,7 @@ pub struct Snapshot {
     pub top_memory: Vec<ProcessSnapshot>,
 }
 
-/// Maintains real POSIX load average on Unix and EWMA CPU-equivalent load average on Windows
-/// (where `System::load_average()` always returns zeros).
+/// Uses the native load average when available, falling back to an EWMA of busy cores.
 struct LoadTracker {
     load1: f64,
     load5: f64,
@@ -137,12 +136,7 @@ impl LoadTracker {
     }
 
     fn update(&mut self, cpu_pct: f64, cores: usize) -> LoadInfo {
-        let native = System::load_average();
-        if cfg!(not(target_os = "windows"))
-            || native.one > 0.0
-            || native.five > 0.0
-            || native.fifteen > 0.0
-        {
+        if let Ok(native) = System::load_average() {
             return LoadInfo {
                 load1: round2(native.one),
                 load5: round2(native.five),
@@ -209,9 +203,12 @@ impl MinuteAccumulator {
     }
 
     /// Accumulates a 5-second sample and flushes the completed 1-minute average when
-    /// crossing a minute boundary (or reaching 12 samples).
+    /// crossing a minute boundary. Discard an unfinished future bucket after a clock correction.
     fn push(&mut self, sample: &MetricSample) -> Option<MetricSample> {
         let bucket = sample.time - (sample.time % 60);
+        if bucket < self.bucket_start {
+            *self = Self::new(sample.time);
+        }
         let flushed = if self.count > 0 && bucket > self.bucket_start {
             Some(self.finish())
         } else {
@@ -291,7 +288,7 @@ fn query_persisted_samples(db: &Database, cutoff: i64, bucket_secs: i64) -> Vec<
                     AVG(cpu), AVG(memory), AVG(load),
                     AVG(download), AVG(upload), AVG(disk_read), AVG(disk_write)
              FROM metric_samples
-             WHERE ts >= ?1
+             WHERE ts >= ?1 AND ts <= unixepoch()
              GROUP BY bucket_ts
              ORDER BY bucket_ts ASC",
         )?;
@@ -313,8 +310,8 @@ fn query_persisted_samples(db: &Database, cutoff: i64, bucket_secs: i64) -> Vec<
 }
 
 impl TelemetryService {
-    pub fn new(db: Database) -> Self {
-        let mut sys = System::new_all();
+    pub fn new(db: Database) -> anyhow::Result<Self> {
+        let mut sys = System::new_all()?;
         std::thread::sleep(std::time::Duration::from_millis(250));
         sys.refresh_cpu_usage();
         sys.refresh_memory();
@@ -323,15 +320,15 @@ impl TelemetryService {
             .with_memory()
             .with_disk_usage();
         sys.refresh_processes_specifics(ProcessesToUpdate::All, true, proc_kind);
-        let mut disks = Disks::new_with_refreshed_list();
-        let mut networks = Networks::new_with_refreshed_list();
+        let mut disks = Disks::new_with_refreshed_list()?;
+        let mut networks = Networks::new_with_refreshed_list()?;
         let mut load_tracker = LoadTracker::new();
 
         let initial_cpu = round2(sys.global_cpu_usage() as f64);
         let initial_cores = sys.cpus().len().max(1);
         let initial_load = load_tracker.update(initial_cpu, initial_cores);
         let initial_snap = build_snapshot(&sys, &disks, &networks, initial_load);
-        let now_ts = Utc::now().timestamp();
+        let now_ts = Timestamp::now().as_second();
         let initial_sample = MetricSample {
             time: now_ts,
             cpu: initial_cpu,
@@ -376,10 +373,12 @@ impl TelemetryService {
             let mut prev_rx = total_net_rx(&networks);
             let mut prev_tx = total_net_tx(&networks);
             let mut prev_linux_disk = read_linux_diskstats();
-            let mut minute_acc = MinuteAccumulator::new(Utc::now().timestamp());
-            let mut last_pruned = Utc::now().timestamp();
+            let mut minute_acc = MinuteAccumulator::new(Timestamp::now().as_second());
+            let mut last_pruned = Timestamp::now().as_second();
 
             let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            let mut previous = std::time::Instant::now();
             interval.tick().await; // consume immediate 0ms tick so first sample is a real 5s window
             loop {
                 interval.tick().await;
@@ -389,10 +388,13 @@ impl TelemetryService {
                 disks.refresh(true);
                 networks.refresh(true);
 
+                let instant = std::time::Instant::now();
+                let elapsed = instant.duration_since(previous).as_secs_f64().max(0.001);
+                previous = instant;
                 let cur_rx = total_net_rx(&networks);
                 let cur_tx = total_net_tx(&networks);
-                let download = round2(cur_rx.saturating_sub(prev_rx) as f64 / SAMPLE_INTERVAL_SECS);
-                let upload = round2(cur_tx.saturating_sub(prev_tx) as f64 / SAMPLE_INTERVAL_SECS);
+                let download = round2(cur_rx.saturating_sub(prev_rx) as f64 / elapsed);
+                let upload = round2(cur_tx.saturating_sub(prev_tx) as f64 / elapsed);
                 prev_rx = cur_rx;
                 prev_tx = cur_tx;
 
@@ -400,14 +402,14 @@ impl TelemetryService {
                     if let (Some(prev), Some(curr)) = (prev_linux_disk, read_linux_diskstats()) {
                         prev_linux_disk = Some(curr);
                         (
-                            round2(curr.0.saturating_sub(prev.0) as f64 / SAMPLE_INTERVAL_SECS),
-                            round2(curr.1.saturating_sub(prev.1) as f64 / SAMPLE_INTERVAL_SECS),
+                            round2(curr.0.saturating_sub(prev.0) as f64 / elapsed),
+                            round2(curr.1.saturating_sub(prev.1) as f64 / elapsed),
                         )
                     } else {
                         let (r_bytes, w_bytes) = total_process_disk_delta(&sys);
                         (
-                            round2(r_bytes as f64 / SAMPLE_INTERVAL_SECS),
-                            round2(w_bytes as f64 / SAMPLE_INTERVAL_SECS),
+                            round2(r_bytes as f64 / elapsed),
+                            round2(w_bytes as f64 / elapsed),
                         )
                     };
 
@@ -415,7 +417,7 @@ impl TelemetryService {
                 let cores = sys.cpus().len().max(1);
                 let load_info = load_tracker.update(cpu_pct, cores);
                 let snap = build_snapshot(&sys, &disks, &networks, load_info);
-                let ts = Utc::now().timestamp();
+                let ts = Timestamp::now().as_second();
 
                 let sample = MetricSample {
                     time: ts,
@@ -430,7 +432,7 @@ impl TelemetryService {
 
                 if let Some(avg_min) = minute_acc.push(&sample) {
                     persist_metric_sample(&db, &avg_min);
-                    if ts - last_pruned >= METRIC_PRUNE_INTERVAL_SECS {
+                    if ts < last_pruned || ts - last_pruned >= METRIC_PRUNE_INTERVAL_SECS {
                         prune_old_metrics(&db, ts);
                         last_pruned = ts;
                     }
@@ -443,6 +445,9 @@ impl TelemetryService {
                     *guard = snap;
                 }
                 if let Ok(mut guard) = samples_ref.write() {
+                    while guard.back().is_some_and(|s| s.time >= sample.time) {
+                        guard.pop_back();
+                    }
                     if guard.len() >= MAX_SAMPLES {
                         guard.pop_front();
                     }
@@ -451,7 +456,7 @@ impl TelemetryService {
             }
         });
 
-        svc
+        Ok(svc)
     }
 
     pub fn container_count(&self) -> usize {
@@ -499,7 +504,7 @@ impl TelemetryService {
     }
 
     pub fn samples_for_range(&self, range: &str) -> Vec<MetricSample> {
-        let now = Utc::now().timestamp();
+        let now = Timestamp::now().as_second();
         // Long ranges use indexed SQL bucket aggregation (<= 240 points) for millisecond loads
         // and persistence across panel restarts; short ranges use crisp 5s in-memory samples.
         let persisted_cfg = match range {
@@ -518,6 +523,9 @@ impl TelemetryService {
                 rows.push(latest.clone());
             }
             if rows.len() >= 2 {
+                if rows.len() > 240 {
+                    rows.drain(..rows.len() - 240);
+                }
                 return rows;
             }
         }
@@ -538,8 +546,10 @@ impl TelemetryService {
         if all.len() <= 240 {
             return all;
         }
-        let step = (all.len() / 240).max(1);
-        all.into_iter().step_by(step).collect()
+        // Include the newest sample even if the interval does not divide evenly.
+        (0..240)
+            .map(|i| all[i * (all.len() - 1) / 239].clone())
+            .collect()
     }
 }
 
@@ -666,12 +676,7 @@ fn total_net_tx(networks: &Networks) -> u64 {
     networks.values().map(|n| n.total_transmitted()).sum()
 }
 
-fn build_snapshot(
-    sys: &System,
-    disks: &Disks,
-    networks: &Networks,
-    load: LoadInfo,
-) -> Snapshot {
+fn build_snapshot(sys: &System, disks: &Disks, networks: &Networks, load: LoadInfo) -> Snapshot {
     let mem_total = sys.total_memory();
     let mem_used = sys.used_memory();
     let mem_avail = sys.available_memory();
@@ -688,10 +693,7 @@ fn build_snapshot(
         .map(|c| c.brand().trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "CPU".to_string());
-    let per_core = cpus
-        .iter()
-        .map(|c| round2(c.cpu_usage() as f64))
-        .collect();
+    let per_core = cpus.iter().map(|c| round2(f64::from(c.usage()))).collect();
 
     let disk_items: Vec<DiskItem> = disks
         .iter()
@@ -717,13 +719,14 @@ fn build_snapshot(
     let net_items: Vec<NetworkInfo> = networks
         .iter()
         .map(|(name, data)| {
+            let name = name.to_string_lossy();
             let addrs: Vec<String> = data
                 .ip_networks()
                 .iter()
                 .map(|ip| ip.addr.to_string())
                 .collect();
             for net in data.ip_networks() {
-                if let Some(tier) = ip_priority(name, net.addr) {
+                if let Some(tier) = ip_priority(&name, net.addr) {
                     let s = net.addr.to_string();
                     if !ranked_ips.iter().any(|(_, existing)| existing == &s) {
                         ranked_ips.push((tier, s));
@@ -731,7 +734,7 @@ fn build_snapshot(
                 }
             }
             NetworkInfo {
-                name: name.clone(),
+                name: name.into_owned(),
                 mac: data.mac_address().to_string(),
                 received: data.total_received(),
                 sent: data.total_transmitted(),
@@ -767,12 +770,12 @@ fn build_snapshot(
 
     Snapshot {
         host: HostInfo {
-            hostname: System::host_name().unwrap_or_else(|| "localhost".into()),
-            platform: System::name().unwrap_or_else(|| std::env::consts::OS.into()),
+            hostname: System::host_name().unwrap_or_else(|_| "localhost".into()),
+            platform: System::name().unwrap_or_else(|_| std::env::consts::OS.into()),
             platform_version: System::os_version().unwrap_or_default(),
             kernel_version: System::kernel_version().unwrap_or_default(),
             kernel_arch: std::env::consts::ARCH.to_string(),
-            uptime: System::uptime(),
+            uptime: System::uptime().unwrap_or_default(),
             procs: sys.processes().len(),
             ips,
         },
@@ -802,7 +805,7 @@ fn build_snapshot(
 
 fn evaluate_alerts(db: &Database, cpu: f64, mem: f64, disk: f64) {
     let values = [("cpu", cpu), ("memory", mem), ("disk", disk)];
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let _ = db.with_conn(|c| {
         for (metric, val) in values {
             let mut stmt = c.prepare("SELECT threshold, enabled FROM alert_rules WHERE metric = ?1")?;
@@ -844,8 +847,8 @@ mod tests {
         let db = Database::open(&dir.join("armilore.db")).unwrap();
 
         let mut acc = MinuteAccumulator::new(1_700_000_040);
-        assert!(acc
-            .push(&MetricSample {
+        assert!(
+            acc.push(&MetricSample {
                 time: 1_700_000_045,
                 cpu: 10.0,
                 memory: 40.0,
@@ -855,9 +858,10 @@ mod tests {
                 read: 10.0,
                 write: 20.0,
             })
-            .is_none());
-        assert!(acc
-            .push(&MetricSample {
+            .is_none()
+        );
+        assert!(
+            acc.push(&MetricSample {
                 time: 1_700_000_050,
                 cpu: 30.0,
                 memory: 50.0,
@@ -867,7 +871,8 @@ mod tests {
                 read: 30.0,
                 write: 40.0,
             })
-            .is_none());
+            .is_none()
+        );
         let flushed = acc
             .push(&MetricSample {
                 time: 1_700_000_105,

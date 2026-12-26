@@ -1,7 +1,7 @@
 //! Tee log writer that mirrors `tracing` events to stdout and daily files under
 //! `<root>/panel/logs/armilore-YYYY-MM-DD.log` once the data layout is initialized.
 
-use chrono::Local;
+use jiff::ZonedDateTime;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -63,7 +63,7 @@ impl Drop for PanelLogWriter {
 
         let dir = slot().read().ok().and_then(|g| g.clone());
         if let Some(dir) = dir {
-            let today = Local::now().format("%Y-%m-%d");
+            let today = ZonedDateTime::now().date();
             let path = dir.join(format!("armilore-{today}.log"));
             if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path) {
                 let _ = file.write_all(&self.buf);

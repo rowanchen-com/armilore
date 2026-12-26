@@ -13,6 +13,7 @@ import mcp from './mcp';
 import settings from './settings';
 import status from './status';
 import enterprise from './enterprise';
+import tuning from './tuning';
 
 export default {
   ...common,
@@ -30,4 +31,5 @@ export default {
   ...settings,
   ...status,
   ...enterprise,
+  ...tuning,
 };

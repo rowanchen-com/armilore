@@ -1,8 +1,10 @@
+import ru from '@/locales/ru';
+import vi from '@/locales/vi';
 import en from '@/locales/en';
 import zhCN from '@/locales/zh-CN';
 import zhTW from '@/locales/zh-TW';
 
-export const LOCALES = ['zh-CN', 'zh-TW', 'en'] as const;
+export const LOCALES = ['zh-CN', 'zh-TW', 'en', 'ru', 'vi'] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = 'zh-CN';
 
@@ -15,6 +17,8 @@ const MESSAGES: Record<Locale, Record<MessageKey, string>> = {
   'zh-CN': zhCN,
   'zh-TW': zhTW,
   en,
+  ru,
+  vi,
 };
 
 /** Language choices. Each label is the language's own name, so it reads the same in every locale. */

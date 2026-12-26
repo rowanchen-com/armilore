@@ -44,7 +44,10 @@ pub fn parse_daemon_json(raw: &str) -> Result<DaemonConfig> {
     Ok(DaemonConfig {
         registry_mirrors: str_list("registry-mirrors"),
         insecure_registries: str_list("insecure-registries"),
-        live_restore: val.get("live-restore").and_then(Value::as_bool).unwrap_or(false),
+        live_restore: val
+            .get("live-restore")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
         ipv6: val.get("ipv6").and_then(Value::as_bool).unwrap_or(false),
         log_driver: val
             .get("log-driver")
@@ -79,7 +82,10 @@ pub fn validate_and_merge_daemon_json(existing_raw: &str, cfg: &DaemonConfig) ->
             .unwrap_or_default()
     };
 
-    ensure!(cfg.registry_mirrors.len() <= 16, "too many registry mirrors");
+    ensure!(
+        cfg.registry_mirrors.len() <= 16,
+        "too many registry mirrors"
+    );
     let mut mirrors = Vec::new();
     for m in &cfg.registry_mirrors {
         let s = m.trim();
@@ -140,9 +146,7 @@ pub fn validate_and_merge_daemon_json(existing_raw: &str, cfg: &DaemonConfig) ->
             ensure!(
                 !max_size.is_empty()
                     && max_size.len() <= 16
-                    && max_size
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric()),
+                    && max_size.bytes().all(|b| b.is_ascii_alphanumeric()),
                 "invalid log max-size"
             );
             ensure!(
@@ -166,7 +170,9 @@ pub fn validate_and_merge_daemon_json(existing_raw: &str, cfg: &DaemonConfig) ->
             data_root.starts_with('/')
                 && !data_root.contains("..")
                 && data_root.len() <= 256
-                && !data_root.chars().any(|c| c.is_control() || c.is_whitespace()),
+                && !data_root
+                    .chars()
+                    .any(|c| c.is_control() || c.is_whitespace()),
             "invalid data-root path"
         );
         obj.insert("data-root".into(), Value::String(data_root.to_string()));

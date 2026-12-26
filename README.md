@@ -90,7 +90,7 @@ The following is the intended product surface. **None of it should be read as im
 ### Prerequisites
 
 - Linux is required to exercise full-host features. Windows can run the dev server for UI/API work with reduced host access.
-- Rust 1.89 or newer (the minimum the locked dependencies need, declared as `rust-version`), Node.js and pnpm (`web/package.json` names the pnpm version).
+- Rust 1.95 or newer, Node.js 26 LTS and pnpm 12 (`web/package.json` names the pnpm version).
 
 ### Build and run (dev mode)
 
@@ -175,4 +175,4 @@ armilore/
 
 [MIT License](LICENSE) · Copyright © 2026 Rowan Chen.
 
-The application catalog is maintained separately in [armilore-appstore](https://github.com/rowanchen-com/armilore-appstore).
+[armilore-appstore](https://github.com/rowanchen-com/armilore-appstore) supplies manifests, build recipes and lifecycle scripts. Nginx and PHP default to a local source build. [armilore-packages](https://github.com/rowanchen-com/armilore-packages) provides optional prebuilt releases. Database installation uses source builds, preferred prebuilt releases or upstream archives according to the engine.

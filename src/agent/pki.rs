@@ -25,7 +25,10 @@ pub fn generate_node_mtls_bundle(node_name: &str, host: &str) -> Result<NodeMtls
     ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
     ca_params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
     let mut ca_dn = DistinguishedName::new();
-    ca_dn.push(DnType::CommonName, format!("Armilore Agent CA ({node_name})"));
+    ca_dn.push(
+        DnType::CommonName,
+        format!("Armilore Agent CA ({node_name})"),
+    );
     ca_params.distinguished_name = ca_dn;
     let ca_key = KeyPair::generate()?;
     let ca_cert = ca_params.self_signed(&ca_key)?;
@@ -48,7 +51,9 @@ pub fn generate_node_mtls_bundle(node_name: &str, host: &str) -> Result<NodeMtls
         sans.push(SanType::DnsName(dns));
     }
     if let Ok(lo) = IpAddr::from_str("127.0.0.1")
-        && !sans.iter().any(|s| matches!(s, SanType::IpAddress(a) if *a == lo))
+        && !sans
+            .iter()
+            .any(|s| matches!(s, SanType::IpAddress(a) if *a == lo))
     {
         sans.push(SanType::IpAddress(lo));
     }

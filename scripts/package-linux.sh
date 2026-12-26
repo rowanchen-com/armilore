@@ -34,7 +34,7 @@ pnpm --dir "${ROOT_DIR}/web" build
 
 echo "[2/4] Building Rust release binary (linux/${ARCH})..."
 touch "${ROOT_DIR}/src/http/spa.rs"
-(cd "${ROOT_DIR}" && cargo build --release)
+(cd "${ROOT_DIR}" && cargo build --locked --release)
 
 BIN_PATH="${ROOT_DIR}/target/release/armilore"
 if [[ ! -x "${BIN_PATH}" ]]; then

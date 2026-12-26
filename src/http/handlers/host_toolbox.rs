@@ -4,7 +4,7 @@
 use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
 use crate::http::extract::{AdminUser, client_ip};
 use crate::state::AppState;
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
@@ -370,6 +370,42 @@ async fn swap_command(bin: &str, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
+async fn reload_mount_units() -> Result<()> {
+    if FsPath::new("/run/systemd/system").is_dir() {
+        checked_host("systemctl", &["daemon-reload"]).await?;
+    }
+    Ok(())
+}
+
+async fn allocate_swap(path: &str, size: u32) -> Result<()> {
+    // Some filesystems do not implement fallocate. Write real blocks on those hosts.
+    if matches!(
+        run_host("fallocate", &["-l", &format!("{size}M"), path]).await,
+        Ok((true, _))
+    ) {
+        return Ok(());
+    }
+    let path = path.to_string();
+    tokio::task::spawn_blocking(move || -> Result<()> {
+        use std::io::Write;
+        let mut options = fs::OpenOptions::new();
+        options.write(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.custom_flags(libc::O_NOFOLLOW);
+        }
+        let mut file = options.open(path)?;
+        let block = vec![0u8; 1024 * 1024];
+        for _ in 0..size {
+            file.write_all(&block)?;
+        }
+        file.sync_all()?;
+        Ok(())
+    })
+    .await?
+}
+
 async fn replace_swap(size: u32) -> Result<()> {
     let path = FsPath::new("/swapfile");
     let fstab = FsPath::new("/etc/fstab");
@@ -378,6 +414,7 @@ async fn replace_swap(size: u32) -> Result<()> {
     let active = fs::read_to_string("/proc/swaps")?
         .lines()
         .any(|line| line.split_whitespace().next() == Some("/swapfile"));
+    ensure!(!path.is_symlink(), "unexpected swap path");
     let exists = path.try_exists()?;
     if exists {
         ensure!(path.symlink_metadata()?.is_file(), "unexpected swap path");
@@ -397,6 +434,8 @@ async fn replace_swap(size: u32) -> Result<()> {
     let mut moved = false;
     let mut installed = false;
     let mut stopped = false;
+    let updated = update_fstab_swap_entry(&raw, size > 0);
+    let mut wrote = false;
     let result = async {
         if size > 0 {
             let mut opts = fs::OpenOptions::new();
@@ -408,9 +447,13 @@ async fn replace_swap(size: u32) -> Result<()> {
             }
             opts.open(&temp)?;
             staged = true;
-            swap_command("fallocate", &["-l", &format!("{size}M"), &temp]).await?;
+            allocate_swap(&temp, size).await?;
             swap_command("mkswap", &[&temp]).await?;
         }
+        ensure!(
+            fs::read_to_string(fstab)? == raw,
+            "fstab changed during allocation"
+        );
         if active {
             swap_command("swapoff", &["/swapfile"]).await?;
             stopped = true;
@@ -425,7 +468,13 @@ async fn replace_swap(size: u32) -> Result<()> {
             installed = true;
             swap_command("swapon", &["/swapfile"]).await?;
         }
-        crate::ops::write_atomic(fstab, update_fstab_swap_entry(&raw, size > 0).as_bytes())
+        ensure!(
+            fs::read_to_string(fstab)? == raw,
+            "fstab changed during swap update"
+        );
+        crate::ops::write_atomic(fstab, updated.as_bytes())?;
+        wrote = true;
+        reload_mount_units().await
     }
     .await;
     if let Err(e) = result {
@@ -448,6 +497,14 @@ async fn replace_swap(size: u32) -> Result<()> {
             if stopped {
                 swap_command("swapon", &["/swapfile"]).await?;
             }
+            if wrote {
+                ensure!(
+                    fs::read_to_string(fstab)? == updated,
+                    "fstab changed during rollback"
+                );
+                crate::ops::write_atomic(fstab, raw.as_bytes())?;
+                reload_mount_units().await?;
+            }
             Ok::<_, anyhow::Error>(())
         }
         .await;
@@ -467,7 +524,8 @@ fn update_fstab_swap_entry(raw: &str, enable: bool) -> String {
         .lines()
         .filter(|l| {
             let trimmed = l.trim();
-            !(trimmed.starts_with("/swapfile ") || trimmed.starts_with("/swapfile\t"))
+            let mut words = trimmed.split_whitespace();
+            !(words.next() == Some("/swapfile") && words.nth(1) == Some("swap"))
         })
         .map(str::to_string)
         .collect();
@@ -496,18 +554,23 @@ pub struct FstabRecord {
 }
 
 fn is_protected_mount(mount_point: &str) -> bool {
-    matches!(
-        mount_point.trim(),
-        "/" | "/boot" | "/boot/efi" | "/usr" | "/var" | "/etc"
-    )
+    let path = FsPath::new(mount_point.trim());
+    path == FsPath::new("/")
+        || ["/boot", "/usr", "/etc", "/proc", "/sys", "/dev"]
+            .iter()
+            .any(|root| path.starts_with(root))
+        || path == FsPath::new("/var")
 }
 
 fn validate_fstab_token(raw: &str, label: &str) -> Result<String> {
     let val = raw.trim();
     ensure!(
         !val.is_empty()
+            && !val.starts_with('-')
             && val.len() <= 256
-            && !val.chars().any(|c| c.is_whitespace() || c.is_control() || c == '#'),
+            && !val
+                .chars()
+                .any(|c| c.is_whitespace() || c.is_control() || c == '#'),
         "invalid fstab {label}"
     );
     Ok(val.to_string())
@@ -519,13 +582,16 @@ fn normalize_mount_point(fs_type: &str, raw: &str) -> Result<String> {
     }
     let val = validate_fstab_token(raw, "mount_point")?;
     ensure!(val.starts_with('/'), "mount_point must be an absolute path");
-    ensure!(!val.contains(".."), "mount_point cannot contain '..'");
-    let cleaned = if val.len() > 1 {
-        val.trim_end_matches('/').to_string()
-    } else {
-        val
-    };
-    Ok(cleaned)
+    ensure!(
+        !val.contains('\\') && !val.split('/').any(|p| matches!(p, "." | "..")),
+        "invalid mount point"
+    );
+    let cleaned = FsPath::new(&val).components().collect::<PathBuf>();
+    ensure!(
+        !cleaned.ancestors().any(|p| p.is_symlink()),
+        "mount point contains a symbolic link"
+    );
+    Ok(cleaned.display().to_string())
 }
 
 fn parse_fstab_entries(raw: &str) -> Vec<FstabRecord> {
@@ -584,9 +650,7 @@ fn edit_fstab_content(
         }
         out.push(line.to_string());
     }
-    if !replaced
-        && let Some(rec) = replacement
-    {
+    if !replaced && let Some(rec) = replacement {
         out.push(format_fstab_line(rec));
     }
     if out.is_empty() {
@@ -636,14 +700,17 @@ async fn run_host_timeout(bin: &str, args: &[&str], secs: u64) -> Result<(bool, 
 }
 
 pub async fn list_fstab(State(state): State<AppState>, _: AdminUser) -> ApiResult {
+    let mut revision = String::new();
     let entries = if state.full_host_access {
-        let raw = fs::read_to_string("/etc/fstab").unwrap_or_default();
+        let raw =
+            fs::read_to_string("/etc/fstab").map_err(|e| ApiError::internal(e.to_string()))?;
+        revision = crate::auth::sha256_hex(&raw);
         let mounted_set = read_mounted_targets();
         parse_fstab_entries(&raw)
             .into_iter()
             .map(|rec| {
                 let is_mounted = if rec.fs_type == "swap" {
-                    mounted_set.contains(&rec.device)
+                    mount_identity(&rec).is_ok_and(|key| mounted_set.contains(&key))
                 } else {
                     mounted_set.contains(&rec.mount_point)
                 };
@@ -664,12 +731,14 @@ pub async fn list_fstab(State(state): State<AppState>, _: AdminUser) -> ApiResul
     };
     ok_value(json!({
         "editable": state.full_host_access,
+        "revision":revision,
         "entries": entries,
     }))
 }
 
 #[derive(Deserialize)]
 pub struct SaveFstabRequest {
+    revision: String,
     #[serde(default)]
     old_device: Option<String>,
     #[serde(default)]
@@ -685,161 +754,367 @@ pub struct SaveFstabRequest {
     pass: String,
 }
 
+fn mount_identity(entry: &FstabRecord) -> Result<String> {
+    if entry.fs_type != "swap" {
+        return normalize_mount_point(&entry.fs_type, &entry.mount_point);
+    }
+    let raw = validate_fstab_token(&entry.device, "swap device")?;
+    let path = if raw.starts_with('/') {
+        PathBuf::from(raw)
+    } else {
+        let (tag, id) = raw
+            .split_once('=')
+            .context("use a swap path or disk identifier")?;
+        ensure!(
+            !id.contains('/') && !matches!(id, "" | "." | ".."),
+            "invalid swap identifier"
+        );
+        let folder = match tag {
+            "UUID" => "by-uuid",
+            "LABEL" => "by-label",
+            "PARTUUID" => "by-partuuid",
+            "PARTLABEL" => "by-partlabel",
+            _ => bail!("unsupported swap identifier"),
+        };
+        FsPath::new("/dev/disk").join(folder).join(id)
+    };
+    ensure!(
+        !path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir)),
+        "invalid swap path"
+    );
+    Ok(path.canonicalize().unwrap_or(path).display().to_string())
+}
+
+fn active_entry(entry: &FstabRecord) -> Result<bool> {
+    let key = mount_identity(entry)?;
+    let swap = entry.fs_type == "swap";
+    let contents = fs::read_to_string(if swap { "/proc/swaps" } else { "/proc/mounts" })?;
+    Ok(contents
+        .lines()
+        .any(|line| line.split_whitespace().nth(if swap { 0 } else { 1 }) == Some(key.as_str())))
+}
+
+async fn deactivate_entry(entry: &FstabRecord) -> Result<()> {
+    if !active_entry(entry)? {
+        return Ok(());
+    }
+    let key = mount_identity(entry)?;
+    if entry.fs_type != "swap" {
+        let (matches, _) = run_host(
+            "findmnt",
+            &["--source", &entry.device, "--mountpoint", &key],
+        )
+        .await?;
+        ensure!(matches, "mounted device differs from fstab at {key}");
+    }
+    let tool = if entry.fs_type == "swap" {
+        "swapoff"
+    } else {
+        "umount"
+    };
+    let (ok, out) = run_host_timeout(tool, &["--", &key], 60).await?;
+    ensure!(ok && !active_entry(entry)?, "{tool} {key}: {out}");
+    Ok(())
+}
+
+async fn activate_entry(entry: &FstabRecord) -> Result<()> {
+    let key = mount_identity(entry)?;
+    let (ok, out) = if entry.fs_type == "swap" {
+        let opts = entry
+            .options
+            .split(',')
+            .filter(|o| *o == "discard" || o.starts_with("discard=") || o.starts_with("pri="))
+            .collect::<Vec<_>>()
+            .join(",");
+        if opts.is_empty() {
+            run_host_timeout("swapon", &["--", &key], 60).await?
+        } else {
+            run_host_timeout("swapon", &["-o", &opts, "--", &key], 60).await?
+        }
+    } else {
+        fs::create_dir_all(&key)?;
+        run_host_timeout("mount", &["--", &key], 60).await?
+    };
+    ensure!(
+        ok && active_entry(entry)?,
+        "could not activate {key}: {out}"
+    );
+    Ok(())
+}
+
+async fn apply_fstab(
+    original: &str,
+    updated: &str,
+    old: Option<&FstabRecord>,
+    next: Option<&FstabRecord>,
+    unmount: bool,
+) -> Result<()> {
+    let path = FsPath::new("/etc/fstab");
+    let was_active = old.map(active_entry).transpose()?.unwrap_or(false);
+    let mut should_remount = false;
+    if let Some(new) = next
+        && active_entry(new)?
+    {
+        let prior = old
+            .filter(|_| was_active)
+            .context("target already in use by another mount")?;
+        ensure!(
+            mount_identity(prior)? == mount_identity(new)?,
+            "target is already active"
+        );
+        should_remount =
+            new.fs_type != "swap" && prior.device == new.device && prior.fs_type == new.fs_type;
+        if should_remount {
+            ensure!(
+                run_host(
+                    "findmnt",
+                    &["--source", &new.device, "--mountpoint", &new.mount_point]
+                )
+                .await?
+                .0,
+                "mount source changed"
+            );
+        }
+    }
+    ensure!(
+        fs::read_to_string(path)? == original,
+        "fstab changed before save"
+    );
+    if original == updated {
+        return Ok(());
+    }
+    let mut wrote = false;
+    let mut activated = false;
+    let mut remount_attempted = false;
+    let result: Result<()> = async {
+        if was_active
+            && unmount
+            && !should_remount
+            && let Some(entry) = old
+        {
+            deactivate_entry(entry).await?;
+        }
+        ensure!(
+            fs::read_to_string(path)? == original,
+            "fstab changed during update"
+        );
+        crate::ops::write_atomic(path, updated.as_bytes())?;
+        wrote = true;
+        reload_mount_units().await?;
+        if let Some(entry) = next {
+            if should_remount {
+                remount_attempted = true;
+                let (ok, out) =
+                    run_host_timeout("mount", &["-o", "remount", "--", &entry.mount_point], 60)
+                        .await?;
+                ensure!(ok && active_entry(entry)?, "remount failed: {out}");
+            } else if !entry.options.split(',').any(|o| o == "noauto") {
+                ensure!(!active_entry(entry)?, "target was activated externally");
+                activated = true;
+                activate_entry(entry).await?;
+            }
+        }
+        Ok(())
+    }
+    .await;
+    if let Err(cause) = result {
+        let mut failures = Vec::new();
+        if activated
+            && let Some(entry) = next
+            && let Err(e) = deactivate_entry(entry).await
+        {
+            failures.push(e.to_string());
+        }
+        if wrote {
+            if !fs::read_to_string(path).is_ok_and(|s| s == updated) {
+                failures.push("fstab was modified externally".into());
+            } else if let Err(e) = crate::ops::write_atomic(path, original.as_bytes()) {
+                failures.push(e.to_string());
+            } else if let Err(e) = reload_mount_units().await {
+                failures.push(format!("systemd reload failed: {e}"));
+            }
+        }
+        if was_active
+            && let Some(entry) = old
+            && failures.is_empty()
+        {
+            if remount_attempted {
+                if !matches!(
+                    run_host_timeout("mount", &["-o", "remount", "--", &entry.mount_point], 60)
+                        .await,
+                    Ok((true, _))
+                ) {
+                    failures.push("previous mount options could not be restored".into());
+                }
+            } else if !active_entry(entry)?
+                && let Err(e) = activate_entry(entry).await
+            {
+                failures.push(e.to_string());
+            }
+        }
+        if !failures.is_empty() {
+            bail!("{cause}; rollback incomplete: {}", failures.join(", "));
+        }
+        return Err(cause);
+    }
+    Ok(())
+}
+
 pub async fn save_fstab(
     State(state): State<AppState>,
     AdminUser(user): AdminUser,
     headers: HeaderMap,
     Json(req): Json<SaveFstabRequest>,
 ) -> ApiResult {
-    if !state.full_host_access {
-        return Err(ApiError::forbidden("fstab management requires Linux host access"));
-    }
-    let ip = client_ip(&headers);
-    let target_label = req.mount_point.trim().to_string();
-    let res = crate::ops::run_audited(
-        &state.db,
-        "system",
-        "system",
-        "save_fstab",
-        &target_label,
-        &user.username,
-        &ip,
-        || async {
-            let device = validate_fstab_token(&req.device, "device")?;
-            let fs_type = validate_fstab_token(&req.fs_type, "fs_type")?;
-            let mount_point = normalize_mount_point(&fs_type, &req.mount_point)?;
-            let options = if req.options.trim().is_empty() {
-                "defaults".to_string()
-            } else {
-                validate_fstab_token(&req.options, "options")?
-            };
-            let dump = if req.dump.trim().is_empty() {
-                "0".to_string()
-            } else {
-                let d = req.dump.trim();
-                ensure!(matches!(d, "0" | "1"), "dump must be 0 or 1");
-                d.to_string()
-            };
-            let pass = if req.pass.trim().is_empty() {
-                if fs_type.starts_with("ext") {
-                    "2".to_string()
+    crate::http::handlers::finish_change(async move {
+        if !state.full_host_access {
+            return Err(ApiError::forbidden(
+                "fstab management requires Linux host access",
+            ));
+        }
+        let ip = client_ip(&headers);
+        let target_label = req.mount_point.trim().to_string();
+        let res = crate::ops::run_audited(
+            &state.db,
+            "system",
+            "system",
+            "save_fstab",
+            &target_label,
+            &user.username,
+            &ip,
+            || async {
+                let device = validate_fstab_token(&req.device, "device")?;
+                let fs_type = validate_fstab_token(&req.fs_type, "fs_type")?;
+                ensure!(
+                    fs_type
+                        .bytes()
+                        .all(|v| v.is_ascii_alphanumeric() || b"._-".contains(&v)),
+                    "invalid filesystem type"
+                );
+                let mount_point = normalize_mount_point(&fs_type, &req.mount_point)?;
+                let options = if req.options.trim().is_empty() {
+                    "defaults".to_string()
                 } else {
+                    validate_fstab_token(&req.options, "options")?
+                };
+                let dump = if req.dump.trim().is_empty() {
                     "0".to_string()
-                }
-            } else {
-                let p = req.pass.trim();
-                ensure!(matches!(p, "0" | "1" | "2"), "pass must be 0, 1, or 2");
-                p.to_string()
-            };
+                } else {
+                    let d = req.dump.trim();
+                    ensure!(matches!(d, "0" | "1"), "dump must be 0 or 1");
+                    d.to_string()
+                };
+                let pass = if req.pass.trim().is_empty() {
+                    if fs_type.starts_with("ext") {
+                        "2".to_string()
+                    } else {
+                        "0".to_string()
+                    }
+                } else {
+                    let p = req.pass.trim();
+                    ensure!(matches!(p, "0" | "1" | "2"), "pass must be 0, 1, or 2");
+                    p.to_string()
+                };
 
-            let old_key = match (req.old_device.as_deref(), req.old_mount_point.as_deref()) {
-                (Some(d), Some(m)) if !d.trim().is_empty() && !m.trim().is_empty() => {
-                    Some((d.trim().to_string(), m.trim().to_string()))
-                }
-                _ => None,
-            };
-            if let Some((_, ref old_mp)) = old_key {
-                ensure!(
-                    !is_protected_mount(old_mp),
-                    "refusing to modify protected system mount point: {old_mp}"
-                );
-            }
-            ensure!(
-                !is_protected_mount(&mount_point),
-                "refusing to modify protected system mount point: {mount_point}"
-            );
-
-            let fstab = FsPath::new("/etc/fstab");
-            ensure!(fstab.symlink_metadata()?.is_file(), "invalid /etc/fstab");
-            let original = fs::read_to_string(fstab)?;
-            let existing = parse_fstab_entries(&original);
-            if fs_type != "swap" {
-                let duplicate = existing.iter().any(|item| {
-                    let is_same_old = old_key
-                        .as_ref()
-                        .is_some_and(|(d, m)| item.device == *d && item.mount_point == *m);
-                    !is_same_old && item.mount_point == mount_point
-                });
-                ensure!(
-                    !duplicate,
-                    "mount point {mount_point} already exists in /etc/fstab"
-                );
-            }
-
-            let new_rec = FstabRecord {
-                device: device.clone(),
-                mount_point: mount_point.clone(),
-                fs_type: fs_type.clone(),
-                options: options.clone(),
-                dump,
-                pass,
-            };
-            let was_mounted_old = old_key.as_ref().is_some_and(|(_, old_mp)| {
-                old_mp != "none" && read_mounted_targets().contains(old_mp)
-            });
-
-            let updated = edit_fstab_content(
-                &original,
-                old_key.as_ref().map(|(d, m)| (d.as_str(), m.as_str())),
-                Some(&new_rec),
-            );
-            crate::ops::write_atomic(fstab, updated.as_bytes())?;
-
-            let apply_res: Result<()> = async {
                 if fs_type == "swap" {
-                    let (ok, out) = run_host_timeout("swapon", &["-a"], 30).await?;
-                    ensure!(ok, "swapon -a failed: {out}");
-                    return Ok(());
+                    ensure!(
+                        dump == "0" && pass == "0",
+                        "swap requires dump=0 and pass=0"
+                    );
                 }
-                let (same_mounted, _) = run_host(
-                    "findmnt",
-                    &["-t", &fs_type, "--source", &device, "--mountpoint", &mount_point],
-                )
-                .await
-                .unwrap_or((false, String::new()));
-                if same_mounted {
-                    let (ok, out) =
-                        run_host_timeout("mount", &["-o", "remount", &mount_point], 60).await?;
-                    ensure!(ok, "remount failed: {out}");
-                    return Ok(());
+                let old_key = match (req.old_device.as_deref(), req.old_mount_point.as_deref()) {
+                    (Some(d), Some(m)) if !d.trim().is_empty() && !m.trim().is_empty() => {
+                        Some((d.trim().to_string(), m.trim().to_string()))
+                    }
+                    _ => None,
+                };
+                if let Some((_, ref old_mp)) = old_key {
+                    ensure!(
+                        !is_protected_mount(old_mp),
+                        "refusing to modify protected system mount point: {old_mp}"
+                    );
                 }
-                if was_mounted_old
-                    && let Some((_, ref old_mp)) = old_key
-                {
-                    let (ok, out) = run_host_timeout("umount", &[old_mp], 30).await?;
-                    ensure!(ok, "umount {old_mp} failed: {out}");
-                }
-                if options.split(',').any(|o| o.trim() == "noauto") {
-                    return Ok(());
-                }
-                fs::create_dir_all(&mount_point)?;
-                let (ok, out) = run_host_timeout("mount", &[&mount_point], 60).await?;
-                ensure!(ok, "mount {mount_point} failed: {out}");
-                Ok(())
-            }
-            .await;
+                ensure!(
+                    !is_protected_mount(&mount_point),
+                    "refusing to modify protected system mount point: {mount_point}"
+                );
 
-            if let Err(err) = apply_res {
-                let _ = crate::ops::write_atomic(fstab, original.as_bytes());
-                if was_mounted_old
-                    && let Some((_, ref old_mp)) = old_key
-                    && !read_mounted_targets().contains(old_mp)
-                {
-                    let _ = run_host_timeout("mount", &[old_mp], 30).await;
+                let fstab = FsPath::new("/etc/fstab");
+                ensure!(fstab.symlink_metadata()?.is_file(), "invalid /etc/fstab");
+                let original = fs::read_to_string(fstab)?;
+                let existing = parse_fstab_entries(&original);
+                ensure!(
+                    crate::auth::sha256_hex(&original) == req.revision,
+                    "fstab has changed; refresh before saving"
+                );
+                let old = if let Some((d, m)) = &old_key {
+                    let mut matches = existing
+                        .iter()
+                        .filter(|e| e.device == *d && e.mount_point == *m);
+                    let row = matches.next().context("original entry no longer exists")?;
+                    ensure!(matches.next().is_none(), "ambiguous duplicate entries");
+                    Some(row)
+                } else {
+                    None
+                };
+                ensure!(
+                    old.is_some() || (req.old_device.is_none() && req.old_mount_point.is_none()),
+                    "incomplete mount identity"
+                );
+                if fs_type != "swap" {
+                    let duplicate = existing.iter().any(|item| {
+                        let is_same_old = old_key
+                            .as_ref()
+                            .is_some_and(|(d, m)| item.device == *d && item.mount_point == *m);
+                        !is_same_old && FsPath::new(&item.mount_point) == FsPath::new(&mount_point)
+                    });
+                    ensure!(
+                        !duplicate,
+                        "mount point {mount_point} already exists in /etc/fstab"
+                    );
                 }
-                bail!("{err} (reverted /etc/fstab)");
-            }
 
-            Ok(json!({ "saved": true, "entry": new_rec }))
-        },
-    )
+                let new_rec = FstabRecord {
+                    device: device.clone(),
+                    mount_point: mount_point.clone(),
+                    fs_type: fs_type.clone(),
+                    options: options.clone(),
+                    dump,
+                    pass,
+                };
+                if fs_type == "swap" {
+                    let key = mount_identity(&new_rec)?;
+                    for item in existing
+                        .iter()
+                        .filter(|item| item.fs_type == "swap" && Some(*item) != old)
+                    {
+                        ensure!(
+                            mount_identity(item)? != key,
+                            "swap device already configured"
+                        );
+                    }
+                }
+                let updated = edit_fstab_content(
+                    &original,
+                    old_key.as_ref().map(|(d, m)| (d.as_str(), m.as_str())),
+                    Some(&new_rec),
+                );
+                apply_fstab(&original, &updated, old, Some(&new_rec), true).await?;
+                Ok(json!({ "saved": true, "entry": new_rec }))
+            },
+        )
+        .await
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+        ok_value(res)
+    })
     .await
-    .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    ok_value(res)
 }
 
 #[derive(Deserialize)]
 pub struct DeleteFstabRequest {
+    revision: String,
     device: String,
     mount_point: String,
     #[serde(default)]
@@ -852,51 +1127,52 @@ pub async fn delete_fstab(
     headers: HeaderMap,
     Json(req): Json<DeleteFstabRequest>,
 ) -> ApiResult {
-    if !state.full_host_access {
-        return Err(ApiError::forbidden("fstab management requires Linux host access"));
-    }
-    let ip = client_ip(&headers);
-    let label = req.mount_point.trim().to_string();
-    let res = crate::ops::run_audited(
-        &state.db,
-        "system",
-        "system",
-        "delete_fstab",
-        &label,
-        &user.username,
-        &ip,
-        || async {
-            let device = validate_fstab_token(&req.device, "device")?;
-            let mount_point = validate_fstab_token(&req.mount_point, "mount_point")?;
-            ensure!(
-                !is_protected_mount(&mount_point),
-                "refusing to delete protected system mount point: {mount_point}"
-            );
-            let fstab = FsPath::new("/etc/fstab");
-            ensure!(fstab.symlink_metadata()?.is_file(), "invalid /etc/fstab");
-            let original = fs::read_to_string(fstab)?;
-            let existing = parse_fstab_entries(&original);
-            let entry = existing
-                .into_iter()
-                .find(|e| e.device == device && e.mount_point == mount_point)
-                .ok_or_else(|| anyhow::anyhow!("fstab entry not found"))?;
-
-            if req.unmount {
-                if entry.fs_type == "swap" {
-                    let _ = run_host_timeout("swapoff", &[&entry.device], 30).await;
-                } else if read_mounted_targets().contains(&entry.mount_point) {
-                    let (ok, out) = run_host_timeout("umount", &[&entry.mount_point], 30).await?;
-                    ensure!(ok, "umount {} failed: {out}", entry.mount_point);
-                }
-            }
-            let updated = edit_fstab_content(&original, Some((&device, &mount_point)), None);
-            crate::ops::write_atomic(fstab, updated.as_bytes())?;
-            Ok(json!({ "deleted": true }))
-        },
-    )
+    crate::http::handlers::finish_change(async move {
+        if !state.full_host_access {
+            return Err(ApiError::forbidden(
+                "fstab management requires Linux host access",
+            ));
+        }
+        let ip = client_ip(&headers);
+        let label = req.mount_point.trim().to_string();
+        let res = crate::ops::run_audited(
+            &state.db,
+            "system",
+            "system",
+            "delete_fstab",
+            &label,
+            &user.username,
+            &ip,
+            || async {
+                let device = validate_fstab_token(&req.device, "device")?;
+                let mount_point = validate_fstab_token(&req.mount_point, "mount_point")?;
+                ensure!(
+                    !is_protected_mount(&mount_point),
+                    "refusing to delete protected system mount point: {mount_point}"
+                );
+                let fstab = FsPath::new("/etc/fstab");
+                ensure!(fstab.symlink_metadata()?.is_file(), "invalid /etc/fstab");
+                let original = fs::read_to_string(fstab)?;
+                let existing = parse_fstab_entries(&original);
+                ensure!(
+                    crate::auth::sha256_hex(&original) == req.revision,
+                    "fstab changed; refresh before deletion"
+                );
+                let mut rows = existing
+                    .iter()
+                    .filter(|e| e.device == device && e.mount_point == mount_point);
+                let entry = rows.next().context("fstab entry not found")?;
+                ensure!(rows.next().is_none(), "ambiguous duplicate entries");
+                let updated = edit_fstab_content(&original, Some((&device, &mount_point)), None);
+                apply_fstab(&original, &updated, Some(entry), None, req.unmount).await?;
+                Ok(json!({ "deleted": true }))
+            },
+        )
+        .await
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+        ok_value(res)
+    })
     .await
-    .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    ok_value(res)
 }
 
 // ---------------------------------------------------------------------------
@@ -930,7 +1206,8 @@ fn parse_zoneinfo_path(path: &str) -> Option<String> {
 /// (standard on Debian 13, OpenCloudOS 9, Alibaba Cloud Linux 3, Rocky/Alma 9) and falls
 /// back to legacy `/etc/timezone` (Debian 11/12, Ubuntu).
 fn read_host_timezone() -> String {
-    if let Ok(link) = fs::canonicalize("/etc/localtime").or_else(|_| fs::read_link("/etc/localtime"))
+    if let Ok(link) =
+        fs::canonicalize("/etc/localtime").or_else(|_| fs::read_link("/etc/localtime"))
         && let Some(tz) = parse_zoneinfo_path(&link.to_string_lossy())
     {
         return tz;
@@ -939,6 +1216,68 @@ fn read_host_timezone() -> String {
         .unwrap_or_default()
         .trim()
         .to_string()
+}
+
+async fn checked_host(bin: &str, args: &[&str]) -> Result<()> {
+    let (ok, out) = run_host(bin, args).await?;
+    ensure!(ok, "{bin} {}: {out}", args[0]);
+    Ok(())
+}
+
+pub async fn sync_host_time(
+    State(state): State<AppState>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+) -> ApiResult {
+    crate::http::handlers::finish_change(async move {
+        if !state.full_host_access {
+            return Err(ApiError::forbidden("Time sync requires Linux host access"));
+        }
+        let ip = client_ip(&headers);
+        crate::ops::run_audited(
+            &state.db,
+            "system",
+            "system",
+            "sync_time",
+            "host",
+            &user.username,
+            &ip,
+            sync_network_clock,
+        )
+        .await
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+        ok_value(
+            json!({"unix": jiff::Timestamp::now().as_second(), "timezone":read_host_timezone()}),
+        )
+    })
+    .await
+}
+
+// Let the host clock service operate on absolute time, independent of the panel timezone.
+async fn sync_network_clock() -> Result<()> {
+    if matches!(run_host("chronyc", &["tracking"]).await, Ok((true, _))) {
+        checked_host("chronyc", &["makestep"]).await?;
+        checked_host("chronyc", &["waitsync", "8", "0.5", "0", "1"]).await?;
+        return Ok(());
+    }
+    let (ok, enabled) = run_host("timedatectl", &["show", "--property=NTP", "--value"]).await?;
+    ensure!(ok, "timedatectl: {enabled}");
+    if enabled.trim() != "yes" {
+        checked_host("timedatectl", &["set-ntp", "true"]).await?;
+    }
+    for _ in 0..10 {
+        let (ok, out) = run_host(
+            "timedatectl",
+            &["show", "--property=NTPSynchronized", "--value"],
+        )
+        .await?;
+        ensure!(ok, "timedatectl: {out}");
+        if out.trim() == "yes" {
+            return Ok(());
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    bail!("NTP is enabled but synchronization has not been confirmed. Check the host time service.")
 }
 
 pub async fn get_host_toolbox(State(state): State<AppState>, _: AdminUser) -> ApiResult {
@@ -1165,7 +1504,11 @@ pub async fn list_daemons(State(state): State<AppState>, _: AdminUser) -> ApiRes
             else {
                 continue;
             };
-            let raw = fs::read_to_string(entry.path()).unwrap_or_default();
+            if !entry.file_type().is_ok_and(|t| t.is_file()) || valid_daemon_name(rest).is_err() {
+                continue;
+            }
+            let raw =
+                fs::read_to_string(entry.path()).map_err(|e| ApiError::internal(e.to_string()))?;
             let extract = |k: &str| {
                 raw.lines()
                     .find_map(|l| l.strip_prefix(k))
@@ -1184,8 +1527,16 @@ pub async fn list_daemons(State(state): State<AppState>, _: AdminUser) -> ApiRes
             items.push(json!({
                 "name": rest,
                 "unit": fname,
+                "revision":crate::auth::sha256_hex(&raw),
                 "description": extract("Description="),
                 "exec_start": extract("ExecStart="),
+                "memory_limit_mb": ["MemoryMax=","MemoryLimit="].iter().find_map(|key|{
+                    let v=extract(key);
+                    if let Some(m)=v.strip_suffix('M'){m.parse::<u64>().ok()}
+                    else if let Some(g)=v.strip_suffix('G'){g.parse::<u64>().ok()?.checked_mul(1024)}
+                    else {v.parse::<u64>().ok().map(|b|b.div_ceil(1048576))}
+                }),
+                "restart_max": extract("StartLimitBurst=").parse::<u32>().ok(),
                 "working_dir": extract("WorkingDirectory="),
                 "user": extract("User="),
                 "status": status
@@ -1222,6 +1573,13 @@ fn render_daemon_unit(
     memory_limit_mb: Option<u64>,
     restart_max: Option<u32>,
 ) -> String {
+    let (unit_extra, svc_extra) = daemon_limit_lines(memory_limit_mb, restart_max);
+    format!(
+        "[Unit]\nDescription={desc}\nAfter=network-online.target\nWants=network-online.target\n{unit_extra}\n[Service]\nType=simple\nUser={run_user}\nWorkingDirectory={workdir}\nExecStart={exec}\nRestart=on-failure\nRestartSec=5\n{svc_extra}\n[Install]\nWantedBy=multi-user.target\n"
+    )
+}
+
+fn daemon_limit_lines(memory_limit_mb: Option<u64>, restart_max: Option<u32>) -> (String, String) {
     let mut unit_extra = String::new();
     if let Some(max_restarts) = restart_max.filter(|&v| v > 0) {
         let clamped = max_restarts.min(100);
@@ -1237,9 +1595,148 @@ fn render_daemon_unit(
         // Use cgroup v2 standard MemoryMax instead of deprecated MemoryLimit.
         svc_extra.push_str(&format!("MemoryMax={clamped}M\n"));
     }
-    format!(
-        "[Unit]\nDescription={desc}\nAfter=network-online.target\nWants=network-online.target\n{unit_extra}\n[Service]\nType=simple\nUser={run_user}\nWorkingDirectory={workdir}\nExecStart={exec}\nRestart=on-failure\nRestartSec=5\n{svc_extra}\n[Install]\nWantedBy=multi-user.target\n"
-    )
+
+    (unit_extra, svc_extra)
+}
+
+#[derive(Deserialize)]
+pub struct DaemonLimitsRequest {
+    revision: String,
+    memory_limit_mb: Option<u64>,
+    restart_max: Option<u32>,
+}
+
+fn patch_service_limits(raw: &str, req: &DaemonLimitsRequest) -> Result<String> {
+    ensure!(
+        req.memory_limit_mb
+            .is_none_or(|n| (1..=1048576).contains(&n))
+            && req.restart_max.is_none_or(|n| (1..=100).contains(&n)),
+        "invalid service limits"
+    );
+    let (unit, service) = daemon_limit_lines(req.memory_limit_mb, req.restart_max);
+    let mut result = String::new();
+    let mut section = "";
+    let (mut units, mut services) = (0, 0);
+    for line in raw.lines() {
+        let s = line.trim();
+        ensure!(
+            !s.ends_with('\\'),
+            "cannot safely edit a unit with line continuations"
+        );
+        if s.starts_with('[') {
+            section = s;
+            result.push_str(line);
+            result.push('\n');
+            match s {
+                "[Unit]" => {
+                    units += 1;
+                    result.push_str(&unit);
+                }
+                "[Service]" => {
+                    services += 1;
+                    result.push_str(&service);
+                }
+                _ => {}
+            }
+            continue;
+        }
+        if let Some((key, _)) = s.split_once('=') {
+            let key = key.trim();
+            if (matches!(section, "[Service]" | "[Unit]")
+                && matches!(
+                    key,
+                    "StartLimitIntervalSec" | "StartLimitBurst" | "StartLimitInterval"
+                ))
+                || (section == "[Service]" && matches!(key, "MemoryMax" | "MemoryLimit"))
+            {
+                continue;
+            }
+        }
+        result.push_str(line);
+        result.push('\n');
+    }
+    ensure!(units == 1 && services == 1, "unexpected unit layout");
+    Ok(result)
+}
+
+async fn apply_unit_limits(name: &str, running: bool) -> Result<()> {
+    checked_host("systemctl", &["daemon-reload"]).await?;
+    if running {
+        checked_host("systemctl", &["restart", name]).await?;
+        checked_host("systemctl", &["is-active", name]).await?;
+    }
+    Ok(())
+}
+
+pub async fn save_daemon_limits(
+    State(state): State<AppState>,
+    Path((_entrance, name)): Path<(String, String)>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Json(req): Json<DaemonLimitsRequest>,
+) -> ApiResult {
+    crate::http::handlers::finish_change(async move {
+        if !state.full_host_access {
+            return Err(ApiError::forbidden("Linux host access required"));
+        }
+        let clean = valid_daemon_name(&name).map_err(|e| ApiError::bad_request(e.to_string()))?;
+        let unit = format!("{SVC_PREFIX}{clean}.service");
+        let ip = client_ip(&headers);
+        crate::ops::run_audited(
+            &state.db,
+            "system",
+            "system",
+            "limits",
+            &unit,
+            &user.username,
+            &ip,
+            || async {
+                let path = FsPath::new("/etc/systemd/system").join(&unit);
+                ensure!(path.symlink_metadata()?.is_file(), "invalid unit");
+                let raw = fs::read_to_string(&path)?;
+                ensure!(
+                    crate::auth::sha256_hex(&raw) == req.revision,
+                    "unit changed; reopen before saving"
+                );
+                let updated = patch_service_limits(&raw, &req)?;
+                if updated == raw {
+                    return Ok(());
+                }
+                let (ok, status) = run_host(
+                    "systemctl",
+                    &["show", "-p", "ActiveState", "--value", &unit],
+                )
+                .await?;
+                ensure!(
+                    ok && matches!(status.as_str(), "active" | "failed" | "inactive"),
+                    "service is changing state: {status}"
+                );
+                let running = status == "active";
+                ensure!(fs::read_to_string(&path)? == raw, "unit changed");
+                crate::ops::write_atomic(&path, updated.as_bytes())?;
+                if let Err(cause) = apply_unit_limits(&unit, running).await {
+                    let rollback: Result<()> = async {
+                        ensure!(
+                            fs::read_to_string(&path)? == updated,
+                            "unit changed externally"
+                        );
+                        crate::ops::write_atomic(&path, raw.as_bytes())?;
+                        apply_unit_limits(&unit, running).await
+                    }
+                    .await;
+                    if let Err(e) = rollback {
+                        bail!("{cause}; rollback incomplete: {e}");
+                    }
+                    return Err(cause);
+                }
+                Ok(())
+            },
+        )
+        .await
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+        ok_value(json!({"saved":true}))
+    })
+    .await
 }
 
 pub async fn create_daemon(
@@ -1248,60 +1745,102 @@ pub async fn create_daemon(
     headers: HeaderMap,
     Json(req): Json<CreateDaemonRequest>,
 ) -> ApiResult {
-    let name = valid_daemon_name(&req.name).map_err(|e| ApiError::bad_request(e.to_string()))?;
-    let exec = req.exec_start.trim();
-    let workdir = req.working_dir.trim();
-    let run_user = req.user.trim();
-    if exec.is_empty()
-        || exec.len() > 512
-        || exec.chars().any(char::is_control)
-        || workdir.is_empty()
-        || workdir.len() > 256
-        || workdir.chars().any(char::is_control)
-        || run_user.is_empty()
-        || !run_user
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
-    {
-        return Err(ApiError::bad_request(
-            "valid ExecStart, WorkingDirectory, and User required",
-        ));
-    }
-    let desc = if req.description.trim().is_empty() {
-        format!("Armilore Managed Service: {name}")
-    } else {
-        req.description.trim().chars().take(120).collect()
-    };
-    let unit_name = format!("{SVC_PREFIX}{name}.service");
-    let unit_text = render_daemon_unit(
-        &desc,
-        run_user,
-        workdir,
-        exec,
-        req.memory_limit_mb,
-        req.restart_max,
-    );
-    let unit_dir = if state.full_host_access {
-        PathBuf::from("/etc/systemd/system")
-    } else {
-        state.layout.root.join("panel/conf/daemons")
-    };
-    fs::create_dir_all(&unit_dir).map_err(|e| ApiError::internal(e.to_string()))?;
-    crate::ops::write_atomic(&unit_dir.join(&unit_name), unit_text.as_bytes())
-        .map_err(|e| ApiError::internal(e.to_string()))?;
-    if state.full_host_access {
-        let _ = run_host("systemctl", &["daemon-reload"]).await;
-        let _ = run_host("systemctl", &["enable", "--now", &unit_name]).await;
-    }
-    state.db.log_operation(
-        "system",
-        "create",
-        &unit_name,
-        &user.username,
-        &client_ip(&headers),
-        "success",
-    );
-    ok_value(json!({ "unit": unit_name }))
+    crate::http::handlers::finish_change(async move {
+        let name =
+            valid_daemon_name(&req.name).map_err(|e| ApiError::bad_request(e.to_string()))?;
+        if req.memory_limit_mb.is_some_and(|m| m > 1_048_576)
+            || req.restart_max.is_some_and(|n| n > 100)
+        {
+            return Err(ApiError::bad_request(
+                "Memory limit must be 0–1048576 MiB, start limit 0–100",
+            ));
+        }
+        let exec = req.exec_start.trim();
+        let workdir = req.working_dir.trim();
+        let run_user = req.user.trim();
+        if exec.is_empty()
+            || exec.len() > 512
+            || exec.chars().any(char::is_control)
+            || !workdir.starts_with('/')
+            || req.description.chars().count() > 120
+            || req.description.chars().any(char::is_control)
+            || [exec, workdir, run_user, req.description.trim()]
+                .iter()
+                .any(|v| v.ends_with('\\'))
+            || workdir.len() > 256
+            || workdir.chars().any(char::is_control)
+            || run_user.is_empty()
+            || !run_user
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        {
+            return Err(ApiError::bad_request(
+                "valid ExecStart, WorkingDirectory, and User required",
+            ));
+        }
+        let desc = if req.description.trim().is_empty() {
+            format!("Armilore Managed Service: {name}")
+        } else {
+            req.description.trim().chars().take(120).collect()
+        };
+        let unit_name = format!("{SVC_PREFIX}{name}.service");
+        let unit_text = render_daemon_unit(
+            &desc,
+            run_user,
+            workdir,
+            exec,
+            req.memory_limit_mb,
+            req.restart_max,
+        );
+        let unit_dir = if state.full_host_access {
+            PathBuf::from("/etc/systemd/system")
+        } else {
+            state.layout.root.join("panel/conf/daemons")
+        };
+        crate::ops::run_audited(
+            &state.db,
+            "system",
+            "system",
+            "create",
+            &unit_name,
+            &user.username,
+            &client_ip(&headers),
+            || async {
+                fs::create_dir_all(&unit_dir)?;
+                let path = unit_dir.join(&unit_name);
+                ensure!(
+                    !path.try_exists()? && !path.is_symlink(),
+                    "unit already exists"
+                );
+                crate::ops::write_atomic(&path, unit_text.as_bytes())?;
+                if state.full_host_access {
+                    let start = async {
+                        checked_host("systemctl", &["daemon-reload"]).await?;
+                        checked_host("systemctl", &["enable", "--now", &unit_name]).await?;
+                        checked_host("systemctl", &["is-active", &unit_name]).await
+                    }
+                    .await;
+                    if let Err(e) = start {
+                        let rollback: Result<()> = async {
+                            checked_host("systemctl", &["disable", "--now", &unit_name]).await?;
+                            fs::remove_file(&path)?;
+                            checked_host("systemctl", &["daemon-reload"]).await
+                        }
+                        .await;
+                        if let Err(r) = rollback {
+                            bail!("{e}; rollback incomplete: {r}");
+                        }
+                        return Err(e);
+                    }
+                }
+                Ok(())
+            },
+        )
+        .await
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+        ok_value(json!({ "unit": unit_name }))
+    })
+    .await
 }
 
 pub async fn control_daemon(
@@ -1310,46 +1849,51 @@ pub async fn control_daemon(
     AdminUser(user): AdminUser,
     headers: HeaderMap,
 ) -> ApiResult {
-    let clean = valid_daemon_name(&name).map_err(|e| ApiError::bad_request(e.to_string()))?;
-    let act = action.trim().to_ascii_lowercase();
-    if !matches!(act.as_str(), "start" | "stop" | "restart" | "delete") {
-        return Err(ApiError::bad_request(
-            "action must be start, stop, restart, or delete",
-        ));
-    }
-    let unit_name = format!("{SVC_PREFIX}{clean}.service");
-    let unit_dir = if state.full_host_access {
-        PathBuf::from("/etc/systemd/system")
-    } else {
-        state.layout.root.join("panel/conf/daemons")
-    };
-    if act == "delete" {
-        if state.full_host_access {
-            let _ = run_host("systemctl", &["disable", "--now", &unit_name]).await;
+    crate::http::handlers::finish_change(async move {
+        let clean = valid_daemon_name(&name).map_err(|e| ApiError::bad_request(e.to_string()))?;
+        let act = action.trim().to_ascii_lowercase();
+        if !matches!(act.as_str(), "start" | "stop" | "restart" | "delete") {
+            return Err(ApiError::bad_request(
+                "action must be start, stop, restart, or delete",
+            ));
         }
-        let _ = fs::remove_file(unit_dir.join(&unit_name));
-        if state.full_host_access {
-            let _ = run_host("systemctl", &["daemon-reload"]).await;
-        }
-    } else if state.full_host_access {
-        let (ok, out) = run_host("systemctl", &[&act, &unit_name])
-            .await
-            .map_err(|e| ApiError::bad_request(e.to_string()))?;
-        if !ok {
-            return Err(ApiError::bad_request(format!(
-                "systemctl {act} failed: {out}"
-            )));
-        }
-    }
-    state.db.log_operation(
-        "system",
-        &act,
-        &unit_name,
-        &user.username,
-        &client_ip(&headers),
-        "success",
-    );
-    ok_value(json!({ "unit": unit_name, "action": act }))
+        let unit_name = format!("{SVC_PREFIX}{clean}.service");
+        let unit_dir = if state.full_host_access {
+            PathBuf::from("/etc/systemd/system")
+        } else {
+            state.layout.root.join("panel/conf/daemons")
+        };
+        crate::ops::run_audited(
+            &state.db,
+            "system",
+            "system",
+            &act,
+            &unit_name,
+            &user.username,
+            &client_ip(&headers),
+            || async {
+                let path = unit_dir.join(&unit_name);
+                ensure!(path.symlink_metadata()?.is_file(), "invalid unit");
+                if act == "delete" {
+                    if state.full_host_access {
+                        checked_host("systemctl", &["disable", "--now", &unit_name]).await?;
+                    }
+                    fs::remove_file(&path)?;
+                    if state.full_host_access {
+                        checked_host("systemctl", &["daemon-reload"]).await?;
+                    }
+                } else {
+                    ensure!(state.full_host_access, "Linux host access required");
+                    checked_host("systemctl", &[&act, &unit_name]).await?;
+                }
+                Ok(())
+            },
+        )
+        .await
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+        ok_value(json!({ "unit": unit_name, "action": act }))
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -1405,7 +1949,14 @@ mod tests {
         assert!(!removed_one_swap.contains("/swap1"));
         assert!(removed_one_swap.contains("/swap2 none swap sw 0 0"));
 
-        let unit = render_daemon_unit("Demo", "www-data", "/srv/app", "/srv/app/bin", Some(512), Some(5));
+        let unit = render_daemon_unit(
+            "Demo",
+            "www-data",
+            "/srv/app",
+            "/srv/app/bin",
+            Some(512),
+            Some(5),
+        );
         let unit_pos = unit.find("[Unit]").unwrap();
         let svc_pos = unit.find("[Service]").unwrap();
         let burst_pos = unit.find("StartLimitBurst=5").unwrap();

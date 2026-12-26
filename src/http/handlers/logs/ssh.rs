@@ -11,7 +11,7 @@ use axum::extract::Query;
 use axum::http::{StatusCode, header};
 use axum::response::Response;
 #[cfg(any(target_os = "linux", test))]
-use chrono::{DateTime, Local, NaiveDateTime};
+use jiff::{SignedDuration, Timestamp, ZonedDateTime, civil::DateTime, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 #[cfg(target_os = "linux")]
@@ -159,31 +159,27 @@ fn extract_from_ip_port(text: &str) -> Option<(String, String)> {
 fn parse_syslog_timestamp(prefix: &str) -> String {
     // ISO-8601 prefix e.g. `2026-12-25T21:47:05+08:00 host` or `2026-12-25 21:47:05 host`
     let first = prefix.split_whitespace().next().unwrap_or("");
-    if let Ok(dt) = DateTime::parse_from_rfc3339(first)
-        .or_else(|_| DateTime::parse_from_str(first, "%Y-%m-%dT%H:%M:%S%.f%z"))
-    {
-        return dt
-            .with_timezone(&Local)
-            .format("%Y-%m-%d %H:%M:%S")
+    if let Ok(dt) = first.parse::<Timestamp>() {
+        return TimeZone::system()
+            .to_datetime(dt)
+            .strftime("%Y-%m-%d %H:%M:%S")
             .to_string();
     }
     if let Some(second) = prefix.split_whitespace().nth(1)
-        && let Ok(dt) =
-            NaiveDateTime::parse_from_str(&format!("{first} {second}"), "%Y-%m-%d %H:%M:%S")
+        && let Ok(dt) = DateTime::strptime("%Y-%m-%d %H:%M:%S", format!("{first} {second}"))
     {
-        return dt.format("%Y-%m-%d %H:%M:%S").to_string();
+        return dt.strftime("%Y-%m-%d %H:%M:%S").to_string();
     }
     // Traditional syslog `Dec 25 21:47:05 host`
     let parts: Vec<&str> = prefix.split_whitespace().collect();
     if parts.len() >= 3 {
-        use chrono::Datelike;
-        let now = Local::now();
+        let now = ZonedDateTime::now();
         for year in [now.year(), now.year() - 1] {
             let candidate = format!("{year} {} {} {}", parts[0], parts[1], parts[2]);
-            if let Ok(ndt) = NaiveDateTime::parse_from_str(&candidate, "%Y %b %e %H:%M:%S")
-                && ndt <= now.naive_local() + chrono::Duration::days(1)
+            if let Ok(ndt) = DateTime::strptime("%Y %b %e %H:%M:%S", &candidate)
+                && ndt <= now.datetime() + SignedDuration::from_hours(24)
             {
-                return ndt.format("%Y-%m-%d %H:%M:%S").to_string();
+                return ndt.strftime("%Y-%m-%d %H:%M:%S").to_string();
             }
         }
     }

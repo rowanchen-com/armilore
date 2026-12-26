@@ -5,7 +5,7 @@
 use crate::distro;
 use crate::state::AppState;
 use anyhow::{Result, ensure};
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -426,7 +426,7 @@ pub fn adopt_host_service(
         "running" | "stopped" => status.trim(),
         _ => "unknown",
     };
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
 
     let id = state.db.with_conn(|conn| {
         let c=conn.unchecked_transaction()?;
@@ -512,7 +512,7 @@ pub(crate) fn run_control(
             ),
             Err(e) => ("failed", e.to_string()),
         };
-        let now = Utc::now().timestamp();
+        let now = Timestamp::now().as_second();
         if let Err(e)=state.db.with_conn(|c|{
             let tx=c.unchecked_transaction()?;
             tx.execute("UPDATE app_installs SET service_status=?1,last_probed_at=?2 WHERE id=?3 AND adopted=1 AND service_unit=?4",params![observed,now,id,unit])?;

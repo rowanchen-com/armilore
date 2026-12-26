@@ -37,11 +37,7 @@ function SheetContent({
   size?: 'default' | 'lg' | 'xl';
 }) {
   const widthClass =
-    size === 'xl'
-      ? 'sm:max-w-[760px]'
-      : size === 'lg'
-        ? 'sm:max-w-[660px]'
-        : 'sm:max-w-[580px]';
+    size === 'xl' ? 'sm:max-w-[760px]' : size === 'lg' ? 'sm:max-w-[660px]' : 'sm:max-w-[580px]';
 
   return (
     <SheetPortal>
@@ -138,7 +134,10 @@ function SheetBody({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="sheet-body"
-      className={cn('min-h-0 w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5', className)}
+      className={cn(
+        'min-h-0 w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5',
+        className,
+      )}
       {...props}
     />
   );

@@ -254,7 +254,7 @@ pub fn restore_with_bindings(
 mod tests {
     use super::*;
     use crate::auth::ensure_admin_user;
-    use chrono::Utc;
+    use jiff::Timestamp;
 
     struct TempDirGuard(PathBuf);
     impl TempDirGuard {
@@ -281,7 +281,7 @@ mod tests {
         let db = Database::open(&layout.db_path()).unwrap();
         ensure_admin_user(&db, "rootadmin", "very-strong-password").unwrap();
 
-        let now = Utc::now().timestamp();
+        let now = Timestamp::now().as_second();
         db.with_conn(|c| {
             c.execute(
                 "INSERT INTO sessions(token,user_id,expires_at,client_ip,created_at) VALUES('s1',1,?1,'127.0.0.1',?2)",
@@ -395,9 +395,19 @@ mod tests {
         let (target_name, rec_file, rec_sched): (String, String, i64) = reopened
             .with_conn(|c| {
                 Ok((
-                    c.query_row("SELECT name FROM backup_targets WHERE id = 9", [], |r| r.get(0))?,
-                    c.query_row("SELECT filename FROM backup_records WHERE id = 42", [], |r| r.get(0))?,
-                    c.query_row("SELECT schedule_id FROM backup_records WHERE id = 42", [], |r| r.get(0))?,
+                    c.query_row("SELECT name FROM backup_targets WHERE id = 9", [], |r| {
+                        r.get(0)
+                    })?,
+                    c.query_row(
+                        "SELECT filename FROM backup_records WHERE id = 42",
+                        [],
+                        |r| r.get(0),
+                    )?,
+                    c.query_row(
+                        "SELECT schedule_id FROM backup_records WHERE id = 42",
+                        [],
+                        |r| r.get(0),
+                    )?,
                 ))
             })
             .unwrap();

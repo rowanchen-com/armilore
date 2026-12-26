@@ -79,7 +79,7 @@ pub async fn serve(args: ServeArgs) -> Result<()> {
         ensure_admin_user(&db, &init_user, &init_pass)?;
     }
 
-    let telemetry = TelemetryService::new(db.clone());
+    let telemetry = TelemetryService::new(db.clone())?;
     let catalog_dir = if catalog.is_none() {
         db.get_setting("catalog_synced_dir")
             .ok()

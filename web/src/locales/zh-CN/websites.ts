@@ -33,7 +33,7 @@ export default {
   'web.addCert': '新建证书',
   'web.certSelfSigned': '生成 20 年自签证书',
   'web.certManual': '手动上传 PEM 证书',
-  'web.certNote': '当前版本支持 20 年自签证书与手动 PEM 上传，ACME 自动签发将在后续版本补齐。',
+  'web.certNote': '支持 20 年自签证书与手动 PEM 导入。自动签发请使用 ACME。',
   'web.configStatus': '配置状态',
   'web.apply': '应用配置',
   'web.applying': '应用中...',

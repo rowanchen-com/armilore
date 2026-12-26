@@ -63,6 +63,11 @@ pub fn router(state: AppState) -> Router {
             "/toolbox/host",
             get(host_toolbox::get_host_toolbox).put(host_toolbox::save_host_toolbox),
         )
+        .route("/toolbox/time/sync", post(host_toolbox::sync_host_time))
+        .route(
+            "/toolbox/daemons/{name}/limits",
+            put(host_toolbox::save_daemon_limits),
+        )
         .route("/toolbox/swap", post(host_toolbox::configure_swap))
         .route(
             "/toolbox/fstab",
@@ -116,6 +121,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/apps/{id}/install", post(apps::install_app))
         .route("/apps/{id}/operate", post(apps::operate_app))
+        .route("/apps/{id}/native/usage", get(apps::get_native_usage))
         .route("/apps/{id}/native/profile", get(apps::get_native_profile))
         .route("/apps/{id}/native/config", put(apps::save_native_config))
         .route("/apps/{id}/native/tune", put(apps::save_native_tune))

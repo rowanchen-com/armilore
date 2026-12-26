@@ -7,7 +7,7 @@ use crate::sites::nginx::{
     self, NginxPaths, NginxSiteRender, SiteOptions, config_file_name, render_site,
 };
 use crate::state::AppState;
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use serde_json::Value;
 use std::fs;
@@ -148,7 +148,7 @@ fn record_error(state: &AppState, id: i64, message: &str) -> anyhow::Result<()> 
              VALUES (?1,'error',?2,?3)
              ON CONFLICT(website_id) DO UPDATE SET status='error',
                 last_error=excluded.last_error, updated_at=excluded.updated_at",
-            params![id, message, Utc::now().timestamp()],
+            params![id, message, Timestamp::now().as_second()],
         )?;
         Ok(())
     })
@@ -558,7 +558,7 @@ async fn attempt_apply(state: &AppState, site: &Site) -> Result<ApplyReport, Str
                     Ok(())
                 })
                 .map_err(|e| e.to_string())?;
-            if !(start..end).contains(&Utc::now().timestamp()) {
+            if !(start..end).contains(&Timestamp::now().as_second()) {
                 return Err("certificate is not currently valid".into());
             }
         }
@@ -751,7 +751,7 @@ async fn publish(
         }
         let report = ApplyReport {
             config_path: prepared.config_path.to_string_lossy().to_string(),
-            applied_at: Utc::now().timestamp(),
+            applied_at: Timestamp::now().as_second(),
         };
         commit_application(state, site, &report)
             .map_err(|e| format!("cannot commit website: {e}"))?;

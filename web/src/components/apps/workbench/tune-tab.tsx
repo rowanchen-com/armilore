@@ -50,7 +50,7 @@ export function WorkbenchTuneTab({
       {/* Preset Recommendation Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-[10px] border border-border bg-muted/40 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
-          {(isPhp || appId === 'redis' || appId === 'postgresql') && (
+          {(isPhp || ['redis', 'valkey'].includes(appId) || appId === 'postgresql') && (
             <NativeSelect
               aria-label={t('apps.native.scenario')}
               size="sm"
@@ -60,23 +60,21 @@ export function WorkbenchTuneTab({
             >
               {isPhp ? (
                 <>
-                  <NativeSelectOption value="50">WordPress / 通用 (~50MB)</NativeSelectOption>
-                  <NativeSelectOption value="80">Laravel / 框架 (~80MB)</NativeSelectOption>
-                  <NativeSelectOption value="128">重型应用 (~128MB)</NativeSelectOption>
+                  <NativeSelectOption value="50">{t('tune.wordpress')}</NativeSelectOption>
+                  <NativeSelectOption value="80">{t('tune.laravel')}</NativeSelectOption>
+                  <NativeSelectOption value="128">{t('tune.heavy')}</NativeSelectOption>
                 </>
-              ) : appId === 'redis' ? (
+              ) : ['redis', 'valkey'].includes(appId) ? (
                 <>
-                  <NativeSelectOption value="cache">纯缓存 (allkeys-lru)</NativeSelectOption>
-                  <NativeSelectOption value="mixed">混合缓存与存储</NativeSelectOption>
-                  <NativeSelectOption value="persistent">
-                    持久化存储 (noeviction)
-                  </NativeSelectOption>
+                  <NativeSelectOption value="cache">{t('tune.cache')}</NativeSelectOption>
+                  <NativeSelectOption value="mixed">{t('tune.mixed')}</NativeSelectOption>
+                  <NativeSelectOption value="persistent">{t('tune.persistent')}</NativeSelectOption>
                 </>
               ) : (
                 <>
-                  <NativeSelectOption value="ssd">SSD 固态硬盘</NativeSelectOption>
-                  <NativeSelectOption value="nvme">NVMe 高速盘</NativeSelectOption>
-                  <NativeSelectOption value="hdd">HDD 机械盘</NativeSelectOption>
+                  <NativeSelectOption value="ssd">SSD</NativeSelectOption>
+                  <NativeSelectOption value="nvme">NVMe</NativeSelectOption>
+                  <NativeSelectOption value="hdd">HDD</NativeSelectOption>
                 </>
               )}
             </NativeSelect>

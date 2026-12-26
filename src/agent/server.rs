@@ -11,16 +11,16 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::post;
 use axum::{Json, Router};
-use chrono::Utc;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use hyper_util::server::conn::auto::Builder as HyperBuilder;
 use hyper_util::service::TowerToHyperService;
+use jiff::Timestamp;
+use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::server::WebPkiClientVerifier;
 use rustls::{RootCertStore, ServerConfig};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::io::BufReader;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -48,9 +48,8 @@ pub fn build_mtls_acceptor(
     server_cert_pem: &str,
     server_key_pem: &str,
 ) -> Result<TlsAcceptor> {
-    let mut ca_reader = BufReader::new(ca_pem.as_bytes());
     let mut roots = RootCertStore::empty();
-    for cert in rustls_pemfile::certs(&mut ca_reader) {
+    for cert in CertificateDer::pem_slice_iter(ca_pem.as_bytes()) {
         roots.add(cert.context("invalid agent CA cert")?)?;
     }
     let provider = Arc::new(crate::tls::crypto_provider());
@@ -58,16 +57,14 @@ pub fn build_mtls_acceptor(
         .build()
         .context("build mTLS client verifier")?;
 
-    let mut cert_reader = BufReader::new(server_cert_pem.as_bytes());
-    let certs: Vec<CertificateDer<'static>> = rustls_pemfile::certs(&mut cert_reader)
-        .collect::<std::result::Result<_, _>>()
-        .context("invalid agent server cert")?;
+    let certs: Vec<CertificateDer<'static>> =
+        CertificateDer::pem_slice_iter(server_cert_pem.as_bytes())
+            .collect::<std::result::Result<_, _>>()
+            .context("invalid agent server cert")?;
     ensure!(!certs.is_empty(), "empty server cert");
 
-    let mut key_reader = BufReader::new(server_key_pem.as_bytes());
-    let key: PrivateKeyDer<'static> = rustls_pemfile::private_key(&mut key_reader)
-        .context("invalid agent server key")?
-        .context("missing agent server key")?;
+    let key = PrivateKeyDer::from_pem_slice(server_key_pem.as_bytes())
+        .context("invalid or missing agent server key")?;
 
     let mut cfg = ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
@@ -79,14 +76,14 @@ pub fn build_mtls_acceptor(
     Ok(TlsAcceptor::from(Arc::new(cfg)))
 }
 
-fn collect_quick_telemetry() -> Value {
-    let mut sys = System::new();
+fn collect_quick_telemetry() -> Result<Value> {
+    let mut sys = System::new()?;
     sys.refresh_cpu_usage();
     std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
     sys.refresh_cpu_usage();
     sys.refresh_memory();
-    let load = System::load_average();
-    let disks = Disks::new_with_refreshed_list();
+    let load = System::load_average().unwrap_or_default();
+    let disks = Disks::new_with_refreshed_list()?;
     let disk_list: Vec<Value> = disks
         .iter()
         .take(6)
@@ -107,12 +104,12 @@ fn collect_quick_telemetry() -> Value {
             })
         })
         .collect();
-    json!({
+    Ok(json!({
         "hostname": System::host_name().unwrap_or_default(),
-        "os": System::long_os_version().unwrap_or_else(|| std::env::consts::OS.into()),
+        "os": System::long_os_version().unwrap_or_else(|_| std::env::consts::OS.into()),
         "kernel": System::kernel_version().unwrap_or_default(),
         "arch": std::env::consts::ARCH,
-        "uptime": System::uptime(),
+        "uptime": System::uptime().unwrap_or_default(),
         "cpu_cores": sys.cpus().len(),
         "cpu_usage": (f64::from(sys.global_cpu_usage()) * 100.0).round() / 100.0,
         "memory_total": sys.total_memory(),
@@ -121,7 +118,7 @@ fn collect_quick_telemetry() -> Value {
         "load5": (load.five * 100.0).round() / 100.0,
         "load15": (load.fifteen * 100.0).round() / 100.0,
         "disks": disk_list
-    })
+    }))
 }
 
 fn list_directory(layout: &Layout, dir: &str, offset: usize) -> Result<Value> {
@@ -305,11 +302,9 @@ async fn handle_rpc(
             "version": env!("CARGO_PKG_VERSION"),
             "os": std::env::consts::OS,
             "arch": std::env::consts::ARCH,
-            "time": Utc::now().timestamp()
+            "time": Timestamp::now().as_second()
         })),
-        "telemetry" => tokio::task::spawn_blocking(collect_quick_telemetry)
-            .await
-            .map_err(anyhow::Error::from),
+        "telemetry" => tokio::task::spawn_blocking(collect_quick_telemetry).await?,
         "distro" => serde_json::to_value(distro::detect()).map_err(anyhow::Error::from),
         "docker.list" => {
             let kind = req.params["kind"].as_str().unwrap_or("containers");

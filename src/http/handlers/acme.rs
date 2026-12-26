@@ -8,7 +8,7 @@ use crate::state::AppState;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -60,12 +60,14 @@ pub async fn create_account(
     let name = req.name.trim();
     let email = req.email.trim();
     if name.is_empty() || name.len() > 80 || !email.contains('@') || email.len() > 160 {
-        return Err(ApiError::bad_request("valid account name and email required"));
+        return Err(ApiError::bad_request(
+            "valid account name and email required",
+        ));
     }
     let directory =
         directory_for_provider(&req.provider).map_err(|e| ApiError::bad_request(e.to_string()))?;
     let key = AcmeKey::generate().map_err(|e| ApiError::internal(e.to_string()))?;
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let ip = client_ip(&headers);
 
     let id = crate::ops::run_audited(
@@ -173,7 +175,7 @@ pub async fn create_dns_provider(
         ));
     }
     let creds_json = serde_json::to_string(&req.credentials)?;
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let id = state
         .db
         .with_conn(|c| {
@@ -297,7 +299,9 @@ pub async fn create_order(
 ) -> ApiResult {
     let challenge = req.challenge_type.trim().to_ascii_lowercase();
     if !matches!(challenge.as_str(), "http01" | "dns01") {
-        return Err(ApiError::bad_request("challenge_type must be http01 or dns01"));
+        return Err(ApiError::bad_request(
+            "challenge_type must be http01 or dns01",
+        ));
     }
     if req.domains.is_empty() || req.domains.len() > 32 {
         return Err(ApiError::bad_request("1 to 32 domains required"));
@@ -307,9 +311,14 @@ pub async fn create_order(
         let trimmed = raw.trim().to_ascii_lowercase();
         let domain = if let Some(rest) = trimmed.strip_prefix("*.") {
             if challenge != "dns01" {
-                return Err(ApiError::bad_request("wildcard certificates require dns01 challenge"));
+                return Err(ApiError::bad_request(
+                    "wildcard certificates require dns01 challenge",
+                ));
             }
-            format!("*.{}", normalize_domain(rest).map_err(|e| ApiError::bad_request(e.to_string()))?)
+            format!(
+                "*.{}",
+                normalize_domain(rest).map_err(|e| ApiError::bad_request(e.to_string()))?
+            )
         } else {
             normalize_domain(&trimmed).map_err(|e| ApiError::bad_request(e.to_string()))?
         };
@@ -318,9 +327,11 @@ pub async fn create_order(
         }
     }
     if challenge == "dns01" && req.dns_provider_id <= 0 {
-        return Err(ApiError::bad_request("dns_provider_id is required for dns01"));
+        return Err(ApiError::bad_request(
+            "dns_provider_id is required for dns01",
+        ));
     }
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let domains_json = serde_json::to_string(&normalized)?;
     let order_id = state.db.with_conn(|c| {
         c.execute(
@@ -356,7 +367,7 @@ pub async fn create_order(
                 let _ = st.db.with_conn(|c| {
                     c.execute(
                         "UPDATE acme_orders SET status='error', last_error=?2, last_attempt_at=?3, updated_at=?3 WHERE id=?1",
-                        params![order_id, err.to_string(), Utc::now().timestamp()],
+                        params![order_id, err.to_string(), Timestamp::now().as_second()],
                     )?;
                     Ok(())
                 });
@@ -389,7 +400,7 @@ pub async fn renew_order(
                     let _ = state.db.with_conn(|c| {
                         c.execute(
                             "UPDATE acme_orders SET status='error', last_error=?2, last_attempt_at=?3, updated_at=?3 WHERE id=?1",
-                            params![id, err.to_string(), Utc::now().timestamp()],
+                            params![id, err.to_string(), Timestamp::now().as_second()],
                         )?;
                         Ok(())
                     });

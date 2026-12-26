@@ -69,12 +69,11 @@ pub async fn download_file(
 ) -> Result<Response<Body>, ApiError> {
     let state_copy = state.clone();
     let path_str = q.path.clone();
-    let (resolved, name, size) = tokio::task::spawn_blocking(move || {
-        files::resolve_download(&state_copy, &path_str)
-    })
-    .await
-    .map_err(|e| ApiError::internal(e.to_string()))?
-    .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let (resolved, name, size) =
+        tokio::task::spawn_blocking(move || files::resolve_download(&state_copy, &path_str))
+            .await
+            .map_err(|e| ApiError::internal(e.to_string()))?
+            .map_err(|e| ApiError::bad_request(e.to_string()))?;
 
     let file = tokio::fs::File::open(&resolved)
         .await

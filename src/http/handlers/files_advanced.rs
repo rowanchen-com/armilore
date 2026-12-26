@@ -142,18 +142,27 @@ pub async fn set_ownership(
     let target = req.path.clone();
     let st = state.clone();
     let res = tokio::task::spawn_blocking(move || {
-        files_advanced::apply_ownership(&st, &req.path, &req.mode, &req.owner, &req.group, req.recursive)
+        files_advanced::apply_ownership(
+            &st,
+            &req.path,
+            &req.mode,
+            &req.owner,
+            &req.group,
+            req.recursive,
+        )
     })
     .await
     .map_err(|e| ApiError::internal(e.to_string()))?
     .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    state.db.log_operation("files", "save", &target, &user.username, &ip, "success");
+    state
+        .db
+        .log_operation("files", "save", &target, &user.username, &ip, "success");
     ok_value(res)
 }
 
 pub async fn list_favorites(State(state): State<AppState>, _: AdminUser) -> ApiResult {
-    let items = files_advanced::list_favorites(&state)
-        .map_err(|e| ApiError::internal(e.to_string()))?;
+    let items =
+        files_advanced::list_favorites(&state).map_err(|e| ApiError::internal(e.to_string()))?;
     ok_json(items)
 }
 

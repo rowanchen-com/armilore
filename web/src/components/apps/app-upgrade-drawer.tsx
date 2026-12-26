@@ -121,7 +121,7 @@ function AppUpgradeDrawerBody({
         `/apps/installed/${instance.install_id}/operate`,
         {
           action: 'upgrade',
-          version: targetVersion,
+          version: params.version || targetVersion,
           backup,
           pull_image: containerMode ? pullImage : undefined,
           delete_image: containerMode ? deleteImage : undefined,

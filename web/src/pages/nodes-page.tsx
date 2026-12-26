@@ -1,3 +1,4 @@
+import { showBatchFailures } from '@/components/batch-failures';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import {
   ArrowSquareOut,
@@ -162,8 +163,19 @@ export function NodesPage() {
 
   async function handleProbeAll() {
     try {
-      const res = await api.post<{ total: number; online: number }>('/nodes/probe-all', {});
-      toast.success(t('nodes.probeAllDone', { online: res.online, total: res.total }));
+      const res = await api.post<{
+        total: number;
+        online: number;
+        results: (ProbeResult & { id: number })[];
+      }>('/nodes/probe-all', {});
+      const failed = res.results
+        .filter((row) => !row.reachable)
+        .map((row) => ({
+          path: nodes.find((n) => n.id === row.id)?.name || String(row.id),
+          error: row.error || t('common.failed'),
+        }));
+      if (failed.length > 0) showBatchFailures(t, res.online, failed.length, failed);
+      else toast.success(t('nodes.probeAllDone', { online: res.online, total: res.total }));
       await load();
     } catch (err) {
       toast.error(errorMessage(err));

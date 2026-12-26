@@ -34,14 +34,14 @@ export function LanguageMenu({
             <Languages className="size-4 text-subtle-foreground" />
             {!compact && <span className="text-sm">{current.label}</span>}
           </span>
-          {!compact && <ChevronDown weight="bold" className="size-3 shrink-0 text-muted-foreground" />}
+          {!compact && (
+            <ChevronDown weight="bold" className="size-3 shrink-0 text-muted-foreground" />
+          )}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align={compact ? 'end' : 'start'}
-        className={
-          compact ? 'min-w-[136px]' : 'min-w-0 w-(--radix-dropdown-menu-trigger-width)'
-        }
+        className={compact ? 'min-w-[136px]' : 'min-w-0 w-(--radix-dropdown-menu-trigger-width)'}
       >
         {LOCALE_OPTIONS.map((option) => (
           <DropdownMenuItem

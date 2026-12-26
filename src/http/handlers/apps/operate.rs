@@ -458,9 +458,24 @@ pub(in crate::http::handlers) fn enqueue_instance(
                 "upgrade the selected runtime series only",
             ));
         }
+        if package.deployment == "standalone"
+            && let Some(selected) = prepared.env.get("ARG_VERSION")
+            && selected != v.trim()
+        {
+            return Err(ApiError::bad_request("conflicting upgrade versions"));
+        }
         prepared.selected_version = v.trim().to_string();
     }
 
+    if action_id == "upgrade"
+        && !package
+            .lifecycle
+            .permits_upgrade(&cfg.version, &prepared.selected_version)
+    {
+        return Err(ApiError::bad_request(
+            "incompatible upgrade or downgrade: use a separate data migration",
+        ));
+    }
     let (dir, _) = runner::app_paths(
         &state,
         &package,

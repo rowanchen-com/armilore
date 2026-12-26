@@ -6,12 +6,10 @@ use crate::http::error::ApiError;
 use crate::http::error::{ApiResult, ok_value};
 use crate::http::extract::AdminUser;
 use axum::extract::Query;
-#[cfg(target_os = "linux")]
-use chrono::DateTime;
 #[cfg(target_os = "windows")]
-use chrono::{NaiveDateTime, TimeZone};
+use jiff::{SignedDuration, civil::DateTime};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-use chrono::Local;
+use jiff::{Timestamp, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use serde_json::Value;
@@ -235,10 +233,11 @@ async fn list_host_logs_linux(q: HostLogsQuery, page: usize, page_size: usize) -
             .and_then(Value::as_str)
             .and_then(|s| s.parse::<i64>().ok())
             .unwrap_or(0);
-        let time = DateTime::from_timestamp_micros(ts_us)
+        let time = Timestamp::from_microsecond(ts_us)
             .map(|dt| {
-                dt.with_timezone(&Local)
-                    .format("%Y-%m-%d %H:%M:%S")
+                TimeZone::system()
+                    .to_datetime(dt)
+                    .strftime("%Y-%m-%d %H:%M:%S")
                     .to_string()
             })
             .unwrap_or_default();
@@ -305,10 +304,10 @@ async fn list_host_logs_windows(q: HostLogsQuery, page: usize, page_size: usize)
     };
 
     let cutoff = match q.since.trim() {
-        "1h" => Some(Local::now() - chrono::Duration::hours(1)),
-        "6h" => Some(Local::now() - chrono::Duration::hours(6)),
-        "24h" => Some(Local::now() - chrono::Duration::hours(24)),
-        "7d" => Some(Local::now() - chrono::Duration::days(7)),
+        "1h" => Some(Timestamp::now() - SignedDuration::from_hours(1)),
+        "6h" => Some(Timestamp::now() - SignedDuration::from_hours(6)),
+        "24h" => Some(Timestamp::now() - SignedDuration::from_hours(24)),
+        "7d" => Some(Timestamp::now() - SignedDuration::from_hours(7 * 24)),
         _ => None,
     };
     let needle = q.search.trim().to_lowercase();
@@ -348,8 +347,8 @@ async fn list_host_logs_windows(q: HostLogsQuery, page: usize, page_size: usize)
             .to_string();
 
         if let Some(limit) = cutoff
-            && let Ok(ndt) = NaiveDateTime::parse_from_str(&time, "%Y-%m-%d %H:%M:%S")
-            && let Some(ev_time) = Local.from_local_datetime(&ndt).single()
+            && let Ok(ndt) = DateTime::strptime("%Y-%m-%d %H:%M:%S", &time)
+            && let Ok(ev_time) = TimeZone::system().to_ambiguous_timestamp(ndt).unambiguous()
             && ev_time < limit
         {
             continue;

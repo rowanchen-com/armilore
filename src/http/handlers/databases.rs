@@ -6,7 +6,7 @@ use crate::state::AppState;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use serde::Deserialize;
 use serde_json::json;
@@ -95,7 +95,7 @@ pub async fn save_db_profile(
         }else{
             Ok(c.execute("INSERT INTO database_profiles(name,engine,host,port,username,password,created_at)
               VALUES(?1,?2,?3,?4,?5,COALESCE(?6,''),?7) ON CONFLICT(name) DO NOTHING",
-              params![name,engine,host,req.port,username,req.password,Utc::now().timestamp()])?)
+              params![name,engine,host,req.port,username,req.password,Timestamp::now().as_second()])?)
         }
     })?;
     if changed == 0 {

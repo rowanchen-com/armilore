@@ -32,9 +32,8 @@ impl AcmeKey {
             pem.push('\n');
         }
         pem.push_str("-----END PRIVATE KEY-----\n");
-        let keypair =
-            EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, der, &rng)
-                .map_err(|_| anyhow::anyhow!("failed to parse generated PKCS#8 key"))?;
+        let keypair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, der, &rng)
+            .map_err(|_| anyhow::anyhow!("failed to parse generated PKCS#8 key"))?;
         Ok(Self { keypair, pem })
     }
 
@@ -47,9 +46,8 @@ impl AcmeKey {
             .decode(body.as_bytes())
             .context("invalid ACME key base64")?;
         let rng = SystemRandom::new();
-        let keypair =
-            EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &der, &rng)
-                .map_err(|_| anyhow::anyhow!("invalid ECDSA P-256 PKCS#8 key"))?;
+        let keypair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &der, &rng)
+            .map_err(|_| anyhow::anyhow!("invalid ECDSA P-256 PKCS#8 key"))?;
         Ok(Self {
             keypair,
             pem: pem.to_string(),
@@ -142,7 +140,12 @@ impl AcmeKey {
     }
 
     /// Builds an RFC 8555 Section 7.3.4 External Account Binding JWS (for ZeroSSL / Google Trust).
-    pub fn build_eab(&self, new_account_url: &str, eab_kid: &str, eab_hmac_b64: &str) -> Result<Value> {
+    pub fn build_eab(
+        &self,
+        new_account_url: &str,
+        eab_kid: &str,
+        eab_hmac_b64: &str,
+    ) -> Result<Value> {
         let hmac_key = URL_SAFE_NO_PAD
             .decode(eab_hmac_b64.trim().trim_end_matches('='))
             .context("invalid base64url EAB HMAC key")?;

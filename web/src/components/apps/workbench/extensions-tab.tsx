@@ -56,10 +56,10 @@ export function WorkbenchExtensionsTab({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>扩展</TableHead>
-              <TableHead>说明</TableHead>
-              <TableHead>状态</TableHead>
-              <TableHead className="text-right">操作</TableHead>
+              <TableHead>{t('sysx.module')}</TableHead>
+              <TableHead>{t('sysx.desc')}</TableHead>
+              <TableHead>{t('common.status')}</TableHead>
+              <TableHead className="text-right">{t('common.actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -73,7 +73,10 @@ export function WorkbenchExtensionsTab({
             {extensions.map((ext) => (
               <TableRow key={ext.slug}>
                 <TableCell className="font-mono text-xs font-medium">{ext.name}</TableCell>
-                <TableCell className="text-xs text-muted-foreground">{ext.description}</TableCell>
+                <TableCell className="text-xs text-muted-foreground">
+                  {ext.description ||
+                    (ext.core ? t('apps.native.extCore') : t('sysx.externalModule'))}
+                </TableCell>
                 <TableCell>
                   {ext.core && ext.installed ? (
                     <Badge variant="secondary">{t('apps.native.extCore')}</Badge>
@@ -84,8 +87,10 @@ export function WorkbenchExtensionsTab({
                   )}
                 </TableCell>
                 <TableCell className="text-right">
-                  {ext.core ? (
-                    <span className="text-2xs text-muted-foreground">—</span>
+                  {ext.core || !ext.manageable ? (
+                    <span className="text-2xs text-muted-foreground">
+                      {ext.core ? '—' : t('sysx.externalModule')}
+                    </span>
                   ) : ext.installed ? (
                     <Button
                       type="button"

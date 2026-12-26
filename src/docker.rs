@@ -138,6 +138,17 @@ async fn run_input(args: &[&str], seconds: u64, limit: usize, env_file: &str) ->
         }
         return Ok(text);
     }
+    if args.first() == Some(&"compose") && args.contains(&"logs") {
+        let mut text = out;
+        if !err.trim().is_empty() {
+            text.push('\n');
+            text.push_str(&err);
+        }
+        if cut || err_cut {
+            text.push_str("\n[truncated]");
+        }
+        return Ok(text);
+    }
     if seconds <= 30 {
         ensure!(!cut, "Docker response too large");
     }

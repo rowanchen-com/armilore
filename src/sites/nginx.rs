@@ -299,8 +299,11 @@ pub fn php_runtimes(root: &Path) -> Vec<String> {
     }
     // Also detect single-version system PHP-FPM on dnf distros (OpenCloudOS / Alibaba Cloud Linux / Rocky / Alma).
     let rhel_sock = Path::new("/run/php-fpm/www.sock");
-    if socket_exists(rhel_sock) && Path::new("/usr/sbin/php-fpm").is_file()
-        && let Ok(out) = std::process::Command::new("/usr/sbin/php-fpm").arg("-v").output()
+    if socket_exists(rhel_sock)
+        && Path::new("/usr/sbin/php-fpm").is_file()
+        && let Ok(out) = std::process::Command::new("/usr/sbin/php-fpm")
+            .arg("-v")
+            .output()
         && out.status.success()
     {
         let stdout = String::from_utf8_lossy(&out.stdout);
@@ -362,13 +365,18 @@ impl SiteOptions {
                 .join(" ");
             presets::rewrite_snippet(kind, &opts.rewrite)?;
         }
-        opts.client_max_body_size = presets::validate_client_max_body_size(&opts.client_max_body_size)?;
+        opts.client_max_body_size =
+            presets::validate_client_max_body_size(&opts.client_max_body_size)?;
         ensure!(opts.proxy_rules.len() <= 32, "too many proxy rules");
         let mut validated_rules = Vec::with_capacity(opts.proxy_rules.len());
         let mut seen_paths = std::collections::HashSet::new();
         for rule in &opts.proxy_rules {
             let v = presets::validate_proxy_rule(rule, normalize_upstream)?;
-            ensure!(seen_paths.insert(v.path.clone()), "duplicate proxy rule path: {}", v.path);
+            ensure!(
+                seen_paths.insert(v.path.clone()),
+                "duplicate proxy rule path: {}",
+                v.path
+            );
             validated_rules.push(v);
         }
         opts.proxy_rules = validated_rules;
@@ -376,7 +384,10 @@ impl SiteOptions {
         opts.basic_auth = presets::validate_basic_auth(&opts.basic_auth)?;
         opts.ip_filter = presets::validate_ip_filter(&opts.ip_filter)?;
         opts.custom_headers = presets::validate_custom_headers(&opts.custom_headers)?;
-        if !matches!(opts.ssl_policy.tls_profile.as_str(), "modern" | "intermediate") {
+        if !matches!(
+            opts.ssl_policy.tls_profile.as_str(),
+            "modern" | "intermediate"
+        ) {
             opts.ssl_policy.tls_profile = "intermediate".into();
         }
         Ok(opts)
@@ -422,7 +433,10 @@ pub fn render_site(
     } else {
         ""
     };
-    let htpasswd_path = site.paths.auth_dir.join(format!("site-{}.htpasswd", site.id));
+    let htpasswd_path = site
+        .paths
+        .auth_dir
+        .join(format!("site-{}.htpasswd", site.id));
     presets::render_basic_auth_maps(&mut out, site.id, &htpasswd_path, &opts.basic_auth);
     writeln!(out, "server {{").unwrap();
     writeln!(out, "    listen 80{default_flag};").unwrap();
@@ -522,11 +536,7 @@ pub fn render_site(
         if site_type == "php" {
             let socket = socket.ok_or_else(|| anyhow::anyhow!("missing PHP-FPM socket"))?;
             writeln!(out, "    location ~ \\.php(/|$) {{").unwrap();
-            writeln!(
-                out,
-                "        fastcgi_split_path_info ^(.+?\\.php)(/.*)$;"
-            )
-            .unwrap();
+            writeln!(out, "        fastcgi_split_path_info ^(.+?\\.php)(/.*)$;").unwrap();
             writeln!(out, "        set $armilore_path_info $fastcgi_path_info;").unwrap();
             writeln!(out, "        try_files $fastcgi_script_name =404;").unwrap();
             writeln!(

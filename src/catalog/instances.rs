@@ -195,11 +195,19 @@ impl CatalogService {
                     raw.group.clone()
                 };
                 let releases = live.unwrap_or(entry);
-                let latest_version = releases
-                    .versions
-                    .first()
-                    .cloned()
-                    .unwrap_or_else(|| releases.raw.version.clone());
+                let lifecycle = &releases.raw.lifecycle;
+                let scoped = active_dep == "standalone" && !lifecycle.upgrade_scope.is_empty();
+                let mut versions = releases.versions.clone();
+                if scoped {
+                    versions.retain(|target| lifecycle.permits_upgrade(&ver, target));
+                }
+                let latest_version = versions.first().cloned().unwrap_or_else(|| {
+                    if scoped {
+                        ver.clone()
+                    } else {
+                        releases.raw.version.clone()
+                    }
+                });
                 if let Some(current) = live
                     && archive.is_some()
                 {
@@ -218,6 +226,17 @@ impl CatalogService {
                         current_actions.and_then(|items| items.iter().find(|a| a.id == "upgrade"))
                     {
                         actions.push(upgrade.clone());
+                    }
+                }
+                if scoped {
+                    if versions.is_empty() {
+                        actions.retain(|a| a.id != "upgrade");
+                    } else if let Some(upgrade) = actions.iter_mut().find(|a| a.id == "upgrade") {
+                        for field in &mut upgrade.fields {
+                            if field.choices.as_deref() == Some("catalog/versions") {
+                                field.default = Some(latest_version.clone());
+                            }
+                        }
                     }
                 }
                 let install_dir = if kind == "container" || active_dep == "container" {
@@ -242,6 +261,7 @@ impl CatalogService {
                 }
 
                 list.push(InstalledAppInstance {
+                    capabilities: raw.capabilities.clone(),
                     adopted: adoptions.contains_key(&install_id),
                     service_unit: adoptions.get(&install_id).cloned().unwrap_or_default(),
                     install_id,
@@ -253,7 +273,7 @@ impl CatalogService {
                     deployment: active_dep,
                     version: ver,
                     latest_version,
-                    versions: releases.versions.clone(),
+                    versions,
                     description,
                     service_status,
                     port,
@@ -336,6 +356,9 @@ impl CatalogService {
                     || super::supports_deep_management(&pkg_id);
 
                 list.push(InstalledAppInstance {
+                    capabilities: archive
+                        .map(|m| m.raw.capabilities.clone())
+                        .unwrap_or_default(),
                     adopted: adoptions.contains_key(&install_id),
                     service_unit: adoptions.get(&install_id).cloned().unwrap_or_default(),
                     install_id,
@@ -604,7 +627,7 @@ impl CatalogService {
         home: bool,
         observation: Option<&super::deployment::Observation<'_>>,
     ) -> Result<(i64, bool)> {
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         let params_json = serde_json::to_string(params)?;
         let advanced_json = serde_json::to_string(advanced)?;
         let inst_name = if instance_name.is_empty() {
@@ -774,7 +797,7 @@ impl CatalogService {
     }
 
     pub fn update_installed_instance_web_ui(&self, install_id: i64, web_ui: &str) -> Result<()> {
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         self.db.with_conn(|c| {
             c.execute(
                 "UPDATE app_installs SET web_ui = ?2, updated_at = ?3 WHERE id = ?1",

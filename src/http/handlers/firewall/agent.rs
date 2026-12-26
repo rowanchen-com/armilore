@@ -158,7 +158,7 @@ pub(crate) async fn change(
                 action,
                 protocol,
                 comment: super::validate_comment(&req.comment)?,
-                created_at: chrono::Utc::now().timestamp(),
+                created_at: jiff::Timestamp::now().as_second(),
                 backend: host.manager.to_owned(),
                 marker: format!("armilore-agent-{}", uuid::Uuid::new_v4().simple()),
                 zone: if host.manager == "firewalld" {

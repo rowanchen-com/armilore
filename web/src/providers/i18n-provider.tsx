@@ -8,7 +8,13 @@ const STORAGE_KEY = 'armilore_locale';
 
 function readStoredLocale(): Locale {
   const saved = localStorage.getItem(STORAGE_KEY);
-  return isLocale(saved) ? saved : DEFAULT_LOCALE;
+  if (isLocale(saved)) return saved;
+  for (const code of navigator.languages || [navigator.language]) {
+    const base = code.toLowerCase().split('-')[0];
+    if (base === 'zh') return /-(tw|hk|mo|hant)\b/i.test(code) ? 'zh-TW' : 'zh-CN';
+    if (isLocale(base)) return base;
+  }
+  return DEFAULT_LOCALE;
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {

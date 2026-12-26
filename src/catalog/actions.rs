@@ -108,8 +108,8 @@ pub fn validate_compose_yaml(content: &str) -> Result<()> {
         trimmed.len() <= 256 * 1024,
         "docker-compose.yml is too large"
     );
-    let value: serde_yaml::Value =
-        serde_yaml::from_str(trimmed).map_err(|e| anyhow::anyhow!("invalid compose YAML: {e}"))?;
+    let value: yaml_serde::Value =
+        yaml_serde::from_str(trimmed).map_err(|e| anyhow::anyhow!("invalid compose YAML: {e}"))?;
     let services = value
         .get("services")
         .and_then(|s| s.as_mapping())
@@ -207,7 +207,16 @@ pub fn prepare_action(
         ensure!(total <= MAX_PARAM_BYTES, "parameters are too large");
 
         if !value.is_empty() {
-            if !field.options.is_empty() {
+            if field.kind == "multiple" && !field.options.is_empty() {
+                let mut seen = std::collections::HashSet::new();
+                ensure!(
+                    value.split(',').all(|item| !item.is_empty()
+                        && seen.insert(item)
+                        && field.options.iter().any(|option| option == item)),
+                    "invalid or repeated selection for {}",
+                    field.key
+                );
+            } else if !field.options.is_empty() {
                 ensure!(
                     field.options.iter().any(|option| option == &value),
                     "invalid value for {}",
@@ -215,7 +224,7 @@ pub fn prepare_action(
                 );
             }
             if let Some(pattern) = &field.pattern {
-                // Catalog patterns use Go's `^(pattern)$` convention (see the
+                // Catalog patterns must match the entire field (see the
                 // app-store validator). Anchor explicitly: Regex::is_match is
                 // a substring search and would otherwise accept e.g. "abc1def"
                 // for a digits-only port field.

@@ -1,4 +1,23 @@
 export default {
+  'sysx.limitRestart': '修改限制后，运行中的服务会重启，已停止的服务保持停止。',
+  'sysx.sync': '同步系统时间',
+  'sysx.syncConfirm':
+    '使用主机的时间服务校时。必要时会启用网络时间同步，主机时钟可能跳变。继续吗？',
+  'sysx.synced': '主机时间已同步',
+  'sysx.memCap': '内存上限 (MiB)',
+  'sysx.burst': '窗口内启动次数上限',
+  'sysx.capHint': '留空使用系统默认值。启动计数包含首次启动，统计窗口为上限 × 15 秒。',
+  'sysx.authPath': '认证路径（含子路径）',
+  'sysx.authResave':
+    '当前配置缺少新版认证或 PATH_INFO 规则。请核对后保存并应用，手写配置请先备份。',
+  'sysx.allLogs': '全部容器',
+  'sysx.desc': '说明',
+  'sysx.module': '扩展',
+  'sysx.externalModule': '外部加载，只读',
+  'sysx.batchResult': '成功 {processed} 项，失败 {failed} 项',
+  'sysx.usage': '实例资源占用（单核为 100%）',
+  'sysx.ioRead': '磁盘读取',
+  'sysx.ioWrite': '磁盘写入',
   'wb.btn': '高级配置',
   'wb.title': '站点工作台 — {domain}',
   'wb.tabGeneral': '常规与伪静态',
@@ -228,7 +247,8 @@ export default {
   'sysx.sysctlVal': '参数值',
   'sysx.applySysctl': '写入并生效',
   'sysx.fstabTitle': '持久挂载表 (/etc/fstab)',
-  'sysx.fstabDesc': '写入后立即校验挂载，失败自动回滚 /etc/fstab，防止重启卡死；系统核心分区受保护禁止误删。',
+  'sysx.fstabDesc':
+    '写入后立即校验挂载，失败自动回滚 /etc/fstab，防止重启卡死；系统核心分区受保护禁止误删。',
   'sysx.fstabAdd': '添加挂载',
   'sysx.fstabEdit': '编辑挂载',
   'sysx.fstabDevice': '设备 / UUID',

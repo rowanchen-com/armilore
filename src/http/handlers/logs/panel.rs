@@ -10,7 +10,7 @@ use crate::http::extract::{AdminUser, client_ip};
 use crate::state::AppState;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, HeaderValue};
-use chrono::Local;
+use jiff::ZonedDateTime;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -301,7 +301,7 @@ pub async fn get_system_logs(
         files
             .first()
             .map(|f| f.name.clone())
-            .unwrap_or_else(|| format!("armilore-{}.log", Local::now().format("%Y-%m-%d")))
+            .unwrap_or_else(|| format!("armilore-{}.log", ZonedDateTime::now().date()))
     };
     let path = dir.join(&selected);
     let (lines, size) = read_log_tail(&path, q.tail, &q.search).await?;

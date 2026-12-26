@@ -409,7 +409,7 @@ pub fn run(conn: &mut Connection) -> Result<()> {
                 params![
                     migration.version,
                     migration.name,
-                    chrono::Utc::now().timestamp()
+                    jiff::Timestamp::now().as_second()
                 ],
             )?;
         }

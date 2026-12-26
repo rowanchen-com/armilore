@@ -195,13 +195,20 @@ fn no_nginx_meta(s: &str) -> bool {
 pub fn validate_location_path(raw: &str) -> Result<String> {
     let p = raw.trim();
     ensure!(
-        p.starts_with('/') && p.len() <= 256 && !p.contains("..") && !p.chars().any(char::is_whitespace) && no_nginx_meta(p),
+        p.starts_with('/')
+            && p.len() <= 256
+            && !p.contains("..")
+            && !p.chars().any(char::is_whitespace)
+            && no_nginx_meta(p),
         "invalid location path: {p}"
     );
     Ok(p.to_string())
 }
 
-pub fn validate_proxy_rule(rule: &ProxyRule, normalize_upstream: fn(&str) -> Result<String>) -> Result<ProxyRule> {
+pub fn validate_proxy_rule(
+    rule: &ProxyRule,
+    normalize_upstream: fn(&str) -> Result<String>,
+) -> Result<ProxyRule> {
     let path = validate_location_path(&rule.path)?;
     let upstream = normalize_upstream(&rule.upstream)?;
     let host_header = rule.host_header.trim().to_string();
@@ -210,7 +217,8 @@ pub fn validate_proxy_rule(rule: &ProxyRule, normalize_upstream: fn(&str) -> Res
             host_header.len() <= 253
                 && host_header
                     .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'$' | b'_')),
+                    .all(|b| b.is_ascii_alphanumeric()
+                        || matches!(b, b'.' | b'-' | b':' | b'$' | b'_')),
             "invalid proxy Host header"
         );
     }
@@ -237,7 +245,10 @@ pub fn validate_hotlink(cfg: &HotlinkConfig) -> Result<HotlinkConfig> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .collect();
-        ensure!(!cleaned.is_empty() && cleaned.len() <= 32, "invalid hotlink extensions");
+        ensure!(
+            !cleaned.is_empty() && cleaned.len() <= 32,
+            "invalid hotlink extensions"
+        );
         for e in &cleaned {
             ensure!(
                 e.len() <= 16 && e.bytes().all(|b| b.is_ascii_alphanumeric()),
@@ -277,7 +288,10 @@ pub fn validate_ip_filter(cfg: &IpFilterConfig) -> Result<IpFilterConfig> {
             entries: Vec::new(),
         });
     }
-    ensure!(matches!(mode.as_str(), "allow" | "deny"), "ip_filter.mode must be none, allow, or deny");
+    ensure!(
+        matches!(mode.as_str(), "allow" | "deny"),
+        "ip_filter.mode must be none, allow, or deny"
+    );
     ensure!(cfg.entries.len() <= 256, "too many IP filter entries");
     let mut normalized = Vec::new();
     for raw in &cfg.entries {
@@ -286,8 +300,11 @@ pub fn validate_ip_filter(cfg: &IpFilterConfig) -> Result<IpFilterConfig> {
             continue;
         }
         if let Some((ip_s, pfx_s)) = item.split_once('/') {
-            let ip = IpAddr::from_str(ip_s).map_err(|_| anyhow::anyhow!("invalid IP in CIDR: {item}"))?;
-            let pfx: u8 = pfx_s.parse().map_err(|_| anyhow::anyhow!("invalid CIDR prefix: {item}"))?;
+            let ip = IpAddr::from_str(ip_s)
+                .map_err(|_| anyhow::anyhow!("invalid IP in CIDR: {item}"))?;
+            let pfx: u8 = pfx_s
+                .parse()
+                .map_err(|_| anyhow::anyhow!("invalid CIDR prefix: {item}"))?;
             let max = if ip.is_ipv4() { 32 } else { 128 };
             ensure!(pfx <= max, "CIDR prefix out of range: {item}");
             normalized.push(format!("{ip}/{pfx}"));
@@ -334,7 +351,9 @@ pub fn build_htpasswd_entry(username: &str, password: &str) -> Result<String> {
     ensure!(
         !user.is_empty()
             && user.len() <= 64
-            && user.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.')),
+            && user
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.')),
         "invalid Basic Auth username"
     );
     ensure!(
@@ -356,19 +375,34 @@ pub fn validate_basic_auth(cfg: &BasicAuthConfig) -> Result<BasicAuthConfig> {
         "Restricted Area".to_string()
     } else {
         let r = cfg.realm.trim();
-        ensure!(r.len() <= 80 && no_nginx_meta(r), "invalid Basic Auth realm");
+        ensure!(
+            r.len() <= 80 && no_nginx_meta(r) && !r.contains('$') && !r.eq_ignore_ascii_case("off"),
+            "invalid Basic Auth realm"
+        );
         r.to_string()
     };
     let path = if cfg.path.trim().is_empty() {
         "/".to_string()
     } else {
-        validate_location_path(&cfg.path)?
+        let path = validate_location_path(&cfg.path)?;
+        ensure!(
+            !path.contains("//")
+                && !path.contains(['?', '#', '$', '%'])
+                && !path.split('/').any(|p| p == "."),
+            "use a normalized path without query or escapes"
+        );
+        if path == "/" {
+            path
+        } else {
+            path.trim_end_matches('/').to_owned()
+        }
     };
     let entry = if !cfg.password.is_empty() {
         build_htpasswd_entry(&cfg.username, &cfg.password)?
     } else {
         ensure!(
-            cfg.htpasswd_entry.contains(":{SHA}") && !cfg.htpasswd_entry.chars().any(char::is_control),
+            cfg.htpasswd_entry.contains(":{SHA}")
+                && !cfg.htpasswd_entry.chars().any(char::is_control),
             "Basic Auth password is required"
         );
         cfg.htpasswd_entry.clone()
@@ -393,7 +427,10 @@ pub fn validate_client_max_body_size(raw: &str) -> Result<String> {
     let n: u64 = digits
         .parse()
         .map_err(|_| anyhow::anyhow!("invalid client_max_body_size: {raw}"))?;
-    ensure!((1..=102400).contains(&n), "client_max_body_size out of range");
+    ensure!(
+        (1..=102400).contains(&n),
+        "client_max_body_size out of range"
+    );
     Ok(v)
 }
 
@@ -524,7 +561,8 @@ pub fn render_workbench_directives(
         } else {
             rule.host_header.as_str()
         };
-        let rule_tag = hex::encode(&Sha256::digest(format!("{site_id}:{idx}:{}", rule.path).as_bytes())[..4]);
+        let rule_tag =
+            hex::encode(&Sha256::digest(format!("{site_id}:{idx}:{}", rule.path).as_bytes())[..4]);
         writeln!(out, "    # Proxy rule #{idx} ({rule_tag})").unwrap();
         writeln!(out, "    location ^~ {} {{", rule.path).unwrap();
         writeln!(out, "        proxy_pass {};", rule.upstream).unwrap();
@@ -557,8 +595,16 @@ mod tests {
 
     #[test]
     fn validates_rewrite_presets_hotlink_ip_filter_and_htpasswd() {
-        assert!(rewrite_snippet("php", "wordpress").unwrap().contains("xmlrpc.php"));
-        assert!(rewrite_snippet("php", "thinkphp").unwrap().contains("index.php?s="));
+        assert!(
+            rewrite_snippet("php", "wordpress")
+                .unwrap()
+                .contains("xmlrpc.php")
+        );
+        assert!(
+            rewrite_snippet("php", "thinkphp")
+                .unwrap()
+                .contains("index.php?s=")
+        );
         assert!(rewrite_snippet("static", "wordpress").is_err());
 
         let hl = validate_hotlink(&HotlinkConfig {
@@ -576,11 +622,13 @@ mod tests {
         })
         .unwrap();
         assert_eq!(ipf.entries.len(), 2);
-        assert!(validate_ip_filter(&IpFilterConfig {
-            mode: "deny".into(),
-            entries: vec!["1.2.3.4; evil".into()],
-        })
-        .is_err());
+        assert!(
+            validate_ip_filter(&IpFilterConfig {
+                mode: "deny".into(),
+                entries: vec!["1.2.3.4; evil".into()],
+            })
+            .is_err()
+        );
 
         let entry = build_htpasswd_entry("ops", "SecretPass123").unwrap();
         assert!(entry.starts_with("ops:{SHA}"));

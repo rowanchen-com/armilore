@@ -366,3 +366,38 @@ select[data-slot='native-select']::-ms-expand {
     font-size: 16px;
   }
 }
+
+/* Keep translated navigation and controls usable at the existing breakpoints. */
+@media (width >= 1024px) {
+  :root:is(:lang(ru), :lang(vi)) {
+    --sidebar-width: clamp(228px, 18vw, 300px);
+  }
+}
+[data-slot='tabs-list'][aria-orientation='horizontal'] {
+  max-width: 100%;
+  justify-content: safe center;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scroll-padding-inline: 4px;
+}
+[data-slot='tabs-list'][aria-orientation='horizontal'] > [data-slot='tabs-trigger'] {
+  flex-shrink: 0;
+}
+[data-slot='table-container'] {
+  min-width: 0;
+}
+[data-slot='dialog-title'],
+[data-slot='dialog-description'] {
+  overflow-wrap: anywhere;
+}
+:is(:lang(ru), :lang(vi)) [data-slot='dialog-footer'] {
+  flex-wrap: wrap;
+}
+@media (width < 640px) {
+  [data-slot='dialog-footer'] > button {
+    min-height: var(--control-height);
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

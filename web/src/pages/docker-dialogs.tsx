@@ -361,19 +361,27 @@ export function DockerDetail({
   const [stats, setStats] = useState<Record<string, unknown>>();
   const [failure, setFailure] = useState('');
   const [filter, setFilter] = useState('');
+  const [member, setMember] = useState('');
+  const [containers, setContainers] = useState<{ id: string; name: string; state: string }[]>([]);
   const isLogs = kind === 'logs' || kind === 'compose_logs';
   useEffect(() => {
     let active = true;
     let timer: number | undefined;
     async function read() {
       try {
+        const params = { kind: member ? 'logs' : kind, target: member || target, tail };
         const res = node
-          ? await agentCall<Record<string, unknown>>(node, 'docker.detail', { kind, target, tail })
-          : await api.get<Record<string, unknown>>(detailPath(kind, target, tail), true);
+          ? await agentCall<Record<string, unknown>>(node, 'docker.detail', params)
+          : await api.get<Record<string, unknown>>(
+              detailPath(params.kind, params.target, tail),
+              true,
+            );
         if (!active) return;
         if (kind === 'stats') setStats(res);
+        if (kind === 'compose_logs' && !member && Array.isArray(res.containers))
+          setContainers(res.containers);
         setText(isLogs ? String(res.text || '') : JSON.stringify(res, null, 2));
-        setFailure('');
+        setFailure(String(res.error || ''));
         if (live) timer = window.setTimeout(read, 3000);
       } catch (err) {
         if (active) {
@@ -387,7 +395,7 @@ export function DockerDetail({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [node, kind, isLogs, target, tail, reload, live]);
+  }, [node, kind, isLogs, target, tail, reload, live, member]);
   const lines = text
     ?.split('\n')
     .filter((l) => l.toLowerCase().includes(filter.toLowerCase()))
@@ -413,6 +421,25 @@ export function DockerDetail({
         <div className="flex flex-wrap items-center gap-3">
           {isLogs && (
             <>
+              {kind === 'compose_logs' && containers.length > 0 && (
+                <NativeSelect
+                  wrapperClassName="max-w-full sm:max-w-64"
+                  aria-label={t('sysx.allLogs')}
+                  value={member}
+                  onChange={(e) => {
+                    setMember(e.target.value);
+                    setText(undefined);
+                    setFailure('');
+                  }}
+                >
+                  <NativeSelectOption value="">{t('sysx.allLogs')}</NativeSelectOption>
+                  {containers.map((c) => (
+                    <NativeSelectOption key={c.id} value={c.id}>
+                      {c.name} · {c.state}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              )}
               <Input
                 type="search"
                 className="max-w-48"

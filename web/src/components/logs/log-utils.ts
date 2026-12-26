@@ -126,7 +126,7 @@ export function useLogLoader(
       activeRequest.current?.abort();
       const controller = new AbortController();
       activeRequest.current = controller;
-      const read: LogFetcher = async <T,>(path: string) => {
+      const read: LogFetcher = async <T>(path: string) => {
         const data = await apiRequest<T>(path, {
           method: 'GET',
           silent,

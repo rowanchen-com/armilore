@@ -6,7 +6,7 @@ use crate::files::{self, EditRequest, MAX_UPLOAD_BYTES, parse_octal_mode};
 use crate::net_http::{self, HttpRequest};
 use crate::state::AppState;
 use anyhow::{Context, Result, ensure};
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use serde_json::{Value, json};
 use std::fs;
@@ -31,7 +31,10 @@ pub fn batch_operate(
     paths: &[String],
     target_dir: &str,
 ) -> Result<Value> {
-    ensure!(!paths.is_empty() && paths.len() <= 200, "select 1 to 200 items");
+    ensure!(
+        !paths.is_empty() && paths.len() <= 200,
+        "select 1 to 200 items"
+    );
     ensure!(
         matches!(action, "delete" | "copy" | "move"),
         "batch action must be delete, copy, or move"
@@ -94,7 +97,10 @@ pub fn search_workspace(
     max_results: usize,
 ) -> Result<Value> {
     let needle = query.trim().to_lowercase();
-    ensure!(!needle.is_empty() && needle.len() <= 128, "search query must be 1-128 chars");
+    ensure!(
+        !needle.is_empty() && needle.len() <= 128,
+        "search query must be 1-128 chars"
+    );
     let start_dir = files::resolve(state, dir_raw, false)?;
     ensure!(start_dir.is_dir(), "search root must be a directory");
     let recovery = state.layout.recovery_dir.canonicalize().ok();
@@ -262,17 +268,10 @@ pub async fn fetch_remote_url(
     req.timeout_secs = 90;
     req.max_response_bytes = MAX_UPLOAD_BYTES;
     req.block_private_ips = true;
-    let resp = net_http::send(&req).await?;
-    ensure!(
-        resp.status < 300,
-        "remote download failed with HTTP {}",
-        resp.status
-    );
+    let staged = files::prepare_upload(state, dir_raw, derived, true)?;
+    net_http::download_limited(&req, &staged.tmp).await?;
     let st = state.clone();
-    let dir_s = dir_raw.to_string();
-    let name_s = derived.to_string();
-    let body = resp.body;
-    tokio::task::spawn_blocking(move || files::upload(&st, &dir_s, &name_s, &body, true)).await?
+    tokio::task::spawn_blocking(move || staged.commit(&st)).await?
 }
 
 /// Applies octal chmod and/or Unix `chown` (optionally recursive, never following symlinks).
@@ -363,9 +362,8 @@ pub fn apply_ownership(
 
 pub fn list_favorites(state: &AppState) -> Result<Vec<Value>> {
     state.db.with_conn(|c| {
-        let mut stmt = c.prepare(
-            "SELECT id, label, path, created_at FROM file_favorites ORDER BY id DESC",
-        )?;
+        let mut stmt =
+            c.prepare("SELECT id, label, path, created_at FROM file_favorites ORDER BY id DESC")?;
         let rows = stmt.query_map([], |r| {
             Ok(json!({
                 "id": r.get::<_, i64>(0)?,
@@ -389,7 +387,7 @@ pub fn add_favorite(state: &AppState, label: &str, raw_path: &str) -> Result<i64
     } else {
         label.trim().chars().take(64).collect()
     };
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     state.db.with_conn(|c| {
         c.execute(
             "INSERT OR REPLACE INTO file_favorites (label, path, created_at) VALUES (?1, ?2, ?3)",
@@ -417,10 +415,8 @@ mod tests {
 
     #[tokio::test]
     async fn search_dir_size_and_batch_delete_work_safely() {
-        let root = std::env::temp_dir().join(format!(
-            "armilore-fsadv-{}",
-            uuid::Uuid::new_v4().simple()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("armilore-fsadv-{}", uuid::Uuid::new_v4().simple()));
         let layout = Layout::new(&root);
         layout.ensure_dirs().unwrap();
         let db = Database::open(&layout.db_path()).unwrap();
@@ -428,7 +424,7 @@ mod tests {
             layout: layout.clone(),
             config: Arc::new(RwLock::new(PanelConfig::default())),
             db: db.clone(),
-            telemetry: TelemetryService::new(db.clone()),
+            telemetry: TelemetryService::new(db.clone()).expect("telemetry initialization"),
             catalog: CatalogService::new(root.join("apps"), root.clone(), db),
             dev_mode: true,
             tls_active: false,
@@ -442,7 +438,8 @@ mod tests {
         fs::write(&f1, "server_name armilore.test;\n").unwrap();
         fs::write(&f2, "APP_KEY=needle_secret_value\n").unwrap();
 
-        let hit = search_workspace(&state, &work.to_string_lossy(), "needle_secret", true, 50).unwrap();
+        let hit =
+            search_workspace(&state, &work.to_string_lossy(), "needle_secret", true, 50).unwrap();
         assert_eq!(hit["count"], 1);
         assert_eq!(hit["items"][0]["match_type"], "content");
 
@@ -458,7 +455,10 @@ mod tests {
         let batch = batch_operate(
             &state,
             "delete",
-            &[f1.to_string_lossy().into_owned(), f2.to_string_lossy().into_owned()],
+            &[
+                f1.to_string_lossy().into_owned(),
+                f2.to_string_lossy().into_owned(),
+            ],
             "",
         )
         .unwrap();

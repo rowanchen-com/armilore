@@ -88,7 +88,35 @@ export function ManifestFields({
               )}
             </div>
 
-            {useSelect ? (
+            {field.type === 'multiple' && options.length > 0 ? (
+              <div
+                role="group"
+                aria-label={label}
+                className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+              >
+                {options.map((opt, index) => {
+                  const selected = value.split(',').filter(Boolean);
+                  return (
+                    <label key={opt} className="flex items-center gap-2 text-sm">
+                      <input
+                        id={index === 0 ? inputId : undefined}
+                        type="checkbox"
+                        className="size-4 accent-primary"
+                        disabled={disabled}
+                        checked={selected.includes(opt)}
+                        onChange={(event) => {
+                          const next = event.target.checked
+                            ? [...selected, opt]
+                            : selected.filter((item) => item !== opt);
+                          onChange(field.key, next.join(','));
+                        }}
+                      />
+                      {field.display?.[opt] ? pickLocalized(field.display[opt], locale, opt) : opt}
+                    </label>
+                  );
+                })}
+              </div>
+            ) : useSelect ? (
               <NativeSelect
                 id={inputId}
                 value={value}
@@ -96,7 +124,11 @@ export function ManifestFields({
                 disabled={disabled}
                 onChange={(e) => onChange(field.key, e.target.value)}
               >
-                {!field.required && <NativeSelectOption value="">—</NativeSelectOption>}
+                {(!field.required || !value) && (
+                  <NativeSelectOption value="" disabled={field.required}>
+                    —
+                  </NativeSelectOption>
+                )}
                 {value !== '' && !options.includes(value) && (
                   <NativeSelectOption value={value}>{value}</NativeSelectOption>
                 )}
@@ -184,9 +216,7 @@ export function ContainerAdvancedSection({
   const maxCpu = hostLimits?.cpu_cores ?? 4;
   const maxMemMb = hostLimits?.memory_mb ?? 4096;
   const maxMemDisplay =
-    config.memory_unit === 'G'
-      ? Number((maxMemMb / 1024).toFixed(2))
-      : Number(maxMemMb.toFixed(2));
+    config.memory_unit === 'G' ? Number((maxMemMb / 1024).toFixed(2)) : Number(maxMemMb.toFixed(2));
 
   function patch(partial: Partial<ContainerAdvancedConfig>) {
     onChange({ ...config, ...partial });
@@ -308,9 +338,7 @@ export function ContainerAdvancedSection({
                 step="0.5"
                 disabled={disabled}
                 value={config.cpu_quota}
-                onChange={(e) =>
-                  patch({ cpu_quota: Math.max(0, Number(e.target.value) || 0) })
-                }
+                onChange={(e) => patch({ cpu_quota: Math.max(0, Number(e.target.value) || 0) })}
                 className="rounded-r-none font-mono tabular-nums"
               />
               <span className="inline-flex shrink-0 items-center rounded-r-[7px] border border-l-0 border-input bg-muted px-3.5 text-[13px] text-muted-foreground">
@@ -339,18 +367,14 @@ export function ContainerAdvancedSection({
                 step="1"
                 disabled={disabled}
                 value={config.memory_limit}
-                onChange={(e) =>
-                  patch({ memory_limit: Math.max(0, Number(e.target.value) || 0) })
-                }
+                onChange={(e) => patch({ memory_limit: Math.max(0, Number(e.target.value) || 0) })}
                 className="rounded-r-none font-mono tabular-nums"
               />
               <NativeSelect
                 aria-label="Memory unit"
                 value={config.memory_unit}
                 disabled={disabled}
-                onChange={(e) =>
-                  patch({ memory_unit: e.target.value === 'G' ? 'G' : 'M' })
-                }
+                onChange={(e) => patch({ memory_unit: e.target.value === 'G' ? 'G' : 'M' })}
                 wrapperClassName="w-[90px] shrink-0"
                 className="rounded-l-none border-l-0 bg-muted"
               >
@@ -377,9 +401,7 @@ export function ContainerAdvancedSection({
                   onChange={(e) => patch({ pull_image: e.target.checked })}
                   className="size-4 rounded border-border accent-primary"
                 />
-                <span className="text-sm font-medium text-foreground">
-                  {t('apps.pullImage')}
-                </span>
+                <span className="text-sm font-medium text-foreground">{t('apps.pullImage')}</span>
               </label>
               <p className="text-[13px] text-muted-foreground">{t('apps.pullImageHint')}</p>
             </div>
@@ -396,9 +418,7 @@ export function ContainerAdvancedSection({
                   onChange={(e) => patch({ edit_compose: e.target.checked })}
                   className="size-4 rounded border-border accent-primary"
                 />
-                <span className="text-sm font-medium text-foreground">
-                  {t('apps.editCompose')}
-                </span>
+                <span className="text-sm font-medium text-foreground">{t('apps.editCompose')}</span>
               </label>
               {config.edit_compose && (onShowDiff || rawComposeTemplate) && (
                 <div className="flex items-center gap-1">

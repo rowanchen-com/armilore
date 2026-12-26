@@ -9,7 +9,7 @@ use anyhow::{Result, bail, ensure};
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use serde::Deserialize;
 use serde_json::json;
@@ -280,7 +280,7 @@ pub async fn create_forward(
             backup.apply_writes(&[(conf,b"# Managed by Armilore NAT forwarding\nnet.ipv4.ip_forward = 1\n")])?;
             apply_steps(&steps,false,||state.db.with_conn(|c|{
                 c.execute("INSERT INTO firewall_forwards(protocol,src_port,target_ip,target_port,comment,backend,created_at,marker,zone)
-                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",params![proto,src,target,dst,comment,host.manager,Utc::now().timestamp(),marker,zone])?;
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",params![proto,src,target,dst,comment,host.manager,Timestamp::now().as_second(),marker,zone])?;
                 Ok(c.last_insert_rowid())
             })).await
         }.await;
@@ -463,7 +463,7 @@ pub async fn create_ip_rule(
         let steps=ip_steps(&host,&addr,&action,&marker,&zone)?;
         apply_steps(&steps,false,||state.db.with_conn(|c|{
             c.execute("INSERT INTO firewall_ip_rules(address,action,comment,backend,created_at,marker,zone)
-                      VALUES(?1,?2,?3,?4,?5,?6,?7)",params![addr,action,comment,host.manager,Utc::now().timestamp(),marker,zone])?;
+                      VALUES(?1,?2,?3,?4,?5,?6,?7)",params![addr,action,comment,host.manager,Timestamp::now().as_second(),marker,zone])?;
             Ok(c.last_insert_rowid())
         })).await
             },

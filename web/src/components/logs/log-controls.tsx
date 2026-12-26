@@ -55,13 +55,7 @@ export function AutoRefreshSelect({
   );
 }
 
-export function RefreshIconButton({
-  loading,
-  onClick,
-}: {
-  loading: boolean;
-  onClick: () => void;
-}) {
+export function RefreshIconButton({ loading, onClick }: { loading: boolean; onClick: () => void }) {
   const { t } = useI18n();
   return (
     <Button

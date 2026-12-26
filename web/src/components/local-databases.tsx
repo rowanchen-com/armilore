@@ -36,7 +36,15 @@ type Inventory = {
   warning?: string;
 };
 type Action =
-  'create' | 'drop' | 'user' | 'grant' | 'revoke' | 'password' | 'dump' | 'restore' | 'tables';
+  | 'create'
+  | 'drop'
+  | 'user'
+  | 'grant'
+  | 'revoke'
+  | 'password'
+  | 'dump'
+  | 'restore'
+  | 'tables';
 type Selection = { action: Action; name: string };
 const safeDb = (s: string) => /^[a-z][a-z0-9_]{0,47}$/.test(s);
 const safeUser = (s: string) => /^[a-z][a-z0-9_]{0,30}$/.test(s);
@@ -60,8 +68,10 @@ export function LocalDatabases() {
           setInstances(
             data.filter(
               (i) =>
+                !i.adopted &&
                 i.deployment !== 'container' &&
-                ['mysql', 'mariadb', 'postgresql'].includes(i.package),
+                (i.capabilities?.includes('database.sql') ??
+                  ['mysql', 'mariadb', 'percona', 'postgresql'].includes(i.package)),
             ),
           );
           setFailure('');
@@ -381,7 +391,9 @@ function InventoryTable({
             >
               {op === 'restore' && <p className="text-muted-foreground">{t('sql.emptyTarget')}</p>}
               {op === 'drop' && <p className="text-destructive">{t('sql.dropHint')}</p>}
-              {pg && (op === 'grant' || op === 'revoke') && <p>{t('sql.pgGrant')}</p>}
+              {pg && (op === 'user' || op === 'grant' || op === 'revoke') && (
+                <p>{t('sql.pgGrant')}</p>
+              )}
               {actionSpec.fields?.map((f) => {
                 const key = f.key;
                 const selectDb =

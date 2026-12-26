@@ -7,6 +7,7 @@ mod php;
 mod tune;
 
 pub use metrics::LoadMetric;
+pub(crate) use metrics::usage;
 pub(crate) use paths::configuration_files;
 pub use php::PhpExtensionItem;
 pub(crate) use php::verify_php_modules;
@@ -66,7 +67,8 @@ pub async fn load_profile(
     }
 
     paths::validate_version(app_id, version)?;
-    let (primary, secondary, log_path) = paths::resolve_paths(state, app_id, version, spec.as_ref());
+    let (primary, secondary, log_path) =
+        paths::resolve_paths(state, app_id, version, spec.as_ref());
 
     let config_content = fs::read_to_string(&primary).unwrap_or_default();
     let secondary_config_content = secondary
@@ -93,7 +95,8 @@ pub async fn load_profile(
         .as_ref()
         .map(|wb| wb.process_names.clone())
         .unwrap_or_default();
-    let load = if state.full_host_access {
+    // Name matching cannot disambiguate installations. Instance views use the live usage endpoint.
+    let load = if state.full_host_access && install_id.is_none() {
         let name = app_id.to_string();
         tokio::task::spawn_blocking(move || metrics::collect_load(&name, &process_names)).await?
     } else {

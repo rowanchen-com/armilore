@@ -9,7 +9,7 @@ use crate::state::AppState;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -42,7 +42,7 @@ pub async fn enroll_node(
         .map_err(|e| ApiError::internal(e.to_string()))?;
     let raw_token = format!("aagt_{}", random_alnum(36));
     let token_hash = sha256_hex(&raw_token);
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let agent_endpoint = if existing_ep.starts_with("https://") {
         existing_ep
     } else {
@@ -189,7 +189,7 @@ pub async fn node_rpc(
             };
             if let Err(e)=state.db.with_conn(|c|{
                 c.execute("UPDATE tasks SET status=?1,output=?2,finished_at=?3 WHERE id=?4 AND status='running'",
-                    params![status,output,Utc::now().timestamp(),task])?;
+                    params![status,output,Timestamp::now().as_second(),task])?;
                 Ok(())
             }){tracing::error!("remote Compose task {task}: {e}");}
         });
@@ -378,7 +378,7 @@ async fn dispatch_rpc(
         ));
     }
     let latency = started.elapsed().as_millis() as i64;
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
 
     // Continuous refreshes must not fill the audit log with one entry per sample.
     if !polling || res.is_err() {

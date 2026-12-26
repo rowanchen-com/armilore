@@ -1,4 +1,23 @@
 export default {
+  'sysx.limitRestart': '修改限制後，執行中的服務會重新啟動，已停止的服務維持停止。',
+  'sysx.sync': '同步系統時間',
+  'sysx.syncConfirm':
+    '使用主機的時間服務校時。必要時會啟用網路時間同步，主機時鐘可能跳變。繼續嗎？',
+  'sysx.synced': '主機時間已同步',
+  'sysx.memCap': '記憶體上限 (MiB)',
+  'sysx.burst': '視窗內啟動次數上限',
+  'sysx.capHint': '留空使用系統預設值。啟動計數包含首次啟動，統計視窗為上限 × 15 秒。',
+  'sysx.authPath': '驗證路徑（含子路徑）',
+  'sysx.authResave':
+    '目前設定缺少新版驗證或 PATH_INFO 規則。請核對後儲存並套用，手寫設定請先備份。',
+  'sysx.allLogs': '全部容器',
+  'sysx.desc': '說明',
+  'sysx.module': '擴充套件',
+  'sysx.externalModule': '外部載入，唯讀',
+  'sysx.batchResult': '成功 {processed} 項，失敗 {failed} 項',
+  'sysx.usage': '執行個體資源用量（單核心為 100%）',
+  'sysx.ioRead': '磁碟讀取',
+  'sysx.ioWrite': '磁碟寫入',
   'wb.btn': '進階設定',
   'wb.title': '站點工作台 — {domain}',
   'wb.tabGeneral': '常規與偽靜態',
@@ -228,7 +247,8 @@ export default {
   'sysx.sysctlVal': '參數值',
   'sysx.applySysctl': '寫入並生效',
   'sysx.fstabTitle': '持久掛載表 (/etc/fstab)',
-  'sysx.fstabDesc': '寫入後立即驗證掛載，失敗自動還原 /etc/fstab，避免重開機卡死；系統核心分區受保護禁止誤刪。',
+  'sysx.fstabDesc':
+    '寫入後立即驗證掛載，失敗自動還原 /etc/fstab，避免重開機卡死；系統核心分區受保護禁止誤刪。',
   'sysx.fstabAdd': '新增掛載',
   'sysx.fstabEdit': '編輯掛載',
   'sysx.fstabDevice': '裝置 / UUID',

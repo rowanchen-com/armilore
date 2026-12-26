@@ -7,8 +7,8 @@ use anyhow::{Result, ensure};
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use chrono::Utc;
 use futures_util::{StreamExt, stream};
+use jiff::Timestamp;
 use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -145,7 +145,7 @@ pub async fn create_node(
     Json(req): Json<SaveNodeRequest>,
 ) -> ApiResult {
     let node = validate_node(&req).map_err(|e| ApiError::bad_request(e.to_string()))?;
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let ip = client_ip(&headers);
     let id = crate::ops::run_audited(
         &state.db,
@@ -297,7 +297,7 @@ async fn probe_single(state: &AppState, id: i64, host: &str, port: i64) -> Resul
         Ok(Some((response, start.elapsed().as_millis() as i64)))
     };
     let ((ssh_error, ssh_ms), agent) = tokio::join!(ssh, rpc);
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let ssh_ok = ssh_error.is_none();
     let ssh_status = if ssh_ok { "online" } else { "offline" };
     let (status, agent_status, latency, error) = match &agent {

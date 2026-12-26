@@ -6,7 +6,7 @@ use crate::http::extract::{AdminUser, client_ip};
 use crate::state::AppState;
 use anyhow::{Context, Result, bail, ensure};
 use axum::{Json, extract::State, http::HeaderMap};
-use chrono::Utc;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -28,7 +28,7 @@ impl Pending {
     fn view(&self) -> Value {
         json!({
             "id":self.id, "backend":self.backend, "enabled":!self.previous,
-            "remaining":(self.deadline-Utc::now().timestamp()).clamp(0,WINDOW),
+            "remaining":(self.deadline-Timestamp::now().as_second()).clamp(0,WINDOW),
             "retrying": self.retrying
         })
     }
@@ -86,7 +86,7 @@ fn save(state: &AppState, record: &Pending) -> Result<()> {
 
 fn watch(state: AppState, record: &Pending) {
     let id = record.id.clone();
-    let delay = (record.deadline - Utc::now().timestamp()).clamp(0, WINDOW);
+    let delay = (record.deadline - Timestamp::now().as_second()).clamp(0, WINDOW);
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(delay as u64)).await;
         let mut retry = 5;
@@ -97,7 +97,7 @@ fn watch(state: AppState, record: &Pending) {
                     let result = undo(&state, &current).await;
                     if result.is_err() && !current.retrying {
                         current.retrying = true;
-                        current.deadline = Utc::now().timestamp();
+                        current.deadline = Timestamp::now().as_second();
                         if let Err(e) = save(&state, &current) {
                             tracing::warn!("cannot record pending firewall recovery: {e}");
                         }
@@ -150,7 +150,7 @@ pub(super) async fn begin(state: &AppState, req: &ToggleFirewallRequest) -> Resu
         id: uuid::Uuid::new_v4().to_string(),
         backend: req.backend.clone(),
         previous: host.enabled,
-        deadline: Utc::now().timestamp() + WINDOW,
+        deadline: Timestamp::now().as_second() + WINDOW,
         retrying: false,
     };
     save(state, &record)?;
@@ -210,7 +210,7 @@ pub async fn decide(
                 "firewall state changed; cannot confirm"
             );
             ensure!(
-                !record.retrying && Utc::now().timestamp() < record.deadline,
+                !record.retrying && Timestamp::now().as_second() < record.deadline,
                 "firewall confirmation expired"
             );
             clear(&state, &record)
@@ -255,7 +255,7 @@ mod tests {
         layout.ensure_dirs().unwrap();
         let db = Database::open(&layout.db_path()).unwrap();
         let catalog = CatalogService::new(dir.0.join("apps"), dir.0.clone(), db.clone());
-        let telemetry = TelemetryService::new(db.clone());
+        let telemetry = TelemetryService::new(db.clone()).expect("telemetry initialization");
         let state = AppState {
             layout,
             config: Arc::new(RwLock::new(PanelConfig::default())),
@@ -273,7 +273,7 @@ mod tests {
             id: "switch-1".into(),
             backend: "ufw".into(),
             previous: false,
-            deadline: Utc::now().timestamp() + WINDOW,
+            deadline: Timestamp::now().as_second() + WINDOW,
             retrying: false,
         };
         save(&state, &record).unwrap();

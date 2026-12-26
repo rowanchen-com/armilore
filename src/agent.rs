@@ -152,10 +152,8 @@ mod tests {
 
     #[tokio::test]
     async fn seal_and_unseal_enforce_aead_integrity_and_aad_binding() {
-        let root = std::env::temp_dir().join(format!(
-            "armilore-seal-{}",
-            uuid::Uuid::new_v4().simple()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("armilore-seal-{}", uuid::Uuid::new_v4().simple()));
         let layout = Layout::new(&root);
         layout.ensure_dirs().unwrap();
         let db = Database::open(&layout.db_path()).unwrap();
@@ -163,7 +161,7 @@ mod tests {
             layout: layout.clone(),
             config: Arc::new(RwLock::new(PanelConfig::default())),
             db: db.clone(),
-            telemetry: TelemetryService::new(db.clone()),
+            telemetry: TelemetryService::new(db.clone()).expect("telemetry initialization"),
             catalog: CatalogService::new(root.join("apps"), root.clone(), db),
             dev_mode: true,
             tls_active: false,

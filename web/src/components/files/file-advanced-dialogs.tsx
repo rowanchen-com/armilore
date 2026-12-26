@@ -1,3 +1,4 @@
+import { showBatchFailures } from '@/components/batch-failures';
 import { useEffect, useState } from 'react';
 import { CloudArrowDown, Folder, MagnifyingGlass, FileText } from '@phosphor-icons/react';
 import { toast } from 'sonner';
@@ -5,7 +6,13 @@ import { toast } from 'sonner';
 import { AsyncButton } from '@/components/async-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -90,9 +97,7 @@ export function FileSearchDialog({
                 key={`${h.path}-${idx}`}
                 type="button"
                 onClick={() => {
-                  const targetDir = h.is_dir
-                    ? h.path
-                    : h.path.replace(/[\\/][^\\/]+$/, '') || dir;
+                  const targetDir = h.is_dir ? h.path : h.path.replace(/[\\/][^\\/]+$/, '') || dir;
                   onNavigate(targetDir);
                   onClose();
                 }}
@@ -110,7 +115,9 @@ export function FileSearchDialog({
                   </Badge>
                 </div>
                 {h.snippet && (
-                  <div className="truncate font-mono text-2xs text-muted-foreground">{h.snippet}</div>
+                  <div className="truncate font-mono text-2xs text-muted-foreground">
+                    {h.snippet}
+                  </div>
                 )}
               </button>
             ))}
@@ -242,7 +249,9 @@ export function DirSizeDialog({
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="rounded-md border bg-muted/30 p-3">
                 <div className="text-2xs text-muted-foreground">{t('fs.size')}</div>
-                <div className="mt-1 font-mono text-sm font-semibold">{formatBytes(result.bytes)}</div>
+                <div className="mt-1 font-mono text-sm font-semibold">
+                  {formatBytes(result.bytes)}
+                </div>
               </div>
               <div className="rounded-md border bg-muted/30 p-3">
                 <div className="text-2xs text-muted-foreground">{t('fsx.sizeFiles')}</div>
@@ -308,11 +317,21 @@ export function OwnershipDialog({
             </div>
             <div className="space-y-1">
               <Label className="text-xs">{t('fsx.ownerUser')}</Label>
-              <Input className="font-mono" value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="www-data" />
+              <Input
+                className="font-mono"
+                value={owner}
+                onChange={(e) => setOwner(e.target.value)}
+                placeholder="www-data"
+              />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">{t('fsx.ownerGroup')}</Label>
-              <Input className="font-mono" value={group} onChange={(e) => setGroup(e.target.value)} placeholder="www-data" />
+              <Input
+                className="font-mono"
+                value={group}
+                onChange={(e) => setGroup(e.target.value)}
+                placeholder="www-data"
+              />
             </div>
           </div>
           <label className="flex items-center justify-between rounded-md border px-3 py-2 text-xs">
@@ -360,17 +379,7 @@ export function BatchTransferDialog({
         target_dir: targetDir.trim(),
       });
       if (res.failed > 0) {
-        const detail = (res.failures || [])
-          .slice(0, 3)
-          .map((f) => `${f.path}: ${f.error}`)
-          .join('; ');
-        toast.error(
-          t('fsx.batchPartialFail', {
-            processed: res.processed,
-            failed: res.failed,
-            detail,
-          }),
-        );
+        showBatchFailures(t, res.processed, res.failed, res.failures || []);
       } else {
         toast.success(t('common.success'));
       }

@@ -70,7 +70,7 @@ impl CatalogService {
         change: PostRunState,
         observed: Observation<'_>,
     ) -> Result<bool> {
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         let container = package.deployment == "container" || package.kind == "container";
         let mut next = None;
         let id = match change {

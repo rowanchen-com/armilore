@@ -58,6 +58,7 @@ interface FstabEntry {
 }
 
 interface FstabListView {
+  revision: string;
   editable: boolean;
   entries: FstabEntry[];
 }
@@ -81,7 +82,7 @@ const DEFAULT_SYSCTL_KEYS = [
   'fs.file-max',
 ];
 
-const FS_TYPES = ['ext4', 'xfs', 'btrfs', 'nfs', 'nfs4', 'cifs', 'swap', 'tmpfs', 'auto'];
+const FS_TYPES = ['ext4', 'ext3', 'xfs', 'btrfs', 'nfs', 'nfs4', 'cifs', 'swap', 'tmpfs', 'auto'];
 
 export function KernelSwapTab() {
   const { t } = useI18n();
@@ -92,6 +93,7 @@ export function KernelSwapTab() {
   const [swapUsed, setSwapUsed] = useState(0);
   const [swapMb, setSwapMb] = useState('2048');
   const [sysctl, setSysctl] = useState<Record<string, string>>({});
+  const [revision, setRevision] = useState('');
   const [fstabEntries, setFstabEntries] = useState<FstabEntry[]>([]);
   const [fstabDraft, setFstabDraft] = useState<FstabDraft | null>(null);
   const [unmountOnDelete, setUnmountOnDelete] = useState(true);
@@ -108,6 +110,7 @@ export function KernelSwapTab() {
       setSwapTotal(res.swap_total || 0);
       setSwapUsed(res.swap_used || 0);
       setSysctl(res.sysctl || {});
+      setRevision(fstab.revision);
       setFstabEntries(fstab.entries || []);
     } catch (e) {
       toast.error(errorMessage(e));
@@ -119,6 +122,25 @@ export function KernelSwapTab() {
       void load();
     });
   }, [load]);
+
+  async function syncClock() {
+    try {
+      const { unix, timezone: zone } = await api.post<{ unix: number; timezone: string }>(
+        '/toolbox/time/sync',
+        {},
+      );
+      const instant = new Date(unix * 1000);
+      let stamp = instant.toISOString();
+      try {
+        stamp = instant.toLocaleString(undefined, { timeZone: zone, timeZoneName: 'short' });
+      } catch {
+        /* Unknown host zone, show UTC. */
+      }
+      toast.success(t('sysx.synced'), { description: stamp });
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  }
 
   async function saveHost() {
     try {
@@ -143,7 +165,7 @@ export function KernelSwapTab() {
   async function saveFstabEntry() {
     if (!fstabDraft) return;
     try {
-      await api.post('/toolbox/fstab', fstabDraft);
+      await api.post('/toolbox/fstab', { ...fstabDraft, revision });
       toast.success(t('common.save'));
       setFstabDraft(null);
       await load();
@@ -157,6 +179,7 @@ export function KernelSwapTab() {
       await apiRequest('/toolbox/fstab', {
         method: 'DELETE',
         body: JSON.stringify({
+          revision,
           device: entry.device,
           mount_point: entry.mount_point,
           unmount: unmountOnDelete,
@@ -190,16 +213,34 @@ export function KernelSwapTab() {
               <Input
                 className="font-mono"
                 type="number"
-                min={0}
+                min={1}
                 max={65536}
                 value={swapMb}
                 onChange={(e) => setSwapMb(e.target.value)}
               />
             </div>
-            <AsyncButton size="sm" disabled={!editable} onClick={() => applySwap(Number(swapMb) || 0)}>
+            <AsyncButton
+              size="sm"
+              disabled={!editable || !Number.isInteger(+swapMb) || +swapMb < 1 || +swapMb > 65536}
+              confirm={{
+                title: t('sysx.applySwap') + ' · ' + swapMb + ' MiB',
+                description: t('tune.swapHint'),
+              }}
+              onClick={() => applySwap(Number(swapMb))}
+            >
               {t('sysx.applySwap')}
             </AsyncButton>
-            <AsyncButton size="sm" variant="outline" disabled={!editable} onClick={() => applySwap(0)}>
+            <AsyncButton
+              size="sm"
+              variant="outline"
+              disabled={!editable}
+              confirm={{
+                title: t('sysx.disableSwap'),
+                description: t('tune.swapHint'),
+                destructive: true,
+              }}
+              onClick={() => applySwap(0)}
+            >
               {t('sysx.disableSwap')}
             </AsyncButton>
           </CardContent>
@@ -218,10 +259,25 @@ export function KernelSwapTab() {
           <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label className="text-xs">{t('sysx.hostname')}</Label>
-              <Input className="font-mono" value={hostname} onChange={(e) => setHostname(e.target.value)} />
+              <Input
+                className="font-mono"
+                value={hostname}
+                onChange={(e) => setHostname(e.target.value)}
+              />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">{t('sysx.timezone')}</Label>
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <Label className="text-xs">{t('sysx.timezone')}</Label>
+                <AsyncButton
+                  size="sm"
+                  variant="outline"
+                  disabled={!editable}
+                  confirm={{ title: t('sysx.sync'), description: t('sysx.syncConfirm') }}
+                  onClick={syncClock}
+                >
+                  {t('sysx.sync')}
+                </AsyncButton>
+              </div>
               <Input
                 className="font-mono"
                 placeholder="Asia/Shanghai"
@@ -313,7 +369,10 @@ export function KernelSwapTab() {
                     </TableCell>
                     <TableCell className="font-mono text-xs">{entry.mount_point}</TableCell>
                     <TableCell className="font-mono text-xs">{entry.fs_type}</TableCell>
-                    <TableCell className="max-w-48 truncate font-mono text-xs text-muted-foreground" title={entry.options}>
+                    <TableCell
+                      className="max-w-48 truncate font-mono text-xs text-muted-foreground"
+                      title={entry.options}
+                    >
                       {entry.options}
                     </TableCell>
                     <TableCell>
@@ -387,7 +446,7 @@ export function KernelSwapTab() {
                 <Label className="text-xs">{t('sysx.fstabDevice')}</Label>
                 <Input
                   className="font-mono text-xs"
-                  placeholder="UUID=... or /dev/vdb1"
+                  placeholder="UUID=… · /dev/vdb1"
                   value={fstabDraft.device}
                   onChange={(e) => setFstabDraft({ ...fstabDraft, device: e.target.value })}
                 />
@@ -409,6 +468,14 @@ export function KernelSwapTab() {
                   onChange={(e) =>
                     setFstabDraft({
                       ...fstabDraft,
+                      options:
+                        e.target.value === 'swap'
+                          ? 'sw'
+                          : fstabDraft.fs_type === 'swap'
+                            ? 'defaults,nofail'
+                            : fstabDraft.options,
+                      dump: e.target.value === 'swap' ? '0' : fstabDraft.dump,
+                      pass: e.target.value.startsWith('ext') ? '2' : '0',
                       fs_type: e.target.value,
                       mount_point:
                         e.target.value === 'swap'
@@ -419,7 +486,7 @@ export function KernelSwapTab() {
                     })
                   }
                 >
-                  {FS_TYPES.map((fs) => (
+                  {Array.from(new Set([...FS_TYPES, fstabDraft.fs_type])).map((fs) => (
                     <NativeSelectOption key={fs} value={fs}>
                       {fs}
                     </NativeSelectOption>
@@ -435,6 +502,22 @@ export function KernelSwapTab() {
                   onChange={(e) => setFstabDraft({ ...fstabDraft, options: e.target.value })}
                 />
               </div>
+              {fstabDraft.fs_type !== 'swap' &&
+                (['dump', 'pass'] as const).map((k) => (
+                  <label key={k} className="space-y-1 text-xs">
+                    {t(k === 'pass' ? 'tune.fsck' : 'tune.dump')}
+                    <NativeSelect
+                      value={fstabDraft[k]}
+                      onChange={(e) => setFstabDraft({ ...fstabDraft, [k]: e.target.value })}
+                    >
+                      {(k === 'dump' ? ['0', '1'] : ['0', '1', '2']).map((v) => (
+                        <NativeSelectOption key={v} value={v}>
+                          {v}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </label>
+                ))}
             </div>
           )}
           <DialogFooter>

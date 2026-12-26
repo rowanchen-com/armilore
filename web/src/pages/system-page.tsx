@@ -91,116 +91,118 @@ export function SystemPage() {
       ) : (
         <>
           <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <HardDrives className="size-4 text-primary" />
-            {t('system.disks')}
-          </CardTitle>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={refreshing}
-            onClick={() => void handleRefresh()}
-          >
-            <ArrowsClockwise
-              weight="regular"
-              className={cn('size-3.5', refreshing && 'animate-spin')}
-            />
-            {t('common.refresh')}
-          </Button>
-        </CardHeader>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('system.mountPoint')}</TableHead>
-                <TableHead>{t('system.device')}</TableHead>
-                <TableHead>{t('system.fsType')}</TableHead>
-                <TableHead>{t('system.usedTotal')}</TableHead>
-                <TableHead className="w-[200px]">{t('system.usage')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(snap?.disks || []).map((d) => {
-                const pct = Math.max(0, Math.min(100, d.percent));
-                return (
-                  <TableRow key={d.path}>
-                    <TableCell className="font-mono font-medium tabular-nums">{d.path}</TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
-                      {d.device || '—'}
-                    </TableCell>
-                    <TableCell className="font-mono tabular-nums">{d.fs_type || '—'}</TableCell>
-                    <TableCell className="font-mono whitespace-nowrap tabular-nums">
-                      {formatBytes(d.used)} / {formatBytes(d.size)}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2.5">
-                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-border">
-                          <div
-                            className={cn(
-                              'h-full rounded-full transition-all',
-                              pct >= 90
-                                ? 'bg-destructive'
-                                : pct >= 80
-                                  ? 'bg-amber-500'
-                                  : 'bg-primary',
-                            )}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                        <span className="w-12 text-right font-mono text-xs font-medium tabular-nums">
-                          {formatPercent(d.percent)}
-                        </span>
-                      </div>
-                    </TableCell>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <HardDrives className="size-4 text-primary" />
+                {t('system.disks')}
+              </CardTitle>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={refreshing}
+                onClick={() => void handleRefresh()}
+              >
+                <ArrowsClockwise
+                  weight="regular"
+                  className={cn('size-3.5', refreshing && 'animate-spin')}
+                />
+                {t('common.refresh')}
+              </Button>
+            </CardHeader>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('system.mountPoint')}</TableHead>
+                    <TableHead>{t('system.device')}</TableHead>
+                    <TableHead>{t('system.fsType')}</TableHead>
+                    <TableHead>{t('system.usedTotal')}</TableHead>
+                    <TableHead className="w-[200px]">{t('system.usage')}</TableHead>
                   </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+                </TableHeader>
+                <TableBody>
+                  {(snap?.disks || []).map((d) => {
+                    const pct = Math.max(0, Math.min(100, d.percent));
+                    return (
+                      <TableRow key={d.path}>
+                        <TableCell className="font-mono font-medium tabular-nums">
+                          {d.path}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
+                          {d.device || '—'}
+                        </TableCell>
+                        <TableCell className="font-mono tabular-nums">{d.fs_type || '—'}</TableCell>
+                        <TableCell className="font-mono whitespace-nowrap tabular-nums">
+                          {formatBytes(d.used)} / {formatBytes(d.size)}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2.5">
+                            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-border">
+                              <div
+                                className={cn(
+                                  'h-full rounded-full transition-all',
+                                  pct >= 90
+                                    ? 'bg-destructive'
+                                    : pct >= 80
+                                      ? 'bg-amber-500'
+                                      : 'bg-primary',
+                                )}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <span className="w-12 text-right font-mono text-xs font-medium tabular-nums">
+                              {formatPercent(d.percent)}
+                            </span>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Network className="size-4 text-primary" />
-            {t('system.networks')}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('common.name')}</TableHead>
-                <TableHead>{t('system.mac')}</TableHead>
-                <TableHead>{t('system.ipAddress')}</TableHead>
-                <TableHead>{t('system.received')}</TableHead>
-                <TableHead>{t('system.sent')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(snap?.networks || []).map((n) => (
-                <TableRow key={n.name}>
-                  <TableCell className="font-medium">{n.name}</TableCell>
-                  <TableCell className="font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-                    {n.mac || '—'}
-                  </TableCell>
-                  <TableCell className="font-mono text-xs break-all tabular-nums">
-                    {(n.addresses || []).join(', ') || '—'}
-                  </TableCell>
-                  <TableCell className="font-mono whitespace-nowrap tabular-nums">
-                    {formatBytes(n.received)}
-                  </TableCell>
-                  <TableCell className="font-mono whitespace-nowrap tabular-nums">
-                    {formatBytes(n.sent)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Network className="size-4 text-primary" />
+                {t('system.networks')}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('common.name')}</TableHead>
+                    <TableHead>{t('system.mac')}</TableHead>
+                    <TableHead>{t('system.ipAddress')}</TableHead>
+                    <TableHead>{t('system.received')}</TableHead>
+                    <TableHead>{t('system.sent')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(snap?.networks || []).map((n) => (
+                    <TableRow key={n.name}>
+                      <TableCell className="font-medium">{n.name}</TableCell>
+                      <TableCell className="font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                        {n.mac || '—'}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs break-all tabular-nums">
+                        {(n.addresses || []).join(', ') || '—'}
+                      </TableCell>
+                      <TableCell className="font-mono whitespace-nowrap tabular-nums">
+                        {formatBytes(n.received)}
+                      </TableCell>
+                      <TableCell className="font-mono whitespace-nowrap tabular-nums">
+                        {formatBytes(n.sent)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
         </>
       )}
     </div>

@@ -125,7 +125,7 @@ pub async fn operate(
         if let Err(e) = state.db.with_conn(|c| {
             c.execute(
                 "UPDATE tasks SET status=?1,output=?2,finished_at=?3 WHERE id=?4 AND status='running'",
-                rusqlite::params![status, output, chrono::Utc::now().timestamp(), id],
+                rusqlite::params![status, output, jiff::Timestamp::now().as_second(), id],
             )?;
             Ok(())
         }) {

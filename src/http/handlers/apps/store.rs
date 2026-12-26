@@ -103,7 +103,7 @@ pub async fn update_store_settings(
     req.last_sync_trigger = current.last_sync_trigger;
     req.catalog_path = current.catalog_path;
 
-    let now = chrono::Utc::now().timestamp();
+    let now = jiff::Timestamp::now().as_second();
     if sync_target_changed {
         req.consecutive_failures = 0;
         req.next_auto_sync_at = sync::compute_next_auto_sync(now, req.auto_sync_interval_hours, 0);

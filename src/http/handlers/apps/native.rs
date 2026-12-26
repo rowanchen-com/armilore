@@ -18,6 +18,24 @@ pub struct NativeQuery {
     version: String,
 }
 
+pub async fn get_native_usage(
+    State(state): State<AppState>,
+    Path((_entrance, id)): Path<(String, String)>,
+    Query(q): Query<NativeQuery>,
+    _: AdminUser,
+) -> ApiResult {
+    if !state.full_host_access {
+        return Err(ApiError::forbidden("Linux host access required"));
+    }
+    let install = q
+        .install_id
+        .ok_or_else(|| ApiError::bad_request("select an installed instance"))?;
+    let usage = native_apps::usage(state, id, install)
+        .await
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    ok_value(usage)
+}
+
 pub async fn get_native_profile(
     State(state): State<AppState>,
     Path((_entrance, id)): Path<(String, String)>,

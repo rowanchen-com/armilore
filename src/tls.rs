@@ -3,7 +3,7 @@
 
 use crate::auth::sha256_hex;
 use anyhow::Result;
-use chrono::{Duration, Utc};
+use jiff::{SignedDuration, Timestamp, civil::DateTime, tz::TimeZone};
 use rcgen::{CertificateParams, DistinguishedName, DnType, KeyPair, SanType};
 use rustls::crypto::{CryptoProvider, aws_lc_rs};
 use std::fs;
@@ -86,11 +86,8 @@ pub async fn certificate_dates(cert: &str) -> Result<(i64, i64)> {
                 .lines()
                 .find_map(|line| line.strip_prefix(prefix))
                 .ok_or_else(|| anyhow::anyhow!("missing certificate date"))?;
-            Ok(
-                chrono::NaiveDateTime::parse_from_str(date, "%b %e %T %Y GMT")?
-                    .and_utc()
-                    .timestamp(),
-            )
+            let parsed = DateTime::strptime("%b %e %T %Y GMT", date)?;
+            Ok(TimeZone::UTC.to_timestamp(parsed)?.as_second())
         };
         Ok((read("notBefore=")?, read("notAfter=")?))
     })
@@ -105,18 +102,15 @@ pub fn generate_self_signed_20y(hosts: &[String]) -> Result<GeneratedCert> {
     dn.push(DnType::OrganizationName, "Armilore");
     params.distinguished_name = dn;
 
-    let now = Utc::now();
-    let expiry = now + Duration::days(365 * 20);
-    params.not_before = rcgen::date_time_ymd(
-        now.format("%Y").to_string().parse().unwrap_or(2026),
-        now.format("%m").to_string().parse().unwrap_or(1),
-        now.format("%d").to_string().parse().unwrap_or(1),
-    );
-    params.not_after = rcgen::date_time_ymd(
-        expiry.format("%Y").to_string().parse().unwrap_or(2046),
-        expiry.format("%m").to_string().parse().unwrap_or(1),
-        expiry.format("%d").to_string().parse().unwrap_or(1),
-    );
+    let now = Timestamp::now();
+    let expiry = now.checked_add(SignedDuration::from_hours(24 * 365 * 20))?;
+    let midnight = |t| {
+        let date = TimeZone::UTC.to_datetime(t);
+        rcgen::date_time_ymd(i32::from(date.year()), date.month() as u8, date.day() as u8)
+    };
+    params.not_before = midnight(now);
+    params.not_after = midnight(expiry);
+    let not_after = params.not_after.unix_timestamp();
 
     let mut sans = Vec::new();
     let mut all_hosts: Vec<String> = vec!["localhost".to_string(), "127.0.0.1".to_string()];
@@ -147,37 +141,19 @@ pub fn generate_self_signed_20y(hosts: &[String]) -> Result<GeneratedCert> {
         cert_pem,
         key_pem,
         fingerprint,
-        not_after: expiry
-            .date_naive()
-            .and_time(chrono::NaiveTime::MIN)
-            .and_utc()
-            .timestamp(),
+        not_after,
         sans,
     })
 }
 
 /// Loads the panel certificate, generating and writing a self-signed one if either file is
 /// missing.
-pub fn ensure_panel_cert(
-    cert_path: &Path,
-    key_path: &Path,
-    hosts: &[String],
-) -> Result<GeneratedCert> {
+pub fn ensure_panel_cert(cert_path: &Path, key_path: &Path, hosts: &[String]) -> Result<()> {
     if cert_path.exists() && key_path.exists() {
-        let cert_pem = fs::read_to_string(cert_path)?;
-        let key_pem = fs::read_to_string(key_path)?;
-        let fingerprint = sha256_hex(&cert_pem);
-        return Ok(GeneratedCert {
-            cert_pem,
-            key_pem,
-            fingerprint,
-            not_after: (Utc::now() + Duration::days(365 * 20)).timestamp(),
-            sans: hosts.to_vec(),
-        });
+        return Ok(());
     }
     let generated = generate_self_signed_20y(hosts)?;
-    write_pem_pair(cert_path, key_path, &generated.cert_pem, &generated.key_pem)?;
-    Ok(generated)
+    write_pem_pair(cert_path, key_path, &generated.cert_pem, &generated.key_pem)
 }
 
 /// Writes a certificate and its key, creating the certificate's directory first.

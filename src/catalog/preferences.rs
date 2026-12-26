@@ -85,7 +85,7 @@ impl CatalogService {
             ids.len() <= Self::MAX_DASHBOARD_QUICK_APPS,
             "too many quick apps"
         );
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         let mut seen = HashSet::new();
         c.execute(
             "UPDATE app_installs SET home=0,updated_at=?1 WHERE home<>0",

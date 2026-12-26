@@ -145,7 +145,9 @@ export function McpPage() {
       setSelectedTools([
         ...allRead,
         ...writeTools
-          .filter((tl) => tl.name === 'armilore.apps.operate' || tl.name === 'armilore.backups.create')
+          .filter(
+            (tl) => tl.name === 'armilore.apps.operate' || tl.name === 'armilore.backups.create',
+          )
           .map((tl) => tl.name),
       ]);
     } else {
@@ -281,7 +283,11 @@ export function McpPage() {
               size="sm"
               onClick={() => void copyClientConfig('<YOUR_AMCP_KEY>')}
             >
-              {copiedSnippet ? <Check weight="bold" className="size-3.5 text-emerald-600" /> : <Code className="size-3.5" />}
+              {copiedSnippet ? (
+                <Check weight="bold" className="size-3.5 text-emerald-600" />
+              ) : (
+                <Code className="size-3.5" />
+              )}
               {t('mcp.copyClientConfig')}
             </Button>
             <div className="flex items-center gap-2 rounded-md border border-border bg-muted/35 px-3 py-1.5">
@@ -348,7 +354,10 @@ export function McpPage() {
                               {readCount} {t('mcp.scopeRead')}
                             </Badge>
                             {writeCount > 0 && (
-                              <Badge variant="warning" className="font-mono text-[11px] tabular-nums">
+                              <Badge
+                                variant="warning"
+                                className="font-mono text-[11px] tabular-nums"
+                              >
                                 {writeCount} {t('mcp.scopeWrite')}
                               </Badge>
                             )}
@@ -424,7 +433,10 @@ export function McpPage() {
             {t('mcp.callHistory')}
           </CardTitle>
           <Button variant="outline" size="sm" disabled={loading} onClick={refresh}>
-            <ArrowsClockwise weight="regular" className={cn('size-3.5', loading && 'animate-spin')} />
+            <ArrowsClockwise
+              weight="regular"
+              className={cn('size-3.5', loading && 'animate-spin')}
+            />
             {t('common.refresh')}
           </Button>
         </CardHeader>
@@ -480,7 +492,10 @@ export function McpPage() {
           if (!o) setCreatedToken(null);
         }}
       >
-        <DialogContent scrollable={false} className="flex max-h-[85vh] max-w-2xl flex-col overflow-hidden p-0">
+        <DialogContent
+          scrollable={false}
+          className="flex max-h-[85vh] max-w-2xl flex-col overflow-hidden p-0"
+        >
           <DialogHeader className="border-b border-border px-6 py-4">
             <DialogTitle>{t('mcp.issueKeyTitle')}</DialogTitle>
           </DialogHeader>
@@ -565,7 +580,9 @@ export function McpPage() {
                 <div className="space-y-3">
                   <div className="space-y-1.5">
                     <div className="text-xs font-medium text-muted-foreground">
-                      {t('mcp.readToolsGroup')} ({readTools.filter((tl) => selectedTools.includes(tl.name)).length}/{readTools.length})
+                      {t('mcp.readToolsGroup')} (
+                      {readTools.filter((tl) => selectedTools.includes(tl.name)).length}/
+                      {readTools.length})
                     </div>
                     <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                       {readTools.map((tool) => {
@@ -602,7 +619,9 @@ export function McpPage() {
 
                   <div className="space-y-1.5">
                     <div className="text-xs font-medium text-amber-600 dark:text-amber-400">
-                      {t('mcp.writeToolsGroup')} ({writeTools.filter((tl) => selectedTools.includes(tl.name)).length}/{writeTools.length})
+                      {t('mcp.writeToolsGroup')} (
+                      {writeTools.filter((tl) => selectedTools.includes(tl.name)).length}/
+                      {writeTools.length})
                     </div>
                     <div className="grid grid-cols-1 gap-1.5">
                       {writeTools.map((tool) => {
@@ -645,9 +664,7 @@ export function McpPage() {
             <Button variant="outline" onClick={() => setModal(false)}>
               {t('common.close')}
             </Button>
-            {!createdToken && (
-              <AsyncButton onClick={createKey}>{t('common.create')}</AsyncButton>
-            )}
+            {!createdToken && <AsyncButton onClick={createKey}>{t('common.create')}</AsyncButton>}
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -53,7 +53,10 @@ export function ComposeTemplatesDialog({ open, writable, onClose, submitDockerOp
         </DialogHeader>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {templates.map((tpl) => (
-            <div key={tpl.id} className="flex flex-col justify-between gap-3 rounded-lg border bg-card p-3.5">
+            <div
+              key={tpl.id}
+              className="flex flex-col justify-between gap-3 rounded-lg border bg-card p-3.5"
+            >
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 font-medium">

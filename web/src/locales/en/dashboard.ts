@@ -24,12 +24,10 @@ export default {
   'dash.memo': 'Memo',
   'dash.memoPlaceholder': 'Write host maintenance notes, ports, or operational reminders...',
   'dash.quickApps': 'Quick Apps',
-  'dash.quickAppsEmpty':
-    'Click "Customize" to pick installed apps and reorder your Home shortcuts',
+  'dash.quickAppsEmpty': 'Click "Customize" to pick installed apps and reorder your Home shortcuts',
   'dash.quickAppsManage': 'Customize',
   'dash.quickAppsTitle': 'Customize Quick Apps',
-  'dash.quickAppsSubtitle':
-    'Pick up to 6 installed apps for Overview and drag to reorder them',
+  'dash.quickAppsSubtitle': 'Pick up to 6 installed apps for Overview and drag to reorder them',
   'dash.quickAppsInstalled': 'Installed Apps',
   'dash.quickAppsSelected': 'Home Display Order',
   'dash.quickAppsSearch': 'Search installed apps...',

@@ -55,7 +55,7 @@ impl Database {
     }
 
     pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         self.with_conn(|c| {
             c.execute(
                 "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3)
@@ -76,7 +76,7 @@ impl Database {
         client_ip: &str,
         status: &str,
     ) {
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         let auth_type = if actor.starts_with("token:") {
             "token"
         } else if actor.starts_with("mcp:") {
@@ -102,7 +102,7 @@ impl Database {
         status: &str,
         reason: &str,
     ) {
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         let location = classify_ip_location(client_ip);
         let ua: String = user_agent.chars().take(512).collect();
         let _ = self.with_conn(|c| {

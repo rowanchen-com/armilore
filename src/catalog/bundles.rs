@@ -174,7 +174,7 @@ impl CatalogService {
         Ok((target.join(id), key))
     }
 
-    pub(super) fn service_units(
+    pub(crate) fn service_units(
         &self,
         id: &str,
         install_id: i64,

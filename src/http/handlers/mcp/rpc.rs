@@ -8,7 +8,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -96,7 +96,7 @@ fn authenticate_mcp_key(
     }
 
     let hash = sha256_hex(token);
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let found = state
         .db
         .with_conn(|c| {
@@ -159,7 +159,7 @@ fn record_mcp_log(
     ip: &str,
     duration_ms: i64,
 ) {
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     if let Err(err) = state.db.with_conn(|c| {
         c.execute(
             "INSERT INTO mcp_logs (key_id, key_name, actor, tool, status, client_ip, duration_ms, created_at)
@@ -351,7 +351,7 @@ mod tests {
             dir.path().to_path_buf(),
             db.clone(),
         );
-        let telemetry = TelemetryService::new(db.clone());
+        let telemetry = TelemetryService::new(db.clone()).expect("telemetry initialization");
         let cfg = PanelConfig {
             entrance: "armilore".into(),
             ..Default::default()
@@ -368,7 +368,7 @@ mod tests {
         };
 
         let raw_key = "amcp_testkey1234567890abcdef1234567890";
-        let now = Utc::now().timestamp();
+        let now = Timestamp::now().as_second();
         db.with_conn(|c| {
             c.execute(
                 "INSERT INTO mcp_keys (name, member_id, token_hash, tools_json, enabled, expires_at, created_at)

@@ -14,6 +14,7 @@ pub struct PhpExtensionItem {
     pub description: String,
     pub installed: bool,
     pub core: bool,
+    pub manageable: bool,
 }
 
 /// Inspects installed PHP versions and loaded extensions for the native workbench profile.
@@ -91,7 +92,16 @@ async fn load_php_extensions(dir: &Path) -> Result<Vec<PhpExtensionItem>> {
         .env("PHP_INI_SCAN_DIR", dir.join("etc/conf.d"))
         .arg("-c")
         .arg(dir.join("etc/php.ini"));
-    read_php_modules(&mut command).await
+    let mut modules = read_php_modules(&mut command).await?;
+    for item in &mut modules {
+        if item.installed && item.manageable {
+            let ini = dir
+                .join("etc/conf.d")
+                .join(format!("50-pie-{}.ini", item.slug));
+            item.manageable = ini.symlink_metadata().is_ok_and(|meta| meta.is_file());
+        }
+    }
+    Ok(modules)
 }
 
 async fn read_php_modules(command: &mut tokio::process::Command) -> Result<Vec<PhpExtensionItem>> {
@@ -101,16 +111,68 @@ async fn read_php_modules(command: &mut tokio::process::Command) -> Result<Vec<P
     )
     .await??;
     ensure!(result.status.success(), "could not read PHP modules");
-    let modules = String::from_utf8_lossy(&result.stdout);
+    let builtin = tokio::time::timeout(
+        std::time::Duration::from_secs(8),
+        tokio::process::Command::new(command.as_std().get_program())
+            .args(["-n", "-m"])
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await;
+    let parse = |stdout: &[u8]| {
+        let mut modules = std::collections::BTreeMap::new();
+        let mut in_list = false;
+        for line in String::from_utf8_lossy(stdout).lines().map(str::trim) {
+            if line.starts_with('[') {
+                in_list = matches!(line, "[PHP Modules]" | "[Zend Modules]");
+                continue;
+            }
+            if !in_list || line.is_empty() || line.len() > 96 || line.contains(':') {
+                continue;
+            }
+            let slug = line
+                .strip_prefix("Zend ")
+                .unwrap_or(line)
+                .to_ascii_lowercase();
+            modules.insert(slug, line.to_owned());
+        }
+        modules
+    };
+    let loaded = parse(&result.stdout);
+    ensure!(!loaded.is_empty(), "no PHP module list returned");
+    let builtins = match builtin {
+        Ok(Ok(output)) if output.status.success() => parse(&output.stdout),
+        _ => Default::default(),
+    };
     let mut catalog = default_php_extension_catalog();
     for item in &mut catalog {
-        item.installed = modules.lines().any(|m| {
-            m.trim()
-                .strip_prefix("Zend ")
-                .unwrap_or(m.trim())
-                .eq_ignore_ascii_case(&item.slug)
+        item.installed = loaded.contains_key(&item.slug);
+        item.core = builtins.contains_key(&item.slug);
+        // If PHP could not report its built-ins, retain the loaded list as read-only.
+        item.manageable = !item.core
+            && !item.package.starts_with("builtin/")
+            && (!item.installed || !builtins.is_empty());
+    }
+    catalog.retain(|item| item.installed || !item.package.starts_with("builtin/"));
+    for (slug, name) in loaded {
+        if catalog.iter().any(|item| item.slug == slug) {
+            continue;
+        }
+        catalog.push(PhpExtensionItem {
+            core: builtins.contains_key(&slug),
+            manageable: false,
+            slug,
+            name,
+            package: String::new(),
+            description: String::new(),
+            installed: true,
         });
     }
+    catalog.sort_by(|a, b| {
+        b.installed
+            .cmp(&a.installed)
+            .then_with(|| a.slug.cmp(&b.slug))
+    });
     Ok(catalog)
 }
 
@@ -122,55 +184,56 @@ fn default_php_extension_catalog() -> Vec<PhpExtensionItem> {
         description: desc.into(),
         installed: core,
         core,
+        manageable: false,
     };
     vec![
         mk(
             "opcache",
             "OPcache",
             "builtin/opcache",
-            "字节码缓存与 JIT 加速引擎（内置核心）",
+            "字节码缓存与 JIT 加速引擎",
             true,
         ),
         mk(
             "pdo_mysql",
             "PDO MySQL",
             "builtin/pdo_mysql",
-            "MySQL / MariaDB PDO 数据库驱动（内置核心）",
+            "MySQL / MariaDB PDO 数据库驱动",
             true,
         ),
         mk(
             "pdo_pgsql",
             "PDO PostgreSQL",
             "builtin/pdo_pgsql",
-            "PostgreSQL PDO 数据库驱动（内置核心）",
+            "PostgreSQL PDO 数据库驱动",
             true,
         ),
         mk(
             "gd",
             "GD",
             "builtin/gd",
-            "WebP / JPEG / PNG 图像处理库（内置核心）",
+            "WebP / JPEG / PNG 图像处理库",
             true,
         ),
         mk(
             "intl",
             "Intl",
             "builtin/intl",
-            "Unicode 国际化与本地化支持（内置核心）",
+            "Unicode 国际化与本地化支持",
             true,
         ),
         mk(
             "mbstring",
             "Mbstring",
             "builtin/mbstring",
-            "多字节字符串处理（内置核心）",
+            "多字节字符串处理",
             true,
         ),
         mk(
             "sodium",
             "Sodium",
             "builtin/sodium",
-            "现代加密与密码哈希扩展（内置核心）",
+            "现代加密与密码哈希扩展",
             true,
         ),
         mk(

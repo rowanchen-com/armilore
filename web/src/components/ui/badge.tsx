@@ -28,7 +28,9 @@ const badgeVariants = cva(
   },
 );
 
-const STATUS_DOT_COLOR: Partial<Record<NonNullable<VariantProps<typeof badgeVariants>['variant']>, string>> = {
+const STATUS_DOT_COLOR: Partial<
+  Record<NonNullable<VariantProps<typeof badgeVariants>['variant']>, string>
+> = {
   success: 'bg-emerald-500',
   warning: 'bg-amber-500',
   destructive: 'bg-destructive',

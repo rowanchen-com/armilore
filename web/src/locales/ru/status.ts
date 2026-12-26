@@ -1,0 +1,18 @@
+export default {
+  'status.running': 'Работает',
+  'status.pending': 'Ожидание',
+  'status.queued': 'В очереди',
+  'status.success': 'Успешно',
+  'status.failed': 'Тест не пройден',
+  'status.timeout': 'Время истекло',
+  'status.cancelled': 'Отменено',
+  'status.draft': 'Не применено',
+  'status.applied': 'Применено',
+  'status.error': 'Ошибка',
+  'status.valid': 'Доступен',
+  'status.expiring': 'Скоро истекает',
+  'status.expired': 'Истек',
+  'status.enabled': 'Включено',
+  'status.disabled': 'Отключено',
+  'status.started': 'Запущено',
+} as const;

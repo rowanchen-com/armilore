@@ -4,7 +4,7 @@
 
 use crate::{config::random_alnum, state::AppState};
 use anyhow::{Context, Result, ensure};
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::{Connection, OpenFlags, params};
 use sha2::{Digest, Sha256};
 use std::{
@@ -171,7 +171,7 @@ pub(crate) fn import_snapshot(
     let saved=state.db.with_conn(|c|{
         let changed=c.execute("INSERT INTO backup_artifacts(name,schedule_id,digest,created_at) VALUES(?1,0,?2,?3)
              ON CONFLICT(name) DO UPDATE SET digest=excluded.digest WHERE backup_artifacts.digest=excluded.digest",
-            params![name,expected,Utc::now().timestamp()])?;
+            params![name,expected,Timestamp::now().as_second()])?;
         ensure!(changed==1,"conflicting panel snapshot registration");
         Ok(())
     });
@@ -233,7 +233,7 @@ pub(crate) fn snapshot(
     );
     let filename = format!(
         "armilore-db-{}-{}.sqlite",
-        Utc::now().format("%Y%m%d-%H%M%S"),
+        Timestamp::now().strftime("%Y%m%d-%H%M%S"),
         random_alnum(12)
     );
     let dest = dir.join(&filename);
@@ -268,7 +268,7 @@ pub(crate) fn snapshot(
         let registered = store.with_conn(|c| {
             c.execute(
                 "INSERT INTO backup_artifacts(name,schedule_id,digest,created_at) VALUES(?1,?2,?3,?4)",
-                params![filename, id, hash, Utc::now().timestamp()],
+                params![filename, id, hash, Timestamp::now().as_second()],
             )?;
             Ok(())
         });

@@ -1,6 +1,6 @@
 //! Runs a catalog action as a background task: `bash run.sh <action>` in the package
 //! directory, with the prepared `ARG_*` environment, optional `ARMILORE_*` container
-//! overrides, and password stdin, a 30-minute timeout and at most 512 KiB of combined
+//! overrides, and password stdin, a bounded timeout and at most 512 KiB of combined
 //! output. Only Linux hosts outside development mode can execute application scripts.
 
 use crate::catalog::actions::PreparedAction;
@@ -8,7 +8,7 @@ use crate::catalog::{ActionSpec, AppPackage, ContainerAdvancedConfig};
 use crate::db::Database;
 use crate::state::AppState;
 use anyhow::Result;
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::params;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -117,7 +117,7 @@ pub(crate) fn queue_for_member(
     replay: Option<&crate::task_recovery::Replay>,
     retry_parent: Option<i64>,
 ) -> Result<Option<i64>> {
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let initial_output = format!("[armilore] queued action '{action}' for '{package}'\n");
     db.with_conn(|c| {
         let tx = c.unchecked_transaction()?;
@@ -394,7 +394,7 @@ pub fn spawn(state: AppState, run: Run) {
         if !backup_note.is_empty() {
             output.insert_str(0, &backup_note);
         }
-        let done = Utc::now().timestamp();
+        let done = Timestamp::now().as_second();
         if let Err(err) = state.db.with_conn(|c| {
             c.execute(
                 "UPDATE tasks SET status = ?1, output = ?2, finished_at = ?3 WHERE id = ?4 AND status='running'",
@@ -510,6 +510,14 @@ async fn execute_action(
     dir: &std::path::Path,
 ) -> (String, String) {
     let script = dir.join("run.sh");
+    let release = if matches!(action.id.as_str(), "install" | "upgrade") {
+        match super::manifest::runtime_release(package, dir, &prepared.selected_version) {
+            Ok(tag) => tag,
+            Err(err) => return ("failed".into(), format!("[armilore] {err:#}\n")),
+        }
+    } else {
+        None
+    };
 
     // Write optional user-edited compose YAML to a private temp file for run.sh.
     let mut temp_compose_path: Option<PathBuf> = None;
@@ -553,14 +561,30 @@ async fn execute_action(
         .env("ARMILORE_ROOT", &state.layout.root)
         .env("ARMILORE_DEPLOYMENT", &package.deployment)
         .env("ARMILORE_APP_VERSION", &prepared.selected_version);
-    if let Some(tag) = super::CatalogService::release_tag(dir, &prepared.selected_version) {
-        command.env("ARMILORE_RELEASE_TAG", tag);
-    }
     for (key, value) in &prepared.env {
         command.env(key, value);
     }
     for (key, value) in extra_env {
         command.env(key, value);
+    }
+    command.env_remove("ARMILORE_RELEASE_TAG");
+    command.env_remove("ARMILORE_SOURCE_SHA256");
+    // The service may be offline while a large snapshot is being written.
+    let mut task_timeout = if package.deployment == "standalone"
+        && matches!(
+            action.id.as_str(),
+            "backup" | "restore" | "dump" | "upgrade"
+        ) {
+        Duration::from_secs(6 * 60 * 60)
+    } else {
+        TASK_TIMEOUT
+    };
+    if let Some(release) = release {
+        command.env("ARMILORE_RELEASE_TAG", release.tag);
+        if let Some(digest) = release.source_sha256 {
+            command.env("ARMILORE_SOURCE_SHA256", digest);
+            task_timeout = Duration::from_secs(6 * 60 * 60);
+        }
     }
     if let Some(ref p) = temp_compose_path {
         command.env("ARMILORE_CUSTOM_COMPOSE_FILE", p);
@@ -587,10 +611,12 @@ async fn execute_action(
     };
     let mut log = TaskOutput::default();
     let input = prepared.stdin.as_deref();
+    let private_input = input.is_some() || compose_override.is_some();
+    let mut milestone = PrivateProgress::default();
     let mut control = crate::task_recovery::Control::register(task_id);
     let result = tokio::select! {
         biased;
-        result=tokio::time::timeout(TASK_TIMEOUT,async {
+        result=tokio::time::timeout(task_timeout,async {
         use std::io::Error;
         let mut stdout=child.stdout.take().ok_or_else(||Error::other("missing stdout"))?;
         let mut stderr=child.stderr.take().ok_or_else(||Error::other("missing stderr"))?;
@@ -613,14 +639,21 @@ async fn execute_action(
                 tokio::select!{
                     n=stdout.read(&mut a),if out=>{
                         let n=n?;out=n>0;
-                        if out{ log.push(&a[..n]);dirty=true; }
+                        if out {
+                            if private_input {
+                                dirty |= milestone.record(&a[..n]);
+                            } else {
+                                log.push(&a[..n]);
+                                dirty=true;
+                            }
+                        }
                     },
                     n=stderr.read(&mut b),if err=>{
                         let n=n?;err=n>0;
-                        if err{log.push(&b[..n]);dirty=true;}
+                        if err && !private_input {log.push(&b[..n]);dirty=true;}
                     },
-                    _=tick.tick(),if dirty && input.is_none() && compose_override.is_none()=>{
-                        let text=log.text();
+                    _=tick.tick(),if dirty=>{
+                        let text=if private_input { milestone.text() } else { log.text() };
                         if let Err(e)=state.db.with_conn(|c|{
                             c.execute("UPDATE tasks SET output=?1 WHERE id=?2 AND status='running'",params![text,task_id])?;
                             Ok(())
@@ -649,8 +682,8 @@ async fn execute_action(
         let _ = std::fs::remove_file(p);
     }
     // Do not publish untrusted stdout for commands that received secrets, even on error.
-    let mut text = if input.is_some() || compose_override.is_some() {
-        "[armilore] Output hidden because the task contains private input.".to_owned()
+    let mut text = if private_input {
+        milestone.text()
     } else {
         log.text()
     };
@@ -675,7 +708,7 @@ async fn execute_action(
         Some(Err(_)) => {
             text.push_str(&format!(
                 "\n[armilore] timed out after {} seconds",
-                TASK_TIMEOUT.as_secs()
+                task_timeout.as_secs()
             ));
             "failed"
         }
@@ -684,6 +717,52 @@ async fn execute_action(
 }
 
 /// Keep recent diagnostics even if a long-running installer floods its output pipes.
+/// Tasks with private stdin only expose predefined lifecycle milestones. Keep a
+/// bounded partial line because an async read may split a marker at any byte.
+#[derive(Default)]
+struct PrivateProgress {
+    line: Vec<u8>,
+    percent: u8,
+}
+
+impl PrivateProgress {
+    fn record(&mut self, bytes: &[u8]) -> bool {
+        let previous = self.percent;
+        for &b in bytes {
+            if b != b'\n' {
+                if self.line.len() < 32 {
+                    self.line.push(b);
+                }
+                continue;
+            }
+            let level = match self.line.as_slice() {
+                b"[progress] 10" => 10,
+                b"[progress] 15" => 15,
+                b"[progress] 50" => 50,
+                b"[progress] 55" => 55,
+                b"[progress] 65" => 65,
+                b"[progress] 75" => 75,
+                b"[progress] 80" => 80,
+                b"[progress] 85" => 85,
+                b"[progress] 100" => 100,
+                _ => 0,
+            };
+            self.percent = self.percent.max(level);
+            self.line.clear();
+        }
+        previous != self.percent
+    }
+
+    fn text(&self) -> String {
+        let mut text =
+            "[armilore] Output hidden because the task contains private input.".to_owned();
+        if self.percent != 0 {
+            text.push_str(&format!("\n[progress] {}", self.percent));
+        }
+        text
+    }
+}
+
 #[derive(Default)]
 struct TaskOutput {
     bytes: std::collections::VecDeque<u8>,

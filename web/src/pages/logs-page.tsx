@@ -116,10 +116,7 @@ export function LogsPage() {
       )}
       {primaryTab === 'panel' && panelSub === 'system' && <PanelSystemLogsTab />}
       {primaryTab === 'panel' && panelSub === 'task' && (
-        <PanelTaskLogsTab
-          autoRefreshSec={autoRefreshSec}
-          onAutoRefreshChange={setAutoRefreshSec}
-        />
+        <PanelTaskLogsTab autoRefreshSec={autoRefreshSec} onAutoRefreshChange={setAutoRefreshSec} />
       )}
       {primaryTab === 'host' && <HostLogsTab />}
       {primaryTab === 'ssh' && (

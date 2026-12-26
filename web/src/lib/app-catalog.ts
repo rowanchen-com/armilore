@@ -47,6 +47,7 @@ export interface AppCompatibility {
 export interface AppLifecycle {
   verify: string;
   rollback: string;
+  upgrade_scope?: '' | 'major' | 'series';
 }
 
 export interface AppAlternative {
@@ -113,6 +114,7 @@ export interface AppPackage {
 }
 
 export interface InstalledAppInstance {
+  capabilities?: string[];
   adopted?: boolean;
   service_unit?: string;
   install_id: number;
@@ -152,10 +154,10 @@ export function packageForInstance(
   if (!instance) return null;
   return {
     homepage: '',
-    capabilities: [],
     installed_count: 1,
     preference: { package: instance.package, home: instance.home, position: instance.sort_order },
     ...catalog,
+    capabilities: instance.capabilities ?? catalog?.capabilities ?? [],
     id: instance.package,
     name: instance.app_name,
     kind: instance.kind,
@@ -241,6 +243,7 @@ export interface PhpExtensionItem {
   description: string;
   installed: boolean;
   core: boolean;
+  manageable: boolean;
 }
 
 export interface WorkbenchTuneField {
@@ -310,14 +313,20 @@ export function isMultiInstallApp(app: AppPackage): boolean {
   return install?.resource === 'version';
 }
 
-/** Picks `locale` from a manifest label map, falling back to zh-CN, then en, then `fallback`. */
+/** Picks `locale` from a manifest label map, preferring English when a non-Chinese translation is missing. */
 export function pickLocalized(
   value: LocalizedText | undefined | null,
   locale: string,
   fallback: string,
 ): string {
   if (!value) return fallback;
-  return value[locale] || value['zh-CN'] || value.en || fallback;
+  return (
+    value[locale] ||
+    (!locale.startsWith('zh') && value.en) ||
+    value['zh-CN'] ||
+    value.en ||
+    fallback
+  );
 }
 
 export function actionFieldOptions(app: AppPackage, field: AppActionField): string[] {
@@ -339,7 +348,7 @@ export function buildInitialFieldValues(
       const options = actionFieldOptions(app, field);
       if (field.version_default) {
         val = app.versions?.[0] || app.version;
-      } else if (field.type === 'select' && options.length > 0) {
+      } else if (field.type === 'select' && options.length > 1) {
         val = options[0];
       }
     }

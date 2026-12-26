@@ -74,6 +74,7 @@ pub(super) fn resolve_paths(
         };
 
         if app_id == "postgresql"
+            && !wb.config_path.contains("${ARMILORE_ROOT}")
             && !dev
             && !conf.exists()
             && let Some((pg_conf, pg_log)) = discover_single_pg_cluster()

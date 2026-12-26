@@ -100,9 +100,7 @@ export function MonitorPage() {
       <Card>
         <CardHeader className="flex-wrap">
           <CardTitle>{t('mon.cpuCores', { count: snap?.cpu.cores ?? 0 })}</CardTitle>
-          <span className="text-xs text-muted-foreground break-words">
-            {snap?.cpu.model_name}
-          </span>
+          <span className="text-xs text-muted-foreground break-words">{snap?.cpu.model_name}</span>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
@@ -137,7 +135,9 @@ export function MonitorPage() {
                   <TableHead>{t('common.name')}</TableHead>
                   <TableHead>{t('mon.cpu')}</TableHead>
                   <TableHead>{t('mon.rss')}</TableHead>
-                  {isAdmin && <TableHead className="w-12 text-right">{t('common.actions')}</TableHead>}
+                  {isAdmin && (
+                    <TableHead className="w-12 text-right">{t('common.actions')}</TableHead>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -188,7 +188,9 @@ export function MonitorPage() {
                   <TableHead>{t('common.name')}</TableHead>
                   <TableHead>{t('mon.rss')}</TableHead>
                   <TableHead>{t('mon.cpu')}</TableHead>
-                  {isAdmin && <TableHead className="w-12 text-right">{t('common.actions')}</TableHead>}
+                  {isAdmin && (
+                    <TableHead className="w-12 text-right">{t('common.actions')}</TableHead>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>

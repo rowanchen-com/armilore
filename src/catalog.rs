@@ -181,7 +181,7 @@ impl CatalogService {
                 docker_compose = yaml;
             }
             if let Ok(raw) = fs::read_to_string(vdir.join("data.yml"))
-                && let Ok(val) = serde_yaml::from_str::<serde_yaml::Value>(&raw)
+                && let Ok(val) = yaml_serde::from_str::<yaml_serde::Value>(&raw)
             {
                 default_port = val
                     .get("default_port")
@@ -436,8 +436,7 @@ impl CatalogService {
             }
             let installed_count = stored.count;
             let is_installed = stored.installed;
-            let deep_manage =
-                raw.workbench.is_some() || supports_deep_management(&raw.id);
+            let deep_manage = raw.workbench.is_some() || supports_deep_management(&raw.id);
 
             items.push(AppPackage {
                 id: raw.id,
@@ -547,16 +546,6 @@ impl CatalogService {
             }
             Ok(map)
         })
-    }
-
-    pub fn release_tag(dir: &Path, version: &str) -> Option<String> {
-        if !valid_version_segment(version) {
-            return None;
-        }
-        let path = dir.join("versions").join(version).join("data.yml");
-        let raw = fs::read_to_string(path).ok()?;
-        let value: serde_yaml::Value = serde_yaml::from_str(&raw).ok()?;
-        value.get("release_tag")?.as_str().map(str::to_string)
     }
 }
 

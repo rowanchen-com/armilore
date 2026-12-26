@@ -8,7 +8,7 @@ use crate::state::AppState;
 use anyhow::{Context, Result, bail, ensure};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use chrono::Utc;
+use jiff::Timestamp;
 use rcgen::{CertificateParams, DistinguishedName, KeyPair};
 use rusqlite::params;
 use serde_json::{Value, json};
@@ -461,7 +461,7 @@ pub async fn execute_order(state: &AppState, order_id: i64) -> Result<i64> {
         .collect();
     let fingerprint = crate::tls::check_site_pair(&cert_pem, &leaf_key_pem, &checks)?;
     let (not_before, not_after) = crate::tls::certificate_dates(&cert_pem).await?;
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     ensure!(
         (not_before..not_after).contains(&now),
         "issued certificate outside validity period"
@@ -545,7 +545,7 @@ pub async fn renew_due_orders(state: &AppState) {
         return;
     }
     let _guard = crate::ops::lock_resource("acme").await;
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let due: Vec<i64> = state
         .db
         .with_conn(|c| {
@@ -568,7 +568,7 @@ pub async fn renew_due_orders(state: &AppState) {
             let _ = state.db.with_conn(|c| {
                 c.execute(
                     "UPDATE acme_orders SET status='error', last_error=?2, last_attempt_at=?3, updated_at=?3 WHERE id=?1",
-                    params![order_id, err.to_string(), Utc::now().timestamp()],
+                    params![order_id, err.to_string(), Timestamp::now().as_second()],
                 )?;
                 Ok(())
             });

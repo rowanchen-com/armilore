@@ -100,7 +100,9 @@ export function PanelSystemLogsTab() {
             onChange={(e) => setFile(e.target.value)}
           >
             {data.files.length === 0 ? (
-              <NativeSelectOption value={data.file}>{data.file || 'armilore.log'}</NativeSelectOption>
+              <NativeSelectOption value={data.file}>
+                {data.file || 'armilore.log'}
+              </NativeSelectOption>
             ) : (
               data.files.map((f) => (
                 <NativeSelectOption key={f.name} value={f.name}>
