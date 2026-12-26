@@ -136,6 +136,10 @@ impl CatalogService {
         {
             let saved_params: BTreeMap<String, String> =
                 serde_json::from_str(&params_json).unwrap_or_default();
+            let build_method = saved_params
+                .get("build")
+                .filter(|v| matches!(v.as_str(), "source" | "prebuilt"))
+                .cloned();
             let port = saved_params.get("port").cloned().unwrap_or_default();
             let running_task_id = running_tasks.get(&(pkg_id.clone(), name.clone())).copied();
             let service_status = probe::visible_status(&status, last_probed_at);
@@ -261,10 +265,7 @@ impl CatalogService {
                 }
 
                 list.push(InstalledAppInstance {
-                    build_method: saved_params
-                        .get("build")
-                        .filter(|v| matches!(v.as_str(), "source" | "prebuilt"))
-                        .cloned(),
+                    build_method,
                     capabilities: raw.capabilities.clone(),
                     adopted: adoptions.contains_key(&install_id),
                     service_unit: adoptions.get(&install_id).cloned().unwrap_or_default(),
@@ -360,10 +361,7 @@ impl CatalogService {
                     || super::supports_deep_management(&pkg_id);
 
                 list.push(InstalledAppInstance {
-                    build_method: saved_params
-                        .get("build")
-                        .filter(|v| matches!(v.as_str(), "source" | "prebuilt"))
-                        .cloned(),
+                    build_method,
                     capabilities: archive
                         .map(|m| m.raw.capabilities.clone())
                         .unwrap_or_default(),

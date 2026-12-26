@@ -34,6 +34,7 @@ pub(super) struct Observation<'a> {
     pub state: &'a str,
     pub verified: bool,
     pub tag: Option<&'a str>,
+    pub build_method: Option<&'a str>,
     pub bundle: Option<&'a str>,
 }
 
@@ -159,6 +160,11 @@ impl CatalogService {
             if let Some(config)=next{current=config;}
             if action=="upgrade" && (observed.verified||!observed.actual.is_empty()){
                 current.version=observed.version.to_owned();
+                if !container && let Some(method) = observed.build_method {
+                    let mut fields: BTreeMap<String,String> = serde_json::from_str(&current.params_json)?;
+                    fields.insert("build".into(),method.into());
+                    current.params_json=serde_json::to_string(&fields)?;
+                }
             }
             if container && matches!(action,"install"|"upgrade"|"reconfigure"){
                 current.set_tag(observed.tag.unwrap_or_default())?;

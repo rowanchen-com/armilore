@@ -53,8 +53,10 @@ pub async fn update_branding(
         if !png.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
             || png.len() < 24
             || !png[16..24]
-                .chunks_exact(4)
-                .all(|n| (1..=256).contains(&u32::from_be_bytes([n[0], n[1], n[2], n[3]])))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|&n| (1..=256).contains(&u32::from_be_bytes(n)))
         {
             return Err(invalid());
         }

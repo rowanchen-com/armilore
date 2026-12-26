@@ -379,6 +379,7 @@ pub fn spawn(state: AppState, run: Run) {
                     state: &observed,
                     verified: status == "success",
                     tag: prepared.env.get("ARG_TAG").map(String::as_str),
+                    build_method: prepared.env.get("ARG_BUILD").map(String::as_str),
                     bundle: bundle.as_deref(),
                 },
             );
