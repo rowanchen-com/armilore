@@ -1,9 +1,14 @@
 name: Build
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Build channel (artifacts only, no release)'
+        type: choice
+        options: [local, stable]
+        default: local
+        required: true
   workflow_call:
     inputs:
       channel:
@@ -80,7 +85,7 @@ jobs:
       - name: Compile and check embedded build identity
         shell: bash
         env:
-          ARMILORE_BUILD_CHANNEL: ${{ inputs.channel || 'local' }}
+          ARMILORE_BUILD_CHANNEL: ${{ inputs.channel }}
           ARMILORE_BUILD_ID: ${{ github.run_id }}
           ARMILORE_BUILD_SHA: ${{ github.sha }}
           ARMILORE_BUILD_TIME: ${{ needs.metadata.outputs.timestamp }}
