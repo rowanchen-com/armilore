@@ -65,6 +65,12 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/toolbox/swap", post(host_toolbox::configure_swap))
         .route(
+            "/toolbox/fstab",
+            get(host_toolbox::list_fstab)
+                .post(host_toolbox::save_fstab)
+                .delete(host_toolbox::delete_fstab),
+        )
+        .route(
             "/toolbox/daemons",
             get(host_toolbox::list_daemons).post(host_toolbox::create_daemon),
         )

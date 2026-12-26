@@ -361,6 +361,7 @@ export function DockerDetail({
   const [stats, setStats] = useState<Record<string, unknown>>();
   const [failure, setFailure] = useState('');
   const [filter, setFilter] = useState('');
+  const isLogs = kind === 'logs' || kind === 'compose_logs';
   useEffect(() => {
     let active = true;
     let timer: number | undefined;
@@ -371,7 +372,7 @@ export function DockerDetail({
           : await api.get<Record<string, unknown>>(detailPath(kind, target, tail), true);
         if (!active) return;
         if (kind === 'stats') setStats(res);
-        setText(kind === 'logs' ? String(res.text || '') : JSON.stringify(res, null, 2));
+        setText(isLogs ? String(res.text || '') : JSON.stringify(res, null, 2));
         setFailure('');
         if (live) timer = window.setTimeout(read, 3000);
       } catch (err) {
@@ -386,7 +387,7 @@ export function DockerDetail({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [node, kind, target, tail, reload, live]);
+  }, [node, kind, isLogs, target, tail, reload, live]);
   const lines = text
     ?.split('\n')
     .filter((l) => l.toLowerCase().includes(filter.toLowerCase()))
@@ -401,7 +402,7 @@ export function DockerDetail({
       <DialogContent className="max-w-4xl">
         <DialogHeader>
           <DialogTitle>
-            {kind === 'logs'
+            {isLogs
               ? t('containers.logs')
               : kind === 'stats'
                 ? t('containers.stats')
@@ -410,7 +411,7 @@ export function DockerDetail({
           </DialogTitle>
         </DialogHeader>
         <div className="flex flex-wrap items-center gap-3">
-          {kind === 'logs' && (
+          {isLogs && (
             <>
               <Input
                 type="search"
@@ -432,7 +433,7 @@ export function DockerDetail({
               </NativeSelect>
             </>
           )}
-          {(kind === 'logs' || kind === 'stats') && (
+          {(isLogs || kind === 'stats') && (
             <label className="flex items-center gap-2 text-xs">
               <Switch checked={live} onCheckedChange={setLive} />
               {t('containers.live')}

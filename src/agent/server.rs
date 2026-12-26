@@ -330,7 +330,7 @@ async fn handle_rpc(
             let tail = req.params["tail"].as_u64().unwrap_or(200).clamp(1, 2000) as u16;
             if matches!(
                 kind,
-                "inspect" | "logs" | "stats" | "network" | "volume" | "compose"
+                "inspect" | "logs" | "stats" | "network" | "volume" | "compose" | "compose_logs"
             ) {
                 crate::docker::detail(kind, target, &state.layout.docker_dir.join("compose"), tail)
                     .await

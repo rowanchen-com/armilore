@@ -243,7 +243,7 @@ export function DockerWorkspace({
     const show = (kind: Detail['kind']) =>
       list.push({
         label: t(
-          kind === 'logs'
+          kind === 'logs' || kind === 'compose_logs'
             ? 'containers.logs'
             : kind === 'stats'
               ? 'containers.stats'
@@ -361,6 +361,7 @@ export function DockerWorkspace({
       show('volume');
       op('volume.remove', 'common.delete');
     } else if (row.Managed) {
+      if (row.Deployed) show('compose_logs');
       op('compose.up', 'containers.up');
       edit('compose.save', 'common.edit');
       op('compose.pull', 'containers.pull', false);
@@ -369,6 +370,8 @@ export function DockerWorkspace({
         op('compose.restart', 'containers.restart');
         op('compose.down', 'containers.down');
       } else op('compose.remove', 'common.delete');
+    } else if (tab === 'compose' && row.Deployed) {
+      show('compose_logs');
     }
     return list;
   }

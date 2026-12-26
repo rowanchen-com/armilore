@@ -77,6 +77,55 @@ pub(super) async fn read(base: &Path, name: &str) -> Result<Value> {
     Ok(json!({"text":text,"revision":sha256_hex(&text)}))
 }
 
+pub(super) async fn logs(base: &Path, name: &str, tail: u16) -> Result<Value> {
+    ensure!(project_name(name), "invalid Compose project name");
+    let n = tail.clamp(1, 2000).to_string();
+    let list = projects(base).await?;
+    let entry = list
+        .iter()
+        .find(|v| v["Name"] == name)
+        .context("Compose project not found")?;
+    let text = if entry["Managed"] == true {
+        let file = project_file(base, name)?;
+        run(
+            &[
+                "compose",
+                "--ansi",
+                "never",
+                "--project-name",
+                name,
+                "--file",
+                file.to_str().context("invalid Compose path")?,
+                "logs",
+                "--timestamps",
+                "--tail",
+                &n,
+            ],
+            20,
+            512 * 1024,
+        )
+        .await?
+    } else {
+        run(
+            &[
+                "compose",
+                "--ansi",
+                "never",
+                "--project-name",
+                name,
+                "logs",
+                "--timestamps",
+                "--tail",
+                &n,
+            ],
+            20,
+            512 * 1024,
+        )
+        .await?
+    };
+    Ok(json!({ "text": text }))
+}
+
 pub(super) fn validate(req: &Action) -> Result<()> {
     ensure!(
         project_name(&req.target),

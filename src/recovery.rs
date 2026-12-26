@@ -95,7 +95,7 @@ fn keep_backup_inventory(live: &Connection, staged: &rusqlite::Transaction<'_>) 
     )?;
     for table in ["backup_targets", "backup_records"] {
         let mut select = live.prepare(&format!("SELECT * FROM {table} ORDER BY id"))?;
-        let cols = select.column_names();
+        let cols: Vec<String> = select.column_names().map(str::to_owned).collect();
         ensure!(
             cols.iter()
                 .all(|s| s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')),

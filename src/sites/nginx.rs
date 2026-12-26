@@ -422,6 +422,8 @@ pub fn render_site(
     } else {
         ""
     };
+    let htpasswd_path = site.paths.auth_dir.join(format!("site-{}.htpasswd", site.id));
+    presets::render_basic_auth_maps(&mut out, site.id, &htpasswd_path, &opts.basic_auth);
     writeln!(out, "server {{").unwrap();
     writeln!(out, "    listen 80{default_flag};").unwrap();
     let names = std::iter::once(domain.as_str())
@@ -466,9 +468,11 @@ pub fn render_site(
     )
     .unwrap();
     writeln!(out).unwrap();
+    presets::render_server_basic_auth(&mut out, site.id, &htpasswd_path, &opts.basic_auth);
     writeln!(out, "    location ^~ /.well-known/acme-challenge/ {{").unwrap();
     writeln!(out, "        root {};", site.paths.acme_webroot.display()).unwrap();
     writeln!(out, "        default_type \"text/plain\";").unwrap();
+    writeln!(out, "        auth_basic off;").unwrap();
     writeln!(out, "        allow all;").unwrap();
     writeln!(out, "    }}").unwrap();
     if opts.certificate_id.is_some() && opts.force_https {
@@ -483,14 +487,11 @@ pub fn render_site(
     writeln!(out, "        return 404;").unwrap();
     writeln!(out, "    }}").unwrap();
     writeln!(out).unwrap();
-    let htpasswd_path = site.paths.auth_dir.join(format!("site-{}.htpasswd", site.id));
     presets::render_workbench_directives(
         &mut out,
         site.id,
-        &htpasswd_path,
         &opts.proxy_rules,
         &opts.hotlink,
-        &opts.basic_auth,
         &opts.ip_filter,
         &opts.custom_headers,
     );
@@ -520,19 +521,27 @@ pub fn render_site(
         out.push_str(presets::rewrite_snippet(&site_type, &opts.rewrite)?);
         if site_type == "php" {
             let socket = socket.ok_or_else(|| anyhow::anyhow!("missing PHP-FPM socket"))?;
-            writeln!(out, "    location ~ \\.php$ {{").unwrap();
-            writeln!(out, "        try_files $uri =404;").unwrap();
+            writeln!(out, "    location ~ \\.php(/|$) {{").unwrap();
+            writeln!(
+                out,
+                "        fastcgi_split_path_info ^(.+?\\.php)(/.*)$;"
+            )
+            .unwrap();
+            writeln!(out, "        set $armilore_path_info $fastcgi_path_info;").unwrap();
+            writeln!(out, "        try_files $fastcgi_script_name =404;").unwrap();
             writeln!(
                 out,
                 "        include {};",
                 site.paths.fastcgi_params.display()
             )
             .unwrap();
+            writeln!(out, "        fastcgi_index index.php;").unwrap();
             writeln!(
                 out,
                 "        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;"
             )
             .unwrap();
+            writeln!(out, "        fastcgi_param PATH_INFO $armilore_path_info;").unwrap();
             writeln!(out, "        fastcgi_param HTTP_PROXY \"\";").unwrap();
             writeln!(out, "        fastcgi_pass unix:{};", socket.display()).unwrap();
             writeln!(out, "    }}").unwrap();
@@ -629,5 +638,58 @@ mod tests {
             resolve_docroot(Some(&custom.to_string_lossy()), &default).unwrap(),
             custom
         );
+    }
+
+    #[test]
+    fn php_site_supports_path_info_and_subpath_basic_auth_cannot_be_bypassed() {
+        let paths = paths();
+        let socket = PathBuf::from("/run/php/php8.4-fpm.sock");
+        let auth = presets::validate_basic_auth(&presets::BasicAuthConfig {
+            enabled: true,
+            realm: "Admin".into(),
+            path: "/admin".into(),
+            username: "ops".into(),
+            password: "StrongPassword123".into(),
+            htpasswd_entry: String::new(),
+        })
+        .unwrap();
+        let cfg = render_site(
+            &NginxSiteRender {
+                id: 19,
+                domain: "blog.example.com",
+                site_type: "php",
+                docroot: Path::new("/srv/armilore/sites/blog.example.com"),
+                upstream: None,
+                paths: &paths,
+            },
+            &SiteOptions {
+                rewrite: "typecho".into(),
+                basic_auth: auth,
+                ..Default::default()
+            },
+            Some(&socket),
+        )
+        .unwrap();
+
+        // PATH_INFO support for Typecho / ThinkPHP / PHP routing
+        assert!(cfg.contains("location ~ \\.php(/|$) {"));
+        assert!(cfg.contains("fastcgi_split_path_info ^(.+?\\.php)(/.*)$;"));
+        assert!(cfg.contains("set $armilore_path_info $fastcgi_path_info;"));
+        assert!(cfg.contains("try_files $fastcgi_script_name =404;"));
+        assert!(cfg.contains("fastcgi_param PATH_INFO $armilore_path_info;"));
+
+        // Subpath Basic Auth uses http-scope maps evaluated before rewrites (no `location ^~ /admin` hijack)
+        let map_pos = cfg.find("map $uri $armilore_auth_orig_s19 {").unwrap();
+        let server_pos = cfg.find("server {").unwrap();
+        let init_pos = cfg
+            .find("set $armilore_auth_init_s19 $armilore_auth_orig_s19;")
+            .unwrap();
+        let rewrite_pos = cfg.find("rewrite ^(.*)$ /index.php$1 last;").unwrap();
+        assert!(map_pos < server_pos);
+        assert!(init_pos > server_pos && init_pos < rewrite_pos);
+        assert!(cfg.contains("auth_basic $armilore_auth_realm_s19;"));
+        assert!(cfg.contains("auth_basic_user_file $armilore_auth_file_s19;"));
+        assert!(cfg.contains("auth_basic off;"));
+        assert!(!cfg.contains("location ^~ /admin"));
     }
 }

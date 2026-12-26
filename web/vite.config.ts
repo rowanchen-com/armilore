@@ -2,13 +2,22 @@ import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { compression } from 'vite-plugin-compression2';
 
 // https://vite.dev/config/
 export default defineConfig({
   // Relative asset URLs: the panel is served under a configurable security entrance
   // (`/<entrance>/`) and the backend injects the matching `<base href>`.
   base: './',
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    compression({
+      algorithms: ['gzip'],
+      exclude: [/index\.html$/],
+      deleteOriginalAssets: true,
+    }),
+  ],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
@@ -19,22 +28,16 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: false,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         // Long-lived vendor chunks; pages are split per route by the lazy imports in app.tsx.
-        manualChunks(id) {
-          if (/[\\/]node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/.test(id)) {
-            return 'react';
-          }
-          if (/[\\/]node_modules[\\/](@radix-ui|radix-ui|@floating-ui|cmdk|sonner)[\\/]/.test(id)) {
-            return 'ui';
-          }
-          if (/[\\/]node_modules[\\/](echarts|zrender)[\\/]/.test(id)) {
-            return 'echarts';
-          }
-          if (/[\\/]node_modules[\\/]@xterm[\\/]/.test(id)) {
-            return 'xterm';
-          }
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/ },
+            { name: 'ui', test: /[\\/]node_modules[\\/](@radix-ui|radix-ui|@floating-ui|cmdk|sonner)[\\/]/ },
+            { name: 'echarts', test: /[\\/]node_modules[\\/](echarts|zrender)[\\/]/ },
+            { name: 'xterm', test: /[\\/]node_modules[\\/]@xterm[\\/]/ },
+          ],
         },
       },
     },

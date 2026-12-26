@@ -1,5 +1,4 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { ArrowsClockwise } from '@phosphor-icons/react';
@@ -11,6 +10,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useI18n } from '@/hooks/use-i18n';
 import type { AgentTarget } from '@/lib/agent-target';
 import { wsUrl } from '@/lib/api';
+import { attachTerminalAddons } from '@/lib/xterm-addons';
 
 const TERMINAL_BG = '#101114';
 
@@ -36,15 +36,13 @@ export function ContainerExecDialog({ node, target, name, onClose }: Props) {
   useEffect(() => {
     if (!hostRef.current) return;
     const term = new Terminal({
+      allowProposedApi: true,
       cursorBlink: true,
       fontSize: 13,
       fontFamily: "'Cascadia Mono', 'JetBrains Mono', Consolas, monospace",
       theme: { background: TERMINAL_BG, foreground: '#eceef2', cursor: '#3b82f6' },
     });
-    const fit = new FitAddon();
-    term.loadAddon(fit);
-    term.open(hostRef.current);
-    fit.fit();
+    const fit = attachTerminalAddons(term, hostRef.current);
 
     const cols = term.cols || 120;
     const rows = term.rows || 36;

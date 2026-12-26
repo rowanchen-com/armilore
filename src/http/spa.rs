@@ -4,25 +4,54 @@
 use crate::state::AppState;
 use axum::body::Body;
 use axum::extract::{Path, State};
-use axum::http::{HeaderValue, Response, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, Response, StatusCode, header};
+use flate2::read::GzDecoder;
 use rust_embed::Embed;
+use std::io::Read;
 
 #[derive(Embed)]
 #[folder = "web/dist"]
 struct WebAssets;
 
-pub async fn root(State(state): State<AppState>) -> Response<Body> {
-    serve_spa(&state.entrance(), "")
+pub async fn root(State(state): State<AppState>, headers: HeaderMap) -> Response<Body> {
+    serve_spa(&state.entrance(), "", accepts_gzip(&headers))
 }
 
 pub async fn catchall(
     State(state): State<AppState>,
     Path((_entrance, path)): Path<(String, String)>,
+    headers: HeaderMap,
 ) -> Response<Body> {
-    serve_spa(&state.entrance(), &path)
+    serve_spa(&state.entrance(), &path, accepts_gzip(&headers))
 }
 
-fn serve_spa(entrance: &str, rel_path: &str) -> Response<Body> {
+fn accepts_gzip(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::ACCEPT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| {
+            v.split(',')
+                .any(|part| part.trim().split(';').next().unwrap_or("").eq_ignore_ascii_case("gzip"))
+        })
+}
+
+fn lookup_asset(path: &str, client_gzip: bool) -> Option<(Vec<u8>, bool)> {
+    // Prefer build-time precompressed `.gz` asset from vite-plugin-compression2.
+    let gz_path = format!("{path}.gz");
+    if let Some(gz) = WebAssets::get(&gz_path) {
+        if client_gzip {
+            return Some((gz.data.into_owned(), true));
+        }
+        let mut decoder = GzDecoder::new(gz.data.as_ref());
+        let mut plain = Vec::new();
+        if decoder.read_to_end(&mut plain).is_ok() {
+            return Some((plain, false));
+        }
+    }
+    WebAssets::get(path).map(|f| (f.data.into_owned(), false))
+}
+
+fn serve_spa(entrance: &str, rel_path: &str, client_gzip: bool) -> Response<Body> {
     let trimmed = rel_path.trim_start_matches('/');
 
     // Strict 404 for missing static assets so the browser never parses HTML as JS or CSS.
@@ -31,8 +60,8 @@ fn serve_spa(entrance: &str, rel_path: &str) -> Response<Body> {
         || trimmed.ends_with(".css")
         || trimmed.ends_with(".map")
     {
-        return match WebAssets::get(trimmed) {
-            Some(file) => asset_response(trimmed, file.data.into_owned()),
+        return match lookup_asset(trimmed, client_gzip) {
+            Some((bytes, is_gzip)) => asset_response(trimmed, bytes, is_gzip),
             None => Response::builder()
                 .status(StatusCode::NOT_FOUND)
                 .body(Body::from("asset not found"))
@@ -41,9 +70,9 @@ fn serve_spa(entrance: &str, rel_path: &str) -> Response<Body> {
     }
 
     if !trimmed.is_empty()
-        && let Some(file) = WebAssets::get(trimmed)
+        && let Some((bytes, is_gzip)) = lookup_asset(trimmed, client_gzip)
     {
-        return asset_response(trimmed, file.data.into_owned());
+        return asset_response(trimmed, bytes, is_gzip);
     }
 
     match WebAssets::get("index.html") {
@@ -70,14 +99,14 @@ fn serve_spa(entrance: &str, rel_path: &str) -> Response<Body> {
 }
 
 /// Hashed files under `assets/` are cached for a year; other files for an hour.
-fn asset_response(path: &str, bytes: Vec<u8>) -> Response<Body> {
+fn asset_response(path: &str, bytes: Vec<u8>, is_gzip: bool) -> Response<Body> {
     let mime = mime_guess::from_path(path).first_or_octet_stream();
     let cache = if path.starts_with("assets/") {
         "public, max-age=31536000, immutable"
     } else {
         "public, max-age=3600"
     };
-    Response::builder()
+    let mut builder = Response::builder()
         .status(StatusCode::OK)
         .header(
             header::CONTENT_TYPE,
@@ -85,6 +114,9 @@ fn asset_response(path: &str, bytes: Vec<u8>) -> Response<Body> {
                 .unwrap_or(HeaderValue::from_static("application/octet-stream")),
         )
         .header(header::CACHE_CONTROL, cache)
-        .body(Body::from(bytes))
-        .unwrap()
+        .header(header::VARY, "Accept-Encoding");
+    if is_gzip {
+        builder = builder.header(header::CONTENT_ENCODING, "gzip");
+    }
+    builder.body(Body::from(bytes)).unwrap()
 }

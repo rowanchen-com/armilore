@@ -482,6 +482,424 @@ fn update_fstab_swap_entry(raw: &str, enable: bool) -> String {
 }
 
 // ---------------------------------------------------------------------------
+// 1b. General /etc/fstab Mount Management (with atomic rollback)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FstabRecord {
+    pub device: String,
+    pub mount_point: String,
+    pub fs_type: String,
+    pub options: String,
+    pub dump: String,
+    pub pass: String,
+}
+
+fn is_protected_mount(mount_point: &str) -> bool {
+    matches!(
+        mount_point.trim(),
+        "/" | "/boot" | "/boot/efi" | "/usr" | "/var" | "/etc"
+    )
+}
+
+fn validate_fstab_token(raw: &str, label: &str) -> Result<String> {
+    let val = raw.trim();
+    ensure!(
+        !val.is_empty()
+            && val.len() <= 256
+            && !val.chars().any(|c| c.is_whitespace() || c.is_control() || c == '#'),
+        "invalid fstab {label}"
+    );
+    Ok(val.to_string())
+}
+
+fn normalize_mount_point(fs_type: &str, raw: &str) -> Result<String> {
+    if fs_type == "swap" {
+        return Ok("none".into());
+    }
+    let val = validate_fstab_token(raw, "mount_point")?;
+    ensure!(val.starts_with('/'), "mount_point must be an absolute path");
+    ensure!(!val.contains(".."), "mount_point cannot contain '..'");
+    let cleaned = if val.len() > 1 {
+        val.trim_end_matches('/').to_string()
+    } else {
+        val
+    };
+    Ok(cleaned)
+}
+
+fn parse_fstab_entries(raw: &str) -> Vec<FstabRecord> {
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let cols: Vec<&str> = trimmed.split_whitespace().collect();
+        if cols.len() < 4 {
+            continue;
+        }
+        out.push(FstabRecord {
+            device: cols[0].to_string(),
+            mount_point: cols[1].to_string(),
+            fs_type: cols[2].to_string(),
+            options: cols[3].to_string(),
+            dump: cols.get(4).copied().unwrap_or("0").to_string(),
+            pass: cols.get(5).copied().unwrap_or("0").to_string(),
+        });
+    }
+    out
+}
+
+fn format_fstab_line(rec: &FstabRecord) -> String {
+    format!(
+        "{}\t{}\t{}\t{}\t{}\t{}",
+        rec.device, rec.mount_point, rec.fs_type, rec.options, rec.dump, rec.pass
+    )
+}
+
+fn edit_fstab_content(
+    raw: &str,
+    match_key: Option<(&str, &str)>,
+    replacement: Option<&FstabRecord>,
+) -> String {
+    let mut out = Vec::new();
+    let mut replaced = false;
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if !trimmed.is_empty() && !trimmed.starts_with('#') {
+            let cols: Vec<&str> = trimmed.split_whitespace().collect();
+            if cols.len() >= 4
+                && let Some((old_dev, old_mp)) = match_key
+                && cols[0] == old_dev
+                && cols[1] == old_mp
+                && !replaced
+            {
+                replaced = true;
+                if let Some(rec) = replacement {
+                    out.push(format_fstab_line(rec));
+                }
+                continue;
+            }
+        }
+        out.push(line.to_string());
+    }
+    if !replaced
+        && let Some(rec) = replacement
+    {
+        out.push(format_fstab_line(rec));
+    }
+    if out.is_empty() {
+        String::new()
+    } else {
+        format!("{}\n", out.join("\n"))
+    }
+}
+
+fn read_mounted_targets() -> std::collections::HashSet<String> {
+    let mut mounted = std::collections::HashSet::new();
+    if let Ok(raw) = fs::read_to_string("/proc/mounts") {
+        for line in raw.lines() {
+            let mut cols = line.split_whitespace();
+            let _dev = cols.next();
+            if let Some(mp) = cols.next() {
+                mounted.insert(mp.to_string());
+            }
+        }
+    }
+    if let Ok(raw) = fs::read_to_string("/proc/swaps") {
+        for line in raw.lines().skip(1) {
+            if let Some(dev) = line.split_whitespace().next() {
+                mounted.insert(dev.to_string());
+            }
+        }
+    }
+    mounted
+}
+
+async fn run_host_timeout(bin: &str, args: &[&str], secs: u64) -> Result<(bool, String)> {
+    let out = tokio::time::timeout(
+        Duration::from_secs(secs),
+        Command::new(bin).args(args).kill_on_drop(true).output(),
+    )
+    .await
+    .map_err(|_| anyhow::anyhow!("{bin} timed out after {secs}s"))?
+    .map_err(|e| anyhow::anyhow!("{bin}: {e}"))?;
+    let text = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    )
+    .trim()
+    .to_string();
+    Ok((out.status.success(), text))
+}
+
+pub async fn list_fstab(State(state): State<AppState>, _: AdminUser) -> ApiResult {
+    let entries = if state.full_host_access {
+        let raw = fs::read_to_string("/etc/fstab").unwrap_or_default();
+        let mounted_set = read_mounted_targets();
+        parse_fstab_entries(&raw)
+            .into_iter()
+            .map(|rec| {
+                let is_mounted = if rec.fs_type == "swap" {
+                    mounted_set.contains(&rec.device)
+                } else {
+                    mounted_set.contains(&rec.mount_point)
+                };
+                json!({
+                    "device": rec.device,
+                    "mount_point": rec.mount_point,
+                    "fs_type": rec.fs_type,
+                    "options": rec.options,
+                    "dump": rec.dump,
+                    "pass": rec.pass,
+                    "mounted": is_mounted,
+                    "protected": is_protected_mount(&rec.mount_point),
+                })
+            })
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
+    ok_value(json!({
+        "editable": state.full_host_access,
+        "entries": entries,
+    }))
+}
+
+#[derive(Deserialize)]
+pub struct SaveFstabRequest {
+    #[serde(default)]
+    old_device: Option<String>,
+    #[serde(default)]
+    old_mount_point: Option<String>,
+    device: String,
+    mount_point: String,
+    fs_type: String,
+    #[serde(default)]
+    options: String,
+    #[serde(default)]
+    dump: String,
+    #[serde(default)]
+    pass: String,
+}
+
+pub async fn save_fstab(
+    State(state): State<AppState>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Json(req): Json<SaveFstabRequest>,
+) -> ApiResult {
+    if !state.full_host_access {
+        return Err(ApiError::forbidden("fstab management requires Linux host access"));
+    }
+    let ip = client_ip(&headers);
+    let target_label = req.mount_point.trim().to_string();
+    let res = crate::ops::run_audited(
+        &state.db,
+        "system",
+        "system",
+        "save_fstab",
+        &target_label,
+        &user.username,
+        &ip,
+        || async {
+            let device = validate_fstab_token(&req.device, "device")?;
+            let fs_type = validate_fstab_token(&req.fs_type, "fs_type")?;
+            let mount_point = normalize_mount_point(&fs_type, &req.mount_point)?;
+            let options = if req.options.trim().is_empty() {
+                "defaults".to_string()
+            } else {
+                validate_fstab_token(&req.options, "options")?
+            };
+            let dump = if req.dump.trim().is_empty() {
+                "0".to_string()
+            } else {
+                let d = req.dump.trim();
+                ensure!(matches!(d, "0" | "1"), "dump must be 0 or 1");
+                d.to_string()
+            };
+            let pass = if req.pass.trim().is_empty() {
+                if fs_type.starts_with("ext") {
+                    "2".to_string()
+                } else {
+                    "0".to_string()
+                }
+            } else {
+                let p = req.pass.trim();
+                ensure!(matches!(p, "0" | "1" | "2"), "pass must be 0, 1, or 2");
+                p.to_string()
+            };
+
+            let old_key = match (req.old_device.as_deref(), req.old_mount_point.as_deref()) {
+                (Some(d), Some(m)) if !d.trim().is_empty() && !m.trim().is_empty() => {
+                    Some((d.trim().to_string(), m.trim().to_string()))
+                }
+                _ => None,
+            };
+            if let Some((_, ref old_mp)) = old_key {
+                ensure!(
+                    !is_protected_mount(old_mp),
+                    "refusing to modify protected system mount point: {old_mp}"
+                );
+            }
+            ensure!(
+                !is_protected_mount(&mount_point),
+                "refusing to modify protected system mount point: {mount_point}"
+            );
+
+            let fstab = FsPath::new("/etc/fstab");
+            ensure!(fstab.symlink_metadata()?.is_file(), "invalid /etc/fstab");
+            let original = fs::read_to_string(fstab)?;
+            let existing = parse_fstab_entries(&original);
+            if fs_type != "swap" {
+                let duplicate = existing.iter().any(|item| {
+                    let is_same_old = old_key
+                        .as_ref()
+                        .is_some_and(|(d, m)| item.device == *d && item.mount_point == *m);
+                    !is_same_old && item.mount_point == mount_point
+                });
+                ensure!(
+                    !duplicate,
+                    "mount point {mount_point} already exists in /etc/fstab"
+                );
+            }
+
+            let new_rec = FstabRecord {
+                device: device.clone(),
+                mount_point: mount_point.clone(),
+                fs_type: fs_type.clone(),
+                options: options.clone(),
+                dump,
+                pass,
+            };
+            let was_mounted_old = old_key.as_ref().is_some_and(|(_, old_mp)| {
+                old_mp != "none" && read_mounted_targets().contains(old_mp)
+            });
+
+            let updated = edit_fstab_content(
+                &original,
+                old_key.as_ref().map(|(d, m)| (d.as_str(), m.as_str())),
+                Some(&new_rec),
+            );
+            crate::ops::write_atomic(fstab, updated.as_bytes())?;
+
+            let apply_res: Result<()> = async {
+                if fs_type == "swap" {
+                    let (ok, out) = run_host_timeout("swapon", &["-a"], 30).await?;
+                    ensure!(ok, "swapon -a failed: {out}");
+                    return Ok(());
+                }
+                let (same_mounted, _) = run_host(
+                    "findmnt",
+                    &["-t", &fs_type, "--source", &device, "--mountpoint", &mount_point],
+                )
+                .await
+                .unwrap_or((false, String::new()));
+                if same_mounted {
+                    let (ok, out) =
+                        run_host_timeout("mount", &["-o", "remount", &mount_point], 60).await?;
+                    ensure!(ok, "remount failed: {out}");
+                    return Ok(());
+                }
+                if was_mounted_old
+                    && let Some((_, ref old_mp)) = old_key
+                {
+                    let (ok, out) = run_host_timeout("umount", &[old_mp], 30).await?;
+                    ensure!(ok, "umount {old_mp} failed: {out}");
+                }
+                if options.split(',').any(|o| o.trim() == "noauto") {
+                    return Ok(());
+                }
+                fs::create_dir_all(&mount_point)?;
+                let (ok, out) = run_host_timeout("mount", &[&mount_point], 60).await?;
+                ensure!(ok, "mount {mount_point} failed: {out}");
+                Ok(())
+            }
+            .await;
+
+            if let Err(err) = apply_res {
+                let _ = crate::ops::write_atomic(fstab, original.as_bytes());
+                if was_mounted_old
+                    && let Some((_, ref old_mp)) = old_key
+                    && !read_mounted_targets().contains(old_mp)
+                {
+                    let _ = run_host_timeout("mount", &[old_mp], 30).await;
+                }
+                bail!("{err} (reverted /etc/fstab)");
+            }
+
+            Ok(json!({ "saved": true, "entry": new_rec }))
+        },
+    )
+    .await
+    .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    ok_value(res)
+}
+
+#[derive(Deserialize)]
+pub struct DeleteFstabRequest {
+    device: String,
+    mount_point: String,
+    #[serde(default)]
+    unmount: bool,
+}
+
+pub async fn delete_fstab(
+    State(state): State<AppState>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Json(req): Json<DeleteFstabRequest>,
+) -> ApiResult {
+    if !state.full_host_access {
+        return Err(ApiError::forbidden("fstab management requires Linux host access"));
+    }
+    let ip = client_ip(&headers);
+    let label = req.mount_point.trim().to_string();
+    let res = crate::ops::run_audited(
+        &state.db,
+        "system",
+        "system",
+        "delete_fstab",
+        &label,
+        &user.username,
+        &ip,
+        || async {
+            let device = validate_fstab_token(&req.device, "device")?;
+            let mount_point = validate_fstab_token(&req.mount_point, "mount_point")?;
+            ensure!(
+                !is_protected_mount(&mount_point),
+                "refusing to delete protected system mount point: {mount_point}"
+            );
+            let fstab = FsPath::new("/etc/fstab");
+            ensure!(fstab.symlink_metadata()?.is_file(), "invalid /etc/fstab");
+            let original = fs::read_to_string(fstab)?;
+            let existing = parse_fstab_entries(&original);
+            let entry = existing
+                .into_iter()
+                .find(|e| e.device == device && e.mount_point == mount_point)
+                .ok_or_else(|| anyhow::anyhow!("fstab entry not found"))?;
+
+            if req.unmount {
+                if entry.fs_type == "swap" {
+                    let _ = run_host_timeout("swapoff", &[&entry.device], 30).await;
+                } else if read_mounted_targets().contains(&entry.mount_point) {
+                    let (ok, out) = run_host_timeout("umount", &[&entry.mount_point], 30).await?;
+                    ensure!(ok, "umount {} failed: {out}", entry.mount_point);
+                }
+            }
+            let updated = edit_fstab_content(&original, Some((&device, &mount_point)), None);
+            crate::ops::write_atomic(fstab, updated.as_bytes())?;
+            Ok(json!({ "deleted": true }))
+        },
+    )
+    .await
+    .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    ok_value(res)
+}
+
+// ---------------------------------------------------------------------------
 // 2. Swap & Kernel Sysctl / Hostname / Timezone / DNS
 // ---------------------------------------------------------------------------
 
@@ -786,10 +1204,42 @@ pub struct CreateDaemonRequest {
     working_dir: String,
     #[serde(default = "default_root_user")]
     user: String,
+    #[serde(default)]
+    memory_limit_mb: Option<u64>,
+    #[serde(default)]
+    restart_max: Option<u32>,
 }
 
 fn default_root_user() -> String {
     "root".into()
+}
+
+fn render_daemon_unit(
+    desc: &str,
+    run_user: &str,
+    workdir: &str,
+    exec: &str,
+    memory_limit_mb: Option<u64>,
+    restart_max: Option<u32>,
+) -> String {
+    let mut unit_extra = String::new();
+    if let Some(max_restarts) = restart_max.filter(|&v| v > 0) {
+        let clamped = max_restarts.min(100);
+        // systemd requires StartLimit* directives in [Unit] (not [Service]).
+        let window_secs = u64::from(clamped) * 15;
+        unit_extra.push_str(&format!(
+            "StartLimitIntervalSec={window_secs}\nStartLimitBurst={clamped}\n"
+        ));
+    }
+    let mut svc_extra = String::new();
+    if let Some(mb) = memory_limit_mb.filter(|&v| v > 0) {
+        let clamped = mb.min(1_048_576);
+        // Use cgroup v2 standard MemoryMax instead of deprecated MemoryLimit.
+        svc_extra.push_str(&format!("MemoryMax={clamped}M\n"));
+    }
+    format!(
+        "[Unit]\nDescription={desc}\nAfter=network-online.target\nWants=network-online.target\n{unit_extra}\n[Service]\nType=simple\nUser={run_user}\nWorkingDirectory={workdir}\nExecStart={exec}\nRestart=on-failure\nRestartSec=5\n{svc_extra}\n[Install]\nWantedBy=multi-user.target\n"
+    )
 }
 
 pub async fn create_daemon(
@@ -823,8 +1273,13 @@ pub async fn create_daemon(
         req.description.trim().chars().take(120).collect()
     };
     let unit_name = format!("{SVC_PREFIX}{name}.service");
-    let unit_text = format!(
-        "[Unit]\nDescription={desc}\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\nUser={run_user}\nWorkingDirectory={workdir}\nExecStart={exec}\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=multi-user.target\n"
+    let unit_text = render_daemon_unit(
+        &desc,
+        run_user,
+        workdir,
+        exec,
+        req.memory_limit_mb,
+        req.restart_max,
     );
     let unit_dir = if state.full_host_access {
         PathBuf::from("/etc/systemd/system")
@@ -925,5 +1380,37 @@ mod tests {
             Some("Etc/UTC")
         );
         assert!(parse_zoneinfo_path("/etc/localtime").is_none());
+
+        let fstab_multi = "# Header\nUUID=root / ext4 defaults 0 1\n/swap1 none swap sw 0 0\n/swap2 none swap sw 0 0\n";
+        let parsed = parse_fstab_entries(fstab_multi);
+        assert_eq!(parsed.len(), 3);
+        assert!(is_protected_mount("/"));
+        assert!(!is_protected_mount("/mnt/data"));
+
+        let added_fstab = edit_fstab_content(
+            fstab_multi,
+            None,
+            Some(&FstabRecord {
+                device: "UUID=data-1".into(),
+                mount_point: "/mnt/data".into(),
+                fs_type: "ext4".into(),
+                options: "defaults,nofail".into(),
+                dump: "0".into(),
+                pass: "2".into(),
+            }),
+        );
+        assert!(added_fstab.contains("UUID=data-1\t/mnt/data\text4\tdefaults,nofail\t0\t2"));
+        // Removing /swap1 must keep /swap2 untouched
+        let removed_one_swap = edit_fstab_content(&added_fstab, Some(("/swap1", "none")), None);
+        assert!(!removed_one_swap.contains("/swap1"));
+        assert!(removed_one_swap.contains("/swap2 none swap sw 0 0"));
+
+        let unit = render_daemon_unit("Demo", "www-data", "/srv/app", "/srv/app/bin", Some(512), Some(5));
+        let unit_pos = unit.find("[Unit]").unwrap();
+        let svc_pos = unit.find("[Service]").unwrap();
+        let burst_pos = unit.find("StartLimitBurst=5").unwrap();
+        let mem_pos = unit.find("MemoryMax=512M").unwrap();
+        assert!(burst_pos > unit_pos && burst_pos < svc_pos);
+        assert!(mem_pos > svc_pos);
     }
 }

@@ -1,5 +1,4 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { ArrowsClockwise as RefreshCw } from '@phosphor-icons/react';
@@ -11,6 +10,7 @@ import { useI18n } from '@/hooks/use-i18n';
 import { useTheme } from '@/hooks/use-theme';
 import { type AgentTarget } from '@/lib/agent-target';
 import { wsUrl } from '@/lib/api';
+import { attachTerminalAddons } from '@/lib/xterm-addons';
 
 /** Terminal background shared by xterm and its wrapper container. */
 const TERMINAL_BG = '#101114';
@@ -48,6 +48,7 @@ export function TerminalWorkspace({ node }: { node?: AgentTarget }) {
   useEffect(() => {
     if (!containerRef.current) return;
     const term = new Terminal({
+      allowProposedApi: true,
       cursorBlink: true,
       fontSize: 13,
       fontFamily: "'Cascadia Mono', 'JetBrains Mono', Consolas, monospace",
@@ -58,10 +59,7 @@ export function TerminalWorkspace({ node }: { node?: AgentTarget }) {
       },
     });
     termRef.current = term;
-    const fit = new FitAddon();
-    term.loadAddon(fit);
-    term.open(containerRef.current);
-    fit.fit();
+    const fit = attachTerminalAddons(term, containerRef.current);
 
     const query = new URLSearchParams({ cols: String(term.cols), rows: String(term.rows) });
     if (nodeId !== undefined && binding) {

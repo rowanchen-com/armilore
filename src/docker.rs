@@ -211,6 +211,9 @@ pub async fn detail(kind: &str, target: &str, base: &Path, tail: u16) -> Result<
     if kind == "compose" {
         return compose::read(base, target).await;
     }
+    if kind == "compose_logs" {
+        return compose::logs(base, target, tail).await;
+    }
     if kind == "logs" {
         let n = tail.clamp(1, 2000).to_string();
         let text = run(

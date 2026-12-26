@@ -17,7 +17,17 @@ import {
   type Range,
 } from './types';
 
-const RANGES: Range[] = ['15m', '1h', '6h', '24h'];
+const RANGES: Range[] = ['15m', '1h', '6h', '24h', '7d', '30d'];
+
+function formatChartAxisTime(unixSec: number, range: Range): string {
+  if (range !== '7d' && range !== '30d') return formatShortTime(unixSec);
+  const d = new Date(unixSec * 1000);
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${mm}-${dd} ${hh}:${mi}`;
+}
 
 const CHART_TABS: [ChartTab, MessageKey][] = [
   ['cpuMem', 'dash.tab.cpuMem'],
@@ -56,7 +66,7 @@ export function RealtimeChartCard({
       chartInstance.current = echarts.init(chartRef.current);
     }
     const inst = chartInstance.current;
-    const times = history.map((s) => formatShortTime(s.time));
+    const times = history.map((s) => formatChartAxisTime(s.time, range));
     const cpuColor = dark ? CPU_COLOR_DARK : CPU_COLOR_LIGHT;
     const memColor = dark ? MEMORY_COLOR_DARK : MEMORY_COLOR_LIGHT;
     const axisColor = dark ? '#7d8594' : '#94a3b8';
@@ -198,7 +208,7 @@ export function RealtimeChartCard({
     const onResize = () => inst.resize();
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, [history, chartTab, dark, t]);
+  }, [history, chartTab, dark, range, t]);
 
   useEffect(() => {
     return () => {

@@ -122,7 +122,27 @@ const MIGRATIONS: &[Migration] = &[
         name: "site_config_revisions",
         up: site_config_revisions,
     },
+    Migration {
+        version: 20,
+        name: "metric_samples_history",
+        up: metric_samples_history,
+    },
 ];
+
+fn metric_samples_history(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS metric_samples (
+            ts INTEGER PRIMARY KEY,
+            cpu REAL NOT NULL,
+            memory REAL NOT NULL,
+            load REAL NOT NULL,
+            download REAL NOT NULL,
+            upload REAL NOT NULL,
+            disk_read REAL NOT NULL,
+            disk_write REAL NOT NULL
+        );",
+    )
+}
 
 fn site_config_revisions(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(
@@ -879,7 +899,7 @@ fn instances_authoritative(conn: &Connection) -> rusqlite::Result<()> {
 mod tests {
     use super::*;
 
-    const TABLES: [&str; 38] = [
+    const TABLES: [&str; 39] = [
         "acme_accounts",
         "acme_dns_providers",
         "acme_orders",
@@ -903,6 +923,7 @@ mod tests {
         "login_failures",
         "mcp_keys",
         "mcp_logs",
+        "metric_samples",
         "node_agent_tokens",
         "operation_logs",
         "panel_login_logs",

@@ -73,7 +73,7 @@ export interface OverviewData {
   memo: string;
 }
 
-export type Range = '15m' | '1h' | '6h' | '24h';
+export type Range = '15m' | '1h' | '6h' | '24h' | '7d' | '30d';
 export type ChartTab = 'cpuMem' | 'network' | 'disk' | 'load';
 export type InfoTab = 'info' | 'memo';
 

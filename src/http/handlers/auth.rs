@@ -16,7 +16,7 @@ use rusqlite::params;
 use serde::Deserialize;
 use serde_json::json;
 use std::fs;
-use totp_rs::{Algorithm, Secret, TOTP};
+use totp_rs::{Algorithm, Builder, Secret, Totp};
 
 #[derive(Deserialize)]
 pub struct LoginRequest {
@@ -298,10 +298,10 @@ pub async fn mfa_action(
             if !verify_password(&req.password, &hash) {
                 return Err(ApiError::forbidden("password is incorrect"));
             }
-            let secret = Secret::generate_secret();
-            let encoded = secret.to_encoded().to_string();
+            let secret = Secret::generate();
+            let encoded = secret.to_base32();
             let totp = build_totp(&encoded, &user.username)?;
-            let qr = totp.get_qr_base64().unwrap_or_default();
+            let qr = totp.to_qr_base64().unwrap_or_default();
             state.db.with_conn(|c| {
                 c.execute(
                     "INSERT OR REPLACE INTO pending_mfa(user_id,session_hash,secret,expires_at) VALUES(?1,?2,?3,?4)",
@@ -311,7 +311,7 @@ pub async fn mfa_action(
             })?;
             ok_value(json!({
                 "secret": encoded,
-                "otpauth_url": totp.get_url(),
+                "otpauth_url": totp.to_url().unwrap_or_default(),
                 "qr_data_url": if qr.is_empty() { String::new() } else { format!("data:image/png;base64,{qr}") }
             }))
         }
@@ -417,25 +417,24 @@ pub async fn mfa_action(
     }
 }
 
-fn build_totp(secret_base32: &str, username: &str) -> Result<TOTP, ApiError> {
-    let bytes = Secret::Encoded(secret_base32.to_string())
-        .to_bytes()
+fn build_totp(secret_base32: &str, username: &str) -> Result<Totp, ApiError> {
+    let secret = Secret::try_from_base32(secret_base32)
         .map_err(|_| ApiError::bad_request("invalid secret"))?;
-    TOTP::new(
-        Algorithm::SHA1,
-        6,
-        1,
-        30,
-        bytes,
-        Some("Armilore".to_string()),
-        username.to_string(),
-    )
-    .map_err(|e| ApiError::internal(format!("totp init failed: {e}")))
+    Builder::new()
+        .with_algorithm(Algorithm::SHA1)
+        .with_digits(6)
+        .with_skew(1)
+        .with_step_duration(30)
+        .with_secret(secret)
+        .with_issuer(Some("Armilore"))
+        .with_account_name(username)
+        .build()
+        .map_err(|e| ApiError::internal(format!("totp init failed: {e}")))
 }
 
 fn verify_totp_code(secret_base32: &str, username: &str, code: &str) -> bool {
     let Ok(totp) = build_totp(secret_base32, username) else {
         return false;
     };
-    totp.check_current(code).unwrap_or(false)
+    totp.check_current(code).is_some()
 }

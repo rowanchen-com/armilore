@@ -12,6 +12,8 @@ use sysinfo::{Disks, Networks, ProcessRefreshKind, ProcessesToUpdate, System};
 
 const MAX_SAMPLES: usize = 17_280; // 24h at 5s interval
 const SAMPLE_INTERVAL_SECS: f64 = 5.0;
+const METRIC_RETENTION_SECS: i64 = 30 * 86_400; // 30 days persistent SQLite retention
+const METRIC_PRUNE_INTERVAL_SECS: i64 = 6 * 3600;
 
 #[inline]
 fn round2(v: f64) -> f64 {
@@ -173,9 +175,141 @@ impl LoadTracker {
 
 #[derive(Clone)]
 pub struct TelemetryService {
+    db: Database,
     samples: Arc<RwLock<VecDeque<MetricSample>>>,
     latest: Arc<RwLock<Snapshot>>,
     containers: Arc<AtomicUsize>,
+}
+
+struct MinuteAccumulator {
+    bucket_start: i64,
+    count: usize,
+    cpu: f64,
+    memory: f64,
+    load: f64,
+    download: f64,
+    upload: f64,
+    read: f64,
+    write: f64,
+}
+
+impl MinuteAccumulator {
+    fn new(now: i64) -> Self {
+        Self {
+            bucket_start: now - (now % 60),
+            count: 0,
+            cpu: 0.0,
+            memory: 0.0,
+            load: 0.0,
+            download: 0.0,
+            upload: 0.0,
+            read: 0.0,
+            write: 0.0,
+        }
+    }
+
+    /// Accumulates a 5-second sample and flushes the completed 1-minute average when
+    /// crossing a minute boundary (or reaching 12 samples).
+    fn push(&mut self, sample: &MetricSample) -> Option<MetricSample> {
+        let bucket = sample.time - (sample.time % 60);
+        let flushed = if self.count > 0 && bucket > self.bucket_start {
+            Some(self.finish())
+        } else {
+            None
+        };
+        if flushed.is_some() || self.count == 0 {
+            self.bucket_start = bucket;
+            self.count = 0;
+            self.cpu = 0.0;
+            self.memory = 0.0;
+            self.load = 0.0;
+            self.download = 0.0;
+            self.upload = 0.0;
+            self.read = 0.0;
+            self.write = 0.0;
+        }
+        self.count += 1;
+        self.cpu += sample.cpu;
+        self.memory += sample.memory;
+        self.load += sample.load;
+        self.download += sample.download;
+        self.upload += sample.upload;
+        self.read += sample.read;
+        self.write += sample.write;
+        flushed
+    }
+
+    fn finish(&self) -> MetricSample {
+        let n = self.count.max(1) as f64;
+        MetricSample {
+            time: self.bucket_start,
+            cpu: round2(self.cpu / n),
+            memory: round2(self.memory / n),
+            load: round2(self.load / n),
+            download: round2(self.download / n),
+            upload: round2(self.upload / n),
+            read: round2(self.read / n),
+            write: round2(self.write / n),
+        }
+    }
+}
+
+fn persist_metric_sample(db: &Database, sample: &MetricSample) {
+    let _ = db.with_conn(|c| {
+        c.execute(
+            "INSERT OR REPLACE INTO metric_samples
+             (ts, cpu, memory, load, download, upload, disk_read, disk_write)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                sample.time,
+                sample.cpu,
+                sample.memory,
+                sample.load,
+                sample.download,
+                sample.upload,
+                sample.read,
+                sample.write,
+            ],
+        )?;
+        Ok(())
+    });
+}
+
+fn prune_old_metrics(db: &Database, now: i64) {
+    let cutoff = now - METRIC_RETENTION_SECS;
+    let _ = db.with_conn(|c| {
+        c.execute("DELETE FROM metric_samples WHERE ts < ?1", params![cutoff])?;
+        Ok(())
+    });
+}
+
+fn query_persisted_samples(db: &Database, cutoff: i64, bucket_secs: i64) -> Vec<MetricSample> {
+    let bucket = bucket_secs.max(60);
+    db.with_conn(|c| {
+        let mut stmt = c.prepare(
+            "SELECT (ts / ?2) * ?2 AS bucket_ts,
+                    AVG(cpu), AVG(memory), AVG(load),
+                    AVG(download), AVG(upload), AVG(disk_read), AVG(disk_write)
+             FROM metric_samples
+             WHERE ts >= ?1
+             GROUP BY bucket_ts
+             ORDER BY bucket_ts ASC",
+        )?;
+        let rows = stmt.query_map(params![cutoff, bucket], |r| {
+            Ok(MetricSample {
+                time: r.get(0)?,
+                cpu: round2(r.get(1)?),
+                memory: round2(r.get(2)?),
+                load: round2(r.get(3)?),
+                download: round2(r.get(4)?),
+                upload: round2(r.get(5)?),
+                read: round2(r.get(6)?),
+                write: round2(r.get(7)?),
+            })
+        })?;
+        Ok(rows.flatten().collect())
+    })
+    .unwrap_or_default()
 }
 
 impl TelemetryService {
@@ -197,8 +331,9 @@ impl TelemetryService {
         let initial_cores = sys.cpus().len().max(1);
         let initial_load = load_tracker.update(initial_cpu, initial_cores);
         let initial_snap = build_snapshot(&sys, &disks, &networks, initial_load);
+        let now_ts = Utc::now().timestamp();
         let initial_sample = MetricSample {
-            time: Utc::now().timestamp(),
+            time: now_ts,
             cpu: initial_cpu,
             memory: initial_snap.memory.used_percent,
             load: initial_snap.load.load1,
@@ -208,10 +343,16 @@ impl TelemetryService {
             write: 0.0,
         };
 
-        let mut deque = VecDeque::with_capacity(512);
+        // Pre-seed recent persisted points so charts survive panel restarts/upgrades.
+        let seeded = query_persisted_samples(&db, now_ts - 3600, 60);
+        let mut deque = VecDeque::with_capacity(seeded.len() + 512);
+        for item in seeded {
+            deque.push_back(item);
+        }
         deque.push_back(initial_sample);
 
         let svc = Self {
+            db: db.clone(),
             samples: Arc::new(RwLock::new(deque)),
             latest: Arc::new(RwLock::new(initial_snap)),
             containers: Arc::new(AtomicUsize::new(0)),
@@ -235,6 +376,8 @@ impl TelemetryService {
             let mut prev_rx = total_net_rx(&networks);
             let mut prev_tx = total_net_tx(&networks);
             let mut prev_linux_disk = read_linux_diskstats();
+            let mut minute_acc = MinuteAccumulator::new(Utc::now().timestamp());
+            let mut last_pruned = Utc::now().timestamp();
 
             let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
             interval.tick().await; // consume immediate 0ms tick so first sample is a real 5s window
@@ -272,9 +415,10 @@ impl TelemetryService {
                 let cores = sys.cpus().len().max(1);
                 let load_info = load_tracker.update(cpu_pct, cores);
                 let snap = build_snapshot(&sys, &disks, &networks, load_info);
+                let ts = Utc::now().timestamp();
 
                 let sample = MetricSample {
-                    time: Utc::now().timestamp(),
+                    time: ts,
                     cpu: cpu_pct,
                     memory: round2(snap.memory.used_percent),
                     load: round2(snap.load.load1),
@@ -283,6 +427,14 @@ impl TelemetryService {
                     read: disk_read_bps,
                     write: disk_write_bps,
                 };
+
+                if let Some(avg_min) = minute_acc.push(&sample) {
+                    persist_metric_sample(&db, &avg_min);
+                    if ts - last_pruned >= METRIC_PRUNE_INTERVAL_SECS {
+                        prune_old_metrics(&db, ts);
+                        last_pruned = ts;
+                    }
+                }
 
                 let disk_pct = snap.disks.first().map(|d| d.percent).unwrap_or(0.0);
                 evaluate_alerts(&db, sample.cpu, sample.memory, disk_pct);
@@ -347,13 +499,37 @@ impl TelemetryService {
     }
 
     pub fn samples_for_range(&self, range: &str) -> Vec<MetricSample> {
+        let now = Utc::now().timestamp();
+        // Long ranges use indexed SQL bucket aggregation (<= 240 points) for millisecond loads
+        // and persistence across panel restarts; short ranges use crisp 5s in-memory samples.
+        let persisted_cfg = match range {
+            "6h" => Some((21_600i64, 120i64)),
+            "24h" => Some((86_400i64, 360i64)),
+            "7d" => Some((7 * 86_400i64, 2_520i64)),
+            "30d" => Some((30 * 86_400i64, 10_800i64)),
+            _ => None,
+        };
+        if let Some((secs, bucket)) = persisted_cfg {
+            let mut rows = query_persisted_samples(&self.db, now - secs, bucket);
+            if let Ok(guard) = self.samples.read()
+                && let Some(latest) = guard.back()
+                && rows.last().is_none_or(|r| latest.time > r.time)
+            {
+                rows.push(latest.clone());
+            }
+            if rows.len() >= 2 {
+                return rows;
+            }
+        }
         let secs: i64 = match range {
             "1h" => 3600,
             "6h" => 21_600,
             "24h" => 86_400,
+            "7d" => 7 * 86_400,
+            "30d" => 30 * 86_400,
             _ => 900,
         };
-        let cutoff = Utc::now().timestamp() - secs;
+        let cutoff = now - secs;
         let all: Vec<MetricSample> = self
             .samples
             .read()
@@ -655,4 +831,72 @@ fn evaluate_alerts(db: &Database, cpu: f64, mem: f64, disk: f64) {
         }
         Ok(())
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn minute_accumulator_and_persisted_metric_buckets_work() {
+        let dir = std::env::temp_dir().join(format!("armilore-metric-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Database::open(&dir.join("armilore.db")).unwrap();
+
+        let mut acc = MinuteAccumulator::new(1_700_000_040);
+        assert!(acc
+            .push(&MetricSample {
+                time: 1_700_000_045,
+                cpu: 10.0,
+                memory: 40.0,
+                load: 0.5,
+                download: 100.0,
+                upload: 50.0,
+                read: 10.0,
+                write: 20.0,
+            })
+            .is_none());
+        assert!(acc
+            .push(&MetricSample {
+                time: 1_700_000_050,
+                cpu: 30.0,
+                memory: 50.0,
+                load: 1.5,
+                download: 300.0,
+                upload: 150.0,
+                read: 30.0,
+                write: 40.0,
+            })
+            .is_none());
+        let flushed = acc
+            .push(&MetricSample {
+                time: 1_700_000_105,
+                cpu: 80.0,
+                memory: 60.0,
+                load: 2.0,
+                download: 0.0,
+                upload: 0.0,
+                read: 0.0,
+                write: 0.0,
+            })
+            .unwrap();
+        assert_eq!(flushed.cpu, 20.0);
+        assert_eq!(flushed.memory, 45.0);
+        assert_eq!(flushed.download, 200.0);
+
+        persist_metric_sample(&db, &flushed);
+        persist_metric_sample(
+            &db,
+            &MetricSample {
+                time: flushed.time - METRIC_RETENTION_SECS - 120,
+                ..flushed.clone()
+            },
+        );
+        prune_old_metrics(&db, flushed.time);
+        let rows = query_persisted_samples(&db, 0, 60);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].cpu, 20.0);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

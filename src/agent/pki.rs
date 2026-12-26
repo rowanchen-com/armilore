@@ -5,7 +5,7 @@
 use anyhow::Result;
 use rcgen::{
     BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa,
-    KeyPair, KeyUsagePurpose, SanType,
+    Issuer, KeyPair, KeyUsagePurpose, SanType,
 };
 use std::net::IpAddr;
 use std::str::FromStr;
@@ -29,6 +29,7 @@ pub fn generate_node_mtls_bundle(node_name: &str, host: &str) -> Result<NodeMtls
     ca_params.distinguished_name = ca_dn;
     let ca_key = KeyPair::generate()?;
     let ca_cert = ca_params.self_signed(&ca_key)?;
+    let ca_issuer = Issuer::new(ca_params, &ca_key);
 
     // 2. Agent Server Certificate (ServerAuth)
     let mut srv_params = CertificateParams::default();
@@ -53,7 +54,7 @@ pub fn generate_node_mtls_bundle(node_name: &str, host: &str) -> Result<NodeMtls
     }
     srv_params.subject_alt_names = sans;
     let srv_key = KeyPair::generate()?;
-    let srv_cert = srv_params.signed_by(&srv_key, &ca_cert, &ca_key)?;
+    let srv_cert = srv_params.signed_by(&srv_key, &ca_issuer)?;
 
     // 3. Master Client Certificate (ClientAuth)
     let mut cli_params = CertificateParams::default();
@@ -63,7 +64,7 @@ pub fn generate_node_mtls_bundle(node_name: &str, host: &str) -> Result<NodeMtls
     cli_params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ClientAuth];
     cli_params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
     let cli_key = KeyPair::generate()?;
-    let cli_cert = cli_params.signed_by(&cli_key, &ca_cert, &ca_key)?;
+    let cli_cert = cli_params.signed_by(&cli_key, &ca_issuer)?;
 
     Ok(NodeMtlsBundle {
         ca_pem: ca_cert.pem(),

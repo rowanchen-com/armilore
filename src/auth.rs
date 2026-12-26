@@ -3,11 +3,9 @@
 
 use crate::db::Database;
 use anyhow::{Result, anyhow};
-use argon2::password_hash::SaltString;
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use axum::http::{HeaderMap, header};
 use chrono::Utc;
-use rand::rngs::OsRng;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -33,9 +31,8 @@ impl Principal {
 }
 
 pub fn hash_password(password: &str) -> Result<String> {
-    let salt = SaltString::generate(&mut OsRng);
     let hash = Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
+        .hash_password(password.as_bytes())
         .map_err(|e| anyhow!("argon2 hash failed: {e}"))?;
     Ok(hash.to_string())
 }

@@ -28,7 +28,7 @@ pub(crate) async fn retrieve(state: &AppState, id: i64) -> Result<()> {
     ) = state.db.with_conn(|c| {
         Ok(c.query_row(
         "SELECT scope,filename,storage_id,remote_path,size,sha256 FROM backup_records WHERE id=?1",
-        [id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))
+        [id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get::<_, i64>(4)?.max(0) as u64,r.get(5)?))
     )?)
     })?;
     ensure!(

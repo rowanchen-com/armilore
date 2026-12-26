@@ -4,7 +4,7 @@
 use crate::net_http::{self, HttpRequest};
 use anyhow::{Context, Result, ensure};
 use chrono::Utc;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256};
 
 type HmacSha256 = Hmac<Sha256>;

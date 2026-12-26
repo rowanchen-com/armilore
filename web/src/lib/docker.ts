@@ -12,7 +12,7 @@ export type FormAction =
 export type Editor = { action: FormAction; target?: string; value?: string };
 export type Operation = { action: string; target: string; [key: string]: unknown };
 export type Detail = {
-  kind: 'logs' | 'inspect' | 'stats' | 'volume' | 'network';
+  kind: 'logs' | 'compose_logs' | 'inspect' | 'stats' | 'volume' | 'network';
   target: string;
   name: string;
 };

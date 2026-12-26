@@ -179,8 +179,26 @@ export function FilesPage() {
   async function runBatchDelete() {
     if (selected.length === 0) return;
     try {
-      await api.post('/files/batch', { action: 'delete', paths: selected });
-      toast.success(t('common.success'));
+      const res = await api.post<{
+        processed: number;
+        failed: number;
+        failures?: { path: string; error: string }[];
+      }>('/files/batch', { action: 'delete', paths: selected });
+      if (res.failed > 0) {
+        const detail = (res.failures || [])
+          .slice(0, 3)
+          .map((f) => `${f.path}: ${f.error}`)
+          .join('; ');
+        toast.error(
+          t('fsx.batchPartialFail', {
+            processed: res.processed,
+            failed: res.failed,
+            detail,
+          }),
+        );
+      } else {
+        toast.success(t('common.success'));
+      }
       setSelected([]);
       await load(directory);
     } catch (e) {

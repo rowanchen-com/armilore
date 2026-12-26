@@ -1,7 +1,7 @@
 //! Data-root layout, the panel configuration file and small shared helpers.
 
 use anyhow::Result;
-use rand::Rng;
+use rand::RngExt;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
@@ -239,9 +239,9 @@ pub fn sanitize_entrance(raw: &str) -> String {
 /// Random string from an alphabet without look-alike characters (no 0/O, 1/l/I).
 pub fn random_alnum(len: usize) -> String {
     const CHARSET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
     (0..len)
-        .map(|_| CHARSET[rng.gen_range(0..CHARSET.len())] as char)
+        .map(|_| CHARSET[rng.random_range(0..CHARSET.len())] as char)
         .collect()
 }
 

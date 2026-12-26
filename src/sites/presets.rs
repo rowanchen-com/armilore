@@ -397,14 +397,94 @@ pub fn validate_client_max_body_size(raw: &str) -> Result<String> {
     Ok(v)
 }
 
+fn escape_nginx_regex_path(path: &str) -> String {
+    let trimmed = if path.len() > 1 {
+        path.trim_end_matches('/')
+    } else {
+        path
+    };
+    let mut escaped = String::with_capacity(trimmed.len() + 8);
+    for ch in trimmed.chars() {
+        if matches!(
+            ch,
+            '.' | '+' | '*' | '?' | '^' | '$' | '(' | ')' | '[' | ']' | '|'
+        ) {
+            escaped.push('\\');
+        }
+        escaped.push(ch);
+    }
+    escaped
+}
+
+/// Emits `http`-scope `map` directives before `server {}` when Basic Auth targets a sub-path.
+/// Caching the original `$uri` before rewrite/try_files prevents rewrite rules from bypassing
+/// Basic Auth while allowing PHP and static locations under that path to run normally.
+pub fn render_basic_auth_maps(
+    out: &mut String,
+    site_id: i64,
+    htpasswd_path: &Path,
+    basic_auth: &BasicAuthConfig,
+) {
+    if !basic_auth.enabled || basic_auth.htpasswd_entry.is_empty() || basic_auth.path == "/" {
+        return;
+    }
+    let pattern = escape_nginx_regex_path(&basic_auth.path);
+    let orig = format!("$armilore_auth_orig_s{site_id}");
+    let file = format!("$armilore_auth_file_s{site_id}");
+    let realm = format!("$armilore_auth_realm_s{site_id}");
+    let user_file = htpasswd_path.display();
+    writeln!(out, "map $uri {orig} {{").unwrap();
+    writeln!(out, "    default \"\";").unwrap();
+    writeln!(out, "    ~^{pattern}(/|$) {user_file};").unwrap();
+    writeln!(out, "}}").unwrap();
+    writeln!(out, "map $uri {file} {{").unwrap();
+    writeln!(out, "    volatile;").unwrap();
+    writeln!(out, "    default {orig};").unwrap();
+    writeln!(out, "    ~^{pattern}(/|$) {user_file};").unwrap();
+    writeln!(out, "}}").unwrap();
+    writeln!(out, "map {file} {realm} {{").unwrap();
+    writeln!(out, "    volatile;").unwrap();
+    writeln!(out, "    default \"{}\";", basic_auth.realm).unwrap();
+    writeln!(out, "    \"\" off;").unwrap();
+    writeln!(out, "}}").unwrap();
+    writeln!(out).unwrap();
+}
+
+/// Emits `server`-scope Basic Auth directives ahead of any rewrite rules.
+pub fn render_server_basic_auth(
+    out: &mut String,
+    site_id: i64,
+    htpasswd_path: &Path,
+    basic_auth: &BasicAuthConfig,
+) {
+    if !basic_auth.enabled || basic_auth.htpasswd_entry.is_empty() {
+        return;
+    }
+    if basic_auth.path == "/" {
+        writeln!(out, "    auth_basic \"{}\";", basic_auth.realm).unwrap();
+        writeln!(out, "    auth_basic_user_file {};", htpasswd_path.display()).unwrap();
+    } else {
+        // Force evaluation of the pre-rewrite `$uri` map before any `rewrite` / `try_files`.
+        writeln!(
+            out,
+            "    set $armilore_auth_init_s{site_id} $armilore_auth_orig_s{site_id};"
+        )
+        .unwrap();
+        writeln!(out, "    auth_basic $armilore_auth_realm_s{site_id};").unwrap();
+        writeln!(
+            out,
+            "    auth_basic_user_file $armilore_auth_file_s{site_id};"
+        )
+        .unwrap();
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn render_workbench_directives(
     out: &mut String,
     site_id: i64,
-    htpasswd_path: &Path,
     proxy_rules: &[ProxyRule],
     hotlink: &HotlinkConfig,
-    basic_auth: &BasicAuthConfig,
     ip_filter: &IpFilterConfig,
     headers: &[CustomHeader],
 ) {
@@ -421,24 +501,6 @@ pub fn render_workbench_directives(
 
     for h in headers {
         writeln!(out, "    add_header {} \"{}\" always;", h.name, h.value).unwrap();
-    }
-
-    if basic_auth.enabled && !basic_auth.htpasswd_entry.is_empty() {
-        if basic_auth.path == "/" {
-            writeln!(out, "    auth_basic \"{}\";", basic_auth.realm).unwrap();
-            writeln!(out, "    auth_basic_user_file {};", htpasswd_path.display()).unwrap();
-        } else {
-            writeln!(out, "    location ^~ {} {{", basic_auth.path).unwrap();
-            writeln!(out, "        auth_basic \"{}\";", basic_auth.realm).unwrap();
-            writeln!(
-                out,
-                "        auth_basic_user_file {};",
-                htpasswd_path.display()
-            )
-            .unwrap();
-            writeln!(out, "        try_files $uri $uri/ =404;").unwrap();
-            writeln!(out, "    }}").unwrap();
-        }
     }
 
     if hotlink.enabled && !hotlink.extensions.is_empty() {

@@ -37,6 +37,7 @@ pub fn batch_operate(
         "batch action must be delete, copy, or move"
     );
     let mut processed = 0usize;
+    let mut failures: Vec<Value> = Vec::new();
     let dst_dir = if matches!(action, "copy" | "move") {
         let resolved = files::resolve(state, target_dir, false)?;
         ensure!(resolved.is_dir(), "target must be an existing directory");
@@ -46,27 +47,42 @@ pub fn batch_operate(
     };
 
     for raw in paths {
-        let src = files::resolve(state, raw, false)?;
-        let target = if let Some(ref dir) = dst_dir {
-            let fname = src.file_name().context("invalid entry name")?;
-            clean_path_str(&dir.join(fname))
-        } else {
-            String::new()
-        };
-        let req = EditRequest {
-            action: action.to_string(),
-            path: clean_path_str(&src),
-            target,
-            content: String::new(),
-            revision: String::new(),
-            mode: String::new(),
-            format: String::new(),
-            confirm: true,
-        };
-        files::edit(state, &req)?;
-        processed += 1;
+        let outcome: Result<()> = (|| {
+            let src = files::resolve(state, raw, false)?;
+            let target = if let Some(ref dir) = dst_dir {
+                let fname = src.file_name().context("invalid entry name")?;
+                clean_path_str(&dir.join(fname))
+            } else {
+                String::new()
+            };
+            let req = EditRequest {
+                action: action.to_string(),
+                path: clean_path_str(&src),
+                target,
+                content: String::new(),
+                revision: String::new(),
+                mode: String::new(),
+                format: String::new(),
+                confirm: true,
+            };
+            files::edit(state, &req)?;
+            Ok(())
+        })();
+        match outcome {
+            Ok(()) => processed += 1,
+            Err(err) => failures.push(json!({
+                "path": raw,
+                "error": err.to_string(),
+            })),
+        }
     }
-    Ok(json!({ "action": action, "processed": processed }))
+    Ok(json!({
+        "action": action,
+        "total": paths.len(),
+        "processed": processed,
+        "failed": failures.len(),
+        "failures": failures,
+    }))
 }
 
 /// Bounded recursive filename and optional UTF-8 content search (grep).
