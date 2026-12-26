@@ -416,7 +416,7 @@ fn read_linux_diskstats() -> Option<(u64, u64)> {
         let is_whole = if name.starts_with("nvme") || name.starts_with("mmcblk") {
             !name.contains('p')
         } else {
-            !name.chars().last().is_some_and(|c| c.is_ascii_digit())
+            !name.chars().next_back().is_some_and(|c| c.is_ascii_digit())
         };
         if !is_whole {
             continue;

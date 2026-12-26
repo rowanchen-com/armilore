@@ -235,7 +235,7 @@ async fn collect_ssh_entries() -> (bool, Vec<SshLoginEntry>) {
         let mut entries: Vec<SshLoginEntry> =
             raw_text.lines().filter_map(parse_sshd_line).collect();
         entries.reverse();
-        return (available, entries);
+        (available, entries)
     }
 
     #[cfg(not(target_os = "linux"))]

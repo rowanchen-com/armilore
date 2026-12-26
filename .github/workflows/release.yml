@@ -46,33 +46,40 @@ jobs:
           path: web/dist
           retention-days: 1
 
-  # Built inside Debian 11 (glibc 2.31) so the resulting binaries run cleanly across all
-  # supported modern Linux distros: Debian 11/12/13+, Ubuntu 22.04/24.04+, OpenCloudOS 9+,
-  # Alibaba Cloud Linux 3+, Rocky/Alma/RHEL/OL 9+, openEuler 22.03+, Anolis 23+, Fedora 40+.
+  # Built natively inside Debian 11 (glibc 2.31) on amd64 & arm64 runners so the resulting
+  # binaries run cleanly across all supported modern Linux distros: Debian 11/12/13+,
+  # Ubuntu 22.04/24.04+, OpenCloudOS 9+, Alibaba Cloud Linux 3+, Rocky/Alma/RHEL/OL 9+,
+  # openEuler 22.03+, Anolis 23+, Fedora 40+.
   build-linux:
     name: Build Linux (${{ matrix.arch }})
     needs: build-web
-    runs-on: ubuntu-latest
-    container:
-      image: debian:11
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: amd64
+            runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
           - arch: arm64
+            runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: debian:11
     steps:
-      - name: Install Debian 11 build toolchain
+      - name: Install Debian 11 build toolchain (glibc 2.31 baseline)
         run: |
-          apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            ca-certificates curl git build-essential pkg-config binutils
-          if [ "${{ matrix.arch }}" = "arm64" ]; then
-            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-              gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+          if ! apt-get update -qq 2>/dev/null; then
+            printf '%s\n' \
+              'deb http://archive.debian.org/debian bullseye main contrib non-free' \
+              'deb http://archive.debian.org/debian-security bullseye-security main contrib non-free' \
+              >/etc/apt/sources.list
+            rm -f /etc/apt/sources.list.d/*
+            printf 'Acquire::Check-Valid-Until "false";\n' >/etc/apt/apt.conf.d/99no-check-valid-until
+            apt-get update -qq
           fi
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            ca-certificates curl git build-essential cmake pkg-config binutils
 
       - uses: actions/checkout@v4
 
@@ -87,19 +94,12 @@ jobs:
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
           echo "${HOME}/.cargo/bin" >> "${GITHUB_PATH}"
           "${HOME}/.cargo/bin/rustc" --version
-          if [ "${{ matrix.arch }}" = "arm64" ]; then
-            "${HOME}/.cargo/bin/rustup" target add aarch64-unknown-linux-gnu
-          fi
 
-      - name: Run Rust test suite (amd64 native)
+      - name: Run Rust test suite (amd64)
         if: matrix.arch == 'amd64'
         run: cargo test --no-fail-fast
 
       - name: Build release binary (${{ matrix.target }})
-        env:
-          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
-          AR_aarch64_unknown_linux_gnu: aarch64-linux-gnu-ar
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
         run: |
           touch src/http/spa.rs
           cargo build --release --target "${{ matrix.target }}"
