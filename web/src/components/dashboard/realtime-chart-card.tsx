@@ -223,7 +223,7 @@ export function RealtimeChartCard({
   }, [history, chartTab, dark, range, t]);
 
   return (
-    <Card>
+    <Card className="flex flex-auto flex-col">
       <CardHeader className="flex-wrap">
         <div className="flex flex-wrap items-center gap-3">
           <CardTitle>{t('dash.realtime')}</CardTitle>
@@ -248,7 +248,7 @@ export function RealtimeChartCard({
           </TabsList>
         </Tabs>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-auto flex-col">
         <div className="mb-2 flex flex-wrap items-center gap-5 font-mono text-xs text-subtle-foreground tabular-nums">
           {chartTab === 'cpuMem' && (
             <>
@@ -334,7 +334,9 @@ export function RealtimeChartCard({
             </>
           )}
         </div>
-        <div ref={chartRef} className="h-chart w-full" />
+        <div className="relative min-h-[clamp(15rem,26dvh,var(--chart-height))] w-full flex-auto">
+          <div ref={chartRef} className="absolute inset-0" />
+        </div>
       </CardContent>
     </Card>
   );

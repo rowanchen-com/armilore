@@ -1,4 +1,6 @@
 export default {
+  'mon.disk': 'Ổ đĩa',
+  'mon.range': 'Nhập tỷ lệ phần trăm từ 10 đến 99.',
   'mon.readOnly': 'Chỉ quản trị viên có thể sửa quy tắc ngưỡng.',
   'mon.cpuCores': 'CPU ({count} lõi)',
   'mon.topCpu': 'Dùng CPU nhiều nhất',

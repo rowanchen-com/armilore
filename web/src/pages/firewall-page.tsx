@@ -206,7 +206,10 @@ export function FirewallPage() {
     if (
       !(await confirm({
         title: t('fw.toggleTitle', { backend: data.backend }),
-        description: t('fw.toggleWarning'),
+        description:
+          data.backend === 'iptables'
+            ? t(enabled ? 'fw.policyEnable' : 'fw.policyDisable')
+            : t('fw.toggleWarning'),
         destructive: true,
       }))
     )
@@ -341,9 +344,12 @@ export function FirewallPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-2 rounded-md border border-border bg-muted/35 px-3 py-1.5">
-              <span className="text-xs font-medium text-foreground">{t('fw.switchLabel')}</span>
+              <span className="text-sm font-medium text-foreground">
+                {t(data?.backend === 'iptables' && !enabled ? 'fw.initialize' : 'fw.switchLabel')}
+              </span>
               {toggling && <Spinner className="size-3.5 text-muted-foreground" />}
               <Switch
+                aria-label={t('fw.switchLabel')}
                 checked={!!enabled}
                 disabled={!data?.toggleable || busy}
                 onCheckedChange={(v) => void handleToggle(v)}

@@ -2,7 +2,6 @@ import { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import {
   Package as Boxes,
-  ShippingContainer as Container,
   Database,
   GearSix,
   Stack as Layers3,
@@ -12,6 +11,9 @@ import {
   DotsThree as Ellipsis,
 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
+import { DockerIcon as Container } from '@/components/docker-icon';
+import { RegistryDialog } from '@/components/containers/registry-dialog';
+import { DockerOverview } from '@/components/containers/docker-overview';
 import { ComposeTemplatesDialog } from '@/components/containers/compose-templates-dialog';
 import { ContainerExecDialog } from '@/components/containers/container-exec-dialog';
 import { DaemonConfigDialog } from '@/components/containers/daemon-config-dialog';
@@ -43,7 +45,7 @@ import { agentCall, type AgentTarget } from '@/lib/agent-target';
 import { DockerDetail, DockerEditor } from './docker-dialogs';
 import { formTitles, type Editor, type Operation, type Detail } from '@/lib/docker';
 
-const resources = ['containers', 'images', 'networks', 'volumes', 'compose'] as const;
+const resources = ['containers', 'compose', 'images', 'networks', 'volumes'] as const;
 type Resource = (typeof resources)[number];
 const icons = {
   containers: Container,
@@ -81,6 +83,7 @@ type Row = Partial<
   >
 > & { Managed?: boolean; Deployed?: boolean };
 type Result = {
+  can_setup?: boolean;
   terminal?: boolean;
   available: boolean;
   writable: boolean;
@@ -175,6 +178,8 @@ export function DockerWorkspace({
   const [editor, setEditor] = useState<Editor>();
   const [detail, setDetail] = useState<Detail>();
   const [execTarget, setExecTarget] = useState<{ target: string; name: string } | null>(null);
+  const [registries, setRegistries] = useState(false);
+  const [checked, setChecked] = useState<string[]>([]);
   const [daemonOpen, setDaemonOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [page, setPage] = useState(0);
@@ -182,13 +187,29 @@ export function DockerWorkspace({
   const rows = result?.[tab] || [];
   const filtered = rows.filter(
     (row) =>
-      (!filter || row.State === filter) &&
+      (!filter ||
+        (filter === 'stopped'
+          ? ['exited', 'created', 'dead'].includes(row.State ?? '')
+          : row.State === filter)) &&
       Object.values(row).join(' ').toLowerCase().includes(query.trim().toLowerCase()),
   );
   const last = Math.max(0, Math.ceil(filtered.length / 25) - 1);
   const current = Math.min(page, last);
   const visible = filtered.slice(current * 25, current * 25 + 25);
-  const reload = () => setRefresh((n) => n + 1);
+  function reload() {
+    setChecked([]);
+    setRefresh((n) => n + 1);
+  }
+  function switchResource(kind: Resource, state = '') {
+    setTab(kind);
+    setQuery('');
+    setFilter(state);
+    setPage(0);
+    setChecked([]);
+  }
+  const selectable = !node && tab === 'containers' && result?.writable;
+  const selected = visible.filter((row) => row.ID && checked.includes(row.ID));
+  const pageIds = visible.flatMap((row) => (row.ID ? [row.ID] : []));
 
   useEffect(() => {
     let alive = true;
@@ -237,6 +258,34 @@ export function DockerWorkspace({
     return () => lock?.(false);
   }, [lock, pending]);
 
+  function eligible(action: 'start' | 'stop' | 'restart') {
+    return selected.filter((row) =>
+      action === 'start'
+        ? row.State === 'created' || row.State === 'exited'
+        : row.State === 'running',
+    );
+  }
+
+  async function batch(action: 'start' | 'stop' | 'restart') {
+    const title = t(`containers.${action}`);
+    const items = eligible(action);
+    if (
+      !items.length ||
+      !(await confirm({
+        title,
+        description: items.map((item) => item.Names).join(', '),
+        destructive: action !== 'start',
+      }))
+    )
+      return;
+    await submit({
+      action: 'batch.' + action,
+      confirm: 'batch.' + action,
+      target: 'containers',
+      targets: items.map((item) => item.ID),
+    });
+  }
+
   function actions(row: Row, name: string): Command[] {
     const list: Command[] = [];
     const id = tab === 'containers' ? row.ID || name : name;
@@ -254,7 +303,8 @@ export function DockerWorkspace({
     const edit = (action: Editor['action'], label: MessageKey = formTitles[action]) =>
       list.push({ label: t(label), run: () => setEditor({ action, target: id }) });
     const op = (action: string, key: MessageKey, ask = true) => {
-      const danger = action.endsWith('.remove') || action === 'compose.down';
+      const danger =
+        action.endsWith('.remove') || action === 'compose.down' || action === 'image.push';
       const label = t(key);
       list.push({
         label,
@@ -265,13 +315,15 @@ export function DockerWorkspace({
             !(await confirm({
               title: (node ? node.name + ' · ' : '') + label + ' · ' + name,
               description:
-                action === 'compose.down'
-                  ? t('containers.downWarning')
-                  : danger
-                    ? t('containers.removeWarning')
-                    : action === 'compose.up'
-                      ? t('containers.trusted')
-                      : undefined,
+                action === 'image.push'
+                  ? t('dk.pushHint')
+                  : action === 'compose.down'
+                    ? t('containers.downWarning')
+                    : danger
+                      ? t('containers.removeWarning')
+                      : action === 'compose.up'
+                        ? t('containers.trusted')
+                        : undefined,
               destructive: danger,
               typeToConfirm: danger ? name : undefined,
               confirmText: label,
@@ -347,7 +399,9 @@ export function DockerWorkspace({
         label: t('containers.use'),
         run: () => setEditor({ action: 'container.create', value: name }),
       });
+      show('image');
       edit('image.tag');
+      if (name !== row.ID && name.includes('/') && !name.includes('@')) op('image.push', 'dk.push');
       if (name !== row.ID) op('image.pull', 'containers.pull', false);
       op('image.remove', 'common.delete');
     } else if (tab === 'networks') {
@@ -392,18 +446,13 @@ export function DockerWorkspace({
   const action = createActions[tab];
   return (
     <div className="space-y-grid">
+      {!node && <DockerOverview revision={refresh} onFilter={switchResource} />}
       <Card>
         <CardHeader className="flex-wrap">
           <Tabs
             className="min-w-0 overflow-x-auto"
             value={tab}
-            onValueChange={(v) => {
-              setTab(v as Resource);
-              reload();
-              setQuery('');
-              setFilter('');
-              setPage(0);
-            }}
+            onValueChange={(v) => switchResource(v as Resource)}
           >
             <TabsList>
               {resources.map((kind) => {
@@ -426,6 +475,14 @@ export function DockerWorkspace({
             )}
             {!node && (
               <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!result?.writable || pending}
+                  onClick={() => setRegistries(true)}
+                >
+                  {t('dk.registry')}
+                </Button>
                 <Button variant="outline" size="sm" onClick={() => setTemplatesOpen(true)}>
                   <Boxes className="size-3.5" />
                   {t('dk.templates')}
@@ -509,9 +566,22 @@ export function DockerWorkspace({
                 <Button variant="outline" onClick={reload}>
                   {t('containers.retry')}
                 </Button>
-                <Button onClick={() => navigate('/apps?focus=docker')}>
-                  {t('containers.openApp')}
-                </Button>
+                {!node && result.can_setup && (
+                  <Button
+                    disabled={pending}
+                    onClick={async () => {
+                      if (await confirm({ title: t('dk.setup'), description: t('dk.setupHint') })) {
+                        await submit({
+                          action: 'docker.setup',
+                          target: 'docker',
+                          confirm: 'docker',
+                        });
+                      }
+                    }}
+                  >
+                    {t('dk.setup')}
+                  </Button>
+                )}
               </div>
             </div>
           ) : (
@@ -526,6 +596,7 @@ export function DockerWorkspace({
                   placeholder={t('containers.filter')}
                   value={query}
                   onChange={(e) => {
+                    setChecked([]);
                     setQuery(e.target.value);
                     setPage(0);
                   }}
@@ -535,25 +606,70 @@ export function DockerWorkspace({
                     wrapperClassName="w-fit"
                     value={filter}
                     onChange={(e) => {
+                      setChecked([]);
                       setFilter(e.target.value);
                       setPage(0);
                     }}
                   >
                     <NativeSelectOption value="">{t('containers.all')}</NativeSelectOption>
-                    {[...new Set(rows.map((r) => r.State).filter(Boolean))].map((s) => (
+                    {[
+                      ...new Set(
+                        [filter, ...rows.map((r) => r.State)]
+                          .filter(Boolean)
+                          .map((state) =>
+                            ['created', 'exited', 'dead'].includes(state ?? '') ? 'stopped' : state,
+                          ),
+                      ),
+                    ].map((s) => (
                       <NativeSelectOption key={s} value={s}>
-                        {s}
+                        {s === 'running'
+                          ? t('common.running')
+                          : s === 'paused'
+                            ? t('dk.paused')
+                            : s === 'stopped'
+                              ? t('common.stopped')
+                              : s}
                       </NativeSelectOption>
                     ))}
                   </NativeSelect>
                 )}
-                <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+                {selectable && selected.length > 0 && (
+                  <>
+                    <span className="text-sm text-muted-foreground">
+                      {t('dk.batch', { count: selected.length })}
+                    </span>
+                    {(['start', 'stop', 'restart'] as const).map((action) => (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        key={action}
+                        disabled={pending || !eligible(action).length}
+                        onClick={() => void batch(action)}
+                      >
+                        {t(`containers.${action}`)} ({eligible(action).length})
+                      </Button>
+                    ))}
+                  </>
+                )}
+                <span className="ml-auto text-sm text-muted-foreground tabular-nums">
                   {filtered.length} / {rows.length}
                 </span>
               </div>
               <Table>
                 <TableHeader>
                   <TableRow>
+                    {selectable && (
+                      <TableHead className="w-10">
+                        <input
+                          type="checkbox"
+                          aria-label={t('dk.selectPage')}
+                          className="size-4 cursor-pointer accent-primary"
+                          disabled={!pageIds.length || pending}
+                          checked={pageIds.length > 0 && selected.length === pageIds.length}
+                          onChange={(e) => setChecked(e.target.checked ? pageIds : [])}
+                        />
+                      </TableHead>
+                    )}
                     {columns[tab].map((key) => (
                       <TableHead key={key}>{t(key)}</TableHead>
                     ))}
@@ -564,7 +680,7 @@ export function DockerWorkspace({
                   {!visible.length && (
                     <TableRow>
                       <TableCell
-                        colSpan={columns[tab].length + 1}
+                        colSpan={columns[tab].length + (selectable ? 2 : 1)}
                         className="py-12 text-center text-muted-foreground"
                       >
                         {t('common.empty')}
@@ -576,6 +692,25 @@ export function DockerWorkspace({
                     const cmds = result.writable ? actions(row, name) : [];
                     return (
                       <TableRow key={name + '-' + (row.ID || '')}>
+                        {selectable && (
+                          <TableCell>
+                            <input
+                              type="checkbox"
+                              className="size-4 cursor-pointer accent-primary"
+                              aria-label={name}
+                              disabled={!row.ID || pending}
+                              checked={checked.includes(row.ID || '')}
+                              onChange={(e) => {
+                                if (row.ID)
+                                  setChecked(
+                                    e.target.checked
+                                      ? [...checked, row.ID]
+                                      : checked.filter((id) => id !== row.ID),
+                                  );
+                              }}
+                            />
+                          </TableCell>
+                        )}
                         <TableCell>
                           <div className="max-w-64 truncate font-medium" title={name}>
                             {name}
@@ -712,7 +847,10 @@ export function DockerWorkspace({
                     variant="outline"
                     size="sm"
                     disabled={!current}
-                    onClick={() => setPage(current - 1)}
+                    onClick={() => {
+                      setChecked([]);
+                      setPage(current - 1);
+                    }}
                   >
                     ‹
                   </Button>
@@ -721,7 +859,10 @@ export function DockerWorkspace({
                     variant="outline"
                     size="sm"
                     disabled={current === last}
-                    onClick={() => setPage(current + 1)}
+                    onClick={() => {
+                      setChecked([]);
+                      setPage(current + 1);
+                    }}
                   >
                     ›
                   </Button>
@@ -751,6 +892,15 @@ export function DockerWorkspace({
       )}
       {!node && (
         <>
+          {registries && (
+            <RegistryDialog
+              close={() => setRegistries(false)}
+              pull={(prefix) => {
+                setRegistries(false);
+                setEditor({ action: 'image.pull', value: prefix });
+              }}
+            />
+          )}
           <DaemonConfigDialog
             open={daemonOpen}
             onClose={() => setDaemonOpen(false)}
@@ -758,9 +908,13 @@ export function DockerWorkspace({
           />
           <ComposeTemplatesDialog
             open={templatesOpen}
-            writable={Boolean(result?.writable)}
+            writable={Boolean(result?.writable) && !pending}
             onClose={() => setTemplatesOpen(false)}
-            submitDockerOp={submit}
+            onSelect={(name, yaml) => {
+              setTemplatesOpen(false);
+              switchResource('compose');
+              setEditor({ action: 'compose.save', value: name, yaml });
+            }}
           />
         </>
       )}

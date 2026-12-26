@@ -32,6 +32,11 @@ export function LoginPage() {
   const location = useLocation();
   const fieldId = useId();
 
+  const pageTitle = t('brand.subtitle');
+  useEffect(() => {
+    document.title = `${pageTitle} | ${branding.name}`;
+  }, [pageTitle, branding.name]);
+
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);

@@ -322,6 +322,7 @@ pub struct AppPackage {
 #[derive(Debug, Clone, Serialize)]
 pub struct InstalledAppInstance {
     pub build_method: Option<String>,
+    pub build_profile: Option<String>,
     pub capabilities: Vec<String>,
     pub adopted: bool,
     pub service_unit: String,

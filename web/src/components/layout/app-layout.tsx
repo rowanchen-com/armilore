@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { ArrowCircleUp } from '@phosphor-icons/react';
+import { createPortal } from 'react-dom';
+import { ArrowCircleUp, ArrowSquareOut } from '@phosphor-icons/react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 
 import { CommandPalette } from '@/components/command-palette';
@@ -11,7 +12,6 @@ import { getVisibleNavGroups, isNavPathActive, NAV_GROUPS } from '@/config/navig
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { useRequestProgress } from '@/hooks/use-request-progress';
 import { useTheme } from '@/hooks/use-theme';
 import { cn } from '@/lib/utils';
 
@@ -72,7 +72,6 @@ export function AppLayout() {
       ))}
     </NativeSelect>
   );
-  const showProgress = useRequestProgress();
 
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === 'true');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -109,6 +108,13 @@ export function AppLayout() {
       NAV_GROUPS[0].items[0]
     );
   }, [isAdmin, location.pathname]);
+
+  const pageTitle = t(location.pathname === '/' ? 'common.home' : currentNav.labelKey);
+  useEffect(() => {
+    document.title = [pageTitle, remote && selected?.name, branding.name]
+      .filter(Boolean)
+      .join(' | ');
+  }, [pageTitle, remote, selected?.name, branding.name]);
 
   const isTopMode = layout === 'top' && !mobile;
   const isInsetMode = !isTopMode && !mobile;
@@ -175,40 +181,31 @@ export function AppLayout() {
             />
 
             <div className="relative flex min-h-0 flex-1 flex-col">
-              {showProgress && (
-                <div
-                  role="progressbar"
-                  aria-label={t('common.loading')}
-                  className="absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-primary/10"
-                >
-                  <div className="h-full w-full animate-progress bg-primary motion-reduce:animate-none" />
-                </div>
-              )}
               <Suspense
                 key={location.pathname}
-                fallback={
+                fallback={createPortal(
                   <div
-                    role="status"
-                    className="absolute inset-0 grid place-items-center bg-background/70 backdrop-blur-sm"
+                    role="progressbar"
+                    aria-label={t('common.loading')}
+                    className="fixed inset-x-0 top-0 z-[100] h-[3px] overflow-hidden bg-primary/10 pointer-events-none"
                   >
-                    <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <span className="size-4 animate-spin rounded-full border-2 border-primary border-r-transparent motion-reduce:animate-none" />
-                      {t('common.loading')}
-                    </span>
-                  </div>
-                }
+                    <div className="h-full w-1/3 animate-progress bg-primary motion-reduce:w-full motion-reduce:animate-none" />
+                  </div>,
+                  document.body,
+                )}
               >
                 <main className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-x-hidden overflow-y-scroll p-page">
                   <div
                     key={`${location.pathname}-${selected?.binding ?? ''}-${refreshSeed}`}
-                    className="w-full motion-safe:animate-page-enter"
+                    className={cn(
+                      'w-full',
+                      location.pathname === '/' && !remote && 'grid min-h-full grid-cols-1',
+                    )}
                   >
                     {!remote ? (
                       <Outlet />
                     ) : isAdmin && selected ? (
-                      <Suspense fallback={t('common.loading')}>
-                        <AgentWorkspace node={selected} lock={lock} />
-                      </Suspense>
+                      <AgentWorkspace node={selected} lock={lock} />
                     ) : (
                       <div className="space-y-3 rounded-lg border p-card" role="status">
                         <p>
@@ -223,25 +220,32 @@ export function AppLayout() {
                     )}
                   </div>
                 </main>
-                <div
-                  key={location.key}
-                  aria-hidden
-                  className="route-sweep pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 origin-left bg-primary"
-                />
               </Suspense>
             </div>
 
-            <footer className="flex h-footer shrink-0 items-center justify-end border-t border-border/80 bg-background px-6 text-xs text-muted-foreground">
+            <footer className="flex min-h-footer shrink-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap border-t border-border/80 bg-background px-3 py-1.5 text-sm leading-5 text-muted-foreground sm:gap-3 sm:px-6 [&>span[aria-hidden]]:shrink-0">
+              <span className="ml-auto hidden min-w-0 truncate sm:block">{branding.name}</span>
+              <span aria-hidden className="hidden h-3.5 w-px bg-border sm:block" />
+              <span className="ml-auto tabular-nums sm:ml-0">v{session?.version}</span>
+              <span aria-hidden className="h-3.5 w-px bg-border" />
               <button
                 type="button"
                 onClick={() => setVersionOpen(true)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm px-2 py-1 font-mono text-xs text-subtle-foreground tabular-nums transition-colors hover:bg-accent hover:text-foreground"
+                className="inline-flex cursor-pointer items-center gap-1 hover:text-primary"
               >
-                <span className="max-w-40 truncate">{branding.name}</span>
-                <span>·</span>
-                <span>v{session?.version}</span>
-                <ArrowCircleUp className="size-4 text-primary" />
+                {t('set.checkUpdate')}
+                <ArrowCircleUp className="size-4 shrink-0" />
               </button>
+              <span aria-hidden className="h-3.5 w-px bg-border" />
+              <a
+                href="https://github.com/rowanchen-com/armilore"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 hover:text-primary"
+              >
+                {t('common.openSource')}
+                <ArrowSquareOut className="size-4 shrink-0" />
+              </a>
             </footer>
           </div>
         </div>

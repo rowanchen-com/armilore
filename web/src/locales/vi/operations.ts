@@ -1,4 +1,9 @@
 export default {
+  'fw.policyDisable':
+    'Chỉ gỡ bộ lọc mặc định của bảng điều khiển. Các cổng chưa giới hạn có thể bị mở. Xác nhận trong 90 giây để tránh hoàn tác.',
+  'fw.policyEnable':
+    'Chặn TCP/UDP mới chưa được cho phép trừ cổng bảng điều khiển, SSH đã phát hiện, TCP 22/80/443, UDP 443 và DHCP. Hãy cho phép dịch vụ khác trước. Kiểm tra SSH và xác nhận trong 90 giây để tránh hoàn tác.',
+  'fw.initialize': 'Khởi tạo và bật',
   'backups.scope': 'Bản chụp cơ sở dữ liệu bảng điều khiển',
   'backups.scopeHint':
     'Bản chụp chỉ gồm SQLite của bảng điều khiển. Hãy sao lưu riêng tệp trang, cơ sở dữ liệu ứng dụng và ổ Docker.',
@@ -107,7 +112,7 @@ export default {
   'fw.revert': 'Hoàn tác ngay',
   'fw.reverted': 'Đã khôi phục trạng thái tường lửa trước',
   'fw.iptablesHint':
-    'Chỉ quản lý quy tắc INPUT có nhãn. Việc giữ quy tắc sau khởi động lại tùy cấu hình máy chủ.',
+    'Chỉ bật hoặc tắt bộ lọc mặc định của bảng điều khiển. Quy tắc khác vẫn áp dụng. Việc lưu khi khởi động lại tùy hệ thống.',
   'fw.nftHint': 'Phát hiện bộ quy tắc nftables riêng. Chỉ hỗ trợ chẩn đoán.',
   'fw.restore': 'Áp dụng lại',
   'fw.restoreTitle': 'Áp dụng lại quy tắc cho {port}?',

@@ -10,6 +10,8 @@ export interface MetricSample {
 }
 
 export interface OverviewSnapshot {
+  top_cpu: { pid: number; name: string; cpu: number }[];
+  top_memory: { pid: number; name: string; rss: number }[];
   host: {
     hostname: string;
     platform: string;

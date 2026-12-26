@@ -235,17 +235,22 @@ pub async fn save_daemon_config(cfg: &DaemonConfig, restart: bool) -> Result<()>
     Ok(())
 }
 
-pub async fn overview() -> Value {
+pub async fn disk_usage() -> Result<Vec<Value>> {
+    let raw = super::run(&["system", "df", "--format", "{{json .}}"], 30, 256 * 1024).await?;
+    super::rows(&raw)
+}
+
+pub async fn overview(include_usage: bool) -> Value {
     let info = super::run(&["info", "--format", "{{json .}}"], 10, 512 * 1024).await;
     let Ok(raw_info) = info else {
         return json!({ "available": false });
     };
     let v: Value = serde_json::from_str(&raw_info).unwrap_or_else(|_| json!({}));
-    let df = super::run(&["system", "df", "--format", "{{json .}}"], 10, 256 * 1024)
-        .await
-        .ok()
-        .and_then(|s| super::rows(&s).ok())
-        .unwrap_or_default();
+    let df = if include_usage {
+        disk_usage().await.unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     json!({
         "available": true,
         "server_version": v["ServerVersion"].as_str().unwrap_or(""),

@@ -2,6 +2,8 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/common';
 
 export default {
+  'common.home': '首頁',
+  'common.openSource': '開源網址',
   'brand.subtitle': '登入控制台',
   'common.search': '搜尋功能、頁面或應用...',
   'common.refresh': '重新整理',

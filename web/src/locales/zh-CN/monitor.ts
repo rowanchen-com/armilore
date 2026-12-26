@@ -1,4 +1,6 @@
 export default {
+  'mon.disk': '磁盘',
+  'mon.range': '请输入 10 到 99 之间的百分比。',
   'mon.readOnly': '阈值规则仅管理员可修改，当前为只读显示。',
   'mon.cpuCores': 'CPU ({count} 核)',
   'mon.topCpu': 'CPU 占用排行',

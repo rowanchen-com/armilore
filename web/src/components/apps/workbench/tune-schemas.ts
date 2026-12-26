@@ -1,4 +1,4 @@
-import type { MessageKey, Translate } from '@/lib/i18n';
+import type { Translate } from '@/lib/i18n';
 
 export type WorkbenchTab = 'status' | 'tune' | 'config' | 'extensions' | 'tools' | 'logs';
 
@@ -17,12 +17,6 @@ export interface TuneGroupDef {
 }
 
 export const SERVICE_ACTION_IDS = ['start', 'reload', 'restart', 'stop'] as const;
-
-export const DEPLOY_KEYS: Record<string, MessageKey> = {
-  standalone: 'apps.deploy.standalone',
-  system: 'apps.deploy.system',
-  container: 'apps.deploy.container',
-};
 
 export function getTuneSchema(appId: string, t: Translate): TuneGroupDef[] {
   if (appId === 'nginx') {

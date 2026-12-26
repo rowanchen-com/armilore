@@ -2,6 +2,11 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/operations';
 
 export default {
+  'fw.policyDisable':
+    'Remove only the panel’s default filter. Unrestricted ports may be exposed. Confirm within 90 seconds or it will be restored.',
+  'fw.policyEnable':
+    'Block unmatched new inbound TCP and UDP except the panel, detected SSH ports, TCP 22/80/443, UDP 443 and DHCP. Allow other services first. Verify SSH and confirm within 90 seconds or the change will revert.',
+  'fw.initialize': 'Initialize and enable',
   'backups.scope': 'Panel database snapshots',
   'backups.scopeHint':
     'These snapshots cover panel SQLite data only. Back up site files, application databases and Docker volumes separately.',
@@ -111,7 +116,7 @@ export default {
   'fw.revert': 'Revert now',
   'fw.reverted': 'Previous firewall state restored',
   'fw.iptablesHint':
-    'Manages tagged INPUT rules only. Persistence across reboots depends on the host configuration.',
+    'The switch controls only the panel’s default inbound filter. Existing rules remain active. Reboot persistence depends on the host.',
   'fw.nftHint': 'A separate nftables ruleset was detected. Diagnostics only.',
   'fw.restore': 'Reapply',
   'fw.restoreTitle': 'Reapply the rule for {port}?',

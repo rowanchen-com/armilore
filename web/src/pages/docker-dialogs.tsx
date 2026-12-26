@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
+import { CopyButton } from '@/components/copy-button';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -21,6 +22,100 @@ function detailPath(kind: string, target: string, tail = 200) {
   return '/containers/detail?' + new URLSearchParams({ kind, target, tail: String(tail) });
 }
 
+function NetworkFields() {
+  const { t } = useI18n();
+  const [driver, setDriver] = useState('bridge');
+  const [ipv6, setIpv6] = useState(false);
+  const [interfaces, setInterfaces] = useState<string[]>([]);
+  const parent = driver === 'macvlan' || driver === 'ipvlan';
+  useEffect(() => {
+    if (!parent) return;
+    let active = true;
+    api
+      .get<{ networks: { name: string }[] }>('/system/info', true)
+      .then((snap) => {
+        if (active) setInterfaces(snap.networks.map((n) => n.name).filter((name) => name !== 'lo'));
+      })
+      .catch((err) => {
+        if (active) toast.error(errorMessage(err));
+      });
+    return () => {
+      active = false;
+    };
+  }, [parent]);
+  function addressFields(v6: boolean) {
+    return (
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="grid gap-1.5">
+          {v6 ? 'IPv6' : 'IPv4'} {t('dk.subnet')}
+          <Input
+            name={v6 ? 'subnet6' : 'subnet'}
+            placeholder={v6 ? 'fd00:10::/64' : '172.28.0.0/16'}
+          />
+        </label>
+        <label className="grid gap-1.5">
+          {t('dk.gateway')}
+          <Input
+            name={v6 ? 'gateway6' : 'gateway'}
+            placeholder={v6 ? 'fd00:10::1' : '172.28.0.1'}
+          />
+        </label>
+      </div>
+    );
+  }
+  return (
+    <>
+      <label className="grid gap-1.5">
+        {t('containers.driver')}
+        <NativeSelect name="driver" value={driver} onChange={(e) => setDriver(e.target.value)}>
+          {['bridge', 'macvlan', 'ipvlan', 'overlay'].map((d) => (
+            <NativeSelectOption value={d} key={d}>
+              {d}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        <span className="text-muted-foreground">
+          {t(driver === 'overlay' ? 'dk.overlayHelp' : 'dk.subnetHelp')}
+        </span>
+      </label>
+      {parent && (
+        <label className="grid gap-1.5">
+          {t('dk.parent')}
+          <Input
+            name="parent"
+            required
+            list="docker-interfaces"
+            placeholder="eth0"
+            maxLength={15}
+          />
+          <datalist id="docker-interfaces">
+            {interfaces.map((name) => (
+              <option value={name} key={name} />
+            ))}
+          </datalist>
+        </label>
+      )}
+      {addressFields(false)}
+      <div className="flex flex-wrap gap-5">
+        <label className="inline-flex items-center gap-2">
+          <input
+            type="checkbox"
+            name="ipv6"
+            checked={ipv6}
+            onChange={(e) => setIpv6(e.target.checked)}
+          />
+          IPv6
+        </label>
+        <label className="inline-flex items-center gap-2">
+          <input type="checkbox" name="internal" />
+          {t('dk.internal')}
+        </label>
+      </div>
+      {ipv6 && addressFields(true)}
+    </>
+  );
+}
+
 const emptyPort = { host: '', container: '', protocol: 'tcp', public: false };
 export function DockerEditor({
   node,
@@ -38,6 +133,7 @@ export function DockerEditor({
   const { t } = useI18n();
   const { action, target } = editor;
   const creating = action === 'container.create';
+  const membership = action === 'network.connect' || action === 'network.disconnect';
   const compose = action === 'compose.save';
   const existing = compose && !!target;
   const [document, setDocument] = useState<{ text: string; revision: string }>();
@@ -48,8 +144,61 @@ export function DockerEditor({
       previous.map((entry, i) => (index === i ? { ...entry, ...values } : entry)),
     );
   }
-  const [mount, setMount] = useState('');
-  const [volume, setVolume] = useState('');
+  const emptyMount = { volume: '', mount: '', readonly: false };
+  const [mounts, setMounts] = useState([emptyMount]);
+  function changeMount(index: number, values: Partial<typeof emptyMount>) {
+    setMounts((items) => items.map((m, i) => (i === index ? { ...m, ...values } : m)));
+  }
+  const [choices, setChoices] = useState<{
+    containers: string[];
+    images: string[];
+    volumes: string[];
+    networks: string[];
+  }>({ images: [], networks: [], volumes: [], containers: [] });
+  useEffect(() => {
+    if ((!creating && !membership) || node) return;
+    let active = true;
+    const resources = membership
+      ? (['containers'] as const)
+      : (['images', 'networks', 'volumes'] as const);
+    for (const kind of resources) {
+      api
+        .get<
+          Record<
+            string,
+            {
+              Names?: string;
+              Networks?: string;
+              Name?: string;
+              Repository?: string;
+              Tag?: string;
+            }[]
+          >
+        >('/containers?kind=' + kind, true)
+        .then((res) => {
+          if (!active) return;
+          const names = (res[kind] ?? []).flatMap((row) => {
+            if (kind === 'containers') {
+              const attached = row.Networks?.split(',').some((v) => v.trim() === target) ?? false;
+              return row.Names && attached === (action === 'network.disconnect') ? [row.Names] : [];
+            }
+            if (kind === 'images')
+              return row.Repository &&
+                row.Repository !== '<none>' &&
+                row.Tag &&
+                row.Tag !== '<none>'
+                ? [row.Repository + ':' + row.Tag]
+                : [];
+            return row.Name && !(kind === 'networks' && row.Name === 'host') ? [row.Name] : [];
+          });
+          setChoices((old) => ({ ...old, [kind]: [...new Set(names)] }));
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, [creating, membership, action, target, node]);
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     if (!existing || !target) return;
@@ -77,12 +226,20 @@ export function DockerEditor({
       action,
       target: target || String(data.get('target') || '').trim(),
     };
+    const options: Record<string, string | boolean> = {};
     for (const [key, val] of data.entries()) {
       if (key === 'target' || typeof val !== 'string' || !val.trim()) continue;
-      if (['memory', 'cpus'].includes(key)) payload[key] = Number(val);
+      if (action === 'network.create')
+        options[key] = ['internal', 'ipv6'].includes(key) ? true : val.trim();
+      else if (['memory', 'cpus'].includes(key)) payload[key] = Number(val);
       else payload[key] = key === 'yaml' || key === 'environment' ? val : val.trim();
     }
+    if (action === 'network.create') payload.network_options = options;
     if (compose) payload.revision = document?.revision || '';
+    if (creating)
+      payload.mounts = mounts
+        .filter((m) => m.mount || m.volume)
+        .map((m) => ({ ...m, volume: m.volume.trim(), mount: m.mount.trim() }));
     if (creating)
       payload.ports = ports
         .filter((p) => p.host && p.container)
@@ -103,7 +260,7 @@ export function DockerEditor({
         if (!o && !saving) close();
       }}
     >
-      <DialogContent className={compose ? 'max-w-3xl' : 'max-w-xl'}>
+      <DialogContent className={compose || creating ? 'max-w-3xl' : 'max-w-xl'}>
         <DialogHeader>
           <DialogTitle>
             {node && node.name + ' · '}
@@ -118,7 +275,7 @@ export function DockerEditor({
             )}
           </DialogTitle>
         </DialogHeader>
-        <form className="grid min-w-0 gap-4 text-xs" onSubmit={save}>
+        <form className="grid min-w-0 gap-4 text-sm" onSubmit={save}>
           {!target && (
             <label className="grid gap-1.5">
               {action === 'image.pull'
@@ -129,6 +286,7 @@ export function DockerEditor({
               <Input
                 autoFocus
                 name="target"
+                defaultValue={action === 'image.pull' || compose ? editor.value : undefined}
                 required
                 maxLength={compose ? 100 : 255}
                 pattern={compose ? '[a-z0-9][a-z0-9_\\-]*' : undefined}
@@ -152,6 +310,7 @@ export function DockerEditor({
                     : t('containers.containerName')}
               <Input
                 name="value"
+                list={creating ? 'docker-images' : membership ? 'docker-members' : undefined}
                 defaultValue={editor.value}
                 required
                 placeholder={
@@ -160,6 +319,14 @@ export function DockerEditor({
               />
             </label>
           )}
+          {membership && (
+            <datalist id="docker-members">
+              {choices.containers.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+          )}
+          {action === 'network.create' && <NetworkFields />}
           {creating && (
             <>
               <fieldset className="grid gap-2 rounded-lg border p-3">
@@ -245,31 +412,71 @@ export function DockerEditor({
                   spellCheck={false}
                 />
               </label>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="grid gap-1.5">
-                  {t('containers.volume')}
-                  <Input
-                    name="volume"
-                    placeholder="app-data"
-                    required={!!mount}
-                    value={volume}
-                    onChange={(e) => setVolume(e.target.value)}
-                  />
-                </label>
-                <label className="grid gap-1.5">
-                  {t('containers.mount')}
-                  <Input
-                    name="mount"
-                    placeholder="/data"
-                    required={!!volume}
-                    value={mount}
-                    onChange={(e) => setMount(e.target.value)}
-                  />
-                </label>
-              </div>
+              {Object.entries(choices).map(([key, names]) => (
+                <datalist id={'docker-' + key} key={key}>
+                  {names.map((name) => (
+                    <option value={name} key={name} />
+                  ))}
+                </datalist>
+              ))}
+              <fieldset className="min-w-0 space-y-3 rounded-lg border p-3">
+                <legend className="px-1 font-medium">{t('containers.volumes')}</legend>
+                {mounts.map((item, i) => (
+                  <div className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_auto_auto]" key={i}>
+                    <label className="grid min-w-0 gap-1.5">
+                      {t('containers.volume')}
+                      <Input
+                        list="docker-volumes"
+                        placeholder="app-data"
+                        required={!!item.mount}
+                        value={item.volume}
+                        onChange={(e) => changeMount(i, { volume: e.target.value })}
+                      />
+                    </label>
+                    <label className="grid min-w-0 gap-1.5">
+                      {t('containers.mount')}
+                      <Input
+                        placeholder="/data"
+                        required={!!item.volume}
+                        value={item.mount}
+                        onChange={(e) => changeMount(i, { mount: e.target.value })}
+                      />
+                    </label>
+                    <label className="inline-flex h-control items-center gap-2">
+                      <input
+                        type="checkbox"
+                        className="accent-primary"
+                        checked={item.readonly}
+                        onChange={(e) => changeMount(i, { readonly: e.target.checked })}
+                      />
+                      {t('dk.readOnlyMount')}
+                    </label>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() =>
+                        setMounts(
+                          mounts.length === 1 ? [emptyMount] : mounts.filter((_, j) => i !== j),
+                        )
+                      }
+                    >
+                      {t('common.delete')}
+                    </Button>
+                  </div>
+                ))}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={mounts.length >= 64}
+                  onClick={() => setMounts([...mounts, emptyMount])}
+                >
+                  {t('dk.addMount')}
+                </Button>
+              </fieldset>
               <label className="grid gap-1.5">
                 {t('containers.network')}
-                <Input name="network" placeholder="bridge" />
+                <Input list="docker-networks" name="network" placeholder="bridge" />
               </label>
             </>
           )}
@@ -316,8 +523,8 @@ export function DockerEditor({
                   aria-label="compose.yaml"
                   required
                   spellCheck={false}
-                  className="min-h-72 font-mono text-xs"
-                  defaultValue={document?.text || ''}
+                  className="min-h-72 font-mono text-sm"
+                  defaultValue={document?.text ?? editor.yaml ?? ''}
                   placeholder={
                     'services:\n  web:\n    image: nginx:alpine\n    ports:\n      - "127.0.0.1:8080:80"'
                   }
@@ -415,7 +622,7 @@ export function DockerDetail({
               : kind === 'stats'
                 ? t('containers.stats')
                 : t('containers.inspect')}{' '}
-            · {name}
+            / {name}
           </DialogTitle>
         </DialogHeader>
         <div className="flex flex-wrap items-center gap-3">
@@ -461,19 +668,15 @@ export function DockerDetail({
             </>
           )}
           {(isLogs || kind === 'stats') && (
-            <label className="flex items-center gap-2 text-xs">
+            <label className="flex items-center gap-2 text-sm">
               <Switch checked={live} onCheckedChange={setLive} />
               {t('containers.live')}
             </label>
           )}
-          <Button
-            variant="outline"
-            size="sm"
-            className="ml-auto"
-            onClick={() => setReload((r) => r + 1)}
-          >
+          <Button variant="outline" className="ml-auto" onClick={() => setReload((r) => r + 1)}>
             {t('common.refresh')}
           </Button>
+          {lines && <CopyButton variant="outline" size="default" showLabel text={lines} />}
         </div>
         {failure && (
           <p role="alert" className="text-sm text-destructive">
@@ -501,7 +704,7 @@ export function DockerDetail({
             ))}
           </dl>
         ) : (
-          <pre className="max-h-[58vh] min-h-40 overflow-auto rounded-lg bg-zinc-950 p-4 font-mono text-xs leading-5 break-all whitespace-pre-wrap text-zinc-100">
+          <pre className="max-h-[58vh] min-h-40 overflow-auto rounded-lg bg-zinc-950 p-4 font-mono text-sm leading-5 break-all whitespace-pre-wrap text-zinc-100">
             {text === undefined ? failure || t('common.loading') : lines || t('common.empty')}
           </pre>
         )}

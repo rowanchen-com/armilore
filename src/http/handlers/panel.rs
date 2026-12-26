@@ -152,11 +152,54 @@ pub async fn check_version(_: AuthUser) -> ApiResult {
     };
     let available = parts(latest).ok_or_else(invalid)?;
     let installed = parts(VERSION).ok_or_else(invalid)?;
-    let newer = available > installed;
+    let body = release["body"].as_str().unwrap_or_default();
+    let build = body.lines().find_map(|line| {
+        let fields = line
+            .trim()
+            .strip_prefix("<!-- armilore-build ")?
+            .strip_suffix(" -->")?
+            .split_whitespace()
+            .collect::<Vec<_>>();
+        let [version, run, sha] = fields.as_slice() else {
+            return None;
+        };
+        if *version != latest || sha.len() != 40 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        Some((run.parse::<u64>().ok()?, *sha))
+    });
+    let newer_build = build
+        .zip(BUILD_ID.and_then(|id| id.parse::<u64>().ok()))
+        .is_some_and(|((run, _), current)| run > current);
+    let notes = body
+        .lines()
+        .filter(|line| {
+            !line.trim().starts_with("<!-- armilore-build ")
+                && !line.starts_with("Linux amd64 / arm64 · [Build #")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let assets = release["assets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|asset| {
+            let name = asset["name"].as_str()?;
+            matches!(
+                name,
+                "armilore-linux-amd64" | "armilore-linux-arm64" | "install.sh" | "SHA256SUMS.txt"
+            )
+            .then(|| json!({"name":name,"size":asset["size"],"digest":asset["digest"]}))
+        })
+        .collect::<Vec<_>>();
     ok_value(json!({
         "latest": latest,
-        "build_id": null,
-        "has_update": newer
+        "build_id": build.map(|(run,_)|run.to_string()),
+        "commit":build.map(|(_,sha)|sha),
+        "has_update": available>installed || (available==installed && newer_build),
+        "published_at":release["published_at"],
+        "notes":notes.trim(),
+        "assets":assets
     }))
 }
 

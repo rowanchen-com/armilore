@@ -1,6 +1,6 @@
+import { DockerIcon } from '@/components/docker-icon';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Cube as Box,
   CaretRight as ChevronRight,
   ClockClockwise as Clock,
   Database,
@@ -125,7 +125,7 @@ export function DashboardPage() {
     {
       label: t('dash.containers'),
       value: data?.summary.containers ?? 0,
-      icon: Box,
+      icon: DockerIcon,
       path: '/containers',
       adminOnly: true,
     },
@@ -139,101 +139,111 @@ export function DashboardPage() {
   ].filter((kpi) => isAdmin || !kpi.adminOnly);
 
   return (
-    <div className="grid grid-cols-1 gap-grid xl:grid-cols-12">
-      <div className="space-y-grid xl:col-span-8">
-        <Card className="overflow-hidden">
-          <div className="grid grid-cols-2 divide-y divide-border sm:grid-cols-3 lg:grid-cols-5 lg:divide-x lg:divide-y-0">
-            {kpis.map((k) => {
-              const Icon = k.icon;
-              return (
-                <button
-                  key={k.path}
-                  type="button"
-                  onClick={() => navigate(k.path)}
-                  className="group flex cursor-pointer flex-col justify-between px-4 py-3.5 text-left transition-colors hover:bg-muted/50"
-                >
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span>{k.label}</span>
-                    <Icon className="size-3.5 text-muted-foreground transition-colors group-hover:text-foreground" />
-                  </div>
-                  <div className="mt-2 font-mono text-kpi leading-none font-semibold text-foreground tabular-nums">
-                    {k.value}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </Card>
-
-        <HostStatusCard snap={snap} cpuPct={cpuPct} memPct={memPct} loadPct={loadPct} dark={dark} />
-
-        <RealtimeChartCard
-          history={data?.history}
-          snap={snap}
-          cpuPct={cpuPct}
-          memPct={memPct}
-          range={range}
-          onRangeChange={setRange}
-          dark={dark}
-        />
-      </div>
-
-      <div className="space-y-grid xl:col-span-4">
-        <SystemInfoCard
-          snap={snap}
-          isAdmin={isAdmin}
-          memo={memo}
-          onMemoChange={(next) => {
-            setMemo(next);
-            memoDirty.current = true;
-            memoRevision.current += 1;
-          }}
-          onSaveMemo={handleSaveMemo}
-        />
-
-        <QuickAppsCard apps={data?.quick_apps || []} isAdmin={isAdmin} onRefresh={refreshSilent} />
-
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('dash.recentTasks')}</CardTitle>
-            {isAdmin && (
+    <div className="flex min-w-0 flex-col gap-grid">
+      <Card className="overflow-hidden">
+        <div
+          className={
+            isAdmin
+              ? 'grid grid-cols-2 divide-y divide-border sm:grid-cols-3 lg:grid-cols-5 lg:divide-x lg:divide-y-0'
+              : 'grid grid-cols-2 divide-x divide-border'
+          }
+        >
+          {kpis.map((k) => {
+            const Icon = k.icon;
+            return (
               <button
+                key={k.path}
                 type="button"
-                onClick={() => navigate('/tasks')}
-                className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-subtle-foreground hover:text-primary"
+                onClick={() => navigate(k.path)}
+                className="group flex cursor-pointer flex-col justify-between px-4 py-[clamp(0.875rem,1.55dvh,2rem)] text-left transition-colors hover:bg-muted/50"
               >
-                <span>{t('common.viewAll')}</span>
-                <ChevronRight weight="bold" className="size-3" />
+                <div className="flex items-center justify-between text-sm text-muted-foreground">
+                  <span>{k.label}</span>
+                  <Icon className="size-3.5 text-muted-foreground transition-colors group-hover:text-foreground" />
+                </div>
+                <div className="mt-2 font-mono text-kpi leading-none font-semibold text-foreground tabular-nums">
+                  {k.value}
+                </div>
               </button>
-            )}
-          </CardHeader>
-          <CardContent>
-            {(data?.recent_tasks || []).length === 0 ? (
-              <div className="py-7 text-center text-sm text-muted-foreground">
-                {t('common.empty')}
-              </div>
-            ) : (
-              <div className="divide-y divide-border">
-                {(data?.recent_tasks || []).map((task) => (
-                  <div
-                    key={task.id}
-                    className="flex items-center justify-between gap-2 py-2.5 text-sm"
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate font-medium text-foreground">
-                        {task.package || task.target || task.action}
+            );
+          })}
+        </div>
+      </Card>
+
+      <HostStatusCard snap={snap} cpuPct={cpuPct} memPct={memPct} loadPct={loadPct} dark={dark} />
+
+      <div className="grid flex-auto grid-cols-1 gap-grid xl:grid-cols-12">
+        <div className="flex min-w-0 flex-col gap-grid xl:col-span-5">
+          <QuickAppsCard
+            apps={data?.quick_apps || []}
+            isAdmin={isAdmin}
+            onRefresh={refreshSilent}
+          />
+
+          <SystemInfoCard
+            snap={snap}
+            isAdmin={isAdmin}
+            memo={memo}
+            onMemoChange={(next) => {
+              setMemo(next);
+              memoDirty.current = true;
+              memoRevision.current += 1;
+            }}
+            onSaveMemo={handleSaveMemo}
+          />
+        </div>
+        <div className="flex min-w-0 flex-col gap-grid xl:col-span-7">
+          <RealtimeChartCard
+            history={data?.history}
+            snap={snap}
+            cpuPct={cpuPct}
+            memPct={memPct}
+            range={range}
+            onRangeChange={setRange}
+            dark={dark}
+          />
+          <Card>
+            <CardHeader>
+              <CardTitle>{t('dash.recentTasks')}</CardTitle>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/tasks')}
+                  className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-subtle-foreground hover:text-primary"
+                >
+                  <span>{t('common.viewAll')}</span>
+                  <ChevronRight weight="bold" className="size-3" />
+                </button>
+              )}
+            </CardHeader>
+            <CardContent>
+              {(data?.recent_tasks || []).length === 0 ? (
+                <div className="py-7 text-center text-sm text-muted-foreground">
+                  {t('common.empty')}
+                </div>
+              ) : (
+                <div className="divide-y divide-border">
+                  {(data?.recent_tasks || []).map((task) => (
+                    <div
+                      key={task.id}
+                      className="flex items-center justify-between gap-2 py-2.5 text-sm"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-medium text-foreground">
+                          {task.package || task.target || task.action}
+                        </div>
+                        <div className="font-mono text-2xs text-muted-foreground tabular-nums">
+                          {task.action} · {formatTimestamp(task.created_at)}
+                        </div>
                       </div>
-                      <div className="font-mono text-2xs text-muted-foreground tabular-nums">
-                        {task.action} · {formatTimestamp(task.created_at)}
-                      </div>
+                      <StatusBadge status={task.status} />
                     </div>
-                    <StatusBadge status={task.status} />
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </div>
   );

@@ -2,6 +2,8 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/monitor';
 
 export default {
+  'mon.disk': '磁碟',
+  'mon.range': '請輸入 10 到 99 之間的百分比。',
   'mon.readOnly': '閾值規則僅管理員可修改，目前為唯讀顯示。',
   'mon.cpuCores': 'CPU ({count} 核心)',
   'mon.topCpu': 'CPU 使用排行',

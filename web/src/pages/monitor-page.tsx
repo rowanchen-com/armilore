@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { BellRinging as BellRing, FloppyDisk as Save, XCircle } from '@phosphor-icons/react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BellRinging as BellRing, XCircle } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { AsyncButton } from '@/components/async-button';
@@ -45,18 +45,23 @@ export function MonitorPage() {
   const { t } = useI18n();
   const { isAdmin } = useAuth();
   const [rules, setRules] = useState<AlertRule[]>([]);
+  const confirmed = useRef(new Map<string, AlertRule>());
+  const writes = useRef(new Map<string, Promise<void>>());
   const [alerts, setAlerts] = useState<AlertEvent[]>([]);
   const [snap, setSnap] = useState<SystemSnap | null>(null);
 
   const load = useCallback(
     (silent = false) =>
       Promise.all([
-        api.get<AlertRule[]>('/monitor/thresholds', silent),
+        silent ? null : api.get<AlertRule[]>('/monitor/thresholds'),
         api.get<AlertEvent[]>('/monitor/alerts', silent),
         api.get<SystemSnap>('/system/info', silent),
       ])
         .then(([r, a, s]) => {
-          if (!silent) setRules(r || []);
+          if (r) {
+            confirmed.current = new Map(r.map((rule) => [rule.metric, rule]));
+            setRules(r);
+          }
           setAlerts(a || []);
           setSnap(s);
         })
@@ -74,14 +79,31 @@ export function MonitorPage() {
     return () => clearInterval(timer);
   }, [load]);
 
-  async function saveRules() {
-    if (!isAdmin) return;
-    try {
-      await api.put('/monitor/thresholds', { rules });
-      toast.success(t('common.save'));
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
+  function metricName(metric: string) {
+    if (metric === 'cpu') return t('mon.cpu');
+    if (metric === 'memory') return t('dash.memory');
+    if (metric === 'disk') return t('mon.disk');
+    return metric;
+  }
+
+  function changeRule(next: AlertRule) {
+    const key = next.metric;
+    const show = (rule: AlertRule) =>
+      setRules((prev) => prev.map((item) => (item.metric === key ? rule : item)));
+    show(next);
+    const request = (writes.current.get(key) ?? Promise.resolve()).then(async () => {
+      try {
+        await api.put('/monitor/thresholds', { rules: [next] });
+        confirmed.current.set(key, next);
+      } catch (err) {
+        const previous = confirmed.current.get(key);
+        if (writes.current.get(key) === request && previous) show(previous);
+        toast.error(errorMessage(err));
+      } finally {
+        if (writes.current.get(key) === request) writes.current.delete(key);
+      }
+    });
+    writes.current.set(key, request);
   }
 
   async function killProcess(pid: number) {
@@ -237,17 +259,10 @@ export function MonitorPage() {
               <BellRing className="size-4 text-primary" />
               {t('mon.thresholdRules')}
             </CardTitle>
-            {isAdmin ? (
-              <AsyncButton size="sm" onClick={saveRules}>
-                <Save className="size-3.5" />
-                {t('common.save')}
-              </AsyncButton>
-            ) : (
-              <span className="text-xs text-muted-foreground">{t('mon.readOnly')}</span>
-            )}
+            {!isAdmin && <span className="text-xs text-muted-foreground">{t('mon.readOnly')}</span>}
           </CardHeader>
           <CardContent className="space-y-3">
-            {rules.map((r, idx) => (
+            {rules.map((r) => (
               <div
                 key={r.metric}
                 className="flex items-center justify-between gap-3 rounded-md border bg-muted p-3"
@@ -257,32 +272,34 @@ export function MonitorPage() {
                     checked={r.enabled}
                     disabled={!isAdmin}
                     title={!isAdmin ? t('auth.adminRequired') : undefined}
-                    onCheckedChange={(v) => {
-                      if (!isAdmin) return;
-                      setRules((prev) =>
-                        prev.map((item, i) => (i === idx ? { ...item, enabled: v } : item)),
-                      );
-                    }}
+                    aria-label={metricName(r.metric)}
+                    onCheckedChange={(enabled) => changeRule({ ...r, enabled })}
                   />
-                  <span className="font-mono text-sm font-medium uppercase tabular-nums">
-                    {r.metric}
-                  </span>
+                  <span className="text-sm font-medium">{metricName(r.metric)}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Input
                     type="number"
                     min={10}
                     max={99}
-                    value={r.threshold}
+                    step="any"
+                    key={r.threshold}
+                    defaultValue={r.threshold}
                     readOnly={!isAdmin}
-                    aria-readonly={!isAdmin}
-                    onChange={(e) => {
-                      if (!isAdmin) return;
-                      setRules((prev) =>
-                        prev.map((item, i) =>
-                          i === idx ? { ...item, threshold: Number(e.target.value) } : item,
-                        ),
-                      );
+                    aria-label={metricName(r.metric) + ' %'}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') e.currentTarget.value = String(r.threshold);
+                      if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
+                    }}
+                    onBlur={(e) => {
+                      const input = e.currentTarget;
+                      if (!input.value || !input.validity.valid) {
+                        input.value = String(r.threshold);
+                        toast.error(t('mon.range'));
+                        return;
+                      }
+                      if (input.valueAsNumber !== r.threshold)
+                        changeRule({ ...r, threshold: input.valueAsNumber });
                     }}
                     className="w-[82px] text-right font-mono tabular-nums"
                   />
@@ -318,7 +335,7 @@ export function MonitorPage() {
                 ) : (
                   alerts.map((a) => (
                     <TableRow key={a.id}>
-                      <TableCell className="font-mono uppercase tabular-nums">{a.metric}</TableCell>
+                      <TableCell>{metricName(a.metric)}</TableCell>
                       <TableCell className="font-mono tabular-nums">
                         {formatPercent(a.value)}
                       </TableCell>

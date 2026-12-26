@@ -82,7 +82,7 @@ function TaskLogDrawerBody({
       >
         <div className="flex min-h-[60px] shrink-0 items-center gap-3 border-b pl-5 pr-14">
           <DialogTitle className="truncate">
-            {title ? `${title} · #${taskId}` : `${t('apps.taskLogTitle')} #${taskId}`}
+            {title ? `${title} / #${taskId}` : `${t('apps.taskLogTitle')} #${taskId}`}
           </DialogTitle>
           {status === 'running' ? (
             <Badge
@@ -100,12 +100,12 @@ function TaskLogDrawerBody({
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground">{t('apps.output')}</span>
-            {output && <CopyButton text={output} variant="outline" size="xs" showLabel />}
+            <span className="text-sm font-medium text-muted-foreground">{t('apps.output')}</span>
+            {output && <CopyButton text={output} variant="outline" size="default" showLabel />}
           </div>
           <pre
             ref={preRef}
-            className="min-h-0 flex-1 [overflow-wrap:anywhere] overflow-auto rounded-[8px] border border-border bg-muted p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-foreground tabular-nums"
+            className="min-h-0 flex-1 [overflow-wrap:anywhere] overflow-auto rounded-[8px] border border-border bg-muted p-4 font-mono text-sm leading-relaxed whitespace-pre-wrap text-foreground tabular-nums"
           >
             {output || '...'}
           </pre>

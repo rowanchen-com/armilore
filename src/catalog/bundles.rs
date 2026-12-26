@@ -199,9 +199,7 @@ impl CatalogService {
         let raw = &manifest.raw;
         let alt = raw.alternatives.iter().find(|a| a.deployment == deployment);
         let verify = alt.map_or(&raw.lifecycle, |a| &a.lifecycle).verify.as_str();
-        if verify == "installed" {
-            return Ok(Vec::new());
-        }
+        // Install verification does not determine whether the installed app has a service.
         let mut names = alt
             .map_or(&raw.workbench, |a| &a.workbench)
             .as_ref()

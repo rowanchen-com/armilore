@@ -18,6 +18,33 @@ pub struct NativeQuery {
     version: String,
 }
 
+#[derive(Deserialize)]
+pub struct LogQuery {
+    #[serde(default)]
+    file: bool,
+}
+
+/// Read the installed instance directly. Viewing a log must not enqueue a lifecycle task.
+pub async fn instance_logs(
+    State(state): State<AppState>,
+    Path((_entrance, install)): Path<(String, i64)>,
+    Query(query): Query<LogQuery>,
+    _: AdminUser,
+) -> ApiResult {
+    if !state.full_host_access {
+        return Err(ApiError::forbidden("Linux host access required"));
+    }
+    let logs = native_apps::runtime_logs(&state, install, query.file)
+        .await
+        .map_err(|err| ApiError::bad_request(err.to_string()))?;
+    let mut response = ok_value(logs)?;
+    response.headers_mut().insert(
+        "cache-control",
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    Ok(response)
+}
+
 pub async fn get_native_usage(
     State(state): State<AppState>,
     Path((_entrance, id)): Path<(String, String)>,

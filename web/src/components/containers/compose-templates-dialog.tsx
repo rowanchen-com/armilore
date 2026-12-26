@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react';
 import { Package } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
-import { AsyncButton } from '@/components/async-button';
+import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
-import type { Operation } from '@/lib/docker';
+import { generateStrongPassword } from '@/lib/app-catalog';
 
 interface ComposeTemplate {
   id: string;
@@ -21,10 +21,10 @@ interface Props {
   open: boolean;
   writable: boolean;
   onClose: () => void;
-  submitDockerOp: (op: Operation) => Promise<boolean>;
+  onSelect: (name: string, yaml: string) => void;
 }
 
-export function ComposeTemplatesDialog({ open, writable, onClose, submitDockerOp }: Props) {
+export function ComposeTemplatesDialog({ open, writable, onClose, onSelect }: Props) {
   const { t } = useI18n();
   const [templates, setTemplates] = useState<ComposeTemplate[]>([]);
 
@@ -36,13 +36,11 @@ export function ComposeTemplatesDialog({ open, writable, onClose, submitDockerOp
       .catch((e: unknown) => toast.error(errorMessage(e)));
   }, [open]);
 
-  async function applyTemplate(tpl: ComposeTemplate) {
-    const ok = await submitDockerOp({
-      action: 'compose.save',
-      target: tpl.id,
-      yaml: tpl.yaml,
-    });
-    if (ok) onClose();
+  function applyTemplate(tpl: ComposeTemplate) {
+    const yaml = tpl.yaml.includes('change-me-strong')
+      ? tpl.yaml.replaceAll('change-me-strong', 'A' + generateStrongPassword(24))
+      : tpl.yaml;
+    onSelect(tpl.id, yaml);
   }
 
   return (
@@ -73,14 +71,14 @@ export function ComposeTemplatesDialog({ open, writable, onClose, submitDockerOp
                 </pre>
               </div>
               <div className="flex justify-end">
-                <AsyncButton
-                  size="sm"
+                <Button
+                  type="button"
                   variant="outline"
                   disabled={!writable}
                   onClick={() => applyTemplate(tpl)}
                 >
                   {t('dk.useTemplate')}
-                </AsyncButton>
+                </Button>
               </div>
             </div>
           ))}

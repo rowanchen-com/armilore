@@ -1,4 +1,26 @@
 export default {
+  'dk.subnet': 'Subnet',
+  'dk.gateway': 'Gateway',
+  'dk.parent': 'Host interface',
+  'dk.internal': 'Internal network only',
+  'dk.subnetHelp': 'Leave the subnet and gateway blank to let Docker assign them.',
+  'dk.overlayHelp': 'Create this network on a Docker Swarm manager.',
+  'dk.paused': 'Paused',
+  'dk.diskUsage': 'Disk usage',
+  'dk.reclaim': 'Reclaimable',
+  'dk.batch': '{count} containers selected',
+  'dk.selectPage': 'Select this page',
+  'dk.readOnlyMount': 'Read only',
+  'dk.addMount': 'Add mount',
+  'dk.accountHelp':
+    'Sign in to pull and push private images. Docker saves credentials on this host, in its config file if no credential helper is configured.',
+  'dk.server': 'Registry address',
+  'dk.registry': 'Registries',
+  'dk.pushHint': 'Upload to the registry named in this tag. An existing tag may be replaced.',
+  'dk.push': 'Push image',
+  'dk.setupHint':
+    'Install missing Docker and Compose components on this host and start Docker. The panel will stay in place.',
+  'dk.setup': 'Install or start Docker',
   'sysx.limitRestart':
     'Running services restart when limits change. Stopped services stay stopped.',
   'sysx.sync': 'Sync system time',

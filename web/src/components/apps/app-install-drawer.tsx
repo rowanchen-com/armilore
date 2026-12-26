@@ -1,11 +1,10 @@
 import { useEffect, useId, useMemo, useState, type SubmitEvent } from 'react';
-import { CaretRight, Storefront as Store, X } from '@phosphor-icons/react';
+import { Storefront as Store, X } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { ComposeDiffDialog } from '@/components/apps/compose-diff-dialog';
 import { ContainerAdvancedSection, ManifestFields } from '@/components/apps/manifest-fields';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -104,10 +103,12 @@ function AppInstallDrawerBody({
     if (containerMode && defaultAllowPort && 'bind' in vals) {
       vals.bind = '0.0.0.0';
     }
-    if (installAct?.resource === 'version' && 'version' in vals) vals.version = selectedVersion;
+    if ('version' in vals && (installAct?.resource === 'version' || !vals.version))
+      vals.version = selectedVersion;
+    if ('tag' in vals && !vals.tag) vals.tag = selectedVersion;
+    if (vals.profile === 'keep') vals.profile = 'standard';
     return vals;
   });
-  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [advanced, setAdvanced] = useState<ContainerAdvancedConfig>(() =>
     defaultContainerAdvanced(defaultAllowPort),
   );
@@ -180,18 +181,18 @@ function AppInstallDrawerBody({
   function handleVersionChange(nextVer: string) {
     setSelectedVersion(nextVer);
     setComposeYaml('');
-    // Keep manifest `tag` or `version` field synchronized.
-    const fields = installAction.fields ?? [];
-    setFormValues((prev) => {
-      const next = { ...prev };
-      if (fields.some((f) => f.key === 'tag')) next.tag = nextVer;
-      if (fields.some((f) => f.key === 'version')) next.version = nextVer;
-      return next;
-    });
   }
 
   function handleFieldChange(key: string, value: string) {
-    if (key === 'version' && app.versions.includes(value)) setSelectedVersion(value);
+    if (
+      (key === 'version' || key === 'tag') &&
+      app.versions.includes(value) &&
+      value !== selectedVersion
+    ) {
+      setSelectedVersion(value);
+      setRawCompose('');
+      setComposeYaml('');
+    }
     setFormValues((prev) => {
       const next = { ...prev, [key]: value };
       if (next.profile === 'extended' && next.build === 'prebuilt') {
@@ -201,35 +202,22 @@ function AppInstallDrawerBody({
       return next;
     });
     setFormError('');
-    // Two-way sync between manifest `bind` field and 1Panel `allow_port` toggle.
-    if (containerMode && key === 'bind') {
-      const external = value !== '127.0.0.1';
-      setAdvanced((prev) => ({
-        ...prev,
-        allow_port: external,
-        specify_ip: external && value !== '0.0.0.0' ? value : '',
-      }));
-    }
   }
 
   function handleAdvancedChange(next: ContainerAdvancedConfig) {
     setAdvanced(next);
     setFormError('');
     if (containerMode && (installAction.fields ?? []).some((f) => f.key === 'bind')) {
-      const bindVal = next.allow_port ? next.specify_ip.trim() || '0.0.0.0' : '127.0.0.1';
+      const bindVal = next.allow_port ? '0.0.0.0' : '127.0.0.1';
       setFormValues((prev) => ({ ...prev, bind: bindVal }));
     }
   }
 
-  // Keep the version and mandatory connection fields visible on first open.
   const fields = installAction.fields ?? [];
-  const extraFields = containerMode
-    ? []
-    : fields.filter((field) => field.key === 'profile' || field.key === 'build' || !field.required);
   const primaryFields = fields
-    .filter((f) => !extraFields.includes(f) && (!containerMode || f.key !== 'bind'))
+    .filter((f) => !containerMode || f.key !== 'bind')
     .sort((a, b) => Number(b.key === 'version') - Number(a.key === 'version'));
-  const hasManifestVersionField = (installAction.fields ?? []).some((f) => f.key === 'version');
+  const hasManifestVersionField = fields.some((f) => f.key === 'version' || f.key === 'tag');
 
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -238,8 +226,6 @@ function AppInstallDrawerBody({
     const fields = installAction.fields ?? [];
     const missing = fields.filter((f) => f.required && !(formValues[f.key] ?? '').trim());
     if (missing.length > 0) {
-      if (missing.some((field) => extraFields.includes(field)))
-        e.currentTarget.querySelector('details')?.setAttribute('open', '');
       const names = missing.map((f) => pickLocalized(f.label, locale, f.key));
       setFormError(t('apps.requiredFields', { fields: names.join(', ') }));
       return;
@@ -260,7 +246,7 @@ function AppInstallDrawerBody({
     try {
       const res = await api.post<{ id: number; status: string }>(`/apps/${app.id}/install`, {
         name: containerMode ? instanceName.trim() || app.id : '',
-        version: hasManifestVersionField ? params.version : selectedVersion,
+        version: params.version || params.tag || selectedVersion,
         deployment,
         params,
         advanced: containerMode ? advanced : defaultContainerAdvanced(),
@@ -278,11 +264,11 @@ function AppInstallDrawerBody({
   }
 
   const modalWidthClass =
-    containerMode && advancedOpen && advanced.edit_compose
-      ? 'max-w-[740px]'
+    containerMode && advanced.edit_compose
+      ? 'max-w-[50rem]'
       : containerMode
-        ? 'max-w-[580px]'
-        : 'max-w-[550px]';
+        ? 'max-w-[44rem]'
+        : 'max-w-[40rem]';
 
   return (
     <>
@@ -323,9 +309,6 @@ function AppInstallDrawerBody({
                 <DialogTitle className="text-[16px] leading-snug font-semibold tracking-[-0.015em] text-foreground">
                   {t('apps.installModalTitle', { app: app.name })}
                 </DialogTitle>
-                {!containerMode && formValues.build === 'source' && (
-                  <Badge variant="secondary">{t('apps.deploy.source')}</Badge>
-                )}
               </div>
             </div>
 
@@ -397,10 +380,7 @@ function AppInstallDrawerBody({
               {/* Instance Name (1Panel style for container apps) */}
               {containerMode && (
                 <div className="space-y-1.5">
-                  <Label
-                    htmlFor={`${formId}-name`}
-                    className="text-[13px] font-medium text-foreground"
-                  >
+                  <Label htmlFor={`${formId}-name`} className="text-sm font-medium text-foreground">
                     <span className="mr-1 text-destructive" aria-hidden="true">
                       *
                     </span>
@@ -409,21 +389,22 @@ function AppInstallDrawerBody({
                   <Input
                     id={`${formId}-name`}
                     value={instanceName}
+                    maxLength={64}
+                    pattern="[a-z0-9][a-z0-9_\-]*"
+                    title={t('apps.composeNameHint')}
                     required
                     disabled={submitting}
                     placeholder={t('apps.instanceNamePlaceholder')}
                     onChange={(e) => setInstanceName(e.target.value)}
                   />
+                  <p className="text-sm text-muted-foreground">{t('apps.composeNameHint')}</p>
                 </div>
               )}
 
               {/* Version Selector (when catalog has versions and manifest doesn't already render a version field) */}
               {!hasManifestVersionField && (
                 <div className="space-y-1.5">
-                  <Label
-                    htmlFor={`${formId}-ver`}
-                    className="text-[13px] font-medium text-foreground"
-                  >
+                  <Label htmlFor={`${formId}-ver`} className="text-sm font-medium text-foreground">
                     <span className="mr-1 text-destructive" aria-hidden="true">
                       *
                     </span>
@@ -460,30 +441,10 @@ function AppInstallDrawerBody({
                 onChange={handleFieldChange}
                 disabled={submitting}
               />
-              {extraFields.length > 0 && (
-                <details className="group rounded-lg border">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-3 text-[13px] font-medium">
-                    {t('apps.advanced')}{' '}
-                    <CaretRight className="size-3.5 transition-transform group-open:rotate-90" />
-                  </summary>
-                  <div className="min-w-0 border-t p-3.5">
-                    <ManifestFields
-                      app={app}
-                      fields={extraFields}
-                      values={formValues}
-                      onChange={handleFieldChange}
-                      disabled={submitting}
-                    />
-                  </div>
-                </details>
-              )}
-
               {/* 1Panel-style Advanced Settings for Container Apps */}
               {containerMode && (
                 <ContainerAdvancedSection
                   appId={app.id}
-                  expanded={advancedOpen}
-                  onExpandedChange={setAdvancedOpen}
                   config={advanced}
                   onChange={handleAdvancedChange}
                   composeYaml={composeYaml}
@@ -498,7 +459,7 @@ function AppInstallDrawerBody({
 
               {/* Pin to Home Toggle */}
               <div className="flex items-center justify-between rounded-[8px] border border-border bg-muted/35 px-3.5 py-2.5">
-                <span className="text-[13px] text-foreground">{t('apps.pinHome')}</span>
+                <span className="text-sm text-foreground">{t('apps.pinHome')}</span>
                 <Switch checked={pinHome} disabled={submitting} onCheckedChange={setPinHome} />
               </div>
 

@@ -2,6 +2,19 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/settings';
 
 export default {
+  'set.releaseNotes': '更新內容',
+  'set.checkedAt': '上次檢查',
+  'set.publishedAt': '發布時間',
+  'set.releaseFiles': '發布檔案',
+  'set.checkHelp': '檢查時會從 GitHub 取得最新穩定版資訊，不會自動安裝。',
+  'set.localHelp': '本機建置未連結穩定版更新通道。',
+  'set.localBuild': '本機建置',
+  'set.stable': '穩定版',
+  'set.releasePage': '查看發布紀錄',
+  'set.environment': '執行環境',
+  'set.commit': '原始碼提交',
+  'set.builtAt': '建置時間',
+  'set.buildId': '建置編號',
   'set.brandSaved': '面板外觀已儲存',
   'set.logoInvalid': '請選擇有效的圖片',
   'set.logoDefault': '還原預設圖示',

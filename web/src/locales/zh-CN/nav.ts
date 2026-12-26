@@ -9,7 +9,7 @@ export default {
   'nav.websites': '网站管理',
   'nav.runtimes': '运行环境',
   'nav.databases': '数据库',
-  'nav.containers': '容器管理',
+  'nav.containers': '容器',
   'nav.files': '文件管理',
   'nav.terminal': '终端',
   'nav.schedules': '计划任务',

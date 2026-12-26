@@ -2,6 +2,8 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/common';
 
 export default {
+  'common.home': 'Home',
+  'common.openSource': 'Source code',
   'brand.subtitle': 'Sign in to console',
   'common.search': 'Search pages, actions or apps...',
   'common.refresh': 'Refresh',

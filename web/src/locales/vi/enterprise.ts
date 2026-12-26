@@ -1,4 +1,26 @@
 export default {
+  'dk.subnet': 'Mạng con',
+  'dk.gateway': 'Cổng mạng',
+  'dk.parent': 'Giao diện mạng máy chủ',
+  'dk.internal': 'Chỉ mạng nội bộ',
+  'dk.subnetHelp': 'Để trống mạng con và cổng mạng để Docker tự cấp.',
+  'dk.overlayHelp': 'Tạo mạng này trên nút quản lý Docker Swarm.',
+  'dk.paused': 'Đã tạm dừng',
+  'dk.diskUsage': 'Sử dụng đĩa',
+  'dk.reclaim': 'Có thể thu hồi',
+  'dk.batch': 'Đã chọn {count} container',
+  'dk.selectPage': 'Chọn trang này',
+  'dk.readOnlyMount': 'Chỉ đọc',
+  'dk.addMount': 'Thêm điểm gắn',
+  'dk.accountHelp':
+    'Đăng nhập để kéo và đẩy ảnh riêng. Docker lưu thông tin trong tệp cấu hình máy chủ nếu không có trình quản lý thông tin xác thực.',
+  'dk.server': 'Địa chỉ kho',
+  'dk.registry': 'Kho ảnh',
+  'dk.pushHint': 'Tải lên kho tương ứng với thẻ này. Có thể ghi đè thẻ cũ.',
+  'dk.push': 'Đẩy ảnh',
+  'dk.setupHint':
+    'Cài Docker và Compose nếu thiếu, sau đó khởi động dịch vụ. Không cài lại bảng điều khiển.',
+  'dk.setup': 'Cài đặt hoặc chạy Docker',
   'sysx.limitRestart':
     'Dịch vụ đang chạy sẽ khởi động lại khi đổi giới hạn. Dịch vụ đã dừng vẫn tắt.',
   'sysx.sync': 'Đồng bộ giờ hệ thống',

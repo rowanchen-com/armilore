@@ -16,7 +16,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch(() => {});
   }, []);
   useEffect(() => {
-    document.title = branding.name;
     const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (icon) {
       icon.type = branding.logo ? 'image/png' : 'image/svg+xml';

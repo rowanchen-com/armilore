@@ -13,6 +13,37 @@ use serde::Deserialize;
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap};
 
+/// Keep the manifest's bind choice separate from an optional, validated interface IP.
+/// Installation and reconfiguration must resolve the same Docker environment.
+fn container_env(
+    state: &AppState,
+    action: &ActionSpec,
+    cfg: &ContainerAdvancedConfig,
+    params: &mut BTreeMap<String, String>,
+    instance: &str,
+) -> Result<BTreeMap<String, String>, ApiError> {
+    let snap = state.telemetry.snapshot();
+    let mut env = prepare_container_advanced(
+        cfg,
+        snap.cpu.cores.max(1) as f64,
+        snap.memory.total as f64 / (1024.0 * 1024.0),
+    )
+    .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    env.insert("ARMILORE_INSTANCE_NAME".into(), instance.to_owned());
+    if action.fields.iter().any(|f| f.key == "bind") {
+        let bind = if cfg.allow_port {
+            "0.0.0.0"
+        } else {
+            "127.0.0.1"
+        };
+        params.insert("bind".into(), bind.into());
+        if let Some(ip) = env.get("ARMILORE_SPECIFY_IP").cloned() {
+            env.insert("ARG_BIND".into(), ip);
+        }
+    }
+    Ok(env)
+}
+
 #[derive(Default, Deserialize)]
 pub struct InstallAppRequest {
     #[serde(default)]
@@ -141,14 +172,9 @@ pub async fn install_app(
     };
     let instance_name = sanitize_instance_name(&req.name, &default_inst)?;
 
-    if is_container
-        && !instance_name
-            .bytes()
-            .next()
-            .is_some_and(|c| c.is_ascii_alphanumeric())
-    {
+    if is_container && !crate::docker::project_name(&instance_name) {
         return Err(ApiError::bad_request(
-            "container instance name must begin with a letter or number",
+            "use a lowercase Compose instance name starting with a letter or number",
         ));
     }
     if is_multi_version {
@@ -172,33 +198,13 @@ pub async fn install_app(
     let mut saved_compose = String::new();
 
     if is_container {
-        if install_action.fields.iter().any(|f| f.key == "bind") {
-            let bind_val = if req.advanced.allow_port {
-                let ip = req.advanced.specify_ip.trim();
-                if ip.is_empty() {
-                    "0.0.0.0".to_string()
-                } else {
-                    ip.to_string()
-                }
-            } else {
-                "127.0.0.1".to_string()
-            };
-            if !params.contains_key("bind")
-                || (req.advanced.allow_port
-                    && params.get("bind").map(String::as_str) == Some("127.0.0.1"))
-                || (!req.advanced.allow_port
-                    && params.get("bind").map(String::as_str) == Some("0.0.0.0"))
-            {
-                params.insert("bind".to_string(), bind_val);
-            }
-        }
-
-        let snap = state.telemetry.snapshot();
-        let max_cpu = snap.cpu.cores.max(1) as f64;
-        let max_mem_mb = (snap.memory.total as f64) / (1024.0 * 1024.0);
-        extra_env = prepare_container_advanced(&req.advanced, max_cpu, max_mem_mb)
-            .map_err(|e| ApiError::bad_request(e.to_string()))?;
-        extra_env.insert("ARMILORE_INSTANCE_NAME".into(), instance_name.clone());
+        extra_env = container_env(
+            &state,
+            &install_action,
+            &req.advanced,
+            &mut params,
+            &instance_name,
+        )?;
 
         if req.advanced.edit_compose {
             validate_compose_yaml(&req.docker_compose)
@@ -417,26 +423,13 @@ async fn update_config_inner(
     let instance_name = cfg.instance_name.clone();
 
     if is_container {
-        if install_action.fields.iter().any(|f| f.key == "bind") {
-            let bind_val = if advanced.allow_port {
-                let ip_s = advanced.specify_ip.trim();
-                if ip_s.is_empty() {
-                    "0.0.0.0".to_string()
-                } else {
-                    ip_s.to_string()
-                }
-            } else {
-                "127.0.0.1".to_string()
-            };
-            params.insert("bind".to_string(), bind_val);
-        }
-
-        let snap = state.telemetry.snapshot();
-        let max_cpu = snap.cpu.cores.max(1) as f64;
-        let max_mem_mb = (snap.memory.total as f64) / (1024.0 * 1024.0);
-        extra_env = prepare_container_advanced(&advanced, max_cpu, max_mem_mb)
-            .map_err(|e| ApiError::bad_request(e.to_string()))?;
-        extra_env.insert("ARMILORE_INSTANCE_NAME".into(), instance_name.clone());
+        extra_env = container_env(
+            &state,
+            &install_action,
+            &advanced,
+            &mut params,
+            &instance_name,
+        )?;
         extra_env.insert(
             "ARMILORE_CURRENT_NAME".into(),
             cfg.advanced.container_name.clone(),

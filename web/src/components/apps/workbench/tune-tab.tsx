@@ -53,7 +53,7 @@ export function WorkbenchTuneTab({
           {(isPhp || ['redis', 'valkey'].includes(appId) || appId === 'postgresql') && (
             <NativeSelect
               aria-label={t('apps.native.scenario')}
-              size="sm"
+              size="default"
               value={scenario}
               wrapperClassName="w-[180px]"
               onChange={(e) => onScenarioChange(e.target.value)}
@@ -81,7 +81,7 @@ export function WorkbenchTuneTab({
           )}
           <Button
             type="button"
-            size="sm"
+            size="default"
             variant="outline"
             disabled={!isAdmin}
             onClick={onApplyPreset}
@@ -93,7 +93,7 @@ export function WorkbenchTuneTab({
 
         <Button
           type="button"
-          size="sm"
+          size="default"
           disabled={!isAdmin || !editable || savingTune}
           onClick={onSaveTune}
         >
@@ -110,7 +110,7 @@ export function WorkbenchTuneTab({
             type="button"
             onClick={() => onSelectGroup(g.id)}
             className={cn(
-              'cursor-pointer rounded-[6px] px-3 py-1.5 text-xs font-medium transition-colors',
+              'cursor-pointer rounded-[6px] px-3 py-1.5 text-sm font-medium transition-colors',
               activeTuneGroup.id === g.id
                 ? 'bg-primary text-primary-foreground'
                 : 'bg-muted text-subtle-foreground hover:text-foreground',
@@ -130,12 +130,12 @@ export function WorkbenchTuneTab({
               key={field.key}
               className={cn('space-y-1.5', field.type === 'textarea' && 'sm:col-span-2')}
             >
-              <Label className="text-xs font-medium text-foreground">{field.label}</Label>
+              <Label className="text-sm font-medium text-foreground">{field.label}</Label>
               {field.type === 'select' && field.options ? (
                 <NativeSelect
                   value={val}
                   disabled={!isAdmin || !editable || savingTune}
-                  className="font-mono text-xs"
+                  className="font-mono text-sm"
                   onChange={(e) => onChangeValue(field.key, e.target.value)}
                 >
                   {!field.options.some((o) => o.value === val) && val !== '' && (
@@ -154,7 +154,7 @@ export function WorkbenchTuneTab({
                   disabled={!isAdmin || !editable || savingTune}
                   placeholder={field.placeholder}
                   onChange={(e) => onChangeValue(field.key, e.target.value)}
-                  className="font-mono text-xs"
+                  className="font-mono text-sm"
                 />
               ) : (
                 <Input
@@ -163,7 +163,7 @@ export function WorkbenchTuneTab({
                   disabled={!isAdmin || !editable || savingTune}
                   placeholder={field.placeholder}
                   onChange={(e) => onChangeValue(field.key, e.target.value)}
-                  className="font-mono text-xs"
+                  className="font-mono text-sm"
                 />
               )}
             </div>

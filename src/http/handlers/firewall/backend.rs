@@ -89,12 +89,40 @@ impl Host {
         Self {
             manager,
             enabled,
-            toggle: matches!(manager, "ufw" | "firewalld"),
+            toggle: matches!(manager, "ufw" | "firewalld" | "iptables"),
             v4: v4.is_some(),
             v6: v6.is_some(),
             markers,
         }
     }
+    pub fn switch_enabled(&self) -> bool {
+        if self.manager == "iptables" {
+            self.markers.contains_key("armilore-policy-tcp")
+                || self.markers.contains_key("armilore-policy-udp")
+        } else {
+            self.enabled
+        }
+    }
+
+    pub(super) fn policy_ports(&self) -> Result<Vec<u16>> {
+        let line = &self
+            .markers
+            .get("armilore-policy-tcp")
+            .and_then(|lines| lines.first())
+            .context("incomplete Armilore input policy")?
+            .1;
+        let mut fields = line.split_whitespace();
+        fields
+            .find(|s| *s == "--dports")
+            .context("missing input policy ports")?;
+        fields
+            .next()
+            .context("missing port list")?
+            .split(',')
+            .map(|s| Ok(s.parse()?))
+            .collect()
+    }
+
     pub fn owns(&self, rule: &Rule) -> bool {
         self.manager == rule.backend && !rule.marker.is_empty()
     }

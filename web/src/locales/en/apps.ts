@@ -2,8 +2,13 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
-  'apps.deploy.prebuilt': 'Prebuilt',
-  'apps.deploy.source': 'Built locally',
+  'apps.extraPhp': 'Additional extensions (optional)',
+  'apps.addSupport': 'Enable extra features',
+  'apps.trySource': 'Compile from source if no package is available',
+  'apps.quickHelp': 'Download a matching package for this system and version.',
+  'apps.compileHelp': 'Build on this server. Takes longer.',
+  'apps.deploy.prebuilt': 'Quick install',
+  'apps.deploy.source': 'Compile from source',
   'apps.all': 'All Apps',
   'apps.installed': 'Installed',
   'apps.nativeTab': 'Native & Runtimes',
@@ -185,7 +190,9 @@ export default {
   'apps.native.extNotInstalled': 'Available',
   'apps.native.extInstall': 'Install',
   'apps.native.extRemove': 'Remove',
-  'apps.native.errorLog': 'Error / Slow Log',
+  'apps.native.fileLog': 'Application log file',
+  'apps.composeNameHint':
+    'Start with a lowercase letter or digit. Use lowercase letters, digits, hyphens and underscores.',
   'apps.native.runtimeLog': 'Runtime Log',
   'apps.native.phpIni': 'Main Config (php.ini)',
   'apps.native.phpFpm': 'FPM Config (www.conf)',

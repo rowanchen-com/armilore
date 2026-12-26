@@ -39,6 +39,88 @@ pub struct NativeAppProfile {
     pub installed_versions: Vec<String>,
 }
 
+pub(crate) async fn runtime_logs(
+    state: &AppState,
+    install: i64,
+    file: bool,
+) -> Result<serde_json::Value> {
+    use anyhow::Context;
+    use tokio::io::AsyncReadExt;
+
+    let (package, name, deployment, version): (String, String, String, String) =
+        state.db.with_conn(|db| {
+            Ok(db.query_row(
+                "SELECT package,name,deployment,version FROM app_installs WHERE id=?1",
+                [install],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )?)
+        })?;
+    if file {
+        let spec = paths::native_spec(state, &package, &version, Some(install))?;
+        ensure!(
+            spec.is_some() || supports_deep_management(&package),
+            "no file log available"
+        );
+        paths::validate_version(&package, &version)?;
+        let (_, _, path) = paths::resolve_paths(state, &package, &version, spec.as_ref());
+        let text = paths::read_tail(&path, 256 * 1024)
+            .with_context(|| format!("{}: cannot read log", path.display()))?;
+        return Ok(serde_json::json!({"source":paths::clean_path(&path),"text":text}));
+    }
+    if deployment == "container" {
+        let project = format!("armilore-{name}");
+        let text = crate::docker::app_logs(&project).await?;
+        return Ok(serde_json::json!({"text":text,"source":project}));
+    }
+
+    let units = state
+        .catalog
+        .service_units(&package, install, &deployment, &version)?;
+    ensure!(
+        !units.is_empty() && units.len() <= 32,
+        "no service unit for this instance"
+    );
+    let mut cmd = tokio::process::Command::new("journalctl");
+    cmd.args(["--quiet", "--no-pager", "--output=short-iso", "--lines=250"]);
+    for unit in &units {
+        ensure!(
+            unit.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_@.".contains(&b))
+                && !unit.is_empty(),
+            "invalid service unit"
+        );
+        let name = unit.strip_suffix(".service").unwrap_or(unit);
+        cmd.arg(format!("--unit={name}.service"));
+    }
+    let bytes = tokio::time::timeout(std::time::Duration::from_secs(8), async {
+        let mut child = cmd
+            .kill_on_drop(true)
+            .stdout(std::process::Stdio::piped())
+            .spawn()?;
+        let mut bytes = Vec::new();
+        const LIMIT: u64 = 512 * 1024;
+        child
+            .stdout
+            .take()
+            .context("missing journal output")?
+            .take(LIMIT)
+            .read_to_end(&mut bytes)
+            .await?;
+        if bytes.len() == LIMIT as usize {
+            bytes.extend_from_slice(b"\n[truncated]");
+        } else {
+            ensure!(
+                child.wait().await?.success(),
+                "cannot read the system journal"
+            );
+        }
+        Ok::<_, anyhow::Error>(bytes)
+    })
+    .await
+    .context("journal read timed out")??;
+    Ok(serde_json::json!({"source":units.join(", "), "text":String::from_utf8_lossy(&bytes)}))
+}
+
 pub async fn load_profile(
     state: &AppState,
     install_id: Option<i64>,
@@ -76,7 +158,7 @@ pub async fn load_profile(
         .and_then(|p| fs::read_to_string(p).ok())
         .unwrap_or_default();
     let error_log = if state.full_host_access {
-        paths::read_tail(&log_path, 32 * 1024)
+        paths::read_tail(&log_path, 32 * 1024).unwrap_or_default()
     } else {
         String::new()
     };

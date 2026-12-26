@@ -1,4 +1,6 @@
 export default {
+  'common.home': 'Trang chủ',
+  'common.openSource': 'Mã nguồn',
   'brand.subtitle': 'Đăng nhập bảng điều khiển',
   'common.search': 'Tìm trang, thao tác hoặc ứng dụng…',
   'common.refresh': 'Làm mới',

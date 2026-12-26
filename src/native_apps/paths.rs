@@ -259,26 +259,15 @@ pub(crate) fn configuration_files(
     Ok(std::iter::once(primary).chain(secondary).collect())
 }
 
-pub(super) fn read_tail(path: &Path, max_bytes: usize) -> String {
+pub(super) fn read_tail(path: &Path, max_bytes: usize) -> Result<String> {
     use std::io::{Read, Seek, SeekFrom};
-    let Ok(mut file) = fs::File::open(path) else {
-        return String::new();
-    };
-    let Ok(meta) = file.metadata() else {
-        return String::new();
-    };
-    if !meta.is_file()
-        || file
-            .seek(SeekFrom::Start(meta.len().saturating_sub(max_bytes as u64)))
-            .is_err()
-    {
-        return String::new();
-    }
+    ensure!(path.symlink_metadata()?.is_file(), "not a regular log file");
+    let mut file = fs::File::open(path)?;
+    let size = file.metadata()?.len();
+    file.seek(SeekFrom::Start(size.saturating_sub(max_bytes as u64)))?;
     let mut data = Vec::new();
-    if file.take(max_bytes as u64).read_to_end(&mut data).is_err() {
-        return String::new();
-    }
-    String::from_utf8_lossy(&data).into_owned()
+    file.take(max_bytes as u64).read_to_end(&mut data)?;
+    Ok(String::from_utf8_lossy(&data).into_owned())
 }
 
 pub(super) fn clean_path(path: &Path) -> String {

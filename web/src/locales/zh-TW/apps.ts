@@ -2,8 +2,13 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
-  'apps.deploy.prebuilt': '預編譯套件',
-  'apps.deploy.source': '本機編譯',
+  'apps.extraPhp': '額外安裝的擴充套件（選填）',
+  'apps.addSupport': '啟用額外功能',
+  'apps.trySource': '找不到合適的套件時，自動改用原始碼編譯',
+  'apps.quickHelp': '下載現成的安裝套件，需符合系統和版本。',
+  'apps.compileHelp': '在這台伺服器上編譯，耗時較長。',
+  'apps.deploy.prebuilt': '快速安裝',
+  'apps.deploy.source': '原始碼編譯',
   'apps.all': '全部應用',
   'apps.installed': '已安裝',
   'apps.nativeTab': '原生與執行環境',
@@ -185,7 +190,8 @@ export default {
   'apps.native.extNotInstalled': '未安裝',
   'apps.native.extInstall': '安裝擴充',
   'apps.native.extRemove': '移除',
-  'apps.native.errorLog': '錯誤 / 慢查詢日誌',
+  'apps.native.fileLog': '應用程式日誌檔',
+  'apps.composeNameHint': '以小寫字母或數字開頭，可用小寫字母、數字、連字號和底線。',
   'apps.native.runtimeLog': '服務執行日誌',
   'apps.native.phpIni': '主設定 (php.ini)',
   'apps.native.phpFpm': 'FPM 設定 (www.conf)',

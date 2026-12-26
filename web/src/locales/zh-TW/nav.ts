@@ -12,7 +12,7 @@ export default {
   'nav.websites': '網站管理',
   'nav.runtimes': '執行環境',
   'nav.databases': '資料庫',
-  'nav.containers': '容器管理',
+  'nav.containers': '容器',
   'nav.files': '檔案管理',
   'nav.terminal': '終端機',
   'nav.schedules': '排程任務',

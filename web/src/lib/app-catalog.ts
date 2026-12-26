@@ -4,6 +4,7 @@
  * Shapes mirror `src/catalog.rs`, `src/native_apps.rs`, and `src/http/handlers/apps.rs`.
  */
 import { api } from '@/lib/api';
+import type { Translate } from '@/lib/i18n';
 
 export type LocalizedText = Record<string, string>;
 
@@ -115,6 +116,7 @@ export interface AppPackage {
 
 export interface InstalledAppInstance {
   build_method?: 'source' | 'prebuilt' | null;
+  build_profile?: 'standard' | 'extended' | null;
   capabilities?: string[];
   adopted?: boolean;
   service_unit?: string;
@@ -145,6 +147,24 @@ export interface InstalledAppInstance {
   last_probed_at?: number;
   mounts: AppMount[];
   actions: AppAction[];
+}
+
+export function installationLabel(
+  app: Pick<InstalledAppInstance, 'deployment' | 'build_method'>,
+  t: Translate,
+): string {
+  if (app.build_method === 'source') return t('apps.deploy.source');
+  if (app.build_method === 'prebuilt') return t('apps.deploy.prebuilt');
+  switch (app.deployment) {
+    case 'standalone':
+      return t('apps.deploy.standalone');
+    case 'container':
+      return t('apps.deploy.container');
+    case 'system':
+      return t('apps.deploy.system');
+    default:
+      return app.deployment;
+  }
 }
 
 /** An installed instance keeps its own deployment and form schema when the catalog is unavailable. */

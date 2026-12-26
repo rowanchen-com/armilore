@@ -33,6 +33,7 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, apiUrl, errorMessage } from '@/lib/api';
 import {
+  installationLabel,
   isContainerApp,
   isMultiInstallApp,
   pickLocalized,
@@ -53,12 +54,6 @@ const GROUP_LABEL_KEYS: Record<string, MessageKey> = {
   runtime: 'apps.group.runtime',
   system: 'apps.group.system',
   web: 'apps.group.web',
-};
-
-const DEPLOY_KEYS: Record<string, MessageKey> = {
-  standalone: 'apps.deploy.standalone',
-  system: 'apps.deploy.system',
-  container: 'apps.deploy.container',
 };
 
 const DEFAULT_STORE_SETTINGS: StoreSettings = {
@@ -595,9 +590,7 @@ export function AppsPage() {
               const groupLabel = GROUP_LABEL_KEYS[app.group]
                 ? t(GROUP_LABEL_KEYS[app.group])
                 : app.group;
-              const deployLabel = DEPLOY_KEYS[app.deployment]
-                ? t(DEPLOY_KEYS[app.deployment])
-                : app.deployment;
+              const deployLabel = installationLabel(app, t);
 
               return (
                 <Card

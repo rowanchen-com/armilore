@@ -19,11 +19,13 @@ function StatusRing({
   subtext,
   color,
   details,
+  ranking,
 }: {
   label: string;
   percent: number;
   subtext: string;
   color: string;
+  ranking?: { label: string; rows: { pid: number; name: string; value: string }[] };
   details?: [string, string][];
 }) {
   const clamped = Math.max(0, Math.min(100, percent));
@@ -32,9 +34,12 @@ function StatusRing({
   const offset = c * (1 - clamped / 100);
 
   const ring = (
-    <div className="flex flex-col items-center gap-2 rounded-md p-1.5 transition-colors hover:bg-muted/70">
+    <div
+      tabIndex={0}
+      className="flex flex-col items-center gap-2 rounded-md p-1.5 transition-colors hover:bg-muted/70"
+    >
       <div className="text-center text-xs font-medium text-subtle-foreground">{label}</div>
-      <div className="relative size-gauge">
+      <div className="relative size-[clamp(var(--gauge-size),11dvh,11rem)]">
         <svg viewBox="0 0 100 100" className="size-full -rotate-90">
           <circle cx="50" cy="50" r={r} fill="none" strokeWidth="6.5" className="stroke-border" />
           <circle
@@ -82,6 +87,18 @@ function StatusRing({
             </div>
           ))}
         </dl>
+        {ranking && ranking.rows.length > 0 && (
+          <div className="mt-3 space-y-1.5 border-t pt-2 text-xs">
+            <strong>{ranking.label}</strong>
+            {ranking.rows.map(({ pid, name, value }) => (
+              <div className="grid grid-cols-[4rem_1fr_auto] gap-2 tabular-nums" key={pid}>
+                <span className="text-muted-foreground">{pid}</span>
+                <span className="truncate">{name}</span>
+                <span>{value}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </TooltipContent>
     </Tooltip>
   );
@@ -144,6 +161,12 @@ export function HostStatusCard({
           <StatusRing
             label={t('dash.cpu')}
             percent={cpuPct}
+            ranking={{
+              label: t('mon.topCpu'),
+              rows: (snap?.top_cpu ?? [])
+                .slice(0, 5)
+                .map((p) => ({ ...p, value: formatPercent(p.cpu) })),
+            }}
             subtext={`${snap?.cpu.cores ?? 0} ${t('dash.cores')}`}
             color={dark ? CPU_COLOR_DARK : CPU_COLOR_LIGHT}
             details={
@@ -159,6 +182,12 @@ export function HostStatusCard({
           <StatusRing
             label={t('dash.memory')}
             percent={memPct}
+            ranking={{
+              label: t('mon.topMemory'),
+              rows: (snap?.top_memory ?? [])
+                .slice(0, 5)
+                .map((p) => ({ ...p, value: formatBytes(p.rss) })),
+            }}
             subtext={
               snap
                 ? `${formatBytes(snap.memory.used, 2)} / ${formatBytes(snap.memory.total, 2)}`

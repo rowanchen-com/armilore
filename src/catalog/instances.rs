@@ -140,6 +140,10 @@ impl CatalogService {
                 .get("build")
                 .filter(|v| matches!(v.as_str(), "source" | "prebuilt"))
                 .cloned();
+            let build_profile = saved_params
+                .get("profile")
+                .filter(|v| matches!(v.as_str(), "standard" | "extended"))
+                .cloned();
             let port = saved_params.get("port").cloned().unwrap_or_default();
             let running_task_id = running_tasks.get(&(pkg_id.clone(), name.clone())).copied();
             let service_status = probe::visible_status(&status, last_probed_at);
@@ -266,6 +270,7 @@ impl CatalogService {
 
                 list.push(InstalledAppInstance {
                     build_method,
+                    build_profile,
                     capabilities: raw.capabilities.clone(),
                     adopted: adoptions.contains_key(&install_id),
                     service_unit: adoptions.get(&install_id).cloned().unwrap_or_default(),
@@ -362,6 +367,7 @@ impl CatalogService {
 
                 list.push(InstalledAppInstance {
                     build_method,
+                    build_profile,
                     capabilities: archive
                         .map(|m| m.raw.capabilities.clone())
                         .unwrap_or_default(),

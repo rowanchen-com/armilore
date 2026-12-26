@@ -2,6 +2,20 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/settings';
 
 export default {
+  'set.releaseNotes': 'Release notes',
+  'set.checkedAt': 'Last checked',
+  'set.publishedAt': 'Published',
+  'set.releaseFiles': 'Release files',
+  'set.checkHelp':
+    'Check GitHub for the latest stable release. Nothing is installed automatically.',
+  'set.localHelp': 'Local builds are not connected to the stable channel.',
+  'set.localBuild': 'Local build',
+  'set.stable': 'Stable',
+  'set.releasePage': 'All releases',
+  'set.environment': 'Environment',
+  'set.commit': 'Source revision',
+  'set.builtAt': 'Built',
+  'set.buildId': 'Build',
   'set.brandSaved': 'Branding saved',
   'set.logoInvalid': 'Select a valid image',
   'set.logoDefault': 'Reset logo',

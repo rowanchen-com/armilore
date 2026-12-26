@@ -72,8 +72,8 @@ export function WorkbenchExtensionsTab({
             )}
             {extensions.map((ext) => (
               <TableRow key={ext.slug}>
-                <TableCell className="font-mono text-xs font-medium">{ext.name}</TableCell>
-                <TableCell className="text-xs text-muted-foreground">
+                <TableCell className="font-mono text-sm font-medium">{ext.name}</TableCell>
+                <TableCell className="text-sm text-muted-foreground">
                   {ext.description ||
                     (ext.core ? t('apps.native.extCore') : t('sysx.externalModule'))}
                 </TableCell>
@@ -88,14 +88,14 @@ export function WorkbenchExtensionsTab({
                 </TableCell>
                 <TableCell className="text-right">
                   {ext.core || !ext.manageable ? (
-                    <span className="text-2xs text-muted-foreground">
+                    <span className="text-sm text-muted-foreground">
                       {ext.core ? '—' : t('sysx.externalModule')}
                     </span>
                   ) : ext.installed ? (
                     <Button
                       type="button"
                       variant="ghost"
-                      size="xs"
+                      size="default"
                       disabled={!isAdmin || busy || extBusySlug !== null || !canRemove}
                       className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                       onClick={() => onToggle(ext.slug, false)}
@@ -107,7 +107,7 @@ export function WorkbenchExtensionsTab({
                     <Button
                       type="button"
                       variant="outline"
-                      size="xs"
+                      size="default"
                       disabled={!isAdmin || busy || extBusySlug !== null || !canInstall}
                       onClick={() => onToggle(ext.slug, true)}
                     >

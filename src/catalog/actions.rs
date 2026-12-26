@@ -87,15 +87,11 @@ pub fn prepare_container_advanced(
         if cfg.allow_port { "1" } else { "0" }.into(),
     );
     let ip = cfg.specify_ip.trim();
-    if !ip.is_empty() {
-        ensure!(
-            ip.len() <= 64
-                && ip
-                    .chars()
-                    .all(|c| c.is_ascii_hexdigit() || c == '.' || c == ':'),
-            "invalid specify_ip"
-        );
-        extra.insert("ARMILORE_SPECIFY_IP".into(), ip.to_string());
+    if cfg.allow_port && !ip.is_empty() {
+        let address = ip
+            .parse::<std::net::IpAddr>()
+            .map_err(|_| anyhow::anyhow!("invalid listen IP address"))?;
+        extra.insert("ARMILORE_SPECIFY_IP".into(), address.to_string());
     }
     Ok(extra)
 }

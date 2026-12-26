@@ -16,6 +16,7 @@ import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/hooks/use-i18n';
 import { apiUrl } from '@/lib/api';
 import {
+  installationLabel,
   pickLocalized,
   resolveMountPath,
   type AppAction,
@@ -25,7 +26,6 @@ import {
 } from '@/lib/app-catalog';
 import { formatTimestamp } from '@/lib/format';
 import { InstanceUsage } from './instance-usage';
-import { DEPLOY_KEYS } from './tune-schemas';
 
 interface WorkbenchStatusTabProps {
   instance: InstalledAppInstance;
@@ -87,18 +87,14 @@ export function WorkbenchStatusTab({
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-foreground">{instance.app_name}</span>
             {instance.deployment && (
-              <Badge variant="secondary">
-                {DEPLOY_KEYS[instance.deployment]
-                  ? t(DEPLOY_KEYS[instance.deployment])
-                  : instance.deployment}
-              </Badge>
+              <Badge variant="secondary">{installationLabel(instance, t)}</Badge>
             )}
           </div>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             {pickLocalized(instance.description, locale, appId)}
           </p>
           {instance.installed_at > 0 && (
-            <div className="font-mono text-2xs text-muted-foreground tabular-nums">
+            <div className="font-mono text-sm text-muted-foreground tabular-nums">
               {t('apps.installedAt')}: {formatTimestamp(instance.installed_at)}
             </div>
           )}
@@ -108,7 +104,7 @@ export function WorkbenchStatusTab({
       {/* Service Control Bar */}
       {serviceActions.length > 0 && (
         <div className="space-y-2">
-          <div className="text-xs font-medium text-muted-foreground">
+          <div className="text-sm font-medium text-muted-foreground">
             {t('apps.serviceControl')}
           </div>
           <div className="flex flex-wrap gap-2">
@@ -116,7 +112,7 @@ export function WorkbenchStatusTab({
               <Button
                 key={act.id}
                 variant="outline"
-                size="sm"
+                size="default"
                 disabled={!isAdmin || busy}
                 onClick={() => onActionClick(act)}
               >
@@ -138,7 +134,7 @@ export function WorkbenchStatusTab({
         profile &&
         profile.load.length > 0 && (
           <div className="space-y-2">
-            <div className="text-xs font-medium text-muted-foreground">
+            <div className="text-sm font-medium text-muted-foreground">
               {t('apps.native.loadStatus')}
             </div>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -147,7 +143,7 @@ export function WorkbenchStatusTab({
                   key={m.name}
                   className="rounded-[8px] border border-border bg-card px-3.5 py-2.5"
                 >
-                  <div className="truncate text-2xs text-muted-foreground">
+                  <div className="truncate text-sm text-muted-foreground">
                     {m.name === 'Processes' ? t('apps.native.processCount') : m.name}
                   </div>
                   <div className="mt-1 font-mono text-sm font-semibold text-foreground tabular-nums">
@@ -168,7 +164,7 @@ export function WorkbenchStatusTab({
             navigate('/databases?instance=' + instance.install_id);
           }}
         >
-          {t('nav.databases')} · {instance.app_name}
+          {t('nav.databases')} / {instance.app_name}
         </Button>
       )}
 
@@ -190,21 +186,21 @@ export function WorkbenchStatusTab({
       {/* Clickable Mounts */}
       {instance.mounts.length > 0 && (
         <div className="space-y-2">
-          <div className="text-xs font-medium text-muted-foreground">{t('apps.mounts')}</div>
+          <div className="text-sm font-medium text-muted-foreground">{t('apps.mounts')}</div>
           <div className="divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-card">
             {instance.mounts.map((m) => {
               const resolved = resolveMountPath(m.host, hostLimits?.root_dir);
               return (
                 <div
                   key={m.host}
-                  className="flex min-w-0 items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
+                  className="flex min-w-0 items-center justify-between gap-3 px-3.5 py-2.5 text-sm"
                 >
                   <div className="min-w-0 flex-1">
                     <div title={resolved} className="truncate font-mono text-foreground">
                       {resolved}
                     </div>
                     {m.description && (
-                      <div className="mt-0.5 truncate text-2xs text-muted-foreground">
+                      <div className="mt-0.5 truncate text-sm text-muted-foreground">
                         {pickLocalized(m.description, locale, '')}
                       </div>
                     )}
@@ -212,7 +208,7 @@ export function WorkbenchStatusTab({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="xs"
+                    size="default"
                     className="shrink-0"
                     onClick={() => {
                       onClose();

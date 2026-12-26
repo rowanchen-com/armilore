@@ -128,6 +128,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/apps/{id}/install", post(apps::install_app))
         .route("/apps/{id}/operate", post(apps::operate_app))
+        .route(
+            "/apps/installed/{install_id}/logs",
+            get(apps::instance_logs),
+        )
         .route("/apps/{id}/native/usage", get(apps::get_native_usage))
         .route("/apps/{id}/native/profile", get(apps::get_native_profile))
         .route("/apps/{id}/native/config", put(apps::save_native_config))
@@ -218,7 +222,12 @@ pub fn router(state: AppState) -> Router {
             get(containers_exec::container_exec_ws),
         )
         .route("/containers", get(containers::list_containers))
+        .route(
+            "/containers/registries",
+            get(containers::registries).post(containers::registry_auth),
+        )
         .route("/containers/overview", get(containers::overview))
+        .route("/containers/disk-usage", get(containers::disk_usage))
         .route("/containers/templates", get(containers::templates))
         .route(
             "/containers/daemon",

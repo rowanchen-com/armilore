@@ -14,7 +14,8 @@ mod store;
 
 pub use install::{InstallAppRequest, install_app, update_app_config, update_installed_config};
 pub use native::{
-    clear_native_log, get_native_profile, get_native_usage, save_native_config, save_native_tune,
+    clear_native_log, get_native_profile, get_native_usage, instance_logs, save_native_config,
+    save_native_tune,
 };
 pub(super) use operate::enqueue_instance;
 pub use operate::{OperateAppRequest, delete_check, operate_app, operate_installed};

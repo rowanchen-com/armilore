@@ -61,7 +61,7 @@ export function QuickAppsCard({
               <p className="text-sm text-muted-foreground">{t('dash.quickAppsEmpty')}</p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-2.5">
               {visibleApps.map((app) => {
                 const showSlug = Boolean(
                   app.instance_name &&

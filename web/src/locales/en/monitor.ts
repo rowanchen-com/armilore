@@ -2,6 +2,8 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/monitor';
 
 export default {
+  'mon.disk': 'Disk',
+  'mon.range': 'Enter a percentage from 10 to 99.',
   'mon.readOnly': 'Threshold rules are read-only. Only administrators can change them.',
   'mon.cpuCores': 'CPU ({count} Cores)',
   'mon.topCpu': 'Top CPU',

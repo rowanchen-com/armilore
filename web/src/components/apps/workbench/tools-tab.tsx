@@ -52,7 +52,7 @@ export function WorkbenchToolsTab({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="default"
               disabled={busy}
               onClick={onClearSelection}
             >
@@ -98,7 +98,7 @@ export function WorkbenchToolsTab({
               disabled={!isAdmin || busy}
               onClick={() => onActionClick(act)}
               className={cn(
-                'flex cursor-pointer items-center justify-between rounded-[8px] border border-border bg-card px-3.5 py-2.5 text-left text-xs font-medium text-foreground transition-colors hover:border-primary/45 hover:bg-muted/40 disabled:pointer-events-none disabled:opacity-50',
+                'flex cursor-pointer items-center justify-between rounded-[8px] border border-border bg-card px-3.5 py-2.5 text-left text-sm font-medium text-foreground transition-colors hover:border-primary/45 hover:bg-muted/40 disabled:pointer-events-none disabled:opacity-50',
                 act.destructive && 'text-destructive hover:border-destructive/45',
               )}
             >
@@ -114,11 +114,11 @@ export function WorkbenchToolsTab({
       )}
       {inlineOutput && (
         <div className="space-y-1.5 pt-2">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
+          <div className="flex items-center justify-between text-sm text-muted-foreground">
             <span>{t('apps.output')}</span>
             <CopyButton text={inlineOutput} variant="ghost" size="icon-xs" />
           </div>
-          <pre className="max-h-[260px] overflow-auto rounded-[8px] border border-border bg-muted p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-foreground">
+          <pre className="max-h-[260px] overflow-auto rounded-[8px] border border-border bg-muted p-3 font-mono text-sm leading-relaxed whitespace-pre-wrap text-foreground">
             {inlineOutput}
           </pre>
         </div>

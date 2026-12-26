@@ -1,4 +1,9 @@
 export default {
+  'fw.policyDisable':
+    '仅撤销面板追加的默认拦截规则。未单独限制的端口可能对外开放。90 秒内未确认将自动恢复。',
+  'fw.policyEnable':
+    '将拦截未放行的新入站 TCP 和 UDP 连接。面板端口、检测到的 SSH 端口、TCP 22/80/443、UDP 443 和 DHCP 不受新增规则限制。请先放行其他业务端口，核对 SSH 连接后在 90 秒内确认，否则自动回退。',
+  'fw.initialize': '初始化并开启',
   'backups.scope': '面板数据库快照',
   'backups.scopeHint': '只包含面板 SQLite 数据。网站文件、数据库内容和 Docker 卷需要单独备份。',
   'backups.business': '管理业务数据库备份',
@@ -103,7 +108,7 @@ export default {
   'fw.revert': '立即恢复',
   'fw.reverted': '已恢复防火墙原开关状态',
   'fw.iptablesHint':
-    '仅管理带 Armilore 标记的 INPUT 规则。更改立即生效，重启后由系统的持久化配置决定是否保留。',
+    '开关只控制面板的默认入站策略。已有规则独立生效，重启后是否保留取决于系统配置。',
   'fw.nftHint': '检测到独立 nftables 规则，当前仅展示诊断信息。',
   'fw.restore': '重新应用',
   'fw.restoreTitle': '重新应用端口 {port} 的规则？',

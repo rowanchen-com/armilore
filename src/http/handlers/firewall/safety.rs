@@ -1,6 +1,6 @@
 //! A switch must be confirmed over a second request. The deadline belongs to the
 //! server so closing the tab or losing the first HTTP response cannot disarm it.
-use super::{Host, ToggleFirewallRequest, apply_host_toggle, host_enabled};
+use super::{Host, ToggleFirewallRequest, apply_host_toggle, host_enabled, policy::Policy};
 use crate::http::error::{ApiError, ApiResult, ok_value};
 use crate::http::extract::{AdminUser, client_ip};
 use crate::state::AppState;
@@ -19,6 +19,8 @@ struct Pending {
     id: String,
     backend: String,
     previous: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    policy: Option<Policy>,
     deadline: i64,
     #[serde(default)]
     retrying: bool,
@@ -40,7 +42,9 @@ fn read(state: &AppState) -> Result<Option<Pending>> {
     };
     let record: Pending = serde_json::from_str(&raw)?;
     ensure!(
-        matches!(record.backend.as_str(), "ufw" | "firewalld") && record.deadline > 0,
+        matches!(record.backend.as_str(), "ufw" | "firewalld" | "iptables")
+            && (record.backend == "iptables") == record.policy.is_some()
+            && record.deadline > 0,
         "invalid pending firewall switch"
     );
     Ok(Some(record))
@@ -67,7 +71,9 @@ pub(super) fn ensure_idle(state: &AppState) -> Result<()> {
 }
 
 async fn undo(state: &AppState, record: &Pending) -> Result<()> {
-    if host_enabled(&record.backend).await? != record.previous {
+    if let Some(policy) = &record.policy {
+        policy.apply(record.previous).await?;
+    } else if host_enabled(&record.backend).await? != record.previous {
         if record.previous {
             let host = Host::detect().await;
             ensure!(
@@ -142,20 +148,35 @@ pub(super) async fn begin(state: &AppState, req: &ToggleFirewallRequest) -> Resu
         host.toggle && host.manager == req.backend,
         "firewall manager changed; refresh before switching"
     );
+    let previous = host.switch_enabled();
     ensure!(
-        host.enabled != req.enabled && host_enabled(host.manager).await? == host.enabled,
+        previous != req.enabled,
         "firewall state changed; refresh before switching"
     );
+    let policy = if host.manager == "iptables" {
+        Some(Policy::prepare(state, &host).await?)
+    } else {
+        ensure!(
+            host_enabled(host.manager).await? == previous,
+            "firewall state changed; refresh before switching"
+        );
+        None
+    };
     let record = Pending {
         id: uuid::Uuid::new_v4().to_string(),
         backend: req.backend.clone(),
-        previous: host.enabled,
+        previous,
+        policy,
         deadline: Timestamp::now().as_second() + WINDOW,
         retrying: false,
     };
     save(state, &record)?;
     watch(state.clone(), &record);
-    if let Err(e) = apply_host_toggle(req.enabled, host.manager).await {
+    let result = match &record.policy {
+        Some(policy) => policy.apply(req.enabled).await,
+        None => apply_host_toggle(req.enabled, host.manager).await,
+    };
+    if let Err(e) = result {
         if let Err(rb) = undo(state, &record).await {
             bail!("{e}; restore pending: {rb}");
         }
@@ -205,10 +226,14 @@ pub async fn decide(
             if !req.keep {
                 return undo(&state, &record).await;
             }
-            ensure!(
-                host_enabled(&record.backend).await? != record.previous,
-                "firewall state changed; cannot confirm"
-            );
+            if let Some(policy) = &record.policy {
+                policy.verify(!record.previous).await?;
+            } else {
+                ensure!(
+                    host_enabled(&record.backend).await? != record.previous,
+                    "firewall state changed; cannot confirm"
+                );
+            }
             ensure!(
                 !record.retrying && Timestamp::now().as_second() < record.deadline,
                 "firewall confirmation expired"
@@ -273,6 +298,7 @@ mod tests {
             id: "switch-1".into(),
             backend: "ufw".into(),
             previous: false,
+            policy: None,
             deadline: Timestamp::now().as_second() + WINDOW,
             retrying: false,
         };

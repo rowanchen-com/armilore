@@ -9,10 +9,10 @@ export type FormAction =
   | 'rename'
   | 'network.connect'
   | 'network.disconnect';
-export type Editor = { action: FormAction; target?: string; value?: string };
+export type Editor = { action: FormAction; target?: string; value?: string; yaml?: string };
 export type Operation = { action: string; target: string; [key: string]: unknown };
 export type Detail = {
-  kind: 'logs' | 'compose_logs' | 'inspect' | 'stats' | 'volume' | 'network';
+  kind: 'image' | 'logs' | 'compose_logs' | 'inspect' | 'stats' | 'volume' | 'network';
   target: string;
   name: string;
 };

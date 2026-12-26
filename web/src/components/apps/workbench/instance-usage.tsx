@@ -62,15 +62,20 @@ export function InstanceUsage({ instance }: { instance: InstalledAppInstance }) 
     };
   }, [id, pkg]);
   const latest = samples.at(-1);
-  const labels = { cpu: 'CPU', rss: 'Σ RSS', read: t('sysx.ioRead'), write: t('sysx.ioWrite') };
+  const labels = {
+    cpu: 'CPU',
+    rss: t('dash.memory'),
+    read: t('sysx.ioRead'),
+    write: t('sysx.ioWrite'),
+  };
   return (
-    <section className="space-y-2 text-xs">
+    <section className="space-y-2 text-sm">
       <div className="flex flex-wrap justify-between gap-2 text-muted-foreground">
         <span>{t('sysx.usage')}</span>
-        <span className="break-all font-mono">{latest?.units.join(' · ')}</span>
+        <span className="break-all font-mono">{latest?.units.join(' / ')}</span>
       </div>
       {failure ? (
-        <p role="status" className="text-xs text-muted-foreground">
+        <p role="status" className="text-sm text-muted-foreground">
           {failure}
         </p>
       ) : !latest ? (
@@ -83,7 +88,7 @@ export function InstanceUsage({ instance }: { instance: InstalledAppInstance }) 
               const max = Math.max(1, ...values.map((v) => v ?? 0));
               return (
                 <div key={key} className="min-w-0 rounded-lg border bg-card px-3 py-2">
-                  <div className="text-2xs text-muted-foreground">{labels[key]}</div>
+                  <div className="text-sm text-muted-foreground">{labels[key]}</div>
                   <div className="mt-1 font-mono text-sm font-semibold tabular-nums">
                     {display(key, latest[key])}
                   </div>
@@ -116,10 +121,10 @@ export function InstanceUsage({ instance }: { instance: InstalledAppInstance }) 
           </div>
           <details>
             <summary className="cursor-pointer text-muted-foreground">
-              {t('apps.native.processCount')} · {latest.processes.length}
+              {t('apps.native.processCount')} / {latest.processes.length}
             </summary>
             <div className="max-h-56 overflow-auto">
-              <table className="mt-2 w-full whitespace-nowrap text-right text-2xs tabular-nums">
+              <table className="mt-2 w-full whitespace-nowrap text-right text-sm tabular-nums">
                 <thead>
                   <tr>
                     <th className="text-left">PID</th>

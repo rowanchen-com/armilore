@@ -42,7 +42,7 @@ export function WorkbenchConfigTab({
   return (
     <div className="space-y-3.5">
       <Alert variant="warning">
-        <AlertDescription className="text-xs">
+        <AlertDescription className="text-sm">
           {appId === 'nginx' ? t('apps.native.configWarningNginx') : t('apps.native.configWarning')}
         </AlertDescription>
       </Alert>
@@ -59,7 +59,7 @@ export function WorkbenchConfigTab({
             </TabsList>
           </Tabs>
         ) : (
-          <span className="truncate font-mono text-xs text-muted-foreground">
+          <span className="truncate font-mono text-sm text-muted-foreground">
             {profile?.config_path}
           </span>
         )}
@@ -68,7 +68,7 @@ export function WorkbenchConfigTab({
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            size="default"
             disabled={savingConfig}
             onClick={onReload}
           >
@@ -77,7 +77,7 @@ export function WorkbenchConfigTab({
           </Button>
           <Button
             type="button"
-            size="sm"
+            size="default"
             disabled={!isAdmin || !profile?.editable || savingConfig}
             onClick={onSave}
           >
@@ -93,7 +93,7 @@ export function WorkbenchConfigTab({
         rows={20}
         spellCheck={false}
         onChange={(e) => onChangeContent(e.target.value)}
-        className="font-mono text-xs leading-relaxed"
+        className="font-mono text-sm leading-relaxed"
       />
     </div>
   );

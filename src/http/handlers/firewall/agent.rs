@@ -61,7 +61,7 @@ pub(crate) async fn status(layout: &Layout) -> Result<Value> {
     let mut rules = read(&ledger_path(layout)?)?;
     backend::refresh(&host, &mut rules).await;
     Ok(json!({
-        "backend":host.manager,"enabled":host.enabled,
+        "backend":host.manager,"enabled":host.switch_enabled(),
         "editable":cfg!(target_os="linux") && matches!(host.manager,"iptables"|"ufw"|"firewalld"),
         "managed_rules":rules
     }))

@@ -9,7 +9,10 @@ use tokio::{
 };
 
 mod compose;
+pub use compose::app_logs;
+pub(crate) use compose::project_name;
 pub mod daemon;
+pub mod registry;
 
 async fn drain(
     mut stream: impl AsyncRead + Unpin,
@@ -35,7 +38,16 @@ async fn run(args: &[&str], seconds: u64, limit: usize) -> Result<String> {
 }
 
 async fn run_input(args: &[&str], seconds: u64, limit: usize, env_file: &str) -> Result<String> {
-    let mut cmd = Command::new("docker");
+    execute_cli(Command::new("docker"), args, seconds, limit, env_file).await
+}
+
+async fn execute_cli(
+    mut cmd: Command,
+    args: &[&str],
+    seconds: u64,
+    limit: usize,
+    env_file: &str,
+) -> Result<String> {
     cmd.args(args)
         .kill_on_drop(true)
         .stdin(if env_file.is_empty() {
@@ -218,6 +230,16 @@ pub async fn list(kind: &str, base: &Path) -> Result<Vec<Value>> {
 }
 
 pub async fn detail(kind: &str, target: &str, base: &Path, tail: u16) -> Result<Value> {
+    if kind == "image" {
+        ensure!(image(target), "invalid image reference");
+        let mut list = rows(&run(&["image", "inspect", target], 20, 4 * 1024 * 1024).await?)?;
+        let item = list.pop().context("image not found")?;
+        return Ok(
+            json!({"ID":item["Id"],"Tags":item["RepoTags"],"Digests":item["RepoDigests"],
+           "Created":item["Created"],"Architecture":item["Architecture"],"OS":item["Os"],
+           "Size":item["Size"],"Ports":item["Config"]["ExposedPorts"],"Volumes":item["Config"]["Volumes"]}),
+        );
+    }
     ensure!(valid_name(target), "invalid resource name");
     if kind == "compose" {
         return compose::read(base, target).await;
@@ -272,6 +294,87 @@ struct PortMapping {
     public: bool,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VolumeMount {
+    volume: String,
+    mount: String,
+    #[serde(default)]
+    readonly: bool,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct NetworkOptions {
+    driver: String,
+    parent: String,
+    internal: bool,
+    ipv6: bool,
+    subnet: String,
+    gateway: String,
+    subnet6: String,
+    gateway6: String,
+}
+
+impl NetworkOptions {
+    fn create(&self, name: &str) -> Result<Vec<String>> {
+        use std::net::IpAddr;
+        let driver = match self.driver.as_str() {
+            "" => "bridge",
+            d @ ("bridge" | "overlay" | "macvlan" | "ipvlan") => d,
+            _ => bail!("unsupported network driver"),
+        };
+        let mut args = vec![
+            "network".into(),
+            "create".into(),
+            "--driver".into(),
+            driver.into(),
+        ];
+        if matches!(driver, "macvlan" | "ipvlan") {
+            ensure!(
+                valid_name(&self.parent) && self.parent.len() <= 15,
+                "invalid parent interface"
+            );
+            args.extend(["--opt".into(), format!("parent={}", self.parent)]);
+        }
+        if driver == "overlay" {
+            args.push("--attachable".into());
+        }
+        if self.internal {
+            args.push("--internal".into());
+        }
+        if self.ipv6 {
+            args.push("--ipv6".into());
+        }
+        for (subnet, gateway, v6) in [
+            (&self.subnet, &self.gateway, false),
+            (&self.subnet6, &self.gateway6, true),
+        ] {
+            if subnet.is_empty() && gateway.is_empty() {
+                continue;
+            }
+            ensure!(!v6 || self.ipv6, "enable IPv6 for IPv6 addressing");
+            let (network, prefix) = subnet
+                .split_once('/')
+                .context("subnet must be in CIDR notation")?;
+            let network = network.parse::<IpAddr>()?;
+            let bits = prefix.parse::<u8>()?;
+            ensure!(
+                network.is_ipv6() == v6 && bits <= if v6 { 128 } else { 32 },
+                "invalid subnet"
+            );
+            args.extend(["--subnet".into(), format!("{network}/{bits}")]);
+            if !gateway.is_empty() {
+                let address = gateway.parse::<IpAddr>()?;
+                ensure!(address.is_ipv6() == v6, "wrong gateway address family");
+                args.extend(["--gateway".into(), address.to_string()]);
+            }
+        }
+        args.push(name.to_owned());
+        Ok(args)
+    }
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Action {
@@ -279,6 +382,7 @@ pub struct Action {
     pub target: String,
     value: String,
     network: String,
+    network_options: NetworkOptions,
     restart: String,
     cpus: Option<f64>,
     memory: Option<u32>,
@@ -286,6 +390,8 @@ pub struct Action {
     environment: String,
     volume: String,
     mount: String,
+    mounts: Vec<VolumeMount>,
+    targets: Vec<String>,
     pub(crate) yaml: String,
     revision: String,
     confirm: String,
@@ -330,6 +436,24 @@ impl Action {
                 _ => vec!["network".into(), "prune".into(), "-f".into()],
             });
         }
+        if matches!(a, "batch.start" | "batch.stop" | "batch.restart") {
+            ensure!(
+                t == "containers" && self.confirm == a && (1..=100).contains(&self.targets.len()),
+                "invalid batch"
+            );
+            let mut ids = std::collections::HashSet::new();
+            ensure!(
+                self.targets.iter().all(|id| id.len() == 64
+                    && id.bytes().all(|b| b.is_ascii_hexdigit())
+                    && ids.insert(id)),
+                "invalid or duplicate container ID"
+            );
+            return Ok(Vec::new());
+        }
+        if a == "docker.setup" {
+            ensure!(t == "docker" && self.confirm == t, "confirm Docker setup");
+            return Ok(Vec::new());
+        }
         if a.starts_with("image.") {
             ensure!(image(t), "invalid image reference");
         } else {
@@ -346,6 +470,13 @@ impl Action {
                 &["rename", t, v]
             }
             "image.pull" => &["pull", t],
+            "image.push" => {
+                ensure!(
+                    self.confirm == t && t.contains('/') && !t.contains('@'),
+                    "confirm the destination image tag"
+                );
+                &["push", t]
+            }
             "image.tag" => {
                 ensure!(image(v), "invalid image tag");
                 &["tag", t, v]
@@ -353,7 +484,7 @@ impl Action {
             "image.remove" => &["image", "rm", t],
             "volume.create" => &["volume", "create", t],
             "volume.remove" => &["volume", "rm", t],
-            "network.create" => &["network", "create", "--driver", "bridge", t],
+            "network.create" => return self.network_options.create(t),
             "network.remove" => {
                 ensure!(!matches!(t, "bridge" | "none" | "host"), "built-in network");
                 &["network", "rm", t]
@@ -428,17 +559,29 @@ impl Action {
                     // Feed Docker directly, keeping values out of process arguments and disk.
                     args.extend(["--env-file".into(), "/dev/stdin".into()]);
                 }
+                let mut mounts = self
+                    .mounts
+                    .iter()
+                    .map(|m| (m.volume.as_str(), m.mount.as_str(), m.readonly))
+                    .collect::<Vec<_>>();
                 if !self.volume.is_empty() || !self.mount.is_empty() {
+                    mounts.push((&self.volume, &self.mount, false));
+                }
+                ensure!(mounts.len() <= 64, "too many volume mounts");
+                let mut destinations = std::collections::HashSet::new();
+                for (volume, mount, readonly) in mounts {
                     ensure!(
-                        valid_name(&self.volume)
-                            && self.mount.starts_with('/')
-                            && self.mount.len() > 1
-                            && self.mount[1..].split('/').all(valid_name),
-                        "invalid volume or absolute container path"
+                        valid_name(volume)
+                            && mount.starts_with('/')
+                            && mount.len() > 1
+                            && mount[1..].split('/').all(valid_name)
+                            && destinations.insert(mount),
+                        "invalid volume or duplicate mount destination"
                     );
+                    let mode = if readonly { ",readonly" } else { "" };
                     args.extend([
                         "--mount".into(),
-                        format!("type=volume,src={},dst={}", self.volume, self.mount),
+                        format!("type=volume,src={volume},dst={mount}{mode}"),
                     ]);
                 }
                 args.push(v.into());
@@ -455,6 +598,34 @@ impl Action {
     }
 
     pub async fn execute(&self, base: &Path, args: &[String]) -> Result<String> {
+        if let Some(op) = self.action.strip_prefix("batch.") {
+            let mut report = String::new();
+            let mut failed = false;
+            for id in &self.targets {
+                match run(&["container", op, id], 90, 4096).await {
+                    Ok(_) => report.push_str(&format!("{} OK\n", &id[..12])),
+                    Err(e) if e.is::<crate::task_recovery::Cancelled>() => return Err(e),
+                    Err(e) => {
+                        failed = true;
+                        report.push_str(&format!("{} {e}\n", &id[..12]));
+                    }
+                }
+            }
+            ensure!(!failed, "{report}");
+            return Ok(report);
+        }
+        if self.action == "docker.setup" {
+            // Run only the built-in installer branch. No downloaded scripts or caller-supplied shell arguments.
+            let script = include_str!("../install.sh").replace("\r\n", "\n");
+            return execute_cli(
+                Command::new("bash"),
+                &["-c", &script, "armilore", "--docker-only"],
+                1200,
+                128 * 1024,
+                "",
+            )
+            .await;
+        }
         if self.action.starts_with("compose.") {
             return compose::execute(base, self).await;
         }

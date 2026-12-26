@@ -1,4 +1,6 @@
 export default {
+  'common.home': 'Главная',
+  'common.openSource': 'Исходный код',
   'brand.subtitle': 'Войти в панель',
   'common.search': 'Поиск страниц, действий и приложений…',
   'common.refresh': 'Обновить',

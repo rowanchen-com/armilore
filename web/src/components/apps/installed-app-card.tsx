@@ -20,25 +20,23 @@ import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n } from '@/hooks/use-i18n';
 import { apiUrl } from '@/lib/api';
-import { isContainerApp, type HostLimits, type InstalledAppInstance } from '@/lib/app-catalog';
+import {
+  installationLabel,
+  isContainerApp,
+  type HostLimits,
+  type InstalledAppInstance,
+} from '@/lib/app-catalog';
 import { formatTimestamp } from '@/lib/format';
-import type { MessageKey } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
-const DEPLOY_KEYS: Record<string, MessageKey> = {
-  standalone: 'apps.deploy.standalone',
-  system: 'apps.deploy.system',
-  container: 'apps.deploy.container',
-};
-
 const PILL_BTN_BASE =
-  'inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-[13px] font-medium text-foreground transition-colors hover:border-border-strong hover:bg-muted/60 disabled:pointer-events-none disabled:border-border/60 disabled:bg-muted/70 disabled:text-muted-foreground/60';
+  'inline-flex h-control cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-border-strong hover:bg-muted/60 disabled:pointer-events-none disabled:border-border/60 disabled:bg-muted/70 disabled:text-muted-foreground/60';
 
 const PILL_BTN_PRIMARY =
-  'inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border-strong bg-card px-3.5 text-[13px] font-semibold text-foreground shadow-[0_1px_1px_rgba(16,18,24,0.04)] transition-colors hover:border-foreground/40 hover:bg-muted/70 disabled:pointer-events-none disabled:opacity-50 dark:shadow-none';
+  'inline-flex h-control cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border-strong bg-card px-3.5 text-sm font-semibold text-foreground shadow-[0_1px_1px_rgba(16,18,24,0.04)] transition-colors hover:border-foreground/40 hover:bg-muted/70 disabled:pointer-events-none disabled:opacity-50 dark:shadow-none';
 
 const PILL_BTN_DANGER =
-  'inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-[13px] font-medium text-foreground transition-colors hover:border-destructive/45 hover:text-destructive disabled:pointer-events-none disabled:opacity-50';
+  'inline-flex h-control cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-destructive/45 hover:text-destructive disabled:pointer-events-none disabled:opacity-50';
 
 interface InstalledAppCardProps {
   instance: InstalledAppInstance;
@@ -117,11 +115,7 @@ export function InstalledAppCard({
   const accessUrl =
     instance.web_ui ||
     (instance.port && hostLimits?.host_ip ? `http://${hostLimits.host_ip}:${instance.port}` : '');
-  const deployLabel = instance.build_method
-    ? t(instance.build_method === 'source' ? 'apps.deploy.source' : 'apps.deploy.prebuilt')
-    : DEPLOY_KEYS[instance.deployment]
-      ? t(DEPLOY_KEYS[instance.deployment])
-      : instance.deployment;
+  const deployLabel = installationLabel(instance, t);
   const showInstanceSlug = Boolean(
     instance.name &&
     instance.name !== instance.package &&
@@ -185,7 +179,7 @@ export function InstalledAppCard({
                   {instance.app_name}
                 </button>
                 {showInstanceSlug && (
-                  <span className="truncate rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-subtle-foreground">
+                  <span className="truncate rounded-md bg-muted px-2 py-0.5 text-sm text-subtle-foreground">
                     {instance.name}
                   </span>
                 )}
@@ -209,7 +203,7 @@ export function InstalledAppCard({
                   </Badge>
                 )}
                 {!instance.adopted && instance.catalog_missing && (
-                  <Badge variant="warning" className="text-[11px]">
+                  <Badge variant="warning" className="text-sm">
                     {t(
                       instance.runner_available === false
                         ? 'apps.status.offlineReadOnly'
@@ -307,18 +301,18 @@ export function InstalledAppCard({
         </div>
 
         {/* Info Pills Strip */}
-        <div className="flex flex-wrap items-center gap-2 text-[13px]">
-          <span className="inline-flex items-center rounded-md border border-border bg-muted/50 px-2.5 py-0.5 font-mono text-xs text-foreground tabular-nums">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="inline-flex items-center rounded-md border border-border bg-muted/50 px-2.5 py-0.5 text-sm text-foreground tabular-nums">
             {t('apps.version')}:{' '}
             {instance.version ? `v${instance.version}` : t('apps.unknownVersion')}
           </span>
           {deployLabel && (
-            <span className="inline-flex items-center rounded-md border border-border bg-muted/50 px-2.5 py-0.5 text-xs text-subtle-foreground">
+            <span className="inline-flex items-center rounded-md border border-border bg-muted/50 px-2.5 py-0.5 text-sm text-subtle-foreground">
               {deployLabel}
             </span>
           )}
           {instance.port && (
-            <span className="inline-flex items-center rounded-md border border-border bg-muted/50 px-2.5 py-0.5 font-mono text-xs text-foreground tabular-nums">
+            <span className="inline-flex items-center rounded-md border border-border bg-muted/50 px-2.5 py-0.5 text-sm text-foreground tabular-nums">
               {t('apps.port')}: {instance.port}
             </span>
           )}
@@ -327,14 +321,14 @@ export function InstalledAppCard({
               href={accessUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-md border border-border-strong bg-card px-2.5 py-0.5 text-xs font-medium text-foreground transition-colors hover:border-foreground/40 hover:bg-muted/60"
+              className="inline-flex items-center gap-1 rounded-md border border-border-strong bg-card px-2.5 py-0.5 text-sm font-medium text-foreground transition-colors hover:border-foreground/40 hover:bg-muted/60"
             >
               {t('apps.openWebUI')}
               <ExternalLink className="size-3" />
             </a>
           )}
           {instance.installed_at ? (
-            <span className="ml-auto font-mono text-xs text-muted-foreground tabular-nums">
+            <span className="ml-auto text-sm text-muted-foreground tabular-nums">
               {formatTimestamp(instance.installed_at)}
             </span>
           ) : null}

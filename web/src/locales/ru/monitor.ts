@@ -1,4 +1,6 @@
 export default {
+  'mon.disk': 'Диск',
+  'mon.range': 'Введите процент от 10 до 99.',
   'mon.readOnly': 'Только администраторы могут менять пороги.',
   'mon.cpuCores': 'CPU (ядер · {count})',
   'mon.topCpu': 'Больше всего CPU',

@@ -35,6 +35,7 @@ pub(super) struct Observation<'a> {
     pub verified: bool,
     pub tag: Option<&'a str>,
     pub build_method: Option<&'a str>,
+    pub build_profile: Option<&'a str>,
     pub bundle: Option<&'a str>,
 }
 
@@ -163,6 +164,9 @@ impl CatalogService {
                 if !container && let Some(method) = observed.build_method {
                     let mut fields: BTreeMap<String,String> = serde_json::from_str(&current.params_json)?;
                     fields.insert("build".into(),method.into());
+                    if let Some(profile @ ("standard" | "extended")) = observed.build_profile {
+                        fields.insert("profile".into(),profile.into());
+                    }
                     current.params_json=serde_json::to_string(&fields)?;
                 }
             }

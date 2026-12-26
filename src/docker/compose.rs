@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn project_name(name: &str) -> bool {
+pub(crate) fn project_name(name: &str) -> bool {
     valid_name(name)
         && name.len() <= 100
         && !name.contains('.')
@@ -77,14 +77,8 @@ pub(super) async fn read(base: &Path, name: &str) -> Result<Value> {
     Ok(json!({"text":text,"revision":sha256_hex(&text)}))
 }
 
-pub(super) async fn logs(base: &Path, name: &str, tail: u16) -> Result<Value> {
+async fn members(name: &str) -> Result<Vec<Value>> {
     ensure!(project_name(name), "invalid Compose project name");
-    let n = tail.clamp(1, 2000).to_string();
-    let list = projects(base).await?;
-    let entry = list
-        .iter()
-        .find(|v| v["Name"] == name)
-        .context("Compose project not found")?;
     let filter = format!("label=com.docker.compose.project={name}");
     let members = run(
         &[
@@ -94,16 +88,54 @@ pub(super) async fn logs(base: &Path, name: &str, tail: u16) -> Result<Value> {
             "--filter",
             &filter,
             "--format",
-            "{{json .}}",
+            r#"{"id":{{json .ID}},"name":{{json .Names}},"state":{{json .State}}}"#,
         ],
         10,
         2 * 1024 * 1024,
     )
     .await?;
-    let containers: Vec<Value> = rows(&members)?
+    rows(&members)
+}
+
+/// Store apps live outside the Compose editor. Resolve their containers by project
+/// label so log access does not require loading or interpreting a Compose file.
+pub async fn app_logs(project: &str) -> Result<String> {
+    let containers = members(project).await?;
+    ensure!(!containers.is_empty(), "no containers found for {project}");
+    let budget = 512 * 1024 / containers.len();
+    let mut lines = Vec::new();
+    for item in &containers {
+        let id = item["id"].as_str().context("missing container ID")?;
+        ensure!(valid_name(id), "invalid container ID");
+        let name = item["name"].as_str().unwrap_or(id);
+        let log = run(&["logs", "--timestamps", "--tail", "250", id], 10, budget)
+            .await
+            .with_context(|| format!("cannot read logs for {name}"))?;
+        if containers.len() == 1 {
+            return Ok(log);
+        }
+        for line in log.lines() {
+            let (time, body) = line.split_once(' ').unwrap_or(("", line));
+            lines.push(format!("{time} [{name}] {body}"));
+        }
+    }
+    lines.sort_by(|a, b| {
+        a.split_once(' ')
+            .map(|v| v.0)
+            .cmp(&b.split_once(' ').map(|v| v.0))
+    });
+    Ok(lines.join("\n"))
+}
+
+pub(super) async fn logs(base: &Path, name: &str, tail: u16) -> Result<Value> {
+    ensure!(project_name(name), "invalid Compose project name");
+    let n = tail.clamp(1, 2000).to_string();
+    let list = projects(base).await?;
+    let entry = list
         .iter()
-        .map(|item| json!({"id":item["ID"],"name":item["Names"],"state":item["State"]}))
-        .collect();
+        .find(|v| v["Name"] == name)
+        .context("Compose project not found")?;
+    let containers = members(name).await?;
     let text = async {
         if entry["Managed"] == true {
             let file = project_file(base, name)?;

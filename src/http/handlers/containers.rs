@@ -34,9 +34,9 @@ pub async fn list_containers(
         Ok(items) => {
             ok_value(json!({"available":true,"writable":state.full_host_access,(kind):items}))
         }
-        Err(e) => {
-            ok_value(json!({"available":false,"writable":false,"error":format!("{e:#}"),(kind):[]}))
-        }
+        Err(e) => ok_value(
+            json!({"available":false,"writable":false,"can_setup":state.full_host_access,"error":format!("{e:#}"),(kind):[]}),
+        ),
     }
 }
 
@@ -143,8 +143,55 @@ pub async fn operate(
     ok_value(json!({"id":id,"status":"running"}))
 }
 
-pub async fn overview(_: AdminUser) -> ApiResult {
-    ok_value(docker::daemon::overview().await)
+pub async fn registries(State(state): State<AppState>, _: AdminUser) -> ApiResult {
+    if !state.full_host_access {
+        return Err(ApiError::forbidden("Linux host access required"));
+    }
+    let servers = docker::registry::list().map_err(|err| ApiError::bad_request(err.to_string()))?;
+    ok_value(json!({"servers":servers}))
+}
+
+pub async fn registry_auth(
+    State(state): State<AppState>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Json(req): Json<docker::registry::Request>,
+) -> ApiResult {
+    if !state.full_host_access {
+        return Err(ApiError::forbidden("Linux host access required"));
+    }
+    req.validate_server()
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let ip = client_ip(&headers);
+    crate::ops::run_audited(
+        &state.db,
+        "docker",
+        "docker",
+        if req.logout { "logout" } else { "login" },
+        &req.server,
+        &user.username,
+        &ip,
+        || req.apply(),
+    )
+    .await
+    .map_err(|err| ApiError::bad_request(err.to_string()))?;
+    ok_value(json!({"success":true}))
+}
+
+#[derive(Deserialize)]
+pub struct OverviewQuery {
+    disk: Option<bool>,
+}
+
+pub async fn overview(_: AdminUser, Query(query): Query<OverviewQuery>) -> ApiResult {
+    ok_value(docker::daemon::overview(query.disk.unwrap_or(true)).await)
+}
+
+pub async fn disk_usage(_: AdminUser) -> ApiResult {
+    let usage = docker::daemon::disk_usage()
+        .await
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    ok_value(json!({"items": usage}))
 }
 
 pub async fn templates(_: AdminUser) -> ApiResult {

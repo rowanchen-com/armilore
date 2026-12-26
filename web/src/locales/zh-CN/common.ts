@@ -1,4 +1,6 @@
 export default {
+  'common.home': '首页',
+  'common.openSource': '开源地址',
   'brand.subtitle': '登录控制台',
   'common.search': '搜索功能、页面或应用...',
   'common.refresh': '刷新',

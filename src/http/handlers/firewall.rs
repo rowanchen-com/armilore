@@ -5,6 +5,7 @@
 pub mod advanced;
 pub(crate) mod agent;
 mod backend;
+mod policy;
 pub(crate) mod safety;
 use crate::http::error::{ApiError, ApiResult, ok_value};
 use crate::http::extract::{AdminUser, client_ip};
@@ -379,7 +380,7 @@ pub async fn collect_firewall_status(state: &AppState) -> Result<Value> {
 
     Ok(json!({
         "backend": host.manager,
-        "enabled":host.enabled,
+        "enabled":host.switch_enabled(),
         "toggleable":host.toggle,
         "can_forget":true,
         "editable":matches!(host.manager,"ufw"|"firewalld"|"iptables"),

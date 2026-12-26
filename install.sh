@@ -19,7 +19,7 @@ MIRROR_PREFIX="${ARMILORE_MIRROR:-}"
 DOCKER_MIRROR="${ARMILORE_DOCKER_MIRROR:-}"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || pwd)"
-MODE="install" # install | upgrade | uninstall
+MODE="install" # install | upgrade | uninstall | docker-only
 NON_INTERACTIVE=0
 PURGE_DATA=0
 
@@ -118,6 +118,7 @@ Options:
   --root <dir>          Install base directory (default: /opt -> /opt/armilore)
   --port <1-65535>      Panel HTTPS listen port (default: random free port 13000-65535)
   --entrance <slug>     Panel security entrance slug (default: random 12-char alphanumeric)
+  --docker-only         Install or start Docker without changing the panel
   --docker              Install Docker CE automatically if missing
   --no-docker           Skip Docker installation
   --channel <name>      Use stable GitHub Releases (--channel stable)
@@ -140,6 +141,7 @@ parse_args() {
       --root)        BASE_DIR="${2:?missing --root value}"; shift 2 ;;
       --port)        PANEL_PORT="${2:?missing --port value}"; shift 2 ;;
       --entrance)    PANEL_ENTRANCE="${2:?missing --entrance value}"; shift 2 ;;
+      --docker-only) MODE="docker-only"; shift ;;
       --docker)      INSTALL_DOCKER="y"; shift ;;
       --no-docker)   INSTALL_DOCKER="n"; shift ;;
       --channel)
@@ -1089,6 +1091,26 @@ main() {
     return 0
   fi
   detect_os_and_arch
+  if [[ "${MODE}" == "docker-only" ]]; then
+    INSTALL_DOCKER=y
+    install_docker_if_needed
+    command -v docker >/dev/null || { err "Docker 安装失败"; return 1; }
+    if ! docker info >/dev/null 2>&1; then
+      systemctl start docker || { err "Docker 服务启动失败"; return 1; }
+      docker info >/dev/null || { err "Docker 守护进程不可用"; return 1; }
+    fi
+    if ! docker compose version >/dev/null 2>&1; then
+      if [[ "${PKG_FAMILY}" == apt ]]; then
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker-compose-plugin ||
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker-compose-v2 ||
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker-compose
+      else
+        dnf install -y -q docker-compose-plugin
+      fi
+    fi
+    docker compose version || { err "请安装 Docker Compose v2 插件"; return 1; }
+    return 0
+  fi
   discover_local_assets
   if [[ "${MODE}" == "upgrade" ]]; then
     run_upgrade

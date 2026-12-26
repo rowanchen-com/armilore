@@ -2,6 +2,11 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/operations';
 
 export default {
+  'fw.policyDisable':
+    '僅移除面板新增的預設攔截規則。未限制的連接埠可能對外開放。90 秒內未確認將自動復原。',
+  'fw.policyEnable':
+    '將攔截未放行的新入站 TCP 和 UDP 連線。面板、偵測到的 SSH、TCP 22/80/443、UDP 443 和 DHCP 除外。請先放行其他服務，確認 SSH 可連線後在 90 秒內確認，否則自動復原。',
+  'fw.initialize': '初始化並開啟',
   'backups.scope': '面板資料庫快照',
   'backups.scopeHint': '僅包含面板 SQLite 資料。網站檔案、資料庫內容和 Docker 卷需另外備份。',
   'backups.business': '管理應用資料庫備份',
@@ -106,7 +111,7 @@ export default {
   'fw.revert': '立即還原',
   'fw.reverted': '已還原防火牆原開關狀態',
   'fw.iptablesHint':
-    '僅管理帶有 Armilore 標記的 INPUT 規則。變更立即生效，重新開機後是否保留取決於系統設定。',
+    '開關只控制面板的預設入站原則。既有規則獨立生效，重啟後是否保留取決於系統設定。',
   'fw.nftHint': '偵測到獨立 nftables 規則，目前僅顯示診斷資訊。',
   'fw.restore': '重新套用',
   'fw.restoreTitle': '重新套用連接埠 {port} 的規則？',

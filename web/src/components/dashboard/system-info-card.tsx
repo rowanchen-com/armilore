@@ -46,7 +46,7 @@ export function SystemInfoCard({
   const hostSummary = `${snap?.host.hostname || ''} | ${snap?.host.platform || ''} | ${snap?.host.ips?.[0] || ''}`;
 
   return (
-    <Card>
+    <Card className="flex flex-auto flex-col">
       <CardHeader>
         <Tabs value={infoTab} onValueChange={(value) => setInfoTab(value as InfoTab)}>
           <TabsList>
@@ -68,11 +68,11 @@ export function SystemInfoCard({
           </div>
         )}
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-auto flex-col">
         {infoTab === 'info' ? (
-          <dl className="divide-y divide-border text-sm">
+          <dl className="flex flex-auto flex-col divide-y divide-border text-sm">
             {systemInfo.map(([label, value, mono]) => (
-              <div key={label} className="flex items-start justify-between gap-4 py-2.5">
+              <div key={label} className="flex flex-auto items-center justify-between gap-4 py-2.5">
                 <dt className="shrink-0 text-muted-foreground">{label}</dt>
                 <dd
                   title={value}
@@ -87,7 +87,7 @@ export function SystemInfoCard({
             ))}
           </dl>
         ) : (
-          <div className="space-y-3">
+          <div className="flex flex-auto flex-col gap-3">
             {!isAdmin && (
               <Alert variant="warning" className="text-xs text-subtle-foreground">
                 <AlertDescription>{t('dash.memoReadOnly')}</AlertDescription>
@@ -100,7 +100,7 @@ export function SystemInfoCard({
                 if (isAdmin) onMemoChange(e.target.value);
               }}
               placeholder={t('dash.memoPlaceholder')}
-              className="min-h-[196px]"
+              className="min-h-[196px] flex-auto"
             />
             {isAdmin && (
               <div className="flex justify-end">

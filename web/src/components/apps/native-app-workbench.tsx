@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader } from '@/components/ui/sheet';
+import { AppDialog } from '@/components/apps/app-dialog';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/hooks/use-auth';
@@ -168,10 +168,6 @@ function NativeAppWorkbenchBody({
   const [formError, setFormError] = useState('');
   const [runningActionId, setRunningActionId] = useState<string | null>(null);
   const [inlineOutput, setInlineOutput] = useState('');
-  const [logMode, setLogMode] = useState<'error' | 'runtime'>('error');
-  const [runtimeLog, setRuntimeLog] = useState('');
-  const [logLoading, setLogLoading] = useState(false);
-
   const busy = runningActionId !== null;
 
   useEffect(() => {
@@ -306,7 +302,7 @@ function NativeAppWorkbenchBody({
     if (
       !install &&
       !(await confirm({
-        title: t('apps.native.extRemove') + ' · ' + ext.name + ' / PHP ' + phpVersion,
+        title: t('apps.native.extRemove') + ' / ' + ext.name + ' / PHP ' + phpVersion,
         destructive: true,
       }))
     )
@@ -326,9 +322,9 @@ function NativeAppWorkbenchBody({
   async function handleClearErrorLog() {
     if (
       !isAdmin ||
-      !profile?.error_log ||
+      !profile?.error_log_path ||
       !(await confirm({
-        title: t('apps.clearLogs') + ' · ' + instance.app_name,
+        title: t('apps.clearLogs') + ' / ' + instance.app_name,
         description: profile.error_log_path,
         destructive: true,
       }))
@@ -339,8 +335,8 @@ function NativeAppWorkbenchBody({
         install_id: instance.install_id,
         version: isPhp ? phpVersion : instance.version,
       });
-      await fetchProfile(isPhp ? phpVersion : instance.version);
       toast.success(t('common.success'));
+      return true;
     } catch (err) {
       toast.error(errorMessage(err));
     }
@@ -422,35 +418,6 @@ function NativeAppWorkbenchBody({
     await runManifestAction(selectedAction, params);
   }
 
-  async function fetchRuntimeLog() {
-    if (!isAdmin || logLoading || busy) return;
-    const logsAct = instance.actions.find((a) => a.id === 'logs');
-    if (!logsAct) return;
-    const params: Record<string, string> = {};
-    for (const f of logsAct.fields ?? []) {
-      params[f.key] = isPhp ? phpVersion : instance.version;
-    }
-    setLogLoading(true);
-    try {
-      const queued = await api.post<{ id: number; status: string }>(
-        `/apps/installed/${instance.install_id}/operate`,
-        { action: 'logs', params: Object.keys(params).length > 0 ? params : undefined },
-      );
-      const res = await waitForTaskWithOutput(
-        queued.id,
-        () => !aliveRef.current,
-        (out) => {
-          if (aliveRef.current) setRuntimeLog(out);
-        },
-      );
-      if (aliveRef.current && res.output) setRuntimeLog(res.output);
-    } catch (err) {
-      if (aliveRef.current) toast.error(errorMessage(err));
-    } finally {
-      if (aliveRef.current) setLogLoading(false);
-    }
-  }
-
   const activeTuneGroup = tuneGroups.find((g) => g.id === tuneGroupId) ?? tuneGroups[0];
   const filteredExts = useMemo(() => {
     const list = (profile?.extensions ?? []).map((item) => {
@@ -470,228 +437,208 @@ function NativeAppWorkbenchBody({
   }, [profile?.extensions, extQuery, t]);
 
   return (
-    <Sheet open onOpenChange={(open) => !open && !busy && onClose()}>
-      <SheetContent size="xl">
-        <SheetHeader
-          backLabel={t('apps.back')}
-          title={t('apps.manageModalTitle', {
-            app: `${instance.app_name}${isPhp ? ` ${phpVersion}` : ''}`,
-          })}
-          onBack={onClose}
-          disabled={busy}
-          extra={
-            <div className="flex items-center gap-1.5">
-              <InstanceStatus instance={instance} />
-              <Badge variant="secondary" className="font-mono">
-                {instance.version ? `v${instance.version}` : t('apps.unknownVersion')}
-              </Badge>
-            </div>
-          }
-        />
+    <AppDialog
+      onClose={onClose}
+      title={instance.app_name}
+      busy={busy}
+      wide
+      actions={
+        <div className="flex items-center gap-1.5">
+          <InstanceStatus instance={instance} />
+          <Badge variant="secondary" className="font-mono">
+            {instance.version ? `v${instance.version}` : t('apps.unknownVersion')}
+          </Badge>
+        </div>
+      }
+    >
+      {/* Top Tab Strip */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-popover px-5 [&_[data-slot=tabs]]:min-w-0 py-2.5">
+        <Tabs
+          value={tab}
+          onValueChange={(v) => {
+            setTab(v as WorkbenchTab);
+            setSelectedAction(null);
+          }}
+        >
+          <TabsList className="h-auto max-w-full flex-wrap justify-start [&>button]:min-h-8 [&>button]:flex-none">
+            <TabsTrigger value="status">{t('apps.tab.status')}</TabsTrigger>
+            {hasDeepProfile && tuneGroups.length > 0 && (
+              <TabsTrigger value="tune">{t('apps.tab.tune')}</TabsTrigger>
+            )}
+            {hasDeepProfile && <TabsTrigger value="config">{t('apps.tab.config')}</TabsTrigger>}
+            {isPhp && <TabsTrigger value="extensions">{t('apps.tab.extensions')}</TabsTrigger>}
+            {toolActions.length > 0 && (
+              <TabsTrigger value="tools">{t('apps.tab.tools')}</TabsTrigger>
+            )}
+            <TabsTrigger value="logs">{t('apps.tab.logs')}</TabsTrigger>
+          </TabsList>
+        </Tabs>
 
-        {/* Top Tab Strip */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-popover px-6 py-2.5">
-          <Tabs
-            value={tab}
-            onValueChange={(v) => {
-              setTab(v as WorkbenchTab);
+        {isPhp && phpInstances.length > 1 && (
+          <NativeSelect
+            aria-label="PHP version"
+            disabled={busy || savingTune || savingConfig || loadingProfile}
+            size="default"
+            value={String(instance.install_id)}
+            wrapperClassName="w-[116px] shrink-0"
+            onChange={(e) => {
+              setLoadingProfile(true);
+              setSelectedId(Number(e.target.value));
               setSelectedAction(null);
+              setFormValues({});
+              setInlineOutput('');
+              setProfile(null);
             }}
           >
-            <TabsList>
-              <TabsTrigger value="status">{t('apps.tab.status')}</TabsTrigger>
-              {hasDeepProfile && tuneGroups.length > 0 && (
-                <TabsTrigger value="tune">{t('apps.tab.tune')}</TabsTrigger>
-              )}
-              {hasDeepProfile && <TabsTrigger value="config">{t('apps.tab.config')}</TabsTrigger>}
-              {isPhp && <TabsTrigger value="extensions">{t('apps.tab.extensions')}</TabsTrigger>}
-              {toolActions.length > 0 && (
-                <TabsTrigger value="tools">{t('apps.tab.tools')}</TabsTrigger>
-              )}
-              <TabsTrigger value="logs">{t('apps.tab.logs')}</TabsTrigger>
-            </TabsList>
-          </Tabs>
+            {phpInstances.map((item) => (
+              <NativeSelectOption key={item.install_id} value={String(item.install_id)}>
+                PHP {item.version}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )}
+      </div>
 
-          {isPhp && phpInstances.length > 1 && (
-            <NativeSelect
-              aria-label="PHP version"
-              disabled={busy || savingTune || savingConfig || loadingProfile}
-              size="sm"
-              value={String(instance.install_id)}
-              wrapperClassName="w-[116px] shrink-0"
-              onChange={(e) => {
-                setLoadingProfile(true);
-                setSelectedId(Number(e.target.value));
-                setSelectedAction(null);
-                setFormValues({});
-                setInlineOutput('');
-                setRuntimeLog('');
-                setProfile(null);
+      <div className="min-h-0 min-w-0 flex-auto space-y-5 overflow-y-auto px-5 py-4 sm:px-6">
+        {profile && !profile.editable && (tab === 'config' || tab === 'tune') && (
+          <p role="status" className="rounded-lg border bg-muted p-3 text-sm text-muted-foreground">
+            {t('apps.native.readOnlyConfig')} {profile.config_path}
+          </p>
+        )}
+        {loadingProfile && tab !== 'tools' && tab !== 'logs' ? (
+          <div className="flex items-center justify-center py-16 text-muted-foreground">
+            <Spinner className="size-5" />
+          </div>
+        ) : tab === 'status' ? (
+          <WorkbenchStatusTab
+            instance={instance}
+            profile={profile}
+            hostLimits={hostLimits}
+            serviceActions={serviceActions}
+            runningActionId={runningActionId}
+            busy={busy}
+            isAdmin={isAdmin}
+            onActionClick={(act) => void handleActionClick(act)}
+            onToggleHome={onToggleHome}
+            onClose={onClose}
+          />
+        ) : tab === 'tune' && activeTuneGroup ? (
+          <WorkbenchTuneTab
+            appId={appId}
+            isPhp={isPhp}
+            tuneGroups={tuneGroups}
+            activeTuneGroup={activeTuneGroup}
+            tuneValues={tuneValues}
+            scenario={scenario}
+            editable={Boolean(profile?.editable)}
+            isAdmin={isAdmin}
+            savingTune={savingTune}
+            onScenarioChange={setScenario}
+            onApplyPreset={applyRecommendedPreset}
+            onSaveTune={() => void handleSaveTune()}
+            onSelectGroup={setTuneGroupId}
+            onChangeValue={(key, value) => setTuneValues((prev) => ({ ...prev, [key]: value }))}
+          />
+        ) : tab === 'config' ? (
+          <WorkbenchConfigTab
+            appId={appId}
+            isPhp={isPhp}
+            profile={profile}
+            configTarget={configTarget}
+            rawPrimary={rawPrimary}
+            rawSecondary={rawSecondary}
+            isAdmin={isAdmin}
+            savingConfig={savingConfig}
+            onTargetChange={setConfigTarget}
+            onChangeContent={(next) => {
+              if (configTarget === 'secondary') setRawSecondary(next);
+              else setRawPrimary(next);
+            }}
+            onReload={() => void fetchProfile(isPhp ? phpVersion : instance.version)}
+            onSave={() => void handleSaveRawConfig()}
+          />
+        ) : tab === 'extensions' && isPhp ? (
+          <WorkbenchExtensionsTab
+            extensions={filteredExts}
+            extQuery={extQuery}
+            extBusySlug={extBusySlug}
+            busy={busy}
+            isAdmin={isAdmin}
+            canInstall={instance.actions.some((item) => item.id === 'add')}
+            canRemove={instance.actions.some((item) => item.id === 'remove')}
+            onQueryChange={setExtQuery}
+            onToggle={(slug, install) => void handleToggleExtension(slug, install)}
+          />
+        ) : tab === 'tools' ? (
+          <WorkbenchToolsTab
+            pkg={pkg}
+            toolActions={toolActions}
+            selectedAction={selectedAction}
+            formValues={formValues}
+            formError={formError}
+            runningActionId={runningActionId}
+            busy={busy}
+            isAdmin={isAdmin}
+            inlineOutput={inlineOutput}
+            onActionClick={(act) => void handleActionClick(act)}
+            onClearSelection={() => {
+              setSelectedAction(null);
+              setFormError('');
+            }}
+            onFormChange={(k, v) => {
+              setFormValues((prev) => ({ ...prev, [k]: v }));
+              setFormError('');
+            }}
+            onFormSubmit={(e) => void handleSubFormSubmit(e)}
+          />
+        ) : (
+          <WorkbenchLogsTab
+            key={instance.install_id}
+            installId={instance.install_id}
+            errorPath={profile?.error_log_path}
+            isAdmin={isAdmin}
+            onClearErrorLog={handleClearErrorLog}
+          />
+        )}
+      </div>
+
+      <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t px-5 py-3 justify-between">
+        <div className="flex items-center gap-2">
+          {onOpenUpgrade && instance.actions.some((a) => a.id === 'upgrade') && (
+            <Button
+              type="button"
+              variant="outline"
+              size="default"
+              disabled={!isAdmin || busy}
+              onClick={() => {
+                onClose();
+                onOpenUpgrade(instance);
               }}
             >
-              {phpInstances.map((item) => (
-                <NativeSelectOption key={item.install_id} value={String(item.install_id)}>
-                  PHP {item.version}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              {t('apps.upgrade')}
+            </Button>
+          )}
+          {onOpenUninstall && instance.actions.some((a) => a.id === 'uninstall') && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="default"
+              disabled={!isAdmin || busy}
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => {
+                onClose();
+                onOpenUninstall(instance);
+              }}
+            >
+              <Trash2 className="size-3.5" />
+              {t('apps.uninstall')}
+            </Button>
           )}
         </div>
-
-        <SheetBody className="space-y-5">
-          {profile && !profile.editable && (tab === 'config' || tab === 'tune') && (
-            <p
-              role="status"
-              className="rounded-lg border bg-muted p-3 text-xs text-muted-foreground"
-            >
-              {t('apps.native.readOnlyConfig')} {profile.config_path}
-            </p>
-          )}
-          {loadingProfile && tab !== 'tools' ? (
-            <div className="flex items-center justify-center py-16 text-muted-foreground">
-              <Spinner className="size-5" />
-            </div>
-          ) : tab === 'status' ? (
-            <WorkbenchStatusTab
-              instance={instance}
-              profile={profile}
-              hostLimits={hostLimits}
-              serviceActions={serviceActions}
-              runningActionId={runningActionId}
-              busy={busy}
-              isAdmin={isAdmin}
-              onActionClick={(act) => void handleActionClick(act)}
-              onToggleHome={onToggleHome}
-              onClose={onClose}
-            />
-          ) : tab === 'tune' && activeTuneGroup ? (
-            <WorkbenchTuneTab
-              appId={appId}
-              isPhp={isPhp}
-              tuneGroups={tuneGroups}
-              activeTuneGroup={activeTuneGroup}
-              tuneValues={tuneValues}
-              scenario={scenario}
-              editable={Boolean(profile?.editable)}
-              isAdmin={isAdmin}
-              savingTune={savingTune}
-              onScenarioChange={setScenario}
-              onApplyPreset={applyRecommendedPreset}
-              onSaveTune={() => void handleSaveTune()}
-              onSelectGroup={setTuneGroupId}
-              onChangeValue={(key, value) => setTuneValues((prev) => ({ ...prev, [key]: value }))}
-            />
-          ) : tab === 'config' ? (
-            <WorkbenchConfigTab
-              appId={appId}
-              isPhp={isPhp}
-              profile={profile}
-              configTarget={configTarget}
-              rawPrimary={rawPrimary}
-              rawSecondary={rawSecondary}
-              isAdmin={isAdmin}
-              savingConfig={savingConfig}
-              onTargetChange={setConfigTarget}
-              onChangeContent={(next) => {
-                if (configTarget === 'secondary') setRawSecondary(next);
-                else setRawPrimary(next);
-              }}
-              onReload={() => void fetchProfile(isPhp ? phpVersion : instance.version)}
-              onSave={() => void handleSaveRawConfig()}
-            />
-          ) : tab === 'extensions' && isPhp ? (
-            <WorkbenchExtensionsTab
-              extensions={filteredExts}
-              extQuery={extQuery}
-              extBusySlug={extBusySlug}
-              busy={busy}
-              isAdmin={isAdmin}
-              canInstall={instance.actions.some((item) => item.id === 'add')}
-              canRemove={instance.actions.some((item) => item.id === 'remove')}
-              onQueryChange={setExtQuery}
-              onToggle={(slug, install) => void handleToggleExtension(slug, install)}
-            />
-          ) : tab === 'tools' ? (
-            <WorkbenchToolsTab
-              pkg={pkg}
-              toolActions={toolActions}
-              selectedAction={selectedAction}
-              formValues={formValues}
-              formError={formError}
-              runningActionId={runningActionId}
-              busy={busy}
-              isAdmin={isAdmin}
-              inlineOutput={inlineOutput}
-              onActionClick={(act) => void handleActionClick(act)}
-              onClearSelection={() => {
-                setSelectedAction(null);
-                setFormError('');
-              }}
-              onFormChange={(k, v) => {
-                setFormValues((prev) => ({ ...prev, [k]: v }));
-                setFormError('');
-              }}
-              onFormSubmit={(e) => void handleSubFormSubmit(e)}
-            />
-          ) : (
-            <WorkbenchLogsTab
-              hasDeepProfile={hasDeepProfile}
-              logMode={logMode}
-              errorLog={profile?.error_log ?? ''}
-              runtimeLog={runtimeLog}
-              logLoading={logLoading}
-              isAdmin={isAdmin}
-              onModeChange={(next) => {
-                setLogMode(next);
-                if (next === 'runtime' && !runtimeLog) void fetchRuntimeLog();
-              }}
-              onRefresh={() => {
-                if (logMode === 'error') void fetchProfile(isPhp ? phpVersion : instance.version);
-                else void fetchRuntimeLog();
-              }}
-              onClearErrorLog={() => void handleClearErrorLog()}
-            />
-          )}
-        </SheetBody>
-
-        <SheetFooter className="justify-between sm:justify-between">
-          <div className="flex items-center gap-2">
-            {onOpenUpgrade && instance.actions.some((a) => a.id === 'upgrade') && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!isAdmin || busy}
-                onClick={() => {
-                  onClose();
-                  onOpenUpgrade(instance);
-                }}
-              >
-                {t('apps.upgrade')}
-              </Button>
-            )}
-            {onOpenUninstall && instance.actions.some((a) => a.id === 'uninstall') && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={!isAdmin || busy}
-                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                onClick={() => {
-                  onClose();
-                  onOpenUninstall(instance);
-                }}
-              >
-                <Trash2 className="size-3.5" />
-                {t('apps.uninstall')}
-              </Button>
-            )}
-          </div>
-          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
-            {t('common.close')}
-          </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
+          {t('common.close')}
+        </Button>
+      </footer>
+    </AppDialog>
   );
 }
