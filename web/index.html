@@ -3,6 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Set the canvas color before the stylesheet and React are loaded.
+      try {
+        if (localStorage.getItem('armilore_theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+          document.documentElement.style.colorScheme = 'dark';
+        }
+      } catch {}
+    </script>
     <title>Armilore</title>
     <link rel="icon" type="image/svg+xml" href="/src/assets/armilore.svg" />
   </head>

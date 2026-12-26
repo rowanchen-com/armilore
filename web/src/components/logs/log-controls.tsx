@@ -55,23 +55,23 @@ export function AutoRefreshSelect({
   );
 }
 
-export function RefreshIconButton({ loading, onClick }: { loading: boolean; onClick: () => void }) {
+export function LogRefreshButton({ loading, onClick }: { loading: boolean; onClick: () => void }) {
   const { t } = useI18n();
   return (
     <Button
       type="button"
       variant="outline"
-      size="icon-sm"
+      size="sm"
       disabled={loading}
       onClick={onClick}
-      title={t('common.refresh')}
-      aria-label={t('common.refresh')}
+      aria-busy={loading}
     >
       {loading ? (
         <Spinner className="size-3.5" />
       ) : (
         <ArrowsClockwise weight="regular" className="size-3.5" />
       )}
+      {t('common.refresh')}
     </Button>
   );
 }

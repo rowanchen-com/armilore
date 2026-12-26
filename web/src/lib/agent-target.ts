@@ -12,13 +12,13 @@ export function agentPath(path: string, node: AgentTarget) {
   return path + '?' + new URLSearchParams({ node: String(node.id), binding: node.binding });
 }
 
-// Only preserve the selected node. Directory, filter and editor state belong to one page.
+// Settings and the cross-node task ledger belong to the controller.
 export function useTargetPath() {
   const params = new URLSearchParams(useLocation().search);
   const id = params.get('node');
   const binding = params.get('binding');
   return (path: string) =>
-    id === null && binding === null
+    path === '/settings' || path === '/tasks' || (id === null && binding === null)
       ? path
       : path + '?' + new URLSearchParams({ node: id ?? '', binding: binding ?? '' });
 }

@@ -418,6 +418,7 @@ export type TaskOutcome = 'success' | 'failed' | 'timeout' | 'cancelled';
 
 export interface TaskPollResult {
   outcome: TaskOutcome;
+  status?: string;
   output: string;
 }
 
@@ -442,6 +443,7 @@ export async function waitForTaskWithOutput(
     if (task && task.status !== 'running') {
       return {
         outcome: task.status === 'success' ? 'success' : 'failed',
+        status: task.status,
         output: lastOutput,
       };
     }

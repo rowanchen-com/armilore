@@ -8,10 +8,10 @@
  *
  * Colors follow the shadcn/ui semantic token contract (background, card, primary, muted, ...)
  * plus panel-specific extensions: success, warning, subtle-foreground and border-strong.
- * Density follows a four-tier viewport scale. The root font size stays at 16px on every tier
- * so Windows ClearType renders integer-pixel CJK and Latin glyphs.
+ * Viewport tiers size the shell in pixels independently of the root font scale.
  */
 :root {
+  color-scheme: light;
   --radius: 0.625rem;
 
   /* Armilore Horizon — macOS Sequoia warm-stone matte shell + elevated paper canvas + Obsidian Ink */
@@ -121,6 +121,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --shell: #08090c;
   --background: #101216;
   --sidebar: #08090c;
@@ -145,6 +146,21 @@
   --border-strong: #343946;
   --input: #272b36;
   --ring: #e5e7eb;
+}
+
+/* Keep intermediate frames from blending light and dark surfaces. */
+:root[data-theme-changing] *,
+:root[data-theme-changing] *::before,
+:root[data-theme-changing] *::after {
+  transition: none !important;
+}
+
+[data-collapsed='true'] .sidebar-scroll {
+  scrollbar-width: none;
+}
+
+[data-collapsed='true'] .sidebar-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 /* Accent presets (ThemeProvider sets `data-accent` on <html>; default is Armilore Obsidian Ink) */
@@ -292,6 +308,7 @@
   }
 
   html {
+    background: var(--background);
     font-size: 16px;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: auto;

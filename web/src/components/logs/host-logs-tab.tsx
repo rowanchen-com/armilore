@@ -17,7 +17,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
-import { HostPriorityBadge, RefreshIconButton } from './log-controls';
+import { HostPriorityBadge, LogRefreshButton } from './log-controls';
 import { useLogLoader, type LogFetcher } from './log-utils';
 
 interface HostLogRow {
@@ -180,7 +180,7 @@ export function HostLogsTab() {
             <Switch checked={follow} onCheckedChange={setFollow} />
           </label>
 
-          <RefreshIconButton loading={loading} onClick={refresh} />
+          <LogRefreshButton loading={loading} onClick={refresh} />
         </div>
       </div>
 

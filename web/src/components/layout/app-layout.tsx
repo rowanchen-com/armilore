@@ -47,7 +47,7 @@ export function AppLayout() {
   const targetSelector = isAdmin && (remote || nodes.length > 0) && (
     <NativeSelect
       aria-label={t('nav.nodes')}
-      wrapperClassName={mobile ? 'w-28' : 'w-40'}
+      wrapperClassName={mobile ? 'w-28 min-w-0 shrink' : 'w-40'}
       disabled={locked}
       value={remote ? (selected?.id ?? 'unavailable') : 0}
       onChange={(e) => {
@@ -117,7 +117,7 @@ export function AppLayout() {
     <TooltipProvider delayDuration={180}>
       <div
         className={cn(
-          'flex h-screen w-screen overflow-hidden',
+          'flex h-dvh w-full overflow-hidden',
           isTopMode ? 'flex-col bg-background' : 'bg-shell',
         )}
       >
@@ -125,7 +125,7 @@ export function AppLayout() {
         {!mobile && !isTopMode && (
           <aside
             data-collapsed={collapsed}
-            className="h-full w-sidebar shrink-0 overflow-hidden transition-[width] duration-220 ease-snappy will-change-[width] data-[collapsed=true]:w-sidebar-collapsed"
+            className="h-full w-sidebar shrink-0 overflow-hidden transition-[width] duration-200 ease-snappy motion-reduce:transition-none data-[collapsed=true]:w-sidebar-collapsed"
           >
             <AppSidebar
               collapsed={collapsed}
@@ -138,7 +138,7 @@ export function AppLayout() {
         {mobile && drawerOpen && (
           <div className="fixed inset-0 z-50 flex">
             <div className="fixed inset-0 bg-black/45" onClick={() => setDrawerOpen(false)} />
-            <div className="relative z-10 h-full w-sidebar">
+            <div className="relative z-10 h-full w-sidebar max-w-[90vw]">
               <AppSidebar
                 collapsed={false}
                 drawer
@@ -165,6 +165,7 @@ export function AppLayout() {
           >
             <AppHeader
               currentNav={currentNav}
+              nodes={nodes}
               targetSelector={targetSelector}
               mobile={mobile}
               topNavMode={isTopMode}

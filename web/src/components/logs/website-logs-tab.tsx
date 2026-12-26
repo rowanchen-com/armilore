@@ -11,7 +11,7 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
 import { formatBytes } from '@/lib/format';
-import { RefreshIconButton } from './log-controls';
+import { LogRefreshButton } from './log-controls';
 import { useLogLoader, type LogFetcher } from './log-utils';
 
 export type WebsiteLogKind = 'access' | 'error';
@@ -135,7 +135,7 @@ export function WebsiteLogsTab({ kind }: { kind: WebsiteLogKind }) {
               className="h-8 pl-8 text-[13px]"
             />
           </div>
-          <RefreshIconButton loading={loading} onClick={refresh} />
+          <LogRefreshButton loading={loading} onClick={refresh} />
         </div>
       </div>
 

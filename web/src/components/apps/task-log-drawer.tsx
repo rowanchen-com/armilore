@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle as CheckCircle2, XCircle } from '@phosphor-icons/react';
+import { StatusBadge } from '@/components/status-badge';
 
 import { CopyButton } from '@/components/copy-button';
 import { Badge } from '@/components/ui/badge';
@@ -29,7 +29,7 @@ function TaskLogDrawerBody({
   onCompleted,
 }: Omit<TaskLogDrawerProps, 'taskId'> & { taskId: number }) {
   const { t } = useI18n();
-  const [status, setStatus] = useState<'running' | 'success' | 'failed' | 'unknown'>('running');
+  const [status, setStatus] = useState('running');
   const [output, setOutput] = useState('');
   const preRef = useRef<HTMLPreElement | null>(null);
   const completedRef = useRef(onCompleted);
@@ -54,7 +54,7 @@ function TaskLogDrawerBody({
           return;
         }
         const next = res.outcome === 'success' ? 'success' : 'failed';
-        setStatus(next);
+        setStatus(res.status ?? next);
         completedRef.current?.(next);
       })
       .catch((err: unknown) => {
@@ -91,16 +91,8 @@ function TaskLogDrawerBody({
               </Badge>
             ) : status === 'unknown' ? (
               <Badge variant="secondary">{t('logs.taskUnknown')}</Badge>
-            ) : status === 'success' ? (
-              <Badge variant="success" dot={false} className="gap-1">
-                <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" />
-                {t('apps.taskSuccess')}
-              </Badge>
             ) : (
-              <Badge variant="destructive" dot={false} className="gap-1">
-                <XCircle className="size-3" />
-                {t('apps.taskFailed')}
-              </Badge>
+              <StatusBadge status={status} />
             )
           }
         />

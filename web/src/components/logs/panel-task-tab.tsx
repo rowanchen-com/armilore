@@ -22,7 +22,7 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
-import { AutoRefreshSelect, RefreshIconButton } from './log-controls';
+import { AutoRefreshSelect, LogRefreshButton } from './log-controls';
 import { ACTION_KEYS, formatDuration, useLogLoader, type LogFetcher } from './log-utils';
 
 interface TaskRow {
@@ -158,7 +158,7 @@ export function PanelTaskLogsTab({
               />
             </div>
 
-            <RefreshIconButton loading={loading} onClick={refresh} />
+            <LogRefreshButton loading={loading} onClick={refresh} />
             <AutoRefreshSelect value={autoRefreshSec} onChange={onAutoRefreshChange} />
           </div>
         </div>

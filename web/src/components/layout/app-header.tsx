@@ -12,6 +12,7 @@ import {
 import { useLocation, useNavigate } from 'react-router';
 
 import armiloreLogo from '@/assets/armilore.svg';
+import { TaskWindow } from '@/components/layout/task-window';
 import { LanguageMenu } from '@/components/language-menu';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,7 +26,7 @@ import {
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { getVisibleNavGroups, isNavPathActive, type NavItem } from '@/config/navigation';
 import type { LayoutMode } from '@/contexts/theme-context';
-import { useTargetPath } from '@/lib/agent-target';
+import { useTargetPath, type AgentTarget } from '@/lib/agent-target';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { useTheme } from '@/hooks/use-theme';
@@ -39,6 +40,7 @@ const LAYOUT_OPTIONS: { id: LayoutMode; labelKey: MessageKey; icon: typeof Sideb
 
 interface AppHeaderProps {
   targetSelector?: React.ReactNode;
+  nodes: AgentTarget[];
   currentNav: NavItem;
   mobile: boolean;
   topNavMode?: boolean;
@@ -49,6 +51,7 @@ interface AppHeaderProps {
 
 export function AppHeader({
   targetSelector,
+  nodes,
   currentNav,
   mobile,
   topNavMode = false,
@@ -73,7 +76,7 @@ export function AppHeader({
 
   const rightTools = (
     <div className="flex shrink-0 items-center gap-1">
-      {targetSelector}
+      {!mobile && targetSelector}
       {!mobile && (
         <button
           type="button"
@@ -81,25 +84,29 @@ export function AppHeader({
           title={t('common.search')}
           className={cn(
             'mr-1.5 inline-flex h-control cursor-pointer items-center rounded-[9px] border border-border bg-muted/55 text-xs text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground',
-            topNavMode
-              ? 'w-control justify-center px-0 xl:w-auto xl:min-w-[200px] xl:justify-between xl:gap-3 xl:px-3'
-              : 'min-w-[240px] justify-between gap-3 px-3',
+            'w-control justify-center px-0 @min-[1060px]:w-auto @min-[1060px]:justify-between @min-[1060px]:gap-3 @min-[1060px]:px-3',
+            topNavMode ? '@min-[1060px]:min-w-[180px]' : '@min-[1060px]:min-w-[240px]',
           )}
         >
           <span className="inline-flex items-center gap-2 whitespace-nowrap">
             <MagnifyingGlass className="size-4 shrink-0" />
-            <span className={topNavMode ? 'hidden xl:inline' : undefined}>
-              {t('common.search')}
-            </span>
+            <span className="hidden @min-[1060px]:inline">{t('common.search')}</span>
           </span>
-          <KbdGroup className={cn('shrink-0', topNavMode && 'hidden xl:inline-flex')}>
+          <KbdGroup className="hidden shrink-0 @min-[1060px]:inline-flex">
             <Kbd>Ctrl</Kbd>
             <Kbd>K</Kbd>
           </KbdGroup>
         </button>
       )}
 
-      <Button variant="ghost" size="icon" onClick={onRefresh} title={t('common.refresh')}>
+      {isAdmin && <TaskWindow nodes={nodes} />}
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={onRefresh}
+        title={t('common.refresh')}
+        aria-label={t('common.refresh')}
+      >
         <ArrowsClockwise weight="regular" className="size-[18px]" />
       </Button>
 
@@ -149,12 +156,14 @@ export function AppHeader({
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" className="ml-0.5 gap-2 px-2">
+          <Button variant="ghost" aria-label={username} className="ml-0.5 gap-2 px-2">
             <span className="inline-flex size-6.5 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground uppercase">
               {username.slice(0, 1)}
             </span>
             {!mobile && (
-              <span className="max-w-[100px] truncate text-sm font-medium">{username}</span>
+              <span className="hidden max-w-[100px] truncate text-sm font-medium @min-[950px]:inline">
+                {username}
+              </span>
             )}
           </Button>
         </DropdownMenuTrigger>
@@ -182,7 +191,7 @@ export function AppHeader({
   if (topNavMode && !mobile) {
     return (
       <div className="shrink-0 bg-background">
-        <header className="flex h-topbar items-center justify-between gap-4 border-b border-border/80 px-6">
+        <header className="@container flex h-topbar items-center justify-between gap-4 border-b border-border/80 px-6">
           <div className="flex min-w-0 items-center gap-4">
             <button
               type="button"
@@ -197,7 +206,10 @@ export function AppHeader({
 
             <span className="h-4 w-px bg-border" aria-hidden="true" />
 
-            <nav className="flex shrink-0 items-center gap-1" aria-label="Primary modules">
+            <nav
+              className="flex min-w-0 items-center gap-1 overflow-x-auto"
+              aria-label="Primary modules"
+            >
               {navGroups.map((group) => {
                 const isCurrentGroup = group.labelKey === activeGroup?.labelKey;
                 const firstTarget = group.items[0]?.path ?? '/';
@@ -259,14 +271,20 @@ export function AppHeader({
   }
 
   return (
-    <header className="flex h-topbar shrink-0 items-center justify-between gap-3 border-b border-border/80 bg-background px-6">
+    <header className="@container flex h-topbar shrink-0 items-center justify-between gap-1 border-b border-border/80 bg-background px-2 sm:gap-3 sm:px-6">
       <div className="flex min-w-0 items-center gap-2">
         {mobile && (
           <Button variant="ghost" size="icon-sm" onClick={onOpenMenu} aria-label={t('common.menu')}>
             <List weight="bold" className="size-5" />
           </Button>
         )}
-        <h1 className="truncate text-title font-semibold tracking-[-0.015em] text-foreground">
+        {mobile && targetSelector}
+        <h1
+          className={cn(
+            'truncate text-title font-semibold tracking-[-0.015em] text-foreground',
+            mobile && targetSelector && 'sr-only',
+          )}
+        >
           {t(currentNav.labelKey)}
         </h1>
       </div>

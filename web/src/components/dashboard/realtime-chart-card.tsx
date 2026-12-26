@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { observeSize } from '@/lib/resize';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -61,11 +62,26 @@ export function RealtimeChartCard({
   const latestSample = history?.[history.length - 1];
 
   useEffect(() => {
-    if (!chartRef.current || !history) return;
-    if (!chartInstance.current) {
-      chartInstance.current = echarts.init(chartRef.current);
-    }
+    const element = chartRef.current;
+    if (!element) return;
+    const inst = echarts.init(element, undefined, {
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+    });
+    chartInstance.current = inst;
+    const stop = observeSize(element, (width, height) => {
+      if (inst.isDisposed() || (inst.getWidth() === width && inst.getHeight() === height)) return;
+      inst.resize({ width, height, silent: true });
+    });
+    return () => {
+      stop();
+      inst.dispose();
+      chartInstance.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
     const inst = chartInstance.current;
+    if (!inst || !history) return;
     const times = history.map((s) => formatChartAxisTime(s.time, range));
     const cpuColor = dark ? CPU_COLOR_DARK : CPU_COLOR_LIGHT;
     const memColor = dark ? MEMORY_COLOR_DARK : MEMORY_COLOR_LIGHT;
@@ -204,18 +220,7 @@ export function RealtimeChartCard({
       series,
     };
     inst.setOption(option, { notMerge: true });
-
-    const onResize = () => inst.resize();
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
   }, [history, chartTab, dark, range, t]);
-
-  useEffect(() => {
-    return () => {
-      chartInstance.current?.dispose();
-      chartInstance.current = null;
-    };
-  }, []);
 
   return (
     <Card>

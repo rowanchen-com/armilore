@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 
 import {
   ACCENTS,
@@ -32,19 +32,35 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [accent, setAccent] = useState<Accent>(readStoredAccent);
   const [layout, setLayout] = useState<LayoutMode>(readStoredLayout);
 
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const changed = root.classList.contains('dark') !== dark;
+    if (changed) root.dataset.themeChanging = '';
+    root.classList.toggle('dark', dark);
+    root.style.removeProperty('color-scheme');
     localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light');
+    if (!changed) return;
+
+    // Let a complete frame paint in the new palette before enabling transitions.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        delete root.dataset.themeChanging;
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      delete root.dataset.themeChanging;
+    };
   }, [dark]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     if (accent === DEFAULT_ACCENT) root.removeAttribute('data-accent');
     else root.setAttribute('data-accent', accent);
     localStorage.setItem(ACCENT_KEY, accent);
   }, [accent]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.setAttribute('data-layout', layout);
     localStorage.setItem(LAYOUT_KEY, layout);
   }, [layout]);

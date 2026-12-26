@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
-/** Matches the mobile density tier in `styles/globals.css` (`width < 640px`). */
-const MOBILE_QUERY = '(width < 640px)';
+/** Switch the shell to a drawer before the sidebar crowds the workspace. */
+const MOBILE_QUERY = '(width < 900px)';
 
 function subscribe(onChange: () => void) {
   const media = window.matchMedia(MOBILE_QUERY);

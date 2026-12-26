@@ -5,30 +5,83 @@ use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
 use crate::http::extract::{AdminUser, AuthUser, client_ip};
 use crate::state::AppState;
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::BTreeMap;
 
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+enum TaskView {
+    #[default]
+    List,
+    Count,
+    Summary,
+}
+
+#[derive(Deserialize)]
+pub struct TaskQuery {
+    #[serde(default)]
+    view: TaskView,
+}
+
+// Only surface an explicit progress line from the runner. Commands without one
+// keep an indeterminate status instead of showing an invented percentage.
+fn reported_progress(output: &str) -> Option<u8> {
+    output.lines().rev().find_map(|line| {
+        line.strip_prefix("[progress] ")?
+            .trim()
+            .parse::<u8>()
+            .ok()
+            .filter(|percent| *percent <= 100)
+    })
+}
+
 /// Task output can contain host paths and command output, so only administrators (a session
 /// or an admin-scope token) may read it. The dashboard shows viewers a small summary without
 /// output instead.
-pub async fn list_tasks(State(state): State<AppState>, _: AdminUser) -> ApiResult {
+pub async fn list_tasks(
+    State(state): State<AppState>,
+    _: AdminUser,
+    Query(query): Query<TaskQuery>,
+) -> ApiResult {
+    if matches!(query.view, TaskView::Count) {
+        let count = state.db.with_conn(|c| {
+            Ok(c.query_row(
+                "SELECT COUNT(*) FROM tasks WHERE status='running'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )?)
+        })?;
+        return ok_value(json!({ "running": count }));
+    }
+    let summary = matches!(query.view, TaskView::Summary);
+    // Bound finished history independently. A long-running task must stay visible
+    // even if many short operations completed after it started.
     let tasks = state.db.with_conn(|c| {
         let mut stmt = c.prepare(
-            "SELECT t.id,t.package,t.action,t.target,t.status,t.output,t.created_at,t.finished_at,
+            "WITH recent AS (
+                 SELECT id FROM tasks WHERE status<>'running'
+                 ORDER BY finished_at DESC, id DESC LIMIT ?2
+             )
+             SELECT t.id,t.package,t.action,t.target,t.status,
+                CASE WHEN NOT ?1 THEN t.output WHEN t.status='running' THEN substr(t.output,-4096) ELSE '' END,
+                t.created_at,t.finished_at,
                 COALESCE(p.recoverable=1 AND p.retried_by=0 AND p.retry_count<p.max_retries
                  AND t.status IN ('failed','interrupted','cancelled') AND json_valid(p.payload_json)
                  AND json_extract(CASE WHEN json_valid(p.payload_json) THEN p.payload_json ELSE NULL END,'$.instance') IS NOT NULL,0),
                 COALESCE(p.retry_count,0),COALESCE(p.max_retries,0),COALESCE(p.retried_by,0)
              FROM tasks t LEFT JOIN task_checkpoints p ON p.task_id=t.id
-             ORDER BY t.id DESC LIMIT 100",
+             WHERE t.id IN (SELECT id FROM tasks WHERE status='running' UNION ALL SELECT id FROM recent)
+             ORDER BY (t.status='running') DESC, t.finished_at DESC, t.id DESC",
         )?;
-        let rows = stmt.query_map([], |r| {
+        let limit = if summary { 8 } else { 100 };
+        let rows = stmt.query_map(rusqlite::params![summary, limit], |r| {
             let id = r.get::<_, i64>(0)?;
             let (cancellable, cancelling) = crate::task_recovery::flags(id);
-            Ok(json!({
+            let output: String = r.get(5)?;
+            let mut row = json!({
                 "id": id, "cancellable":cancellable, "cancelling":cancelling,
                 "retryable":r.get::<_,bool>(8)?, "retry_count":r.get::<_,i64>(9)?,
                 "max_retries":r.get::<_,i64>(10)?, "retried_by":r.get::<_,i64>(11)?,
@@ -36,10 +89,15 @@ pub async fn list_tasks(State(state): State<AppState>, _: AdminUser) -> ApiResul
                 "action": r.get::<_, String>(2)?,
                 "target": r.get::<_, String>(3)?,
                 "status": r.get::<_, String>(4)?,
-                "output": r.get::<_, String>(5)?,
                 "created_at": r.get::<_, i64>(6)?,
                 "finished_at": r.get::<_, Option<i64>>(7)?
-            }))
+            });
+            if summary {
+                row["progress"] = json!(reported_progress(&output));
+            } else {
+                row["output"] = output.into();
+            }
+            Ok(row)
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     })?;

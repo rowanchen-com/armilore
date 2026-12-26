@@ -10,7 +10,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useI18n } from '@/hooks/use-i18n';
 import type { AgentTarget } from '@/lib/agent-target';
 import { wsUrl } from '@/lib/api';
-import { attachTerminalAddons } from '@/lib/xterm-addons';
+import { attachTerminalAddons, observeTerminalSize } from '@/lib/xterm-addons';
 
 const TERMINAL_BG = '#101114';
 
@@ -63,10 +63,6 @@ export function ContainerExecDialog({ node, target, name, onClose }: Props) {
     ws.onopen = () => {
       term.focus();
       setConnected(true);
-      fit.fit();
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
-      }
     };
     ws.onclose = () => {
       setConnected(false);
@@ -79,17 +75,10 @@ export function ContainerExecDialog({ node, target, name, onClose }: Props) {
     const disp = term.onData((chunk) => {
       if (ws.readyState === WebSocket.OPEN) ws.send(encoder.encode(chunk));
     });
-    const onResize = () => {
-      fit.fit();
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
-      }
-    };
-    const observer = new ResizeObserver(onResize);
-    observer.observe(hostRef.current);
+    const stopResize = observeTerminalSize(hostRef.current, term, fit, ws);
 
     return () => {
-      observer.disconnect();
+      stopResize();
       ws.onopen = null;
       ws.onmessage = null;
       ws.onclose = null;

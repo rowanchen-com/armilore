@@ -127,7 +127,20 @@ const MIGRATIONS: &[Migration] = &[
         name: "metric_samples_history",
         up: metric_samples_history,
     },
+    Migration {
+        version: 21,
+        name: "task_activity_indexes",
+        up: task_activity_indexes,
+    },
 ];
+
+fn task_activity_indexes(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS tasks_running ON tasks(id) WHERE status='running';
+         CREATE INDEX IF NOT EXISTS tasks_completed ON tasks(finished_at DESC, id DESC)
+            WHERE status<>'running';",
+    )
+}
 
 fn metric_samples_history(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(

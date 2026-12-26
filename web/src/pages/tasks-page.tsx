@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ArrowCounterClockwise,
-  ArrowsClockwise,
-  MagnifyingGlass,
-  StopCircle,
-} from '@phosphor-icons/react';
+import { ArrowsClockwise, MagnifyingGlass } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
-import { AsyncButton } from '@/components/async-button';
+import { TaskActions, type TaskSummary } from '@/components/task-actions';
 import { CopyButton } from '@/components/copy-button';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -28,21 +23,8 @@ import { api, errorMessage } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
-interface TaskRow {
-  id: number;
-  package: string;
-  action: string;
-  target: string;
-  status: string;
+interface TaskRow extends TaskSummary {
   output: string;
-  created_at: number;
-  finished_at?: number | null;
-  cancellable: boolean;
-  cancelling: boolean;
-  retryable: boolean;
-  retry_count: number;
-  max_retries: number;
-  retried_by: number;
 }
 
 type StatusFilter = 'all' | 'running' | 'success' | 'failed' | 'interrupted' | 'cancelled';
@@ -75,7 +57,9 @@ export function TasksPage() {
             current ? list.find((row) => row.id === current.id) || current : null,
           );
         })
-        .catch((e: unknown) => toast.error(errorMessage(e))),
+        .catch((e: unknown) => {
+          toast.error(errorMessage(e));
+        }),
     [],
   );
 
@@ -188,50 +172,7 @@ export function TasksPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="inline-flex items-center gap-1.5">
-                        {tk.status === 'running' && tk.cancellable && (
-                          <AsyncButton
-                            variant="outline"
-                            size="sm"
-                            confirm={{
-                              title: t('tkx.cancel') + ' #' + tk.id,
-                              description: t('tkx.stopWarning'),
-                              destructive: true,
-                            }}
-                            onClick={async () => {
-                              try {
-                                await api.post(`/tasks/${tk.id}/cancel`, {});
-                                toast.success(t('tkx.cancelled'));
-                                await fetchTasks(false);
-                              } catch (e) {
-                                toast.error(errorMessage(e));
-                              }
-                            }}
-                          >
-                            <StopCircle className="size-3.5 text-destructive" />
-                            {t('tkx.cancel')}
-                          </AsyncButton>
-                        )}
-                        {tk.retried_by > 0 && (
-                          <span className="font-mono text-xs">→ #{tk.retried_by}</span>
-                        )}
-                        {tk.retryable && (
-                          <AsyncButton
-                            variant="outline"
-                            size="sm"
-                            onClick={async () => {
-                              try {
-                                await api.post(`/tasks/${tk.id}/retry`, {});
-                                toast.success(t('tkx.retried'));
-                                await fetchTasks(false);
-                              } catch (e) {
-                                toast.error(errorMessage(e));
-                              }
-                            }}
-                          >
-                            <ArrowCounterClockwise className="size-3.5" />
-                            {t('tkx.retry')} ({tk.retry_count}/{tk.max_retries})
-                          </AsyncButton>
-                        )}
+                        <TaskActions task={tk} onChange={() => fetchTasks(false)} />
                         <Button variant="outline" size="sm" onClick={() => setDetail(tk)}>
                           {t('tasks.log')}
                         </Button>

@@ -10,7 +10,7 @@ import { useI18n } from '@/hooks/use-i18n';
 import { useTheme } from '@/hooks/use-theme';
 import { type AgentTarget } from '@/lib/agent-target';
 import { wsUrl } from '@/lib/api';
-import { attachTerminalAddons } from '@/lib/xterm-addons';
+import { attachTerminalAddons, observeTerminalSize } from '@/lib/xterm-addons';
 
 /** Terminal background shared by xterm and its wrapper container. */
 const TERMINAL_BG = '#101114';
@@ -69,15 +69,9 @@ export function TerminalWorkspace({ node }: { node?: AgentTarget }) {
     const url = nodeId !== undefined ? `/ws/nodes/${nodeId}/terminal` : '/ws/terminal';
     const ws = new WebSocket(wsUrl(url + '?' + query));
     ws.binaryType = 'arraybuffer';
-    const onResize = () => {
-      fit.fit();
-      if (ws.readyState === WebSocket.OPEN)
-        ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
-    };
     ws.onopen = () => {
       setConnected(true);
       term.focus();
-      onResize();
     };
     ws.onclose = () => {
       setConnected(false);
@@ -94,11 +88,10 @@ export function TerminalWorkspace({ node }: { node?: AgentTarget }) {
       }
     });
 
-    const observer = new ResizeObserver(onResize);
-    observer.observe(containerRef.current);
+    const stopResize = observeTerminalSize(containerRef.current, term, fit, ws);
 
     return () => {
-      observer.disconnect();
+      stopResize();
       ws.onopen = null;
       ws.onclose = null;
       ws.onmessage = null;

@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
 import { apiUrl } from '@/lib/api';
-import { AutoRefreshSelect, RefreshIconButton } from './log-controls';
+import { AutoRefreshSelect, LogRefreshButton } from './log-controls';
 import { formatLocation, useLogLoader, type LogFetcher } from './log-utils';
 
 interface SshLogRow {
@@ -152,7 +152,7 @@ export function SshLogsTab({
               />
             </div>
 
-            <RefreshIconButton loading={loading} onClick={refresh} />
+            <LogRefreshButton loading={loading} onClick={refresh} />
             <AutoRefreshSelect value={autoRefreshSec} onChange={onAutoRefreshChange} />
           </div>
         </div>
