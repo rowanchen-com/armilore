@@ -1,187 +1,48 @@
 <p align="center">
-  <a href="https://github.com/rowanchen-com/armilore">
-    <img src=".github/assets/armilore.png" alt="Armilore" width="84" />
-  </a>
+  <img src=".github/assets/armilore.png" width="84" alt="Armilore" />
 </p>
 
 <h1 align="center">Armilore</h1>
 
+<p align="center">开源的 Linux 服务器运维面板，用一个界面管理网站、数据库和容器。</p>
+
 <p align="center">
-  <strong>基于 Rust 和 React 的自托管 Linux 服务器运维面板</strong>
-  <sub>早期 MVP · 尚不可用于生产</sub>
+  <a href="README.md">English</a> · <a href="README_zh.md">简体中文</a>
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/rowanchen-com/armilore?color=2563eb&style=flat-square" alt="许可证：MIT" /></a>
-  <img src="https://img.shields.io/badge/status-early%20MVP-f59e0b?style=flat-square" alt="状态：早期 MVP" />
-  <img src="https://img.shields.io/badge/platform-Linux-475569?style=flat-square" alt="平台：Linux" />
+  <a href="https://github.com/rowanchen-com/armilore/releases/latest">版本下载</a> ·
+  <a href="https://github.com/rowanchen-com/armilore-appstore">应用商店</a> ·
+  <a href="https://github.com/rowanchen-com/armilore/issues">问题反馈</a>
 </p>
 
-<p align="center">
-  <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-e2e8f0?style=for-the-badge" /></a>
-  <a href="README_zh.md"><img alt="简体中文" src="https://img.shields.io/badge/简体中文-2563eb?style=for-the-badge" /></a>
-</p>
+## 快速安装
 
----
-
-## 简介
-
-**Armilore** 是开源的 Linux 服务器运维面板。Rust 主程序内嵌 React 界面并提供 API。项目仍处于早期开发阶段，接口和存储结构可能变化，请先在隔离环境中验证部署流程。
-
-本仓库维护面板、安装脚本和 Linux 发布工作流。[armilore-appstore](https://github.com/rowanchen-com/armilore-appstore) 维护应用清单、默认配置、生命周期脚本和源码构建脚本。[armilore-packages](https://github.com/rowanchen-com/armilore-packages) 复用这些脚本，构建并发布可选的 Linux 预编译包。
-
-Nginx 和 PHP 默认在本机编译。数据库根据引擎选择本机编译、预编译包或上游二进制包。
-
----
-
-## 当前状态
-
-可用操作见 [API 路由](src/http.rs) 和[前端页面入口](web/src/app.tsx)。
-
-### 当前已实现
-
-- **API 与界面** — Axum 在 `/{entrance}/api/v1` 提供 API，在 `/{entrance}/` 提供内嵌的前端页面。支持来源校验、安全响应头、可选 HTTPS 和域名限制。
-- **认证与按角色区分的界面** — Argon2id 口令哈希；不透明会话 Cookie（HttpOnly、SameSite=Strict、7 天；库内只存 SHA-256 摘要）；按 IP 的登录限速；TOTP 二维码注册、启用、停用；修改密码与 CLI 重置密码；带 `admin` / `operator` / `viewer` 角色的成员记录；可吊销的 `read` / `admin` Bearer API 令牌。管理员校验保护管理类路由、任务输出以及全局界面状态写入（Dashboard 备忘录、应用商店首页/排序）。SPA 也做了对应处理：非管理员隐藏仅管理员可见的导航与命令面板入口，管理页有路由门禁，Dashboard 备忘录、监控阈值、网站写入均为只读，设置页只保留 General 与自己的 Account（密码/TOTP）。`operator` 与 `viewer` 目前权限相同（可读全局面板接口并管理自己的账户）；**尚未实现**按站点/节点授权。
-- **监控** — 每 5 秒采集主机指标，长时间范围聚合展示，最长可查看 30 天。记录阈值告警，支持 CPU、内存、交换空间、负载、磁盘用量与读写、网络流量和进程监控。
-- **应用与接管** — 已安装实例优先使用本机校验过的应用包。商店提供可升级版本。接管会重新核对 systemd 单元、二进制和配置路径，登记后仅提供服务控制。解除接管移除管理记录和授权，保留原服务及文件。旧记录缺少明确接管标记时，面板不会自动把它们归为外部服务。
-- **网站与运行环境** — 支持独立部署和系统 Nginx、静态网站、反向代理、PHP-FPM、证书和访问控制。修改网站前检查版本。手动配置会在启停和重新应用时保留，重新生成前需确认。可关联现有 MySQL 或 PostgreSQL 连接及库名，从网站列表进入该库的备份页。关联不会给网站写入数据库密码。
-- **文件管理** — 管理员可在本机浏览、编辑、上传、下载和归档文件。本机编辑器使用内容摘要检测并发修改。远程编辑仅开放给 Agent 管理的网站目录，支持创建目录和文件、编辑 UTF-8 文本及恢复上一版。单个远程文件上限 512 KiB，拒绝符号链接和多重硬链接。
-- **任务与备份** — 任务中心仅对有对应停止机制的运行中任务显示中止按钮。中止不能撤销已经完成的系统变更。具备可安全重放的参数和实例信息时，支持最多三次重试。按 UTC Cron 备份面板、目录或数据库。对象保留份数默认为 0，表示不自动清理。启用后按计划、目标、来源与存储分组，在新副本成功后清理超额本地及远端副本。手动备份、上传未完成的副本及恢复保护副本不参与清理。
-- **恢复** — 站点和应用先解压到同文件系统的临时目录，再替换目标。数据库导入前检查备份并生成当前数据的本地副本。恢复中断或失败后，记录中会显示关联副本。停止业务写入并确认目标后，可使用该副本恢复。面板数据库仍需停服后使用离线命令恢复。
-- **远程节点** — 管理员可在顶部切换已登记的 Agent。支持实时监控、systemd 服务、日志、文件、端口规则和 Docker 管理。远程 Compose 支持新建、编辑、拉取、部署、停止、重启、下线及删除配置。仅管理 `<root>/docker/compose/<项目名>/compose.yaml` 下的项目，外部项目保持只读。更新主控时请同步更新被控节点的 Agent。
-- **节点授权** — 面板快照排除节点凭据。离线恢复默认清除授权。仅在信任恢复后的管理员时使用 `--keep-agents`，从本机现有数据库保留 ID、名称、主机、地址和创建时间均与快照一致的有效绑定。该选项依赖原机的 `panel/cert/agent-storage.key`。
-- **终端** — Linux 主机和容器使用 PTY。管理员需使用浏览器登录会话。远程终端默认关闭，可以在被控端的 `armilore agent` 启动命令中加入 `--allow-terminal`，再重启该 Agent。开启后，已授权的面板管理员可以在主机上使用 Agent 的系统权限。连接使用双向 TLS，面板定期复核会话与节点绑定。30 分钟无输入会断开。
-- **MCP** — `POST /{entrance}/api/v1/mcp/rpc` 支持初始化、连通性检查、列出工具和调用已授权的工具。[RPC 处理程序](src/http/handlers/mcp/rpc.rs) 校验 MCP 密钥并记录调用。
-- **前端与多语言** — 支持明暗主题、强调色、页面按需加载和五种语言（`zh-CN`、`zh-TW`、`en`、`ru`、`vi`）。TypeScript 以简体中文为基准检查翻译键。
-
-### 验证范围与已知限制
-
-- **交付** — [Release](.github/workflows/release.yml) 调用 [Build](.github/workflows/build.yml)，由 [CI](.github/workflows/ci.yml) 先检查前端、Shell 和 Rust。两个 Linux 架构共用同一份前端产物。各发行版的安装与升级仍需实机验证。
-- **网站与 HTTPS 验证范围** — 需在目标发行版上验证 Nginx 加载路径、认证文件读取权限、PHP-FPM 套接字和 ACME 签发续签。手动配置的回退仅还原 Nginx 文本，网站文件、数据库与证书需另行管理。
-- **远程运维范围** — `armilore agent --root` 默认使用 `/opt/armilore`。文件编辑范围为 `<root>/sites/`。端口规则支持 UFW、firewalld 和 iptables，Agent 独立保存自己的规则记录。管理端口受保护，未托管的规则只供查看。远程监控提供当前采样，历史曲线和告警配置仍在本机。
-- **恢复限制** — 请先停止相关写入。目录备份不包含独立挂载卷的一致性快照。单库恢复要求目标库存在。PostgreSQL 整实例导入可能遇到已有角色和数据库冲突，优先使用单库备份。MySQL 和跨库导入中断时可能留下部分修改。云端取回依赖现有备份记录和存储配置。对象副本需要手动清理。
-- **应用包验证范围** — 本机包摘要用于识别已保存的内容。安装、升级和服务接管仍需按发行版进行实机验证。接管依赖可验证的 systemd 单元。
-- **连接中断** — 节点重新登记后需重新选择节点。Compose 操作进入任务中心，连接中断时应先刷新远端项目状态，再决定是否重试。
-- **授权** — 缺少成员细粒度授权：未强制站点/节点分配；`operator` / `viewer` 权限相同。`read` 令牌相当于 viewer，仍能读取全局面板数据（概览、监控、应用、网站、证书）。
-- **凭据保护** — 节点令牌和客户端私钥使用本机密钥加密。数据库和存储连接密码等敏感信息仍可能保存在面板数据库中，请限制快照和备份目录的访问。
-
----
-
-## 路线图
-
-以下为后续开发与验证方向。已有功能见[当前状态](#当前状态)。
-
-| 模块 | 计划方向 |
-| --- | --- |
-| 应用商店 | 验证不同部署方式的升级、回滚及目录签名。 |
-| 网站与 HTTPS | 扩展 Web 服务支持，验证不同发行版上的证书续签。 |
-| 运行时、数据库、容器 | 增加运行环境，验证数据库跨大版本升级及 Compose 恢复。 |
-| 文件与终端 | 远程文件传输、多版本历史和会话管理。 |
-| 计划任务与备份 | 验证不同存储服务的定时备份和恢复流程。 |
-| 日志、防火墙、节点 | 跨节点历史监控与告警，按节点分配操作权限。 |
-| 访问控制与自动化 | 细化成员权限，完善 MCP 调用审计。 |
-| 交付 | 在支持的 Linux 发行版上验证安装、升级和恢复流程。 |
-
----
-
-## 开发
-
-### 前置条件
-
-- 要体验完整主机能力需要 Linux。Windows 可以运行 dev 服务做界面/API 开发，但主机能力受限。
-- Rust 1.95 或更新版本、Node.js 26 LTS 与 pnpm 12（版本见 `web/package.json`）。
-
-### 构建并运行（dev 模式）
+推荐使用 Debian 12 或 Ubuntu 24.04。支持运行 systemd 的 AMD64 和 ARM64 服务器。使用 root 或有 sudo 权限的账户执行以下命令。
 
 ```bash
-# 1. 先构建前端：rust-embed 在编译期嵌入 web/dist。
-pnpm --dir web install --frozen-lockfile
-pnpm --dir web build
-
-# 2. 启动后端。
-cargo run --locked -- serve --dev --catalog ../armilore-appstore/apps
+curl -fsSLo armilore-install.sh https://github.com/rowanchen-com/armilore/releases/latest/download/install.sh && bash armilore-install.sh --channel stable
 ```
 
-前端开发需要热更新时，保持上面的后端运行，再执行 `pnpm --dir web dev`，打开 <http://127.0.0.1:5173/armilore/>；Vite 会把 `/armilore/api` 代理到后端。
+按提示设置安装目录、端口和安全入口，并选择是否安装 Docker。安装完成后，终端会显示 HTTPS 登录地址和初始账号密码。使用云服务器时，请在安全组中允许自己的 IP 访问面板端口。
 
-打开 <http://127.0.0.1:18080/armilore/>，用 **`admin` / `armilore-dev-pass`** 登录。
+> Armilore 仍在早期开发阶段，建议先在测试服务器上使用。
 
-- `--dev` 强制使用 HTTP，将入口固定为 `armilore`，只监听 `127.0.0.1:18080`（非回环监听地址会被拒绝），状态保存在当前目录下的 `.armilore-dev/`。这是固定的开发凭据：不要暴露到回环之外，也不要用于生产。
-- `--catalog` 指向应用商店的 `apps/` 目录。省略该参数时，面板会[自动查找商店](src/config.rs)。
-- SPA 在编译期嵌入。修改 `web/` 后需重新执行 `pnpm --dir web build` 并重新构建 Rust 二进制；`cargo check` 也要求 `web/dist/` 已存在。
-- [命令行工具](src/cli.rs) 支持 `serve`、`agent`、`version`、`status`、`restore`、`reset-entrance` 和 `reset-password`，参数见 `cargo run --locked -- --help`。
+## 升级面板
 
-### 检查
-
-仓库还没有 CI，提交前请运行：
+已有 Rust 版 Armilore 的服务器可以直接升级到最新正式版。请先备份重要数据，升级时面板服务会短暂重启。
 
 ```bash
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
-
-pnpm --dir web lint          # oxlint
-pnpm --dir web format:check  # oxfmt
-pnpm --dir web build         # tsc -b + vite build
+curl -fsSLo armilore-install.sh https://github.com/rowanchen-com/armilore/releases/latest/download/install.sh && bash armilore-install.sh --upgrade --channel stable
 ```
 
-[install.sh](install.sh) 负责 Linux 安装、systemd 服务配置、升级和卸载。前端约定见 [web/README.md](web/README.md)。
+升级后运行 `armilore version` 查看版本和构建编号，运行 `armilore status` 查看端口和安全入口。
 
-### 构建与更新渠道
+## 主要功能
 
-| 操作 | 结果 |
-|---|---|
-| 提交 PR 或手动运行 CI | 执行检查和测试，无发布权限 |
-| 推送到 `main` | 检查通过后自动构建 AMD64 和 ARM64，更新 [Dev 预发布](https://github.com/rowanchen-com/armilore/releases/tag/dev) |
-| 手动运行 Build | 生成双架构下载包，Actions 保留 14 天，不更新下载渠道 |
-| 推送与 Cargo 版本一致的 `vX.Y.Z` 标签或从 main 手动运行 Release 并选择 stable | 构建并发布[正式版](https://github.com/rowanchen-com/armilore/releases/latest)，保留已有正式版文件和标签 |
+- **网站与证书**　管理 Nginx、PHP、反向代理和 HTTPS 证书。
+- **应用与数据库**　安装应用，管理数据库、账号和备份。
+- **容器**　管理 Docker 容器、镜像和 Compose 项目，查看日志和使用终端。
+- **服务器**　查看资源占用与告警，管理文件、防火墙、计划任务和远程节点。
 
-仓库里的安装脚本默认新装 Stable。使用最新开发版时，先从 [Dev 下载安装器](https://github.com/rowanchen-com/armilore/releases/download/dev/install.sh)，运行 `sudo bash install.sh --channel dev`。在线安装成功后，`--upgrade` 沿用上次渠道，显式指定 `--channel stable` 或 `--channel dev` 可覆盖。切换到较早的构建前请备份数据，程序回滚不会撤销数据库迁移。
-
-在面板版本窗口或 `armilore version` 可查看渠道、构建编号、提交和构建时间。点击「检查更新」才会访问 GitHub，Dev 按构建编号判断，Stable 按版本判断。首次切换渠道请使用新版脚本，历史安装脚本不会自动变化。
-
----
-
-## 架构
-
-| 层 | 当前实现 |
-| --- | --- |
-| 后端 | Rust（edition 2024）、Tokio、Axum 0.8、tower-http、clap |
-| 存储 | 通过内置 `rusqlite` 使用 SQLite（WAL、外键）；JSON 面板配置；`VACUUM INTO` 生成 SQLite 备份 |
-| 认证与 TLS | `argon2`、基于 `totp-rs` 的 TOTP、SHA-256 摘要存储的不透明会话/API 令牌、`rustls` + `rcgen` |
-| 前端 | React、TypeScript、React Router、Vite、Tailwind CSS、shadcn/ui、Radix UI、Phosphor、ECharts、xterm.js、oxlint 和 oxfmt。版本见 [web/package.json](web/package.json)。 |
-| 交付形态 | `rust-embed` 嵌入 `web/dist`；单个二进制在 `/{entrance}/` 提供 SPA，在 `/{entrance}/api/v1` 提供 API |
-
-```text
-armilore/
-├── src/
-│   ├── main.rs, cli.rs  # 入口与 CLI 命令
-│   ├── server.rs        # `serve`：启动装配、管理员初始化、HTTP/HTTPS 监听
-│   ├── http.rs          # Axum 路由表
-│   ├── http/            # 中间件（入口、Origin、绑定域名、安全头）、鉴权提取器、
-│   │                    #   错误响应、SPA 服务、按领域划分的 handlers/
-│   ├── catalog.rs       # data.yml 目录、偏好与应用状态
-│   ├── catalog/         # 动作参数校验、`run.sh` 任务执行
-│   ├── sites.rs, sites/ # Nginx 站点校验/渲染与事务式应用
-│   ├── db.rs, db/       # SQLite 连接、设置、审计日志、版本化迁移
-│   ├── auth.rs          # Argon2id、会话、API 令牌
-│   ├── files.rs         # 文件管理的路径、版本校验与回收副本
-│   ├── jobs.rs          # Cron 解析、调度器、SQLite 备份与校验
-│   ├── telemetry.rs     # sysinfo 采样与阈值告警
-│   └── tls.rs           # 面板证书
-├── web/                 # React 前端（约定见 web/README.md）；`pnpm --dir web build` → web/dist
-├── install.sh           # Linux 安装、升级和卸载
-├── Cargo.toml
-└── README.md / README_zh.md
-```
-
-- **数据根目录** — Linux 默认使用 `/opt/armilore`，可通过 `--root` 修改。开发模式使用 `.armilore-dev/`。配置、数据、证书、恢复文件和同步的应用商店存放在 `panel/` 下，同级目录包含 `server/`、`docker/`、`sites/` 和 `backup/`。详见[目录定义](src/config.rs)。
-- **首次非 dev 启动** — 随机生成管理员用户名与密码，写入 `panel/conf/initial-login.txt`；修改密码后该文件会被删除。`--dev` 则写入上文的固定凭据。
-- **表结构迁移** — `schema_migrations` 记录已执行的版本；迁移只追加、不修改（见 `src/db/migrations.rs`）。
-- **不从 Go 版迁移** — SQLite 表结构、数据目录布局与 API 均与此前实现不同。不要把旧的 Go 安装目录指向本二进制。
-
----
-
-## 开源协议
-
-[MIT License](LICENSE) · Copyright © 2026 Rowan Chen.
+[开发版](https://github.com/rowanchen-com/armilore/releases/tag/dev) · [软件包](https://github.com/rowanchen-com/armilore-packages) · [MIT 许可证](LICENSE)
