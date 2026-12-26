@@ -1,12 +1,13 @@
 # Armilore Web
 
 React single-page app for the Armilore panel. `pnpm build` writes `dist/`, which the Rust binary
-embeds at compile time (`src/http/spa.rs`).
+embeds at compile time ([`src/http/spa.rs`](../src/http/spa.rs)).
 
 ## Stack
 
 React 19, TypeScript (strict), Vite, React Router, Tailwind CSS v4, shadcn/ui (new-york style on
-Radix UI), lucide-react icons, sonner toasts, ECharts and xterm.js. Package manager: pnpm.
+Radix UI), Phosphor icons, Sonner toasts, ECharts and xterm.js. Use the pnpm version pinned in
+[package.json](package.json). The [lockfile](pnpm-lock.yaml) lists resolved dependency versions.
 
 ## Scripts
 
@@ -15,8 +16,8 @@ Radix UI), lucide-react icons, sonner toasts, ECharts and xterm.js. Package mana
 | `pnpm dev`          | Vite dev server on `:5173`, proxying `/armilore/api` to the `--dev` backend on `127.0.0.1:18080` |
 | `pnpm build`        | Type-check (`tsc -b`) and build `dist/`                                                          |
 | `pnpm lint`         | oxlint                                                                                           |
-| `pnpm format`       | Prettier, including Tailwind class sorting                                                       |
-| `pnpm format:check` | Prettier in check mode                                                                           |
+| `pnpm format`       | oxfmt formats the files in `src/`                                                                |
+| `pnpm format:check` | oxfmt in check mode                                                                              |
 
 ## Layout
 
@@ -92,7 +93,7 @@ Armilore density and palette. When adding one with `pnpm dlx shadcn@latest add <
 
 ### Internationalization
 
-zh-CN is the source locale; zh-TW and en must define exactly the same keys, which `tsc` checks.
+TypeScript checks that zh-TW, en, ru and vi provide all message keys defined by zh-CN.
 
 - Messages live in `src/locales/<locale>/<namespace>.ts`, and keys keep the namespace prefix
   (`'dash.memo'`, `'web.apply'`).

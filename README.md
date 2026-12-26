@@ -7,7 +7,7 @@
 <h1 align="center">Armilore</h1>
 
 <p align="center">
-  <strong>A self-hosted Linux server operations panel — being rewritten in Rust and React.</strong><br />
+  <strong>A self-hosted Linux server panel built with Rust and React.</strong>
   <sub>Early MVP · not production-ready</sub>
 </p>
 
@@ -26,23 +26,23 @@
 
 ## Overview
 
-**Armilore** is an open-source, self-hosted operations panel for Linux servers. This repository is **in the middle of a rewrite**: the backend is Rust (Axum, rusqlite, rust-embed) and the frontend is React 19 + TypeScript + Tailwind CSS v4. It is **early MVP** software — only a small part of the product exists, APIs and storage layouts can change, and it is **not ready for production**.
+**Armilore** is an open-source Linux server panel. The Rust binary embeds the React interface and serves the API. APIs and storage layouts may change during early development. Validate deployments away from production data.
 
-> The earlier Go and Vue 3 instructions are obsolete. The sections below describe available operations and known limitations.
+This repository contains the panel, installer and Linux release workflow. [armilore-appstore](https://github.com/rowanchen-com/armilore-appstore) maintains manifests, defaults, lifecycle scripts and build recipes. [armilore-packages](https://github.com/rowanchen-com/armilore-packages) uses the same recipes to publish optional Linux binaries.
 
-The long-term goal is still a single, self-hostable control panel for everyday Linux server work. **Roadmap** coverage includes the App Store, websites & HTTPS, runtimes, databases & containers, files, terminal, scheduled tasks, backups, logs, firewall, nodes, members & tokens, and MCP. Application packages live in the separate [armilore-appstore](https://github.com/rowanchen-com/armilore-appstore) catalog (`data.yml`, `run.sh`, logos).
+Nginx and PHP default to local source builds. Database installation uses source builds, prebuilt packages or upstream archives, depending on the engine.
 
 ---
 
 ## Current status
 
-This section summarizes what the code in `src/` and `web/` actually does today. It is a skeleton, not a finished product.
+See the [API routes](src/http.rs) and [web application](web/src/app.tsx) for the available operations.
 
 ### Implemented today
 
-- **Server shell & web UI** — Rust binary with an Axum 0.8 router exposing **54 API routes** under `/{entrance}/api/v1` (`src/http.rs`) and a React SPA served from assets embedded with `rust-embed`. Security entrance path, same-origin checks for browser requests, basic security headers, optional panel TLS (rustls; 20-year self-signed or uploaded PEM; restart required) and optional bound-domain access.
+- **API and web interface** — Axum serves the API under `/{entrance}/api/v1` and the embedded SPA under `/{entrance}/`. The panel supports origin checks, security headers, optional HTTPS and domain restrictions.
 - **Authentication & role-aware UI** — Argon2id password hashes; opaque session cookies (HttpOnly, SameSite=Strict, 7 days; SHA-256 hash stored); per-IP login throttling; TOTP enrollment/QR, enable and disable; password change and CLI reset; member records with `admin` / `operator` / `viewer` roles; revocable `read` / `admin` bearer API tokens. Admin-only checks protect administrative routes, task output and global UI-state writes (dashboard memo, App Store preferences/order). The SPA mirrors this: non-admin sessions get admin-only navigation and command-palette entries hidden, route gates for admin pages, read-only Dashboard memo / monitor thresholds / websites, and a General + Account-only Settings view (own password and TOTP only). `operator` and `viewer` currently have the same permissions (panel-wide read APIs plus their own account controls); per-site/per-node authorization is **not** implemented.
-- **Monitoring** — 5-second in-memory telemetry (CPU, memory/swap, load, disks, network, top processes) with 15m/1h/6h/24h history ranges, persisted CPU/memory/disk alert thresholds and alert events, host/process snapshots, dashboard summary/memo and admin process termination on non-dev Linux. Samples reset on restart; disk read/write series are always 0; there are no notifications.
+- **Monitoring** — The panel samples host metrics every five seconds, aggregates longer ranges up to 30 days and records threshold alerts. It tracks CPU, memory, swap, load, disk usage and I/O, network traffic and processes.
 - **Apps and adoption** — Installed instances prefer verified local bundles. The catalog supplies available upgrades. Adoption checks the systemd unit, binary and configuration paths and exposes service controls only. Detaching removes management records and grants while leaving the service and its files in place. Legacy records without a clear adoption marker keep their previous classification.
 - **Websites and runtimes** — System and standalone Nginx support static sites, reverse proxies, PHP-FPM, certificates and access controls. Site saves check the revision. Manual configuration survives toggles and reapplication, with confirmation before regeneration. Link an existing MySQL or PostgreSQL profile and database to open its backup form from the website list. Linking leaves application code and passwords unchanged.
 - **File manager** — Administrators can browse, edit, upload, download and archive local files. The editor uses revision checks. Remote editing covers managed site directories, folder and file creation, UTF-8 text edits and recovery of the previous revision. Remote files are limited to 512 KiB and must be regular files with a single link.
@@ -51,17 +51,16 @@ This section summarizes what the code in `src/` and `web/` actually does today. 
 - **Remote nodes** — Administrators can switch enrolled agents in the header for live metrics, systemd services, journal logs, files, port rules and Docker. Remote Compose supports create, edit, pull, up, stop, restart, down and configuration removal for projects under `<root>/docker/compose/<project>/compose.yaml`. External projects remain read-only. Update the remote agent together with the panel.
 - **Agent enrollments** — Snapshots exclude agent credentials. Offline restore clears enrollments by default. Only use `--keep-agents` if the restored administrators should manage the current nodes. It retains verified live bindings whose ID, name, host, endpoint and creation time match the snapshot. It requires the original machine’s `panel/cert/agent-storage.key`.
 - **Terminals** — Linux host and container terminals use a PTY and require an administrator browser session. Remote terminals default to off. To enable them, add `--allow-terminal` to the remote `armilore agent` command and restart that agent. This gives enrolled administrators shell access with the system privileges of the agent. The panel uses mutual TLS and periodically checks the session and enrollment. Sessions close after 30 minutes without input.
-- **MCP** — Enable/disable toggle, key CRUD and a static tool list only.
-- **Frontend & i18n** — React SPA with navigation for the areas above, built on shadcn/ui and Tailwind CSS v4 design tokens. It has a light/dark theme, accent presets, a locale switch and lazy-loaded pages. UI text lives in zh-CN / zh-TW / en namespace files, and `tsc` rejects missing keys or locales that drift apart. Destructive actions ask for confirmation (deleting a website or member requires typing its name), copying falls back when the browser has no Clipboard API, and a 401 sends you back to the login page and then to the page you were on.
+- **MCP** — `POST /{entrance}/api/v1/mcp/rpc` supports initialization, ping, listing tools and calling authorized tools. The [RPC handler](src/http/handlers/mcp/rpc.rs) verifies MCP keys and records calls.
+- **Frontend and localization** — The UI supports light and dark themes, accent colors, lazy-loaded pages and five locales (`zh-CN`, `zh-TW`, `en`, `ru`, `vi`). TypeScript checks message keys against Simplified Chinese.
 
-### Not implemented yet / known gaps
+### Validation and known limitations
 
-- **Tests, CI and delivery** — No CI workflow and no integration/UI tests. There are **14 Rust unit tests**, covering App Store action parameter validation (`src/catalog/actions.rs`), Nginx site validation/rendering (`src/sites/nginx.rs`) and schema migrations (`src/db/migrations.rs`). This repository produces no release artifacts; there is no installer, systemd unit or self-update.
+- **Delivery** — [CI](.github/workflows/ci.yml) checks the web build, shell syntax, Rust lints and tests. The [release workflow](.github/workflows/release.yml) builds Linux binaries separately. CI cannot verify every distribution or application upgrade.
 - **Website and HTTPS validation** — Check Nginx includes, credential file permissions, PHP-FPM sockets and ACME issuance and renewal on each target distribution. Manual rollback restores Nginx text only. Manage site files, databases and certificates separately.
 - **Remote operations** — The default `armilore agent --root` is `/opt/armilore`. Remote edits are confined to `<root>/sites/`. UFW, firewalld and iptables port rules are tracked in a separate agent ledger. Management ports are protected. External rules remain read-only. Monitoring history and alert settings are local.
 - **Recovery limits** — Stop application writes before restoring. Directory copies do not provide consistent snapshots of separately mounted volumes. Individual databases must already exist. PostgreSQL cluster imports can conflict with existing databases or roles. Prefer named database backups. MySQL and cross-database imports can leave partial changes. Cloud retrieval needs the original ledger and target configuration. Object copies require manual cleanup.
 - **Package validation** — The local bundle digest identifies saved content. Verify installation, upgrades and adoption on each target distribution. Service adoption requires a verifiable systemd unit.
-- **MCP** — No RPC: the advertised `/api/v1/mcp/rpc` endpoint is not routed, and there is no MCP-key authentication, tool execution or invocation logging (`mcp_logs` is never written).
 - **Interrupted connections** — Select the node again after re-enrollment. Compose operations appear in the task center. Check project state on the remote host before retrying an interrupted operation.
 - **Authorization** — Fine-grained member permissions are missing: per-site and per-node assignments are not enforced, and `operator` / `viewer` share the same permissions. `read` tokens act as a viewer and can still read panel-wide data (overview, monitoring, apps, websites, certificates).
 - **Secrets** — Agent tokens and client keys are encrypted with a local key. Database and storage profile secrets can remain in SQLite. Restrict access to backup directories and snapshots.
@@ -70,18 +69,18 @@ This section summarizes what the code in `src/` and `web/` actually does today. 
 
 ## Roadmap
 
-The following is the intended product surface. **None of it should be read as implemented** unless listed under [Current status](#current-status). Order and scope are indicative.
+The following areas need further development and validation. See [Current status](#current-status) for existing capabilities.
 
 | Area | Intended direction |
 | --- | --- |
-| App Store | Complete the install / uninstall / upgrade loop (validated actions and parameters, persistent state, logs); later catalog signing, updates, multi-deployment and Compose packages. |
-| Websites & HTTPS | Extend the Nginx config-apply loop to Caddy/system Nginx and PHP-FPM sites; add ACME HTTP-01/DNS-01 issuance, renewal and site certificate binding. |
-| Runtimes, databases, containers | Runtime and service management (PHP, Node.js, Python, Go); PostgreSQL/MySQL/Redis operations and backups; Docker and Compose stacks. |
+| App Store | Validate upgrades, rollback and catalog signing across deployment modes. |
+| Websites & HTTPS | Expand web server support and verify certificate renewal across distributions. |
+| Runtimes, databases, containers | Broaden runtime options and verify major database upgrades and Compose recovery. |
 | Files & terminal | Remote file transfers, longer revision history and terminal session management. |
-| Schedules & backups | Restore workflows; panel, file, application and database backups; offsite copies and retention. |
+| Schedules & backups | Exercise scheduled backups and recovery across storage providers. |
 | Logs, firewall, nodes | Cross-node metrics history, alerts and per-node operations permissions. |
-| Access & automation | Fine-grained member/site/node permissions, token lifecycle, MCP over Streamable HTTP with audit history. |
-| Delivery | Linux installer, systemd unit, upgrade path, release builds, CI and automated tests. |
+| Access & automation | Refine member permissions and expand MCP audit coverage. |
+| Delivery | Verify installation, upgrades and recovery across Linux distributions. |
 
 ---
 
@@ -96,11 +95,11 @@ The following is the intended product surface. **None of it should be read as im
 
 ```bash
 # 1. Build the frontend first: rust-embed embeds web/dist at compile time.
-pnpm --dir web install
+pnpm --dir web install --frozen-lockfile
 pnpm --dir web build
 
 # 2. Start the backend.
-cargo run -- serve --dev --catalog ../armilore-appstore/apps
+cargo run --locked -- serve --dev --catalog ../armilore-appstore/apps
 ```
 
 For frontend work with hot reload, keep the dev server above running and also start `pnpm --dir web dev`, then open <http://127.0.0.1:5173/armilore/>. Vite proxies `/armilore/api` to the backend.
@@ -108,9 +107,9 @@ For frontend work with hot reload, keep the dev server above running and also st
 Open <http://127.0.0.1:18080/armilore/> and sign in with **`admin` / `armilore-dev-pass`**.
 
 - `--dev` forces plain HTTP, sets the entrance to `armilore`, binds only `127.0.0.1:18080` (a non-loopback listen address is refused), and stores state in `.armilore-dev/` relative to the current directory. These are fixed development credentials: do not expose them beyond loopback or reuse them in production.
-- `--catalog` is resolved relative to the current directory. If the sibling `../armilore-appstore/apps` checkout is absent, the App Store simply lists no packages.
+- `--catalog` accepts the path to the catalog’s `apps/` directory. Omit it for [automatic discovery](src/config.rs).
 - The SPA is embedded at compile time. After changing anything under `web/`, run `pnpm --dir web build` again and rebuild the Rust binary. `cargo check` also needs `web/dist/` to exist.
-- The CLI currently offers `serve`, `version`, `status`, `reset-entrance` and `reset-password`; run `cargo run -- --help` for flags.
+- The [CLI](src/cli.rs) includes `serve`, `agent`, `version`, `status`, `restore`, `reset-entrance` and `reset-password`. Run `cargo run --locked -- --help` for details.
 
 ### Checks
 
@@ -118,15 +117,15 @@ There is no CI yet. Run these before committing:
 
 ```bash
 cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
 
 pnpm --dir web lint          # oxlint
-pnpm --dir web format:check  # Prettier with Tailwind class sorting
+pnpm --dir web format:check  # oxfmt
 pnpm --dir web build         # tsc -b + vite build
 ```
 
-There is no supported installer, systemd unit, release build or upgrade command yet. Frontend conventions (structure, tokens, components, i18n) are in [web/README.md](web/README.md).
+[install.sh](install.sh) handles Linux installation, systemd setup, upgrades and removal. See the [frontend guide](web/README.md) for UI conventions.
 
 ---
 
@@ -137,7 +136,7 @@ There is no supported installer, systemd unit, release build or upgrade command 
 | Backend | Rust (edition 2024), Tokio, Axum 0.8, tower-http, clap |
 | Storage | SQLite through bundled `rusqlite` (WAL, foreign keys); JSON panel config; SQLite backups via `VACUUM INTO` |
 | Auth & TLS | `argon2`, TOTP through `totp-rs`, SHA-256-hashed opaque sessions/API tokens, `rustls` + `rcgen` |
-| Frontend | React 19, TypeScript, React Router 7, Vite 6, Tailwind CSS v4, shadcn/ui (new-york, Radix UI), ECharts, xterm.js; oxlint and Prettier |
+| Frontend | React, TypeScript, React Router, Vite, Tailwind CSS, shadcn/ui, Radix UI, Phosphor, ECharts, xterm.js, oxlint and oxfmt. See [web/package.json](web/package.json) for versions. |
 | Delivery | `rust-embed` embeds `web/dist`; one binary serves the SPA at `/{entrance}/` and the API at `/{entrance}/api/v1` |
 
 ```text
@@ -158,21 +157,18 @@ armilore/
 │   ├── telemetry.rs     # sysinfo sampling and threshold alerts
 │   └── tls.rs           # panel certificates
 ├── web/                 # React frontend (see web/README.md); `pnpm --dir web build` → web/dist
-├── docs/research/       # notes from studying 1Panel and AcePanel, and the resulting backlog
+├── install.sh           # Linux installation, upgrades and removal
 ├── Cargo.toml
 └── README.md / README_zh.md
 ```
 
-- **Data root** — `/opt/armilore` by default on Linux, overridable with `--root`; `--dev` uses `.armilore-dev/` in the current directory. Current paths include `panel/conf/panel.json`, `panel/data/armilore.db`, `panel/data/recovery/`, `panel/cert/`, `backup/`, `sites/` and `apps/catalog/` (the default catalog location). Startup also creates `panel/conf`, `panel/data`, `panel/cert`, `panel/logs`, `panel/tmp`, `apps/`, `docker/`, `sites/` and `backup/`.
+- **Data root** — Linux defaults to `/opt/armilore`. Override it with `--root`. Development mode uses `.armilore-dev/`. The [directory layout](src/config.rs) keeps configuration, data, certificates, recovery files and the synced catalog under `panel/`. Sibling directories include `server/`, `docker/`, `sites/` and `backup/`.
 - **First non-dev start** — generates a random administrator username and password and writes them to `panel/conf/initial-login.txt`; a password change removes that file. `--dev` seeds the fixed credentials above instead.
 - **Schema migrations** — `schema_migrations` records applied versions; migrations are append-only (see `src/db/migrations.rs`).
 - **No migration from the Go version** — the SQLite schema, data directory layout and API differ from the earlier implementation. Do not point an old Go installation at this binary.
-- **Reference study** — [docs/research](docs/research/README.md) records what was learned from 1Panel and AcePanel, what was adopted, what was rejected, and the prioritized backlog.
 
 ---
 
 ## License
 
 [MIT License](LICENSE) · Copyright © 2026 Rowan Chen.
-
-[armilore-appstore](https://github.com/rowanchen-com/armilore-appstore) supplies manifests, build recipes and lifecycle scripts. Nginx and PHP default to a local source build. [armilore-packages](https://github.com/rowanchen-com/armilore-packages) provides optional prebuilt releases. Database installation uses source builds, preferred prebuilt releases or upstream archives according to the engine.
