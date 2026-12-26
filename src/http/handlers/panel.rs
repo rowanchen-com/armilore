@@ -173,16 +173,22 @@ pub async fn check_version(_: AuthUser) -> ApiResult {
         .is_some_and(|((run, _), current)| run > current);
     let notes = body
         .lines()
+        .take_while(|line| line.trim() != "<!-- armilore-downloads -->")
         .filter(|line| {
             !line.trim().starts_with("<!-- armilore-build ")
                 && !line.starts_with("Linux amd64 / arm64 · [Build #")
         })
         .collect::<Vec<_>>()
         .join("\n");
-    let assets = release["assets"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let downloads = release["assets"].as_array().into_iter().flatten();
+    // A refreshed build keeps the original GitHub release date.
+    let published_at = downloads
+        .clone()
+        .find(|asset| asset["name"] == "SHA256SUMS.txt")
+        .and_then(|asset| asset["updated_at"].as_str())
+        .filter(|_| build.is_some())
+        .or_else(|| release["published_at"].as_str());
+    let assets = downloads
         .filter_map(|asset| {
             let name = asset["name"].as_str()?;
             matches!(
@@ -197,7 +203,7 @@ pub async fn check_version(_: AuthUser) -> ApiResult {
         "build_id": build.map(|(run,_)|run.to_string()),
         "commit":build.map(|(_,sha)|sha),
         "has_update": available>installed || (available==installed && newer_build),
-        "published_at":release["published_at"],
+        "published_at":published_at,
         "notes":notes.trim(),
         "assets":assets
     }))

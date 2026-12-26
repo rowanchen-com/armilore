@@ -1,4 +1,5 @@
 name: Release
+run-name: Release ${{ inputs.mode || 'new' }} ${{ inputs.tag || github.ref_name }}
 on:
   push:
     tags: ['v*']
@@ -6,16 +7,33 @@ on:
     types: [published]
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'new 发布新版本，refresh 仅替换当前正式版下载文件并更新说明'
+        type: choice
+        options: [new, refresh]
+        default: new
+        required: true
       tag:
-        description: 'Stable only, e.g. v0.0.1 (must match Cargo.toml)'
+        description: '版本标签，例如 v0.0.1，需与 Cargo.toml 一致'
         type: string
         required: true
+      build_run_id:
+        description: '可选，复用 main 当前提交成功的 stable Build 运行 ID，留空自动构建'
+        type: string
+        required: false
+      summary:
+        description: '本次更新说明（可选）'
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   plan:
+    permissions:
+      actions: read
+      contents: read
     if: >-
       github.event_name != 'release' ||
       (!github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v'))
@@ -31,6 +49,9 @@ jobs:
         name: Validate the release ref
         env:
           TAG: ${{ inputs.tag }}
+          MODE: ${{ inputs.mode || 'new' }}
+          BUILD_ID: ${{ inputs.build_run_id }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/main ]]; then
@@ -43,22 +64,57 @@ jobs:
             echo "::error::Stable tag must match v$version"
             exit 1
           }
+          api="repos/$GITHUB_REPOSITORY"
+          if [[ "$MODE" == refresh ]]; then
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+            gh api "$api/releases/latest" | jq -e --arg tag "$TAG" \
+              '.tag_name == $tag and .immutable != true' >/dev/null || {
+              echo "::error::Only the latest mutable stable release can be refreshed."
+              exit 1
+            }
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            refs=$(gh api "$api/git/matching-refs/tags/$TAG")
+            if jq -e --arg ref "refs/tags/$TAG" 'any(.[]; .ref == $ref)' <<< "$refs" >/dev/null; then
+              echo "::error::$TAG already exists. Use refresh to replace the current downloads."
+              exit 1
+            fi
+          fi
+          if [[ -n "$BUILD_ID" ]]; then
+            [[ "$BUILD_ID" =~ ^[1-9][0-9]{0,18}$ ]] || { echo '::error::Enter a numeric Build run ID.'; exit 1; }
+            gh api "$api/actions/runs/$BUILD_ID" | jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .path == ".github/workflows/build.yml" and .event == "workflow_dispatch" and
+              .head_repository.full_name == $repo and .head_branch == "main" and .head_sha == $sha and
+              .status == "completed" and .conclusion == "success"' >/dev/null || {
+              echo "::error::Build must have succeeded on the same main commit."
+              exit 1
+            }
+            gh api "$api/actions/runs/$BUILD_ID/artifacts" | jq -e --arg name "armilore-stable-$GITHUB_SHA" \
+              'any(.artifacts[]; .name == $name and .expired == false)' >/dev/null || {
+              echo "::error::No unexpired stable package for this build."
+              exit 1
+            }
+          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
+    if: inputs.build_run_id == ''
     uses: ./.github/workflows/build.yml
     with:
       channel: stable
 
   publish:
     needs: [plan, build]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      (needs.build.result == 'success' || (inputs.build_run_id != '' && needs.build.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
       group: publish-${{ needs.plan.outputs.tag }}
       cancel-in-progress: false
     permissions:
+      actions: read
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,11 +122,16 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: armilore-${{ github.sha }}
+          name: armilore-stable-${{ github.sha }}
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run_id || github.run_id }}
           path: dist
       - name: Verify and publish the checked build
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.plan.outputs.tag }}
+          MODE: ${{ inputs.mode || 'new' }}
+          BUILD_ID: ${{ inputs.build_run_id || github.run_id }}
+          SUMMARY: ${{ inputs.summary }}
         run: bash scripts/publish.sh
