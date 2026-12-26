@@ -2,7 +2,7 @@
 //! certificate files.
 
 use crate::auth::sha256_hex;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use jiff::{SignedDuration, Timestamp, civil::DateTime, tz::TimeZone};
 use rcgen::{CertificateParams, DistinguishedName, DnType, KeyPair, SanType};
 use rustls::crypto::{CryptoProvider, aws_lc_rs};
@@ -154,6 +154,7 @@ pub fn ensure_panel_cert(cert_path: &Path, key_path: &Path, hosts: &[String]) ->
     }
     let generated = generate_self_signed_20y(hosts)?;
     write_pem_pair(cert_path, key_path, &generated.cert_pem, &generated.key_pem)
+        .context("write panel TLS certificate and key")
 }
 
 /// Writes a certificate and its key, creating the certificate's directory first.

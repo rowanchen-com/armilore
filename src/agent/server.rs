@@ -304,7 +304,10 @@ async fn handle_rpc(
             "arch": std::env::consts::ARCH,
             "time": Timestamp::now().as_second()
         })),
-        "telemetry" => tokio::task::spawn_blocking(collect_quick_telemetry).await?,
+        "telemetry" => match tokio::task::spawn_blocking(collect_quick_telemetry).await {
+            Ok(snapshot) => snapshot,
+            Err(error) => Err(error.into()),
+        },
         "distro" => serde_json::to_value(distro::detect()).map_err(anyhow::Error::from),
         "docker.list" => {
             let kind = req.params["kind"].as_str().unwrap_or("containers");
