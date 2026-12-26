@@ -38,7 +38,6 @@ export default {
   'dash.quickAppsAtMax': 'Достигнут лимит',
   'dash.quickAppsLimitReached': 'Можно закрепить до {max} ярлыков. Сначала снимите один.',
   'dash.quickAppsSaved': 'Ярлыки обновлены',
-  'dash.quickAppsPick': 'Выбрать приложения',
   'dash.quickAppsOpenWeb': 'Открыть веб-интерфейс',
   'dash.quickAppsKindNative': 'Нативное',
   'dash.quickAppsKindContainer': 'Контейнер',

@@ -1,5 +1,6 @@
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { showBatchFailures } from '@/components/batch-failures';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
   ArrowsOutCardinal,
@@ -43,7 +44,8 @@ import {
   OwnershipDialog,
   RemoteFetchDialog,
 } from '@/components/files/file-advanced-dialogs';
-import { FileEditorDialog } from '@/components/files/file-editor-dialog';
+import { CopyButton } from '@/components/copy-button';
+import { DirectorySize } from '@/components/files/directory-size';
 import {
   buildBreadcrumbs,
   isArchiveName,
@@ -79,18 +81,23 @@ import { api, apiUrl, errorMessage } from '@/lib/api';
 import { formatBytes, formatTimestamp } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
+const FileEditorDialog = lazy(() =>
+  import('@/components/files/file-editor-dialog').then((m) => ({ default: m.FileEditorDialog })),
+);
+const HIDDEN_KEY = 'armilore_files_show_hidden';
 export function FilesPage() {
   const { t } = useI18n();
   const [searchParams] = useSearchParams();
   const initialQueryPath = searchParams.get('path') || '';
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [addressMode, setAddressMode] = useState(false);
+  const [showHidden, setShowHidden] = useState(() => localStorage.getItem(HIDDEN_KEY) === '1');
   const [path, setPath] = useState('');
   const [parent, setParent] = useState('');
   const [supportsChmod, setSupportsChmod] = useState(false);
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [editing, setEditing] = useState<EditingFile | null>(null);
-  const [initialContent, setInitialContent] = useState('');
   const [directory, setDirectory] = useState('');
   const [versions, setVersions] = useState<FileVersion[] | null>(null);
   const [filter, setFilter] = useState('');
@@ -114,8 +121,10 @@ export function FilesPage() {
   const [ownerEntry, setOwnerEntry] = useState<FileEntry | null>(null);
   const [batchAction, setBatchAction] = useState<'copy' | 'move' | null>(null);
 
-  const filtered = entries.filter((row) =>
-    row.name.toLowerCase().includes(filter.trim().toLowerCase()),
+  const filtered = entries.filter(
+    (row) =>
+      (showHidden || !row.name.startsWith('.')) &&
+      row.name.toLowerCase().includes(filter.trim().toLowerCase()),
   );
   const breadcrumbs = useMemo(() => buildBreadcrumbs(directory), [directory]);
 
@@ -287,7 +296,6 @@ export function FilesPage() {
     }
     try {
       const res = await api.get<EditingFile>(`/files/read?path=${encodeURIComponent(entry.path)}`);
-      setInitialContent(res.content);
       setEditing(res);
     } catch (err) {
       toast.error(errorMessage(err));
@@ -412,16 +420,81 @@ export function FilesPage() {
               >
                 <ArrowUp weight="regular" />
               </Button>
-              <Input
-                value={path}
-                onChange={(e) => setPath(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && void load(path)}
-                className="font-mono text-xs tabular-nums"
-              />
+              {addressMode ? (
+                <Input
+                  aria-label={t('fs.address')}
+                  autoFocus
+                  value={path}
+                  onFocus={(e) => e.currentTarget.select()}
+                  onBlur={() => setAddressMode(false)}
+                  onChange={(e) => setPath(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setAddressMode(false);
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                      setAddressMode(false);
+                      void load(path);
+                    }
+                  }}
+                  className="min-w-0 flex-1 font-mono text-xs"
+                />
+              ) : (
+                <div className="flex h-9 min-w-0 flex-1 items-center overflow-hidden rounded-md border bg-background px-1 text-xs">
+                  <div
+                    className="flex max-w-[calc(100%-24px)] items-center overflow-x-auto font-mono [scrollbar-width:none]"
+                    ref={(el) => {
+                      if (el) el.scrollLeft = el.scrollWidth;
+                    }}
+                  >
+                    {breadcrumbs.map((crumb, idx) => (
+                      <span key={crumb.path} className="flex shrink-0 items-center">
+                        {!!idx && <CaretRight className="size-3 text-muted-foreground" />}
+                        <button
+                          className="cursor-pointer rounded px-2 py-1 whitespace-nowrap hover:bg-muted"
+                          title={crumb.path}
+                          onClick={() => {
+                            if (idx === breadcrumbs.length - 1) {
+                              setPath(directory);
+                              setAddressMode(true);
+                            } else void load(crumb.path);
+                          }}
+                        >
+                          {crumb.label}
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  <button
+                    aria-label={t('fs.address')}
+                    title={t('fs.address')}
+                    className="h-full min-w-6 flex-1 cursor-text"
+                    onClick={() => {
+                      setPath(directory);
+                      setAddressMode(true);
+                    }}
+                  />
+                </div>
+              )}
+              <CopyButton text={directory} variant="outline" />
             </div>
+            <label className="flex cursor-pointer items-center gap-1.5 px-1 text-xs">
+              <input
+                type="checkbox"
+                className="accent-primary"
+                checked={showHidden}
+                onChange={(e) => {
+                  setShowHidden(e.target.checked);
+                  localStorage.setItem(HIDDEN_KEY, e.target.checked ? '1' : '0');
+                  setSelected([]);
+                }}
+              />
+              {t('fs.hidden')}
+            </label>
             <Input
               value={filter}
-              onChange={(e) => setFilter(e.target.value)}
+              onChange={(e) => {
+                setFilter(e.target.value);
+                setSelected([]);
+              }}
               placeholder={t('common.name')}
               className="w-[150px]"
             />
@@ -551,32 +624,7 @@ export function FilesPage() {
             </div>
           )}
 
-          {breadcrumbs.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1 rounded-md border border-border bg-muted/35 px-2.5 py-1.5 text-xs">
-              {breadcrumbs.map((crumb, idx) => (
-                <span key={crumb.path} className="inline-flex items-center gap-1">
-                  {idx > 0 && (
-                    <CaretRight weight="bold" className="size-3 text-muted-foreground/70" />
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => void load(crumb.path)}
-                    className={cn(
-                      'cursor-pointer rounded px-1.5 py-0.5 font-mono transition-colors',
-                      idx === breadcrumbs.length - 1
-                        ? 'font-semibold text-foreground'
-                        : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                    )}
-                  >
-                    {crumb.label}
-                  </button>
-                </span>
-              ))}
-              {dragOver && (
-                <span className="ml-auto font-medium text-primary">{t('fs.uploadDropHint')}</span>
-              )}
-            </div>
-          )}
+          {dragOver && <span className="font-medium text-primary">{t('fs.uploadDropHint')}</span>}
         </CardHeader>
 
         <CardContent className="p-0">
@@ -641,7 +689,11 @@ export function FilesPage() {
                       </button>
                     </TableCell>
                     <TableCell className="font-mono text-xs tabular-nums">
-                      {entry.is_dir ? '—' : formatBytes(entry.size)}
+                      {entry.is_dir ? (
+                        <DirectorySize entry={entry} onDetails={() => setSizeEntry(entry)} />
+                      ) : (
+                        formatBytes(entry.size)
+                      )}
                     </TableCell>
                     <TableCell>
                       {supportsChmod ? (
@@ -663,6 +715,17 @@ export function FilesPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="inline-flex items-center gap-1">
+                        {!entry.is_dir && !isArchiveName(entry.name) && (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t('common.edit')}
+                            title={t('common.edit')}
+                            onClick={() => void openEntry(entry)}
+                          >
+                            <PencilSimple className="size-4" />
+                          </Button>
+                        )}
                         {!entry.is_dir && (
                           <Button
                             asChild
@@ -757,13 +820,23 @@ export function FilesPage() {
         onRestore={(id) => mutate('restore', id)}
       />
 
-      <FileEditorDialog
-        editing={editing}
-        initialContent={initialContent}
-        onChange={setEditing}
-        onClose={() => setEditing(null)}
-        onSaved={() => void load(directory)}
-      />
+      {editing && (
+        <Suspense
+          fallback={
+            <Dialog open>
+              <DialogContent>
+                <DialogTitle>{t('common.loading')}</DialogTitle>
+              </DialogContent>
+            </Dialog>
+          }
+        >
+          <FileEditorDialog
+            editing={editing}
+            onClose={() => setEditing(null)}
+            onSaved={() => void load(directory)}
+          />
+        </Suspense>
+      )}
 
       <NameActionDialog
         open={newDirOpen}
@@ -796,6 +869,8 @@ export function FilesPage() {
       />
 
       <FileSearchDialog
+        key={directory + String(showHidden)}
+        showHidden={showHidden}
         open={searchOpen}
         dir={directory}
         onClose={() => setSearchOpen(false)}

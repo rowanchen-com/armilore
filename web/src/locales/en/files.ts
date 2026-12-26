@@ -2,6 +2,10 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/files';
 
 export default {
+  'fs.partial': 'Partial size, actual size may be larger',
+  'fs.expand': 'Full screen',
+  'fs.address': 'Edit full path',
+  'fs.hidden': 'Show hidden files',
   'fs.bin': 'Recycle Bin',
   'fs.create': 'New File',
   'fs.mkdir': 'New Folder',
@@ -34,7 +38,7 @@ export default {
   'fs.history': 'History',
   'fs.trash': 'Trash',
   'fs.copy': 'Save Copy',
-  'fs.restore': 'Restore',
+  'fs.restore': 'Restore window',
   'fs.size': 'Size',
   'fs.modified': 'Modified',
   'fs.namePlaceholder': 'file-or-folder-name',

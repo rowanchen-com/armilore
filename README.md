@@ -26,7 +26,7 @@ curl -fsSLo armilore-install.sh https://github.com/rowanchen-com/armilore/releas
 
 Choose the installation directory, port and login path, then decide whether to install Docker. The installer prints the HTTPS sign-in URL and initial credentials. On a cloud server, allow your IP address to access the panel port in the security group.
 
-> Armilore is in early development. Try it on a test server first.
+> Install on a clean Linux server without an existing panel, web server, PHP-FPM or database service.
 
 ## Upgrade
 
@@ -45,4 +45,4 @@ Run `armilore version` to see the installed version and build ID. Run `armilore 
 - **Containers** — Manage Docker containers, images and Compose projects. View logs and open terminals.
 - **Servers** — Monitor resources and alerts. Manage files, firewall rules, scheduled tasks and remote nodes.
 
-[Development builds](https://github.com/rowanchen-com/armilore/releases/tag/dev) · [Packages](https://github.com/rowanchen-com/armilore-packages) · [MIT license](LICENSE)
+[Packages](https://github.com/rowanchen-com/armilore-packages) · [MIT license](LICENSE)

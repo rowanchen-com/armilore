@@ -37,7 +37,6 @@ export default {
   'dash.quickAppsAtMax': 'Đã đạt giới hạn',
   'dash.quickAppsLimitReached': 'Tối đa {max} lối tắt. Hãy bỏ chọn một mục trước.',
   'dash.quickAppsSaved': 'Đã cập nhật lối tắt',
-  'dash.quickAppsPick': 'Chọn ứng dụng nhanh',
   'dash.quickAppsOpenWeb': 'Mở giao diện web',
   'dash.quickAppsKindNative': 'Gốc',
   'dash.quickAppsKindContainer': 'Container',

@@ -1,6 +1,8 @@
 name: Build
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -116,16 +118,10 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Package both architectures and the matching installer
-        env:
-          CHANNEL: ${{ inputs.channel || 'local' }}
         run: |
           set -euo pipefail
           cp install.sh dist/
           cd dist
-          if [[ "$CHANNEL" == dev ]]; then
-            sed -i 's/^DEFAULT_CHANNEL=stable$/DEFAULT_CHANNEL=dev/' install.sh
-            grep -Fxq DEFAULT_CHANNEL=dev install.sh
-          fi
           bash -n install.sh
           chmod 755 armilore-linux-* install.sh
           readelf -h armilore-linux-amd64 | grep 'Machine:.*X86-64'

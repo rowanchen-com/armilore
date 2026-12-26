@@ -173,7 +173,11 @@ export function ManifestFields({
               />
             )}
 
-            {hint && <p className="text-[13px] leading-relaxed text-muted-foreground">{hint}</p>}
+            {hint && (
+              <p className="text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+                {hint}
+              </p>
+            )}
           </div>
         );
       })}

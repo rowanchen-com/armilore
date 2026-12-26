@@ -94,6 +94,7 @@ pub fn search_workspace(
     dir_raw: &str,
     query: &str,
     search_content: bool,
+    show_hidden: bool,
     max_results: usize,
 ) -> Result<Value> {
     let needle = query.trim().to_lowercase();
@@ -122,6 +123,9 @@ pub fn search_workspace(
             if walked > MAX_SEARCH_WALK || hits.len() >= cap {
                 truncated = true;
                 break;
+            }
+            if !show_hidden && entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
             }
             let path = entry.path();
             if recovery.as_ref().is_some_and(|r| path.starts_with(r)) {
@@ -209,6 +213,7 @@ pub fn directory_size(state: &AppState, raw: &str) -> Result<Value> {
             break;
         }
         let Ok(meta) = fs::symlink_metadata(&cur) else {
+            truncated = true;
             continue;
         };
         if meta.file_type().is_symlink() {
@@ -220,13 +225,23 @@ pub fn directory_size(state: &AppState, raw: &str) -> Result<Value> {
         } else if meta.is_dir() {
             dir_count += 1;
             if let Ok(rd) = fs::read_dir(&cur) {
-                for child in rd.flatten() {
+                for child in rd {
+                    let Ok(child) = child else {
+                        truncated = true;
+                        continue;
+                    };
+                    if stack.len() + file_count + dir_count >= MAX_SIZE_WALK {
+                        truncated = true;
+                        break;
+                    }
                     let cp = child.path();
                     if recovery.as_ref().is_some_and(|r| cp.starts_with(r)) {
                         continue;
                     }
                     stack.push(cp);
                 }
+            } else {
+                truncated = true;
             }
         }
     }
@@ -438,8 +453,15 @@ mod tests {
         fs::write(&f1, "server_name armilore.test;\n").unwrap();
         fs::write(&f2, "APP_KEY=needle_secret_value\n").unwrap();
 
-        let hit =
-            search_workspace(&state, &work.to_string_lossy(), "needle_secret", true, 50).unwrap();
+        let hit = search_workspace(
+            &state,
+            &work.to_string_lossy(),
+            "needle_secret",
+            true,
+            false,
+            50,
+        )
+        .unwrap();
         assert_eq!(hit["count"], 1);
         assert_eq!(hit["items"][0]["match_type"], "content");
 

@@ -117,10 +117,16 @@ export function InstalledAppCard({
   const accessUrl =
     instance.web_ui ||
     (instance.port && hostLimits?.host_ip ? `http://${hostLimits.host_ip}:${instance.port}` : '');
-  const deployLabel = DEPLOY_KEYS[instance.deployment]
-    ? t(DEPLOY_KEYS[instance.deployment])
-    : instance.deployment;
-  const showInstanceSlug = Boolean(instance.name && instance.name !== instance.package);
+  const deployLabel = instance.build_method
+    ? t(instance.build_method === 'source' ? 'apps.deploy.source' : 'apps.deploy.prebuilt')
+    : DEPLOY_KEYS[instance.deployment]
+      ? t(DEPLOY_KEYS[instance.deployment])
+      : instance.deployment;
+  const showInstanceSlug = Boolean(
+    instance.name &&
+    instance.name !== instance.package &&
+    instance.name !== `${instance.package}-${instance.version}`,
+  );
 
   const disabledAll = !isAdmin || installing || busy;
   const serviceDisabled = installing || busy || !instance.can_operate;

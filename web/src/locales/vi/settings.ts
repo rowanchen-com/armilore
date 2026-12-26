@@ -1,4 +1,9 @@
 export default {
+  'set.brandSaved': 'Đã lưu giao diện',
+  'set.logoInvalid': 'Chọn ảnh hợp lệ',
+  'set.logoDefault': 'Đặt lại logo',
+  'set.changeLogo': 'Đổi logo',
+  'set.panelName': 'Tên bảng điều khiển',
   'factor.code': 'Nhập mã 6 chữ số',
   'factor.hint':
     'Quét mã QR bằng ứng dụng xác thực hoặc nhập khóa bí mật thủ công, rồi nhập mã 6 chữ số để hoàn tất.',

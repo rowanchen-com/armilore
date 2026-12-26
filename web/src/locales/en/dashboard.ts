@@ -40,7 +40,6 @@ export default {
   'dash.quickAppsAtMax': 'Limit reached',
   'dash.quickAppsLimitReached': 'You can pin at most {max} quick apps. Deselect one first.',
   'dash.quickAppsSaved': 'Quick apps updated',
-  'dash.quickAppsPick': 'Choose Quick Apps',
   'dash.quickAppsOpenWeb': 'Open Web UI',
   'dash.quickAppsKindNative': 'Native',
   'dash.quickAppsKindContainer': 'Container',

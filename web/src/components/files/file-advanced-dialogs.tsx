@@ -31,6 +31,7 @@ interface SearchHit {
 }
 
 export function FileSearchDialog({
+  showHidden,
   open,
   dir,
   onClose,
@@ -39,6 +40,7 @@ export function FileSearchDialog({
   open: boolean;
   dir: string;
   onClose: () => void;
+  showHidden: boolean;
   onNavigate: (targetDir: string) => void;
 }) {
   const { t } = useI18n();
@@ -53,6 +55,7 @@ export function FileSearchDialog({
       const qs = new URLSearchParams({
         dir,
         query: query.trim(),
+        show_hidden: String(showHidden),
         content: content ? 'true' : 'false',
       });
       const res = await api.get<{ items: SearchHit[] }>(`/files/search?${qs.toString()}`);
@@ -209,13 +212,18 @@ export function DirSizeDialog({
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const [result, setResult] = useState<{ bytes: number; files: number; dirs: number } | null>(null);
+  const [result, setResult] = useState<{
+    bytes: number;
+    files: number;
+    dirs: number;
+    truncated: boolean;
+  } | null>(null);
 
   useEffect(() => {
     if (!entry) return;
     let alive = true;
     void api
-      .get<{ bytes: number; files: number; dirs: number }>(
+      .get<{ bytes: number; files: number; dirs: number; truncated: boolean }>(
         `/files/size?path=${encodeURIComponent(entry.path)}`,
       )
       .then((res) => {
@@ -250,7 +258,11 @@ export function DirSizeDialog({
               <div className="rounded-md border bg-muted/30 p-3">
                 <div className="text-2xs text-muted-foreground">{t('fs.size')}</div>
                 <div className="mt-1 font-mono text-sm font-semibold">
+                  {result.truncated && '≥ '}
                   {formatBytes(result.bytes)}
+                  {result.truncated && (
+                    <p className="text-xs text-muted-foreground">{t('fs.partial')}</p>
+                  )}
                 </div>
               </div>
               <div className="rounded-md border bg-muted/30 p-3">

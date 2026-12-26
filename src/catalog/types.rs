@@ -321,6 +321,7 @@ pub struct AppPackage {
 /// Docker Compose apps and multi-version native runtimes like PHP 8.3 + PHP 8.4).
 #[derive(Debug, Clone, Serialize)]
 pub struct InstalledAppInstance {
+    pub build_method: Option<String>,
     pub capabilities: Vec<String>,
     pub adopted: bool,
     pub service_unit: String,

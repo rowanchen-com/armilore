@@ -53,6 +53,8 @@ pub struct SearchQuery {
     query: String,
     #[serde(default)]
     content: bool,
+    #[serde(default)]
+    show_hidden: bool,
     #[serde(default = "default_max")]
     max_results: usize,
 }
@@ -67,7 +69,14 @@ pub async fn search_files(
     _: AdminUser,
 ) -> ApiResult {
     let res = tokio::task::spawn_blocking(move || {
-        files_advanced::search_workspace(&state, &q.dir, &q.query, q.content, q.max_results)
+        files_advanced::search_workspace(
+            &state,
+            &q.dir,
+            &q.query,
+            q.content,
+            q.show_hidden,
+            q.max_results,
+        )
     })
     .await
     .map_err(|e| ApiError::internal(e.to_string()))?

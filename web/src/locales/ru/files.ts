@@ -1,4 +1,8 @@
 export default {
+  'fs.partial': 'Неполный размер, фактический может быть больше',
+  'fs.expand': 'На весь экран',
+  'fs.address': 'Изменить полный путь',
+  'fs.hidden': 'Скрытые файлы',
   'fs.bin': 'Корзина',
   'fs.create': 'Новый файл',
   'fs.mkdir': 'Новая папка',
@@ -31,7 +35,7 @@ export default {
   'fs.history': 'История',
   'fs.trash': 'Корзина',
   'fs.copy': 'Сохранить копию',
-  'fs.restore': 'Восстановить',
+  'fs.restore': 'Вернуть окно',
   'fs.size': 'Размер',
   'fs.modified': 'Изменено',
   'fs.namePlaceholder': 'имя-файла-или-папки',

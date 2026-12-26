@@ -12,7 +12,6 @@ export LC_ALL=C
 
 VERSION="0.0.1"
 # The Dev workflow changes the default in its own installer only.
-DEFAULT_CHANNEL=stable
 CHANNEL="${ARMILORE_CHANNEL:-}"
 REPO="${ARMILORE_REPO:-rowanchen-com/armilore}"
 APPSTORE_REPO="${ARMILORE_APPSTORE_REPO:-rowanchen-com/armilore-appstore}"
@@ -121,7 +120,7 @@ Options:
   --entrance <slug>     Panel security entrance slug (default: random 12-char alphanumeric)
   --docker              Install Docker CE automatically if missing
   --no-docker           Skip Docker installation
-  --channel <name>      Download stable or dev (default: ${DEFAULT_CHANNEL}, keep channel on upgrade)
+  --channel <name>      Use stable GitHub Releases (--channel stable)
   --binary <path>       Install from local Linux binary file (offline / self-built)
   --url <http-url>      Download binary from custom direct URL
   --sha256 <hex>        Expected SHA-256 checksum for the binary
@@ -145,8 +144,8 @@ parse_args() {
       --no-docker)   INSTALL_DOCKER="n"; shift ;;
       --channel)
         case "${2:-}" in
-          stable|dev) CHANNEL="$2" ;;
-          *) err "--channel 仅支持 stable 或 dev"; exit 2 ;;
+          stable) CHANNEL="$2" ;;
+          *) err "--channel 仅支持 stable"; exit 2 ;;
         esac
         shift 2 ;;
       --binary)      BIN_SOURCE="${2:?missing --binary value}"; shift 2 ;;
@@ -159,8 +158,8 @@ parse_args() {
     esac
   done
   case "$CHANNEL" in
-    ''|stable|dev) ;;
-    *) err "ARMILORE_CHANNEL 仅支持 stable 或 dev"; exit 2 ;;
+    ''|stable) ;;
+    *) err "ARMILORE_CHANNEL 仅支持 stable"; exit 2 ;;
   esac
 }
 
@@ -529,6 +528,21 @@ discover_local_assets() {
 }
 
 # ---------- Interactive Options ----------
+require_clean_host() {
+  local executable path
+  local -a conflicts=()
+  for executable in nginx openresty apache2 httpd caddy mysqld mariadbd postgres redis-server php-fpm; do
+    if command -v "$executable" >/dev/null 2>&1; then conflicts+=("$executable"); fi
+  done
+  for path in /usr/sbin/php-fpm[0-9]* /usr/lib/postgresql/*/bin/postgres /usr/pgsql-*/bin/postgres /www/server/panel /usr/local/openresty/nginx/sbin/nginx /usr/local/bin/1pctl; do
+    if [[ -e "$path" ]]; then conflicts+=("$path"); fi
+  done
+  if (( ${#conflicts[@]} )); then
+    err "检测到已有服务或面板：${conflicts[*]}。请使用干净的服务器安装 Armilore，现有服务不会被接管或移除。"
+    exit 1
+  fi
+}
+
 collect_options() {
   INSTALL_STAGE="prompt"
   local default_base="${BASE_DIR:-/opt}"
@@ -549,8 +563,11 @@ collect_options() {
       MODE="upgrade"
       return 0
     fi
+    err "已取消安装，现有面板保持不变。"
+    exit 1
   fi
 
+  require_clean_host
   prompt_read "面板监听端口 (13000-65535) [默认 ${default_port}]: " "${default_port}" PANEL_PORT
   if ! [[ "${PANEL_PORT}" =~ ^[0-9]+$ ]] || (( PANEL_PORT < 1 || PANEL_PORT > 65535 )); then
     err "无效端口: ${PANEL_PORT}"
@@ -589,7 +606,7 @@ collect_options() {
   elif [[ -n "${BIN_URL}" ]]; then
     printf "  安装来源   : 自定义地址 (%s)\n" "${BIN_URL}"
   else
-    printf "  安装来源   : GitHub Release (%s / %s)\n" "${REPO}" "${CHANNEL:-$DEFAULT_CHANNEL}"
+    printf "  安装来源   : GitHub Release (%s)\n" "${REPO}"
   fi
   echo ""
 
@@ -702,23 +719,6 @@ install_docker_if_needed() {
 }
 
 # ---------- Fetch & Stage Binary ----------
-release_base() {
-  case "$1" in
-    stable) printf 'https://github.com/%s/releases/latest/download' "$REPO" ;;
-    dev)    printf 'https://github.com/%s/releases/download/dev' "$REPO" ;;
-    *) return 2 ;;
-  esac
-}
-
-remember_channel() {
-  if [[ -z "$BIN_SOURCE" && -z "$BIN_URL" ]]; then
-    local record="$INSTALL_ROOT/panel/conf/update-channel" tmp
-    tmp="$(mktemp "$record.XXXXXXXX")"
-    printf '%s\n' "$CHANNEL" > "$tmp"
-    mv -fT -- "$tmp" "$record"
-  fi
-}
-
 stage_binary() {
   INSTALL_STAGE="binary"
   TMP_DIR="$(mktemp -d)"
@@ -736,11 +736,8 @@ stage_binary() {
     if [[ -n "${BIN_URL}" ]]; then
       url="${BIN_URL}"
     else
-      if [[ -z "$CHANNEL" && "$MODE" == upgrade && -f "$INSTALL_ROOT/panel/conf/update-channel" ]]; then
-        CHANNEL="$(< "$INSTALL_ROOT/panel/conf/update-channel")"
-      fi
-      CHANNEL="${CHANNEL:-$DEFAULT_CHANNEL}"
-      base="$(release_base "$CHANNEL")" || { err "无效的更新渠道，请指定 --channel stable 或 dev。"; exit 1; }
+      CHANNEL=stable
+      base="https://github.com/${REPO}/releases/latest/download"
       info "更新渠道: $CHANNEL"
       url="$(apply_mirror "$base/armilore-linux-${ARCH}")"
     fi
@@ -961,7 +958,6 @@ EOF
   fi
   ok "armilore.service 已启动并监听端口 ${PANEL_PORT}"
 
-  remember_channel
   open_firewall_port "${PANEL_PORT}"
   print_summary "安装完成"
 }
@@ -1014,7 +1010,6 @@ run_upgrade() {
   wait_for_port "${PANEL_PORT}" || exit 1
   UPGRADE_ACTIVE=0
 
-  remember_channel
   ln -sf "${target_bin}" /usr/local/bin/armilore
   if [[ -n "${APPSTORE_SOURCE}" ]]; then
     INSTALL_STAGE="upgrade-catalog"

@@ -27,7 +27,7 @@ import { returnPath } from '@/lib/login-redirect';
 export function LoginPage() {
   const { t } = useI18n();
   const { dark, toggleDark } = useTheme();
-  const { refreshSession } = useAuth();
+  const { branding, refreshSession } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const fieldId = useId();
@@ -99,10 +99,10 @@ export function LoginPage() {
         <Card className="rounded-[18px] border-border/80 p-7 shadow-[0_2px_6px_rgba(16,18,24,0.04),0_18px_40px_-20px_rgba(16,18,24,0.14)] sm:p-9 dark:border-white/[0.08] dark:shadow-none">
           <div className="mb-7 flex flex-col items-center text-center">
             <div className="mb-3.5 flex size-13 items-center justify-center rounded-[14px] border border-border bg-muted/60 shadow-2xs">
-              <img src={armiloreLogo} alt="Armilore" className="size-8" />
+              <img src={branding.logo || armiloreLogo} alt={branding.name} className="size-8" />
             </div>
-            <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-foreground">
-              Armilore
+            <h1 className="break-all text-[22px] font-semibold tracking-[-0.02em] text-foreground">
+              {branding.name}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">{t('brand.subtitle')}</p>
           </div>
@@ -189,7 +189,7 @@ export function LoginPage() {
 
       {/* A non-breaking space holds the line height until /health answers. */}
       <div className="text-center font-mono text-xs text-muted-foreground tabular-nums">
-        {version ? `Armilore · v${version}` : '\u00a0'}
+        {version ? `${branding.name} · v${version}` : '\u00a0'}
       </div>
     </div>
   );

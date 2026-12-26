@@ -2,6 +2,8 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
+  'apps.deploy.prebuilt': '預編譯套件',
+  'apps.deploy.source': '本機編譯',
   'apps.all': '全部應用',
   'apps.installed': '已安裝',
   'apps.nativeTab': '原生與執行環境',
@@ -61,8 +63,7 @@ export default {
   'apps.uninstallModalTitle': '解除安裝 · {app}',
   'apps.startInstall': '確認安裝',
   'apps.installing': '正在安裝...',
-  'apps.deploymentMode': '部署方式',
-  'apps.deploy.standalone': '獨立預編譯',
+  'apps.deploy.standalone': '原生安裝',
   'apps.deploy.system': '系統託管',
   'apps.deploy.container': '容器部署',
   'apps.instanceName': '名稱',

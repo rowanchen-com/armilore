@@ -2,6 +2,8 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
+  'apps.deploy.prebuilt': 'Prebuilt',
+  'apps.deploy.source': 'Built locally',
   'apps.all': 'All Apps',
   'apps.installed': 'Installed',
   'apps.nativeTab': 'Native & Runtimes',
@@ -61,8 +63,7 @@ export default {
   'apps.uninstallModalTitle': 'Uninstall · {app}',
   'apps.startInstall': 'Confirm Install',
   'apps.installing': 'Installing...',
-  'apps.deploymentMode': 'Deployment Mode',
-  'apps.deploy.standalone': 'Standalone Prebuilt',
+  'apps.deploy.standalone': 'Native',
   'apps.deploy.system': 'System Managed',
   'apps.deploy.container': 'Container',
   'apps.instanceName': 'Name',

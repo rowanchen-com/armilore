@@ -2,6 +2,11 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/settings';
 
 export default {
+  'set.brandSaved': '面板外觀已儲存',
+  'set.logoInvalid': '請選擇有效的圖片',
+  'set.logoDefault': '還原預設圖示',
+  'set.changeLogo': '更換圖示',
+  'set.panelName': '面板名稱',
   'factor.code': '請輸入 6 位驗證碼',
   'factor.hint': '請用驗證器應用程式掃描 QR 碼，或手動新增密鑰，再輸入 6 位驗證碼完成綁定。',
   'factor.setup': '設定兩步驗證',

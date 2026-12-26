@@ -277,12 +277,12 @@
   --color-ring: var(--ring);
 
   --ease-snappy: cubic-bezier(0.22, 1, 0.36, 1);
-  --animate-page-enter: page-enter 110ms ease-out;
+  --animate-page-enter: page-enter 180ms ease-out;
   --animate-progress: progress-slide 1.2s ease-in-out infinite;
 
   @keyframes page-enter {
     from {
-      opacity: 0.92;
+      opacity: 0.68;
     }
     to {
       opacity: 1;
@@ -416,5 +416,27 @@ select[data-slot='native-select']::-ms-expand {
     height: auto;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+}
+
+.route-sweep {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .route-sweep {
+    animation: route-sweep 360ms ease-out;
+  }
+}
+@keyframes route-sweep {
+  0% {
+    transform: scaleX(0.08);
+    opacity: 0.85;
+  }
+  68% {
+    transform: scaleX(1);
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
   }
 }

@@ -26,7 +26,7 @@ curl -fsSLo armilore-install.sh https://github.com/rowanchen-com/armilore/releas
 
 按提示设置安装目录、端口和安全入口，并选择是否安装 Docker。安装完成后，终端会显示 HTTPS 登录地址和初始账号密码。使用云服务器时，请在安全组中允许自己的 IP 访问面板端口。
 
-> Armilore 仍在早期开发阶段，建议先在测试服务器上使用。
+> 请使用干净的 Linux 服务器安装，避免与已有面板、Web 服务、PHP-FPM 或数据库冲突。
 
 ## 升级面板
 
@@ -45,4 +45,4 @@ curl -fsSLo armilore-install.sh https://github.com/rowanchen-com/armilore/releas
 - **容器**　管理 Docker 容器、镜像和 Compose 项目，查看日志和使用终端。
 - **服务器**　查看资源占用与告警，管理文件、防火墙、计划任务和远程节点。
 
-[开发版](https://github.com/rowanchen-com/armilore/releases/tag/dev) · [软件包](https://github.com/rowanchen-com/armilore-packages) · [MIT 许可证](LICENSE)
+[软件包](https://github.com/rowanchen-com/armilore-packages) · [MIT 许可证](LICENSE)

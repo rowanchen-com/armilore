@@ -13,6 +13,76 @@ use axum::http::HeaderMap;
 use serde::Deserialize;
 use serde_json::json;
 
+#[derive(Deserialize)]
+pub struct Branding {
+    name: String,
+    logo: String,
+}
+
+pub async fn branding(State(state): State<AppState>) -> ApiResult {
+    let cfg = state
+        .config
+        .read()
+        .map_err(|_| ApiError::internal("config lock"))?;
+    ok_value(json!({"name":cfg.panel_name, "logo":cfg.panel_logo}))
+}
+
+pub async fn update_branding(
+    State(state): State<AppState>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Json(input): Json<Branding>,
+) -> ApiResult {
+    use base64::Engine;
+    let name = input.name.trim();
+    if name.is_empty() || name.chars().count() > 40 || name.chars().any(char::is_control) {
+        return Err(ApiError::bad_request("Invalid panel name"));
+    }
+    if !input.logo.is_empty() {
+        let invalid = || ApiError::bad_request("Expected a PNG logo up to 256 x 256");
+        let encoded = input
+            .logo
+            .strip_prefix("data:image/png;base64,")
+            .ok_or_else(invalid)?;
+        if encoded.len() > 384 * 1024 {
+            return Err(invalid());
+        }
+        let png = base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .map_err(|_| invalid())?;
+        if !png.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
+            || png.len() < 24
+            || !png[16..24]
+                .chunks_exact(4)
+                .all(|n| (1..=256).contains(&u32::from_be_bytes([n[0], n[1], n[2], n[3]])))
+        {
+            return Err(invalid());
+        }
+    }
+    {
+        let mut config = state
+            .config
+            .write()
+            .map_err(|_| ApiError::internal("config lock"))?;
+        let mut next = config.clone();
+        next.panel_name = name.to_owned();
+        next.panel_logo = input.logo;
+        if !state.dev_mode {
+            next.save(&state.layout.config_path())?;
+        }
+        *config = next;
+    }
+    state.db.log_operation(
+        "panel",
+        "branding",
+        name,
+        &user.username,
+        &client_ip(&headers),
+        "success",
+    );
+    branding(State(state)).await
+}
+
 pub async fn health() -> ApiResult {
     ok_value(json!({
         "status": "ok",
@@ -44,7 +114,6 @@ pub async fn version_info(State(state): State<AppState>) -> ApiResult {
 // implies the binary is current, and the server never executes a downloaded file.
 pub async fn check_version(_: AuthUser) -> ApiResult {
     let endpoint = match BUILD_CHANNEL {
-        "dev" => "tags/dev",
         "stable" => "latest",
         _ => return Err(ApiError::bad_request("No release channel for local builds")),
     };
@@ -66,28 +135,10 @@ pub async fn check_version(_: AuthUser) -> ApiResult {
     let release: serde_json::Value =
         serde_json::from_slice(&response.body).map_err(|_| invalid())?;
     let tag = release["tag_name"].as_str().ok_or_else(invalid)?;
-    let dev = BUILD_CHANNEL == "dev";
-    if release["draft"].as_bool() != Some(false) || release["prerelease"].as_bool() != Some(dev) {
+    if release["draft"].as_bool() != Some(false) || release["prerelease"].as_bool() != Some(false) {
         return Err(invalid());
     }
-    let (latest, build) = if dev {
-        if tag != "dev" {
-            return Err(invalid());
-        }
-        let fields = release["body"]
-            .as_str()
-            .and_then(|body| {
-                body.lines()
-                    .find_map(|line| line.strip_prefix("<!-- armilore-build "))
-            })
-            .and_then(|line| line.strip_suffix(" -->"))
-            .ok_or_else(invalid)?;
-        let (version, rest) = fields.split_once(' ').ok_or_else(invalid)?;
-        let (id, _) = rest.split_once(' ').ok_or_else(invalid)?;
-        (version, Some(id.parse::<u64>().map_err(|_| invalid())?))
-    } else {
-        (tag.strip_prefix('v').ok_or_else(invalid)?, None)
-    };
+    let latest = tag.strip_prefix('v').ok_or_else(invalid)?;
     let parts = |version: &str| -> Option<[u64; 3]> {
         let mut iter = version.split('.');
         let numbers = [
@@ -99,16 +150,10 @@ pub async fn check_version(_: AuthUser) -> ApiResult {
     };
     let available = parts(latest).ok_or_else(invalid)?;
     let installed = parts(VERSION).ok_or_else(invalid)?;
-    let newer = if let Some(id) = build {
-        id > BUILD_ID
-            .and_then(|value| value.parse::<u64>().ok())
-            .ok_or_else(invalid)?
-    } else {
-        available > installed
-    };
+    let newer = available > installed;
     ok_value(json!({
         "latest": latest,
-        "build_id": build.map(|n| n.to_string()),
+        "build_id": null,
         "has_update": newer
     }))
 }

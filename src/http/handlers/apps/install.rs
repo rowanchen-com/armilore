@@ -70,15 +70,10 @@ pub async fn install_app(
 
     let is_container = package.kind == "container" || package.deployment == "container";
     let is_multi_version = install_action.resource == "version";
-    if package.deployment == "system" {
-        let adopted=state.db.with_conn(|c|Ok(c.query_row(
-            "SELECT EXISTS(SELECT 1 FROM app_installs WHERE package=?1 AND deployment='system' AND adopted=1)",
-            [&package.id],|row|row.get::<_,bool>(0))?))?;
-        if adopted {
-            return Err(ApiError::bad_request(
-                "this service is externally managed; detach before installing a system package",
-            ));
-        }
+    if package.deployment == "system" || req.deployment.as_deref() == Some("system") {
+        return Err(ApiError::bad_request(
+            "System deployments are not supported",
+        ));
     }
 
     if !is_container && !package.conflicts.is_empty() {
@@ -102,11 +97,7 @@ pub async fn install_app(
     }
 
     let mut params = req.params;
-    let req_ver = if package.deployment == "system" {
-        ""
-    } else {
-        req.version.trim()
-    };
+    let req_ver = req.version.trim();
     if !req_ver.is_empty() {
         if package.deployment == "standalone"
             && params
@@ -228,9 +219,6 @@ pub async fn install_app(
         prepared.selected_version = req_ver.to_string();
     }
 
-    if package.deployment == "system" && !install_action.fields.iter().any(|f| f.key == "version") {
-        prepared.selected_version.clear();
-    }
     let (dir, _) = runner::app_paths(&state, &package, None).map_err(ApiError::bad_request)?;
     crate::catalog::manifest::select_template(&package, &dir, req_ver, &mut prepared)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;

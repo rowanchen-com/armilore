@@ -1,4 +1,6 @@
 export default {
+  'apps.deploy.prebuilt': 'Готовая сборка',
+  'apps.deploy.source': 'Сборка на сервере',
   'apps.all': 'Все приложения',
   'apps.installed': 'Установлено',
   'apps.nativeTab': 'Нативные и среды выполнения',
@@ -58,8 +60,7 @@ export default {
   'apps.uninstallModalTitle': 'Удаление · {app}',
   'apps.startInstall': 'Подтверждение установки',
   'apps.installing': 'Установка…',
-  'apps.deploymentMode': 'Способ развёртывания',
-  'apps.deploy.standalone': 'Готовая автономная сборка',
+  'apps.deploy.standalone': 'Нативная установка',
   'apps.deploy.system': 'Управляется системой',
   'apps.deploy.container': 'Контейнер',
   'apps.instanceName': 'Имя',

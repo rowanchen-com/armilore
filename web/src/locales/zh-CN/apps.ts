@@ -1,4 +1,6 @@
 export default {
+  'apps.deploy.prebuilt': '预编译包',
+  'apps.deploy.source': '本机编译',
   'apps.all': '全部应用',
   'apps.installed': '已安装',
   'apps.nativeTab': '原生与运行环境',
@@ -58,8 +60,7 @@ export default {
   'apps.uninstallModalTitle': '卸载 · {app}',
   'apps.startInstall': '确认安装',
   'apps.installing': '正在安装...',
-  'apps.deploymentMode': '部署方式',
-  'apps.deploy.standalone': '独立预编译',
+  'apps.deploy.standalone': '原生安装',
   'apps.deploy.system': '系统托管',
   'apps.deploy.container': '容器部署',
   'apps.instanceName': '名称',

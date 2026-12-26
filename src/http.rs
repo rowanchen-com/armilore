@@ -28,6 +28,10 @@ use tower_http::compression::CompressionLayer;
 pub fn router(state: AppState) -> Router {
     let api = Router::new()
         .route("/health", get(panel::health))
+        .route(
+            "/panel/branding",
+            get(panel::branding).put(panel::update_branding),
+        )
         .route("/version", get(panel::version_info))
         .route("/version/check", get(panel::check_version))
         .route("/auth/login", post(auth::login))
@@ -84,8 +88,10 @@ pub fn router(state: AppState) -> Router {
             "/toolbox/daemons/{name}/{action}",
             post(host_toolbox::control_daemon),
         )
-        .route("/apps/adopt/scan", get(system_ops::scan_adoptable))
-        .route("/apps/adopt", post(system_ops::adopt_service))
+        .route(
+            "/system/registered-services",
+            get(system_ops::registered_services),
+        )
         .route("/apps/adopt/{id}/detach", post(system_ops::detach_service))
         .route("/apps", get(apps::list_apps))
         .route("/apps/installed", get(apps::list_installed))

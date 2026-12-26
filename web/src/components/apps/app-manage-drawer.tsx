@@ -397,9 +397,15 @@ function AppManageDrawerBody({
                     <span className="font-semibold text-foreground">{displayName}</span>
                     {instance.deployment && (
                       <Badge variant="secondary">
-                        {DEPLOY_KEYS[instance.deployment]
-                          ? t(DEPLOY_KEYS[instance.deployment])
-                          : instance.deployment}
+                        {instance.build_method
+                          ? t(
+                              instance.build_method === 'source'
+                                ? 'apps.deploy.source'
+                                : 'apps.deploy.prebuilt',
+                            )
+                          : DEPLOY_KEYS[instance.deployment]
+                            ? t(DEPLOY_KEYS[instance.deployment])
+                            : instance.deployment}
                       </Badge>
                     )}
                     {instance.port && (

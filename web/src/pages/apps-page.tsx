@@ -708,11 +708,6 @@ export function AppsPage() {
 
                   <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/70 pt-2.5 text-[13px] text-muted-foreground">
                     <span>{deployLabel}</span>
-                    {app.alternatives && app.alternatives.length > 0 && (
-                      <span>
-                        +{app.alternatives.length} {t('apps.deploymentMode')}
-                      </span>
-                    )}
                   </div>
                 </Card>
               );

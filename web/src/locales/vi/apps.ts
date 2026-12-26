@@ -1,4 +1,6 @@
 export default {
+  'apps.deploy.prebuilt': 'Gói dựng sẵn',
+  'apps.deploy.source': 'Biên dịch tại máy',
   'apps.all': 'Tất cả ứng dụng',
   'apps.installed': 'Đã cài đặt',
   'apps.nativeTab': 'Ứng dụng gốc và môi trường chạy',
@@ -58,8 +60,7 @@ export default {
   'apps.uninstallModalTitle': 'Gỡ cài đặt · {app}',
   'apps.startInstall': 'Xác nhận cài đặt',
   'apps.installing': 'Đang cài…',
-  'apps.deploymentMode': 'Kiểu triển khai',
-  'apps.deploy.standalone': 'Bản dựng độc lập',
+  'apps.deploy.standalone': 'Cài đặt trực tiếp',
   'apps.deploy.system': 'Hệ thống quản lý',
   'apps.deploy.container': 'Container',
   'apps.instanceName': 'Tên',

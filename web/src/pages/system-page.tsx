@@ -3,7 +3,7 @@ import { ArrowsClockwise, HardDrives, Network } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { DaemonsTab } from '@/components/system/daemons-tab';
-import { DistroAdoptTab } from '@/components/system/distro-adopt-tab';
+import { DistroTab } from '@/components/system/distro-tab';
 import { KernelSwapTab } from '@/components/system/kernel-swap-tab';
 import { SshToolboxTab } from '@/components/system/ssh-toolbox-tab';
 import { Button } from '@/components/ui/button';
@@ -81,7 +81,7 @@ export function SystemPage() {
       </Tabs>
 
       {tab === 'distro' ? (
-        <DistroAdoptTab />
+        <DistroTab />
       ) : tab === 'ssh' ? (
         <SshToolboxTab />
       ) : tab === 'kernel' ? (

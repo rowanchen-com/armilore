@@ -2,7 +2,6 @@ import { lazy, Suspense, useCallback, useState } from 'react';
 import { ArrowSquareOut, SlidersHorizontal, Storefront as Store } from '@phosphor-icons/react';
 import { useNavigate } from 'react-router';
 
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
@@ -60,22 +59,15 @@ export function QuickAppsCard({
           {visibleApps.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-3 rounded-[10px] border border-dashed border-border-strong bg-muted/40 px-4 py-7 text-center">
               <p className="text-sm text-muted-foreground">{t('dash.quickAppsEmpty')}</p>
-              {isAdmin && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setQuickAppsOpen(true)}
-                >
-                  <SlidersHorizontal className="size-3.5" />
-                  {t('dash.quickAppsPick')}
-                </Button>
-              )}
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-2.5">
               {visibleApps.map((app) => {
-                const showSlug = Boolean(app.instance_name && app.instance_name !== app.id);
+                const showSlug = Boolean(
+                  app.instance_name &&
+                  app.instance_name !== app.id &&
+                  app.instance_name !== `${app.id}-${app.version}`,
+                );
                 const notRunning = app.service_status !== 'running';
                 const isError = app.service_status === 'error';
                 const opening = quickAppLoading && activeQuickAppId === app.install_id;

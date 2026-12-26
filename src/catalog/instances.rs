@@ -261,6 +261,10 @@ impl CatalogService {
                 }
 
                 list.push(InstalledAppInstance {
+                    build_method: saved_params
+                        .get("build")
+                        .filter(|v| matches!(v.as_str(), "source" | "prebuilt"))
+                        .cloned(),
                     capabilities: raw.capabilities.clone(),
                     adopted: adoptions.contains_key(&install_id),
                     service_unit: adoptions.get(&install_id).cloned().unwrap_or_default(),
@@ -356,6 +360,10 @@ impl CatalogService {
                     || super::supports_deep_management(&pkg_id);
 
                 list.push(InstalledAppInstance {
+                    build_method: saved_params
+                        .get("build")
+                        .filter(|v| matches!(v.as_str(), "source" | "prebuilt"))
+                        .cloned(),
                     capabilities: archive
                         .map(|m| m.raw.capabilities.clone())
                         .unwrap_or_default(),

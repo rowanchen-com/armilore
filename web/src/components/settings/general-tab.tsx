@@ -1,3 +1,10 @@
+import { useState, useRef } from 'react';
+import { toast } from 'sonner';
+import armiloreLogo from '@/assets/armilore.svg';
+import { useAuth } from '@/hooks/use-auth';
+import { errorMessage } from '@/lib/api';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ACCENTS, LAYOUTS, type Accent, type LayoutMode } from '@/contexts/theme-context';
@@ -62,7 +69,117 @@ function LayoutPreviewThumb({ mode }: { mode: LayoutMode }) {
   );
 }
 
+function PanelIdentity() {
+  const { branding, saveBranding } = useAuth();
+  const { t } = useI18n();
+  const [name, setName] = useState(branding.name);
+  const [logo, setLogo] = useState(branding.logo);
+  const [busy, setBusy] = useState(false);
+  const upload = useRef<HTMLInputElement>(null);
+
+  async function chooseLogo(file: File) {
+    setBusy(true);
+    const url = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 192;
+      const scale = 192 / Math.max(image.naturalWidth, image.naturalHeight);
+      const width = image.naturalWidth * scale,
+        height = image.naturalHeight * scale;
+      canvas
+        .getContext('2d')!
+        .drawImage(image, (192 - width) / 2, (192 - height) / 2, width, height);
+      setLogo(canvas.toDataURL('image/png'));
+    } catch {
+      toast.error(t('set.logoInvalid'));
+    } finally {
+      URL.revokeObjectURL(url);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      className="space-y-3 border-b pb-6"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        try {
+          await saveBranding({ name: name.trim(), logo });
+          setName(name.trim());
+          toast.success(t('set.brandSaved'));
+        } catch (error) {
+          toast.error(errorMessage(error));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <label htmlFor="panel-name" className="font-medium">
+        {t('set.panelName')}
+      </label>
+      <div className="flex items-center gap-3">
+        <img src={logo || armiloreLogo} alt="" className="size-10 shrink-0 object-contain" />
+        <Input
+          id="panel-name"
+          required
+          maxLength={40}
+          disabled={busy}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className="min-w-0 max-w-md"
+        />
+        <Button
+          type="submit"
+          disabled={
+            busy || !name.trim() || (name.trim() === branding.name && logo === branding.logo)
+          }
+        >
+          {t('common.save')}
+        </Button>
+      </div>
+      <div className="flex flex-wrap gap-2 pl-[52px]">
+        <input
+          type="file"
+          ref={upload}
+          hidden
+          accept="image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void chooseLogo(file);
+          }}
+        />
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() => upload.current?.click()}
+        >
+          {t('set.changeLogo')}
+        </Button>
+        {logo && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => setLogo('')}
+          >
+            {t('set.logoDefault')}
+          </Button>
+        )}
+      </div>
+    </form>
+  );
+}
+
 export function GeneralSettingsTab() {
+  const { isAdmin, branding } = useAuth();
   const { locale, setLocale, t } = useI18n();
   const { dark, setDark, accent, setAccent, layout, setLayout } = useTheme();
 
@@ -72,6 +189,7 @@ export function GeneralSettingsTab() {
         <CardTitle>{t('set.general')}</CardTitle>
       </CardHeader>
       <CardContent className="max-w-[780px] space-y-6">
+        {isAdmin && <PanelIdentity key={branding.name + branding.logo.length} />}
         <div className="space-y-3">
           <div>
             <div className="font-medium">{t('set.layout')}</div>

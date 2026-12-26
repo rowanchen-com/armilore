@@ -40,7 +40,6 @@ export default {
   'dash.quickAppsAtMax': '已達上限',
   'dash.quickAppsLimitReached': '首頁快捷應用最多只能固定 {max} 個，請先取消其他已選項',
   'dash.quickAppsSaved': '首頁快捷應用已更新',
-  'dash.quickAppsPick': '選擇快捷應用',
   'dash.quickAppsOpenWeb': '開啟訪問位址',
   'dash.quickAppsKindNative': '原生',
   'dash.quickAppsKindContainer': '容器',

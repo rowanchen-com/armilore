@@ -2,6 +2,11 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/settings';
 
 export default {
+  'set.brandSaved': 'Branding saved',
+  'set.logoInvalid': 'Select a valid image',
+  'set.logoDefault': 'Reset logo',
+  'set.changeLogo': 'Change logo',
+  'set.panelName': 'Panel name',
   'factor.code': 'Enter 6-digit code',
   'factor.hint':
     'Scan the QR code with your authenticator app, or add the secret manually, then enter the 6-digit code to finish setup.',

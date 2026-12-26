@@ -4,7 +4,7 @@ import { StatusBadge } from '@/components/status-badge';
 import { CopyButton } from '@/components/copy-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader } from '@/components/ui/sheet';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { errorMessage } from '@/lib/api';
@@ -74,48 +74,49 @@ function TaskLogDrawerBody({
   }, [output]);
 
   return (
-    <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent size="lg">
-        <SheetHeader
-          backLabel={t('apps.back')}
-          title={title ? `${title} · #${taskId}` : `${t('apps.taskLogTitle')} #${taskId}`}
-          onBack={onClose}
-          extra={
-            status === 'running' ? (
-              <Badge
-                variant="secondary"
-                className="gap-1.5 rounded-full bg-card px-2.5 text-foreground"
-              >
-                <Spinner className="size-3 text-primary" />
-                {t('apps.taskRunning')}
-              </Badge>
-            ) : status === 'unknown' ? (
-              <Badge variant="secondary">{t('logs.taskUnknown')}</Badge>
-            ) : (
-              <StatusBadge status={status} />
-            )
-          }
-        />
-
-        <SheetBody className="flex flex-col gap-3">
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        scrollable={false}
+        aria-describedby={undefined}
+        className="flex h-[min(80dvh,820px)] max-w-[1050px] flex-col p-0"
+      >
+        <div className="flex min-h-[60px] shrink-0 items-center gap-3 border-b pl-5 pr-14">
+          <DialogTitle className="truncate">
+            {title ? `${title} · #${taskId}` : `${t('apps.taskLogTitle')} #${taskId}`}
+          </DialogTitle>
+          {status === 'running' ? (
+            <Badge
+              variant="secondary"
+              className="gap-1.5 rounded-full bg-card px-2.5 text-foreground"
+            >
+              <Spinner className="size-3 text-primary" />
+              {t('apps.taskRunning')}
+            </Badge>
+          ) : status === 'unknown' ? (
+            <Badge variant="secondary">{t('logs.taskUnknown')}</Badge>
+          ) : (
+            <StatusBadge status={status} />
+          )}
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground">{t('apps.output')}</span>
             {output && <CopyButton text={output} variant="outline" size="xs" showLabel />}
           </div>
           <pre
             ref={preRef}
-            className="min-h-[340px] flex-1 overflow-auto rounded-[8px] border border-border bg-muted p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-foreground tabular-nums"
+            className="min-h-0 flex-1 [overflow-wrap:anywhere] overflow-auto rounded-[8px] border border-border bg-muted p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-foreground tabular-nums"
           >
             {output || '...'}
           </pre>
-        </SheetBody>
+        </div>
 
-        <SheetFooter>
+        <div className="flex shrink-0 justify-end gap-2 border-t px-5 py-3">
           <Button variant={status === 'running' ? 'outline' : 'default'} onClick={onClose}>
             {status === 'running' ? t('apps.runInBackground') : t('common.close')}
           </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

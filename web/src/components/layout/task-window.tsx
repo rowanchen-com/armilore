@@ -6,7 +6,7 @@ import { TaskLogDrawer } from '@/components/apps/task-log-drawer';
 import { StatusBadge } from '@/components/status-badge';
 import { TaskActions, type TaskSummary } from '@/components/task-actions';
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader } from '@/components/ui/sheet';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useI18n } from '@/hooks/use-i18n';
 import type { AgentTarget } from '@/lib/agent-target';
 import { apiRequest, errorMessage } from '@/lib/api';
@@ -100,35 +100,47 @@ export function TaskWindow({ nodes }: { nodes: AgentTarget[] }) {
     const node = nodeId
       ? (nodes.find((item) => String(item.id) === nodeId)?.name ?? `#${nodeId}`)
       : t('agx.localNode');
-    const name = [nodeId ? '' : task.package, task.target !== task.package ? task.target : '']
-      .filter(Boolean)
-      .join(' · ');
+    const actions: Record<string, string> = {
+      install: t('apps.install'),
+      sync: t('apps.syncStore'),
+      upgrade: t('apps.upgrade'),
+      uninstall: t('apps.uninstall'),
+      start: t('apps.start'),
+      stop: t('apps.stop'),
+      restart: t('apps.restart'),
+      reload: t('apps.reload'),
+    };
+    const action = actions[task.action] || task.action;
+    const name = task.target || task.package;
     return (
-      <li key={task.id} className="space-y-2.5 py-4 first:pt-3">
+      <li
+        key={task.id}
+        className="grid min-w-0 items-center gap-2.5 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-5"
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="truncate text-sm font-medium" title={name}>
-              {name || task.action}
+              {action} · {name}
             </p>
             <p className="mt-1 truncate text-xs text-muted-foreground">
               #{task.id} · {node}
-              {name && ` · ${task.action}`}
+              {!nodeId && task.package && !name.startsWith(task.package) && ` · ${task.package}`}
             </p>
           </div>
           <StatusBadge className="shrink-0" status={task.cancelling ? 'cancelling' : task.status} />
         </div>
         {task.status === 'running' && task.progress != null && (
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 sm:col-span-2 sm:row-start-2">
             <progress
               className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full accent-primary"
               max={100}
               value={task.progress}
-              aria-label={name || task.action}
+              aria-label={`${action} · ${name}`}
             />
             <span className="text-xs font-medium tabular-nums">{task.progress}%</span>
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="mr-auto text-xs text-muted-foreground tabular-nums">
             {formatTimestamp(task.finished_at ?? task.created_at)}
           </span>
@@ -142,6 +154,7 @@ export function TaskWindow({ nodes }: { nodes: AgentTarget[] }) {
   }
 
   function section(heading: string, rows: TaskSummary[]) {
+    if (!rows.length) return null;
     return (
       <section>
         <h3 className="flex items-center gap-2 border-b pb-2.5 text-sm font-semibold">
@@ -150,11 +163,7 @@ export function TaskWindow({ nodes }: { nodes: AgentTarget[] }) {
             {rows.length}
           </span>
         </h3>
-        {rows.length ? (
-          <ul className="divide-y">{rows.map(row)}</ul>
-        ) : (
-          <p className="py-5 text-center text-sm text-muted-foreground">{t('common.empty')}</p>
-        )}
+        <ul className="divide-y">{rows.map(row)}</ul>
       </section>
     );
   }
@@ -181,29 +190,34 @@ export function TaskWindow({ nodes }: { nodes: AgentTarget[] }) {
           </span>
         )}
       </Button>
-      <Sheet open={open} onOpenChange={changeOpen}>
-        <SheetContent aria-describedby={undefined}>
-          <SheetHeader
-            title={title}
-            backLabel={t('apps.back')}
-            onBack={() => changeOpen(false)}
-            extra={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={refresh}
-                aria-label={t('common.refresh')}
-                title={t('common.refresh')}
-              >
-                <ArrowsClockwise className="size-4" />
-              </Button>
-            }
-          />
-          <SheetBody className="space-y-6">
+      <Dialog open={open} onOpenChange={changeOpen}>
+        <DialogContent
+          scrollable={false}
+          aria-describedby={undefined}
+          className="flex h-[min(76dvh,720px)] max-w-[1000px] flex-col p-0"
+        >
+          <div className="flex h-[60px] shrink-0 items-center justify-between border-b pl-5 pr-14">
+            <DialogTitle>{title}</DialogTitle>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={refresh}
+              aria-label={t('common.refresh')}
+              title={t('common.refresh')}
+            >
+              <ArrowsClockwise className="size-4" />
+            </Button>
+          </div>
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
             {error ? (
               <p role="alert" className="text-sm text-destructive">
                 {error}
               </p>
+            ) : items?.length === 0 ? (
+              <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
+                <ListChecks className="size-10 opacity-45" />
+                {t('common.empty')}
+              </div>
             ) : items ? (
               <>
                 {section(
@@ -220,8 +234,8 @@ export function TaskWindow({ nodes }: { nodes: AgentTarget[] }) {
                 {t('common.loading')}
               </p>
             )}
-          </SheetBody>
-          <SheetFooter>
+          </div>
+          <div className="flex shrink-0 justify-end gap-2 border-t px-5 py-3">
             <Button
               variant="outline"
               onClick={() => {
@@ -231,15 +245,15 @@ export function TaskWindow({ nodes }: { nodes: AgentTarget[] }) {
             >
               {t('common.viewAll')} <ArrowRight className="size-4" />
             </Button>
-          </SheetFooter>
+          </div>
           <TaskLogDrawer
             taskId={detail?.id ?? null}
             title={detail?.action}
             onClose={() => setDetail(null)}
             onCompleted={refresh}
           />
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

@@ -1,4 +1,9 @@
 export default {
+  'set.brandSaved': '面板外观已保存',
+  'set.logoInvalid': '请选择有效的图片',
+  'set.logoDefault': '恢复默认图标',
+  'set.changeLogo': '更换图标',
+  'set.panelName': '面板名称',
   'factor.code': '请输入 6 位验证码',
   'factor.hint': '请用验证器应用扫描二维码，或手动添加密钥，然后输入 6 位验证码完成绑定。',
   'factor.setup': '设置两步验证',

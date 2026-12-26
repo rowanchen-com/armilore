@@ -15,7 +15,7 @@ import { api } from '@/lib/api';
 /** Payload of `GET /version`. */
 interface VersionInfo {
   version: string;
-  channel: 'dev' | 'stable' | 'local';
+  channel: 'stable' | 'local';
   build_id: string | null;
   commit: string | null;
   built_at: string | null;
@@ -116,7 +116,7 @@ function VersionDetails({ fallbackVersion }: Pick<VersionDialogProps, 'fallbackV
             <Badge variant="default">{t('set.updateAvailable')}</Badge>
           </div>
         )}
-        {info?.channel === 'dev' || info?.channel === 'stable' ? (
+        {info?.channel === 'stable' ? (
           <div className="flex items-center justify-between gap-2">
             <AsyncButton variant="outline" size="sm" onClick={check}>
               {t('set.checkUpdate')}

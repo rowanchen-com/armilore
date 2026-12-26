@@ -37,7 +37,6 @@ export default {
   'dash.quickAppsAtMax': '已达上限',
   'dash.quickAppsLimitReached': '首页快捷应用最多只能固定 {max} 个，请先取消其他已选项',
   'dash.quickAppsSaved': '首页快捷应用已更新',
-  'dash.quickAppsPick': '选择快捷应用',
   'dash.quickAppsOpenWeb': '打开访问地址',
   'dash.quickAppsKindNative': '原生',
   'dash.quickAppsKindContainer': '容器',

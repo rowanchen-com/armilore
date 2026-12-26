@@ -19,7 +19,10 @@ export interface SessionState {
   locale: string;
 }
 
+export type Branding = { name: string; logo: string };
 export interface AuthContextValue {
+  branding: Branding;
+  saveBranding: (value: Branding) => Promise<void>;
   session: SessionState | null;
   loading: boolean;
   /** True when the signed-in user has the `admin` role. */

@@ -30,7 +30,7 @@ const COLLAPSED_KEY = 'armilore_sidebar_collapsed';
  */
 export function AppLayout() {
   const { t } = useI18n();
-  const { session, isAdmin } = useAuth();
+  const { branding, session, isAdmin } = useAuth();
   const { layout } = useTheme();
   const location = useLocation();
   const mobile = useIsMobile();
@@ -174,47 +174,70 @@ export function AppLayout() {
               onRefresh={() => setRefreshSeed((seed) => seed + 1)}
             />
 
-            <main className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-x-hidden overflow-y-scroll p-page">
-              <div
-                key={`${location.pathname}-${selected?.binding ?? ''}-${refreshSeed}`}
-                className="w-full animate-page-enter"
-              >
-                {!remote ? (
-                  <Outlet />
-                ) : isAdmin && selected ? (
-                  <Suspense fallback={t('common.loading')}>
-                    <AgentWorkspace node={selected} lock={lock} />
-                  </Suspense>
-                ) : (
-                  <div className="space-y-3 rounded-lg border p-card" role="status">
-                    <p>
-                      {isAdmin && !inventory
-                        ? t('common.loading')
-                        : inventory?.error || t('agx.unavailable')}
-                    </p>
-                    <Button variant="outline" onClick={local}>
-                      {t('agx.returnLocal')}
-                    </Button>
+            <div className="relative flex min-h-0 flex-1 flex-col">
+              {showProgress && (
+                <div
+                  role="progressbar"
+                  aria-label={t('common.loading')}
+                  className="absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-primary/10"
+                >
+                  <div className="h-full w-full animate-progress bg-primary motion-reduce:animate-none" />
+                </div>
+              )}
+              <Suspense
+                key={location.pathname}
+                fallback={
+                  <div
+                    role="status"
+                    className="absolute inset-0 grid place-items-center bg-background/70 backdrop-blur-sm"
+                  >
+                    <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <span className="size-4 animate-spin rounded-full border-2 border-primary border-r-transparent motion-reduce:animate-none" />
+                      {t('common.loading')}
+                    </span>
                   </div>
-                )}
-              </div>
-            </main>
+                }
+              >
+                <main className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-x-hidden overflow-y-scroll p-page">
+                  <div
+                    key={`${location.pathname}-${selected?.binding ?? ''}-${refreshSeed}`}
+                    className="w-full motion-safe:animate-page-enter"
+                  >
+                    {!remote ? (
+                      <Outlet />
+                    ) : isAdmin && selected ? (
+                      <Suspense fallback={t('common.loading')}>
+                        <AgentWorkspace node={selected} lock={lock} />
+                      </Suspense>
+                    ) : (
+                      <div className="space-y-3 rounded-lg border p-card" role="status">
+                        <p>
+                          {isAdmin && !inventory
+                            ? t('common.loading')
+                            : inventory?.error || t('agx.unavailable')}
+                        </p>
+                        <Button variant="outline" onClick={local}>
+                          {t('agx.returnLocal')}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </main>
+                <div
+                  key={location.key}
+                  aria-hidden
+                  className="route-sweep pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 origin-left bg-primary"
+                />
+              </Suspense>
+            </div>
 
-            <footer className="flex h-footer shrink-0 items-center justify-between border-t border-border/80 bg-background px-6 text-xs text-muted-foreground">
-              <div className="flex items-center gap-2">
-                {showProgress && (
-                  <span className="inline-flex items-center gap-1.5 text-primary">
-                    <span className="size-1.5 animate-pulse rounded-full bg-primary" />
-                    <span>{t('common.loading')}</span>
-                  </span>
-                )}
-              </div>
+            <footer className="flex h-footer shrink-0 items-center justify-end border-t border-border/80 bg-background px-6 text-xs text-muted-foreground">
               <button
                 type="button"
                 onClick={() => setVersionOpen(true)}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm px-2 py-1 font-mono text-xs text-subtle-foreground tabular-nums transition-colors hover:bg-accent hover:text-foreground"
               >
-                <span>Armilore</span>
+                <span className="max-w-40 truncate">{branding.name}</span>
                 <span>·</span>
                 <span>v{session?.version}</span>
                 <ArrowCircleUp className="size-4 text-primary" />

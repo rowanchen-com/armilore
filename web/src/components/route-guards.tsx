@@ -9,12 +9,12 @@ import { loginRedirectState, returnPath } from '@/lib/login-redirect';
  * them to the current page after signing in.
  */
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { session, loading } = useAuth();
+  const { branding, session, loading } = useAuth();
   const location = useLocation();
   if (loading) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-background text-base text-muted-foreground">
-        Armilore...
+        {branding.name}…
       </div>
     );
   }

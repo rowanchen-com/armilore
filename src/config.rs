@@ -169,6 +169,14 @@ pub struct PanelConfig {
     pub bind_domain: String,
     pub locale: String,
     pub cert_mode: String,
+    #[serde(default = "default_panel_name")]
+    pub panel_name: String,
+    #[serde(default)]
+    pub panel_logo: String,
+}
+
+fn default_panel_name() -> String {
+    "Armilore".into()
 }
 
 impl Default for PanelConfig {
@@ -181,6 +189,8 @@ impl Default for PanelConfig {
             bind_domain: String::new(),
             locale: "zh-CN".to_string(),
             cert_mode: "self_signed".to_string(),
+            panel_name: default_panel_name(),
+            panel_logo: String::new(),
         }
     }
 }

@@ -1,22 +1,15 @@
 name: Release
-run-name: "${{ github.ref == 'refs/heads/main' && inputs.channel != 'stable' && 'Dev' || 'Stable' }} · ${{ github.ref_name }}"
-
 on:
   push:
-    branches: [main]
     tags: ['v*']
   release:
     types: [published]
   workflow_dispatch:
     inputs:
-      channel:
-        description: 'Publish main as Dev, or create a new stable version'
-        type: choice
-        required: true
-        options: [dev, stable]
       tag:
         description: 'Stable only, e.g. v0.0.1 (must match Cargo.toml)'
         type: string
+        required: true
 
 permissions:
   contents: read
@@ -29,16 +22,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      channel: ${{ steps.plan.outputs.channel }}
       tag: ${{ steps.plan.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: plan
-        name: Resolve channel and validate the release ref
+        name: Validate the release ref
         env:
-          REQUEST: ${{ inputs.channel }}
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
@@ -46,26 +37,19 @@ jobs:
             echo '::error::Run manual releases from main.'
             exit 1
           fi
-          if [[ "$GITHUB_REF" == refs/heads/main && "$REQUEST" != stable ]]; then
-            [[ -z "$TAG" ]] || { echo '::error::Dev does not take a version tag.'; exit 1; }
-            echo channel=dev >> "$GITHUB_OUTPUT"
-            echo tag=dev >> "$GITHUB_OUTPUT"
-          else
-            if [[ "$GITHUB_REF" == refs/tags/* ]]; then TAG="$GITHUB_REF_NAME"; fi
-            version=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' Cargo.toml | head -1)
-            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$TAG" == "v$version" ]] || {
-              echo "::error::Stable tag must match v$version"
-              exit 1
-            }
-            echo channel=stable >> "$GITHUB_OUTPUT"
-            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          fi
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then TAG="$GITHUB_REF_NAME"; fi
+          version=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' Cargo.toml | head -1)
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$TAG" == "v$version" ]] || {
+            echo "::error::Stable tag must match v$version"
+            exit 1
+          }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
     uses: ./.github/workflows/build.yml
     with:
-      channel: ${{ needs.plan.outputs.channel }}
+      channel: stable
 
   publish:
     needs: [plan, build]
@@ -88,6 +72,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          CHANNEL: ${{ needs.plan.outputs.channel }}
           TAG: ${{ needs.plan.outputs.tag }}
         run: bash scripts/publish.sh

@@ -31,11 +31,11 @@ export function AppSidebar({
   onToggleCollapsed,
 }: AppSidebarProps) {
   const { t } = useI18n();
-  const { isAdmin } = useAuth();
+  const { branding, isAdmin } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const targetPath = useTargetPath();
-  const groups = getVisibleNavGroups(isAdmin);
+  const groups = getVisibleNavGroups(isAdmin, true);
   const settings = groups.flatMap((group) => group.items).find((item) => item.path === '/settings');
   const navGroups = groups
     .map((group) => ({ ...group, items: group.items.filter((item) => item !== settings) }))
@@ -85,10 +85,14 @@ export function AppSidebar({
           className="flex h-full flex-1 cursor-pointer items-center overflow-hidden rounded-md focus-visible:outline-none"
         >
           <span className={ICON_SLOT}>
-            <img src={armiloreLogo} alt="Armilore" className="size-[26px] shrink-0" />
+            <img
+              src={branding.logo || armiloreLogo}
+              alt={branding.name}
+              className="size-[26px] shrink-0"
+            />
           </span>
           <span className={`${LABEL} text-title font-semibold tracking-[-0.02em] text-foreground`}>
-            Armilore
+            {branding.name}
           </span>
         </button>
         {drawer && (

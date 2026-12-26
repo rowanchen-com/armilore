@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState, type SubmitEvent } from 'react';
-import { BookOpen, CaretRight, Folder, Storefront as Store, X } from '@phosphor-icons/react';
+import { CaretRight, Storefront as Store, X } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { ComposeDiffDialog } from '@/components/apps/compose-diff-dialog';
@@ -7,7 +7,7 @@ import { ContainerAdvancedSection, ManifestFields } from '@/components/apps/mani
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -21,7 +21,6 @@ import {
   defaultContainerAdvanced,
   isContainerApp,
   pickLocalized,
-  resolveMountPath,
   type AppAction,
   type AppDetail,
   type AppPackage,
@@ -30,14 +29,7 @@ import {
   type InstalledAppInstance,
   type StoreSettings,
 } from '@/lib/app-catalog';
-import type { MessageKey } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-
-const DEPLOY_KEYS: Record<string, MessageKey> = {
-  standalone: 'apps.deploy.standalone',
-  system: 'apps.deploy.system',
-  container: 'apps.deploy.container',
-};
 
 interface AppInstallDrawerProps {
   app: AppPackage | null;
@@ -88,25 +80,7 @@ function AppInstallDrawerBody({
 
   const containerMode = isContainerApp(app);
   const defaultAllowPort = storeSettings?.install_allow_port ?? false;
-  const deploymentChoices = useMemo(() => {
-    const primary = {
-      deployment: app.deployment || 'standalone',
-      description: app.description,
-      mounts: app.mounts ?? [],
-      actions: app.actions,
-    };
-    const alts = (app.alternatives ?? [])
-      .filter((a) => a.deployment && a.deployment !== primary.deployment)
-      .map((a) => ({
-        deployment: a.deployment,
-        description: a.description,
-        mounts: a.mounts?.length ? a.mounts : (app.mounts ?? []),
-        actions: a.actions,
-      }));
-    return [primary, ...alts];
-  }, [app]);
-
-  const [deployment, setDeployment] = useState(() => app.deployment || 'standalone');
+  const deployment = app.deployment;
   const [instanceName, setInstanceName] = useState(() =>
     containerMode ? suggestInstanceName(app, installedInstances) : '',
   );
@@ -140,29 +114,22 @@ function AppInstallDrawerBody({
   const [composeYaml, setComposeYaml] = useState('');
   const [rawCompose, setRawCompose] = useState('');
   const [diffOpen, setDiffOpen] = useState(false);
-  const [readme, setReadme] = useState('');
-  const [readmeOpen, setReadmeOpen] = useState(false);
   const [pinHome, setPinHome] = useState(false);
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const activeVariant = useMemo(
-    () => deploymentChoices.find((c) => c.deployment === deployment) ?? deploymentChoices[0],
-    [deploymentChoices, deployment],
-  );
-
   const installAction = useMemo<AppAction>(
     () =>
-      activeVariant.actions.find((a) => a.id === 'install') ?? {
+      app.actions.find((a) => a.id === 'install') ?? {
         id: 'install',
         destructive: false,
         label: {},
       },
-    [activeVariant],
+    [app],
   );
 
-  // Load README and Compose template for the selected version.
   useEffect(() => {
+    if (!containerMode) return;
     let active = true;
     const qs = new URLSearchParams({ locale });
     if (selectedVersion) qs.set('version', selectedVersion);
@@ -170,7 +137,7 @@ function AppInstallDrawerBody({
       .get<AppDetail>(`/apps/${app.id}/detail?${qs.toString()}`, true)
       .then((res) => {
         if (!active) return;
-        setReadme(res.readme || '');
+
         if (res.docker_compose) {
           setRawCompose(res.docker_compose);
           setComposeYaml((prev) => (prev ? prev : res.docker_compose));
@@ -180,7 +147,7 @@ function AppInstallDrawerBody({
     return () => {
       active = false;
     };
-  }, [app.id, selectedVersion, locale]);
+  }, [app.id, selectedVersion, locale, containerMode]);
 
   // Prerequisite / conflict inspection against catalog state.
   const missingDeps = useMemo(() => {
@@ -210,17 +177,6 @@ function AppInstallDrawerBody({
     [allApps, app.id],
   );
 
-  function handleDeploymentChange(nextDep: string) {
-    if (submitting) return;
-    setDeployment(nextDep);
-    const nextVariant = deploymentChoices.find((c) => c.deployment === nextDep);
-    const nextInstall = nextVariant?.actions.find((a) => a.id === 'install');
-    const values = buildInitialFieldValues(app, nextInstall);
-    if (nextInstall?.resource === 'version' && values.version) setSelectedVersion(values.version);
-    setFormValues(values);
-    setFormError('');
-  }
-
   function handleVersionChange(nextVer: string) {
     setSelectedVersion(nextVer);
     setComposeYaml('');
@@ -236,7 +192,14 @@ function AppInstallDrawerBody({
 
   function handleFieldChange(key: string, value: string) {
     if (key === 'version' && app.versions.includes(value)) setSelectedVersion(value);
-    setFormValues((prev) => ({ ...prev, [key]: value }));
+    setFormValues((prev) => {
+      const next = { ...prev, [key]: value };
+      if (next.profile === 'extended' && next.build === 'prebuilt') {
+        if (key === 'build') next.profile = 'standard';
+        if (key === 'profile') next.build = 'source';
+      }
+      return next;
+    });
     setFormError('');
     // Two-way sync between manifest `bind` field and 1Panel `allow_port` toggle.
     if (containerMode && key === 'bind') {
@@ -258,17 +221,14 @@ function AppInstallDrawerBody({
     }
   }
 
-  // Hide duplicate version/bind fields when handled by top-level selectors.
-  const hiddenFieldKeys = useMemo(() => {
-    const keys: string[] = [];
-    if (containerMode) {
-      // Container top section already shows Version selector (and syncs `tag`), while Advanced
-      // section controls External Port Access (which syncs `bind`). Still keep `tag` editable if user wants custom tag.
-      keys.push('bind');
-    }
-    return keys;
-  }, [containerMode]);
-
+  // Keep the version and mandatory connection fields visible on first open.
+  const fields = installAction.fields ?? [];
+  const extraFields = containerMode
+    ? []
+    : fields.filter((field) => field.key === 'profile' || field.key === 'build' || !field.required);
+  const primaryFields = fields
+    .filter((f) => !extraFields.includes(f) && (!containerMode || f.key !== 'bind'))
+    .sort((a, b) => Number(b.key === 'version') - Number(a.key === 'version'));
   const hasManifestVersionField = (installAction.fields ?? []).some((f) => f.key === 'version');
 
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
@@ -278,6 +238,8 @@ function AppInstallDrawerBody({
     const fields = installAction.fields ?? [];
     const missing = fields.filter((f) => f.required && !(formValues[f.key] ?? '').trim());
     if (missing.length > 0) {
+      if (missing.some((field) => extraFields.includes(field)))
+        e.currentTarget.querySelector('details')?.setAttribute('open', '');
       const names = missing.map((f) => pickLocalized(f.label, locale, f.key));
       setFormError(t('apps.requiredFields', { fields: names.join(', ') }));
       return;
@@ -298,11 +260,7 @@ function AppInstallDrawerBody({
     try {
       const res = await api.post<{ id: number; status: string }>(`/apps/${app.id}/install`, {
         name: containerMode ? instanceName.trim() || app.id : '',
-        version: hasManifestVersionField
-          ? params.version
-          : activeVariant.deployment === 'system'
-            ? ''
-            : selectedVersion,
+        version: hasManifestVersionField ? params.version : selectedVersion,
         deployment,
         params,
         advanced: containerMode ? advanced : defaultContainerAdvanced(),
@@ -319,22 +277,18 @@ function AppInstallDrawerBody({
     }
   }
 
-  const appSummary = pickLocalized(
-    activeVariant.description,
-    locale,
-    pickLocalized(app.description, locale, app.id),
-  );
   const modalWidthClass =
     containerMode && advancedOpen && advanced.edit_compose
       ? 'max-w-[740px]'
       : containerMode
         ? 'max-w-[580px]'
-        : 'max-w-[520px]';
+        : 'max-w-[550px]';
 
   return (
     <>
       <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
         <DialogContent
+          aria-describedby={undefined}
           showCloseButton={false}
           scrollable={false}
           onInteractOutside={(e) => {
@@ -369,13 +323,10 @@ function AppInstallDrawerBody({
                 <DialogTitle className="text-[16px] leading-snug font-semibold tracking-[-0.015em] text-foreground">
                   {t('apps.installModalTitle', { app: app.name })}
                 </DialogTitle>
-                <Badge variant="secondary" className="font-mono text-2xs">
-                  {DEPLOY_KEYS[deployment] ? t(DEPLOY_KEYS[deployment]) : deployment}
-                </Badge>
+                {!containerMode && formValues.build === 'source' && (
+                  <Badge variant="secondary">{t('apps.deploy.source')}</Badge>
+                )}
               </div>
-              <DialogDescription className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-muted-foreground">
-                {appSummary}
-              </DialogDescription>
             </div>
 
             <button
@@ -390,7 +341,7 @@ function AppInstallDrawerBody({
           </div>
 
           {/* Scrollable Form Body */}
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+          <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-5 [overflow-wrap:anywhere] sm:px-6">
             <form
               id={formId}
               onSubmit={(e) => void handleSubmit(e)}
@@ -443,53 +394,6 @@ function AppInstallDrawerBody({
                 </Alert>
               )}
 
-              {/* Native Deployment Mode Switcher (AcePanel channel style) */}
-              {deploymentChoices.length > 1 && (
-                <div className="space-y-2">
-                  <Label className="text-[13px] font-medium text-foreground">
-                    <span className="mr-1 text-destructive" aria-hidden="true">
-                      *
-                    </span>
-                    {t('apps.deploymentMode')}
-                  </Label>
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    {deploymentChoices.map((choice) => {
-                      const active = choice.deployment === deployment;
-                      const labelKey = DEPLOY_KEYS[choice.deployment];
-                      return (
-                        <button
-                          key={choice.deployment}
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => handleDeploymentChange(choice.deployment)}
-                          className={cn(
-                            'flex cursor-pointer flex-col items-start gap-1 rounded-[10px] border p-3 text-left transition-colors',
-                            active
-                              ? 'border-primary bg-primary/6 ring-2 ring-primary/15'
-                              : 'border-border bg-card hover:border-primary/40 hover:bg-muted/35',
-                          )}
-                        >
-                          <div className="flex w-full items-center justify-between gap-2">
-                            <span className="text-sm font-semibold text-foreground">
-                              {labelKey ? t(labelKey) : choice.deployment}
-                            </span>
-                            <span
-                              className={cn(
-                                'size-3.5 rounded-full border-2',
-                                active ? 'border-primary bg-primary' : 'border-border-strong',
-                              )}
-                            />
-                          </div>
-                          <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                            {pickLocalized(choice.description, locale, choice.deployment)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
               {/* Instance Name (1Panel style for container apps) */}
               {containerMode && (
                 <div className="space-y-1.5">
@@ -514,7 +418,7 @@ function AppInstallDrawerBody({
               )}
 
               {/* Version Selector (when catalog has versions and manifest doesn't already render a version field) */}
-              {!hasManifestVersionField && activeVariant.deployment !== 'system' && (
+              {!hasManifestVersionField && (
                 <div className="space-y-1.5">
                   <Label
                     htmlFor={`${formId}-ver`}
@@ -551,12 +455,28 @@ function AppInstallDrawerBody({
               {/* Manifest-declared Install Parameters */}
               <ManifestFields
                 app={app}
-                fields={installAction.fields ?? []}
+                fields={primaryFields}
                 values={formValues}
                 onChange={handleFieldChange}
                 disabled={submitting}
-                hiddenKeys={hiddenFieldKeys}
               />
+              {extraFields.length > 0 && (
+                <details className="group rounded-lg border">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-3 text-[13px] font-medium">
+                    {t('apps.advanced')}{' '}
+                    <CaretRight className="size-3.5 transition-transform group-open:rotate-90" />
+                  </summary>
+                  <div className="min-w-0 border-t p-3.5">
+                    <ManifestFields
+                      app={app}
+                      fields={extraFields}
+                      values={formValues}
+                      onChange={handleFieldChange}
+                      disabled={submitting}
+                    />
+                  </div>
+                </details>
+              )}
 
               {/* 1Panel-style Advanced Settings for Container Apps */}
               {containerMode && (
@@ -576,74 +496,11 @@ function AppInstallDrawerBody({
                 />
               )}
 
-              {/* Storage / Mount Directories Preview */}
-              {activeVariant.mounts.length > 0 && (
-                <div className="space-y-1.5 border-t border-border pt-4">
-                  <div className="text-xs font-medium text-muted-foreground">
-                    {t('apps.mounts')}
-                  </div>
-                  <div className="divide-y divide-border overflow-hidden rounded-[8px] border border-border bg-muted/35">
-                    {activeVariant.mounts.map((m) => {
-                      const resolved = resolveMountPath(m.host, hostLimits?.root_dir);
-                      return (
-                        <div key={m.host} className="space-y-0.5 px-3.5 py-2.5 text-xs">
-                          <div
-                            title={resolved}
-                            className="flex items-center gap-1.5 font-mono text-2xs text-foreground"
-                          >
-                            <Folder className="size-3.5 shrink-0 text-muted-foreground" />
-                            <span className="truncate">{resolved}</span>
-                            {m.container && (
-                              <span className="shrink-0 text-muted-foreground">
-                                → {m.container}
-                              </span>
-                            )}
-                          </div>
-                          {m.description && (
-                            <div className="pl-5 text-2xs text-muted-foreground">
-                              {pickLocalized(m.description, locale, '')}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
               {/* Pin to Home Toggle */}
               <div className="flex items-center justify-between rounded-[8px] border border-border bg-muted/35 px-3.5 py-2.5">
                 <span className="text-[13px] text-foreground">{t('apps.pinHome')}</span>
                 <Switch checked={pinHome} disabled={submitting} onCheckedChange={setPinHome} />
               </div>
-
-              {/* Collapsible README Note for Native Apps */}
-              {!containerMode && readme && (
-                <div className="overflow-hidden rounded-[9px] border border-border bg-muted/20">
-                  <button
-                    type="button"
-                    onClick={() => setReadmeOpen((prev) => !prev)}
-                    className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-[13px] font-medium text-subtle-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <BookOpen className="size-4 text-muted-foreground" />
-                      <span>{t('apps.readme')}</span>
-                    </span>
-                    <CaretRight
-                      weight="bold"
-                      className={cn(
-                        'size-3.5 shrink-0 text-muted-foreground transition-transform duration-150',
-                        readmeOpen && 'rotate-90',
-                      )}
-                    />
-                  </button>
-                  {readmeOpen && (
-                    <div className="border-t border-border/80 bg-card px-3.5 py-3 text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
-                      {readme}
-                    </div>
-                  )}
-                </div>
-              )}
 
               {formError && (
                 <Alert variant="destructive">

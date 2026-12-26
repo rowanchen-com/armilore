@@ -175,6 +175,9 @@ pub async fn edit_file_entry(
             if result.is_ok() { "success" } else { "failed" },
         );
         result?;
+        if req.action == "save" {
+            return Ok(json!({"ok":true,"revision":crate::auth::sha256_hex(&req.content)}));
+        }
         Ok(json!({ "ok": true }))
     })
     .await

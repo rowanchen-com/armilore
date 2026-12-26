@@ -37,7 +37,13 @@ pub async fn list_apps(
     if matches!(q.refresh.as_deref(), Some("1") | Some("true")) {
         state.catalog.invalidate_cache();
     }
-    let packages = state.catalog.list_packages()?;
+    let mut packages = state.catalog.list_packages()?;
+    packages.retain(|p| p.deployment != "system");
+    for package in &mut packages {
+        package
+            .alternatives
+            .retain(|alt| alt.deployment != "system");
+    }
     ok_json(packages)
 }
 

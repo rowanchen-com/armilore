@@ -2,6 +2,10 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/files';
 
 export default {
+  'fs.partial': '部分統計，實際大小可能更大',
+  'fs.expand': '全螢幕編輯',
+  'fs.address': '編輯完整路徑',
+  'fs.hidden': '顯示隱藏檔案',
   'fs.bin': '回收桶',
   'fs.create': '新增檔案',
   'fs.mkdir': '新增資料夾',
@@ -34,7 +38,7 @@ export default {
   'fs.history': '歷史版本',
   'fs.trash': '回收桶',
   'fs.copy': '建立副本',
-  'fs.restore': '還原',
+  'fs.restore': '還原視窗',
   'fs.size': '大小',
   'fs.modified': '修改時間',
   'fs.namePlaceholder': '檔案或資料夾名稱',

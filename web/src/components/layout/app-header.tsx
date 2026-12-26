@@ -61,13 +61,13 @@ export function AppHeader({
 }: AppHeaderProps) {
   const { t } = useI18n();
   const { dark, toggleDark, layout, setLayout } = useTheme();
-  const { session, isAdmin, logout } = useAuth();
+  const { branding, session, isAdmin, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const targetPath = useTargetPath();
 
   const username = session?.user.username ?? '';
-  const navGroups = getVisibleNavGroups(isAdmin);
+  const navGroups = getVisibleNavGroups(isAdmin, true);
   const activeGroup =
     navGroups.find((g) => g.items.some((item) => isNavPathActive(item.path, location.pathname))) ??
     navGroups[0];
@@ -198,9 +198,16 @@ export function AppHeader({
               onClick={() => navigate(targetPath('/'))}
               className="flex shrink-0 cursor-pointer items-center gap-2.5 rounded-md focus-visible:outline-none"
             >
-              <img src={armiloreLogo} alt="Armilore" className="size-[26px] shrink-0" />
-              <span className="text-title font-semibold tracking-[-0.02em] text-foreground">
-                Armilore
+              <img
+                src={branding.logo || armiloreLogo}
+                alt={branding.name}
+                className="size-[26px] shrink-0"
+              />
+              <span
+                title={branding.name}
+                className="max-w-[min(15vw,220px)] truncate text-title font-semibold tracking-[-0.02em] text-foreground"
+              >
+                {branding.name}
               </span>
             </button>
 

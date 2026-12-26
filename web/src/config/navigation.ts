@@ -77,10 +77,12 @@ export const NAV_GROUPS: NavGroup[] = [
 ];
 
 /** Navigation filtered to what the current role may open; empty groups are dropped. */
-export function getVisibleNavGroups(isAdmin: boolean): NavGroup[] {
+export function getVisibleNavGroups(isAdmin: boolean, menu = false): NavGroup[] {
   return NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => isAdmin || !item.adminOnly),
+    items: group.items.filter(
+      (item) => (!menu || item.path !== '/tasks') && (isAdmin || !item.adminOnly),
+    ),
   })).filter((group) => group.items.length > 0);
 }
 

@@ -1,4 +1,8 @@
 export default {
+  'fs.partial': '部分统计，实际大小可能更大',
+  'fs.expand': '全屏编辑',
+  'fs.address': '编辑完整路径',
+  'fs.hidden': '显示隐藏文件',
   'fs.bin': '回收站',
   'fs.create': '新建文件',
   'fs.mkdir': '新建目录',
@@ -31,7 +35,7 @@ export default {
   'fs.history': '历史版本',
   'fs.trash': '回收站',
   'fs.copy': '创建副本',
-  'fs.restore': '恢复',
+  'fs.restore': '还原窗口',
   'fs.size': '大小',
   'fs.modified': '修改时间',
   'fs.namePlaceholder': '文件或目录名称',

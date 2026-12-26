@@ -114,6 +114,7 @@ export interface AppPackage {
 }
 
 export interface InstalledAppInstance {
+  build_method?: 'source' | 'prebuilt' | null;
   capabilities?: string[];
   adopted?: boolean;
   service_unit?: string;

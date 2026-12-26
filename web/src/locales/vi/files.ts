@@ -1,4 +1,8 @@
 export default {
+  'fs.partial': 'Kích thước thực có thể lớn hơn',
+  'fs.expand': 'Toàn màn hình',
+  'fs.address': 'Sửa đường dẫn',
+  'fs.hidden': 'Hiện tệp ẩn',
   'fs.bin': 'Thùng rác',
   'fs.create': 'Tệp mới',
   'fs.mkdir': 'Thư mục mới',
@@ -31,7 +35,7 @@ export default {
   'fs.history': 'Lịch sử',
   'fs.trash': 'Thùng rác',
   'fs.copy': 'Lưu bản sao',
-  'fs.restore': 'Khôi phục',
+  'fs.restore': 'Khôi phục cửa sổ',
   'fs.size': 'Kích thước',
   'fs.modified': 'Đã sửa',
   'fs.namePlaceholder': 'tên-tệp-hoặc-thư-mục',
