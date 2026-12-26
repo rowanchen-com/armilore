@@ -493,6 +493,36 @@ const ALLOWED_SYSCTL_KEYS: &[&str] = &[
     "fs.file-max",
 ];
 
+fn parse_zoneinfo_path(path: &str) -> Option<String> {
+    let (_, tz) = path.rsplit_once("zoneinfo/")?;
+    let trimmed = tz.trim().trim_matches('/');
+    if !trimmed.is_empty()
+        && trimmed.len() <= 64
+        && trimmed
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'_' | b'-' | b'+'))
+    {
+        Some(trimmed.to_string())
+    } else {
+        None
+    }
+}
+
+/// Reads the host timezone across modern Linux distros: prefers `/etc/localtime` symlink
+/// (standard on Debian 13, OpenCloudOS 9, Alibaba Cloud Linux 3, Rocky/Alma 9) and falls
+/// back to legacy `/etc/timezone` (Debian 11/12, Ubuntu).
+fn read_host_timezone() -> String {
+    if let Ok(link) = fs::canonicalize("/etc/localtime").or_else(|_| fs::read_link("/etc/localtime"))
+        && let Some(tz) = parse_zoneinfo_path(&link.to_string_lossy())
+    {
+        return tz;
+    }
+    fs::read_to_string("/etc/timezone")
+        .unwrap_or_default()
+        .trim()
+        .to_string()
+}
+
 pub async fn get_host_toolbox(State(state): State<AppState>, _: AdminUser) -> ApiResult {
     let snap = state.telemetry.snapshot();
     let mut sysctl_vals = BTreeMap::new();
@@ -512,10 +542,7 @@ pub async fn get_host_toolbox(State(state): State<AppState>, _: AdminUser) -> Ap
                 }
             }
         }
-        timezone = fs::read_to_string("/etc/timezone")
-            .unwrap_or_default()
-            .trim()
-            .to_string();
+        timezone = read_host_timezone();
     }
     ok_value(json!({
         "editable": state.full_host_access,
@@ -888,5 +915,15 @@ mod tests {
         assert_eq!(again.matches("/swapfile").count(), 1);
         let removed = update_fstab_swap_entry(&again, false);
         assert!(!removed.contains("/swapfile"));
+
+        assert_eq!(
+            parse_zoneinfo_path("/usr/share/zoneinfo/Asia/Shanghai").as_deref(),
+            Some("Asia/Shanghai")
+        );
+        assert_eq!(
+            parse_zoneinfo_path("../usr/share/zoneinfo/Etc/UTC").as_deref(),
+            Some("Etc/UTC")
+        );
+        assert!(parse_zoneinfo_path("/etc/localtime").is_none());
     }
 }

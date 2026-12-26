@@ -228,10 +228,10 @@ pub fn php_socket(root: &Path, id: &str) -> Result<PathBuf> {
     let (source, version) = id.split_once(':').unwrap_or(("", ""));
     let parts: Vec<_> = version.split('.').collect();
     ensure!(
-        parts.len() == 2
+        matches!(parts.len(), 2 | 3)
             && parts
                 .iter()
-                .all(|s| (1..=2).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())),
+                .all(|s| (1..=3).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())),
         "select a PHP-FPM version"
     );
     match source {
