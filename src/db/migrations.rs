@@ -1037,7 +1037,9 @@ mod tests {
                 "idx_app_installs_pkg",
                 "idx_backup_records_created",
                 "idx_panel_login_logs_created",
-                "login_failures_time"
+                "login_failures_time",
+                "tasks_completed",
+                "tasks_running",
             ]
         );
         assert_eq!(
