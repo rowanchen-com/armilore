@@ -10,7 +10,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: 'bg-primary text-primary-foreground hover:bg-primary/90',
-        destructive: 'bg-destructive text-white hover:bg-destructive/90',
+        destructive: 'bg-destructive text-white hover:bg-destructive/95 dark:text-[#241015]',
         outline:
           'border border-border bg-card text-foreground hover:border-border-strong hover:bg-accent/60',
         secondary:
@@ -21,7 +21,7 @@ const buttonVariants = cva(
       size: {
         default: 'h-control px-3 text-sm',
         xs: "h-6 gap-1 px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
-        sm: 'h-[30px] px-2.5 text-xs',
+        sm: 'h-[30px] px-2.5 text-sm',
         lg: 'h-[40px] px-5 text-sm',
         icon: "size-control [&_svg:not([class*='size-'])]:size-4",
         'icon-xs': "size-6 [&_svg:not([class*='size-'])]:size-3",
@@ -59,4 +59,4 @@ function Button({
   );
 }
 
-export { Button, buttonVariants };
+export { Button };

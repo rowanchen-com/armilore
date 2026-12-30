@@ -10,7 +10,33 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+pub(crate) mod bootstrap;
+pub(crate) mod tokens;
+
 pub const SESSION_COOKIE: &str = "armilore_session";
+// The login endpoint must accept every credential that member management can create.
+pub(crate) const LOGIN_NAME_BYTES: usize = 100;
+pub(crate) const LOGIN_PASSWORD_BYTES: usize = 1024;
+
+pub(crate) fn validate_username(username: &str) -> Result<()> {
+    anyhow::ensure!(
+        username.len() <= LOGIN_NAME_BYTES
+            && username.chars().count() >= 3
+            && !username.chars().any(char::is_control)
+            && username == username.trim(),
+        "username must be at least 3 characters and at most {LOGIN_NAME_BYTES} bytes without control characters or surrounding spaces"
+    );
+    Ok(())
+}
+
+pub(crate) fn validate_new_password(password: &str) -> Result<()> {
+    anyhow::ensure!(
+        password.len() <= 256 && password.chars().count() >= 12 && !password.trim().is_empty(),
+        "password must be at least 12 characters and at most 256 bytes"
+    );
+    Ok(())
+}
+
 const SESSION_TTL_SECS: i64 = 60 * 60 * 24 * 7;
 
 /// The authenticated caller: a session user, or an API token (`id` 0, `token:<name>`).
@@ -20,8 +46,6 @@ pub struct Principal {
     pub username: String,
     pub role: String,
     pub mfa_enabled: bool,
-    pub sites: Vec<i64>,
-    pub nodes: Vec<i64>,
 }
 
 impl Principal {
@@ -53,24 +77,35 @@ pub fn sha256_hex(data: impl AsRef<[u8]>) -> String {
 }
 
 /// Creates the first administrator unless one already exists.
-pub fn ensure_admin_user(db: &Database, username: &str, password: &str) -> Result<()> {
+pub fn ensure_admin_user(db: &Database, username: &str, password: &str) -> Result<bool> {
+    validate_username(username)?;
+    validate_new_password(password)?;
     let now = Timestamp::now().as_second();
-    let count: i64 = db.with_conn(|c| {
-        let mut stmt = c.prepare("SELECT COUNT(*) FROM users WHERE role = 'admin'")?;
-        Ok(stmt.query_row([], |r| r.get(0))?)
-    })?;
-    if count > 0 {
-        return Ok(());
-    }
     let hash = hash_password(password)?;
     db.with_conn(|c| {
-        c.execute(
+        let changed = c.execute(
             "INSERT INTO users (username, password_hash, role, enabled, created_at, updated_at)
-             VALUES (?1, ?2, 'admin', 1, ?3, ?3)",
+             SELECT ?1, ?2, 'admin', 1, ?3, ?3
+             WHERE NOT EXISTS(SELECT 1 FROM users WHERE role='admin')",
             params![username, hash, now],
         )?;
-        Ok(())
+        Ok(changed == 1)
     })
+}
+
+/// Apply to the same transaction that changes the account. This also invalidates
+/// setup codes obtained in the session just before the password was reset.
+pub(crate) fn revoke_sign_in(tx: &rusqlite::Transaction<'_>, user_id: i64) -> Result<()> {
+    tx.execute("DELETE FROM sessions WHERE user_id=?1", [user_id])?;
+    tx.execute("DELETE FROM pending_mfa WHERE user_id=?1", [user_id])?;
+    tx.execute("DELETE FROM api_tokens WHERE member_id=?1", [user_id])?;
+    Ok(())
+}
+
+pub(crate) fn revoke_credentials(tx: &rusqlite::Transaction<'_>, user_id: i64) -> Result<()> {
+    revoke_sign_in(tx, user_id)?;
+    tx.execute("DELETE FROM mcp_keys WHERE member_id=?1", [user_id])?;
+    Ok(())
 }
 
 /// Issues a session token and stores its hash.
@@ -129,48 +164,19 @@ fn lookup_session(db: &Database, token: &str) -> Result<Option<Principal>> {
     let now = Timestamp::now().as_second();
     db.with_conn(|c| {
         let mut stmt = c.prepare(
-            "SELECT u.id, u.username, u.role, u.mfa_enabled, u.sites_json, u.nodes_json
+            "SELECT u.id, u.username, u.role, u.mfa_enabled
              FROM sessions s
              JOIN users u ON u.id = s.user_id
              WHERE s.token = ?1 AND s.expires_at > ?2 AND u.enabled = 1",
         )?;
         let mut rows = stmt.query(params![sha256_hex(token), now])?;
         if let Some(r) = rows.next()? {
-            let sites_raw: String = r.get(4)?;
-            let nodes_raw: String = r.get(5)?;
             Ok(Some(Principal {
                 id: r.get(0)?,
                 username: r.get(1)?,
                 role: r.get(2)?,
                 mfa_enabled: r.get::<_, i64>(3)? != 0,
-                sites: serde_json::from_str(&sites_raw).unwrap_or_default(),
-                nodes: serde_json::from_str(&nodes_raw).unwrap_or_default(),
             }))
-        } else {
-            Ok(None)
-        }
-    })
-}
-
-/// Looks up an API token and stamps `last_used_at`. Returns `(scope, name)`.
-fn lookup_token(db: &Database, token: &str) -> Result<Option<(String, String)>> {
-    let hash = sha256_hex(token);
-    let now = Timestamp::now().as_second();
-    db.with_conn(|c| {
-        let mut stmt = c.prepare(
-            "SELECT t.id,t.scope,t.name FROM api_tokens t
-            WHERE t.token_hash=?1 AND (t.member_id IS NULL OR EXISTS
-                (SELECT 1 FROM users WHERE id=t.member_id AND enabled=1 AND role='admin'))",
-        )?;
-        let mut rows = stmt.query(params![hash])?;
-        if let Some(r) = rows.next()? {
-            let id: i64 = r.get(0)?;
-            let scope: String = r.get(1)?;
-            let _ = c.execute(
-                "UPDATE api_tokens SET last_used_at = ?1 WHERE id = ?2",
-                params![now, id],
-            );
-            Ok(Some((scope, r.get::<_, String>(2)?)))
         } else {
             Ok(None)
         }
@@ -193,12 +199,9 @@ pub fn authenticate_request(db: &Database, headers: &HeaderMap) -> Option<Princi
     {
         return Some(user);
     }
-    let bearer = headers
-        .get(header::AUTHORIZATION)?
-        .to_str()
-        .ok()?
-        .strip_prefix("Bearer ")?;
-    let (scope, name) = lookup_token(db, bearer.trim()).ok().flatten()?;
+    let (scope, name) = tokens::lookup(db, headers, &["read", "admin"])
+        .ok()
+        .flatten()?;
     Some(Principal {
         id: 0,
         username: format!("token:{name}"),
@@ -208,7 +211,5 @@ pub fn authenticate_request(db: &Database, headers: &HeaderMap) -> Option<Princi
             "viewer".into()
         },
         mfa_enabled: false,
-        sites: vec![],
-        nodes: vec![],
     })
 }

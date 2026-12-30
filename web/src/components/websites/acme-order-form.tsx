@@ -1,0 +1,242 @@
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { AsyncButton } from '@/components/common/async-button';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Switch } from '@/components/ui/switch';
+import { useI18n } from '@/hooks/use-i18n';
+import { api } from '@/lib/api';
+import type { Website } from './types';
+import { AddDnsProvider } from './acme-dns-dialog';
+import { DeploymentPicker } from './acme-deployment';
+import {
+  acmeProviderName,
+  namesOf,
+  siteSelection,
+  useDeployment,
+  validLead,
+  type AcmeAccount,
+  type AcmeDns,
+} from './acme';
+
+interface Policy {
+  auto: boolean;
+  days: string;
+}
+
+export function RenewalFields({
+  value,
+  onChange,
+}: {
+  value: Policy;
+  onChange: (value: Policy) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="space-y-2 rounded-md border p-3">
+      <label className="flex items-center justify-between text-sm font-medium">
+        {t('acme.autoRenew')}
+        <Switch checked={value.auto} onCheckedChange={(auto) => onChange({ ...value, auto })} />
+      </label>
+      {value.auto && (
+        <>
+          <label className="flex items-center justify-between gap-2 text-sm">
+            {t('acme.lead')}
+            <Input
+              className="w-24"
+              type="number"
+              min={7}
+              max={60}
+              value={value.days}
+              aria-invalid={!validLead(value.days)}
+              onChange={(e) => onChange({ ...value, days: e.target.value })}
+            />
+          </label>
+          <p className="text-xs leading-relaxed text-muted-foreground">{t('acme.scheduleHint')}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function AcmeOrderForm({
+  sites,
+  accounts,
+  dnsList,
+  onDnsCreated,
+  onClose,
+  onCreated,
+}: {
+  sites: Website[];
+  accounts: AcmeAccount[];
+  dnsList: AcmeDns[];
+  onDnsCreated: () => void;
+  onClose: () => void;
+  onCreated: (id: number | null, title: string) => void;
+}) {
+  const { t } = useI18n();
+  const [orderAcct, setOrderAcct] = useState(() =>
+    String((accounts.find((a) => a.provider !== 'letsencrypt_staging') ?? accounts[0])?.id ?? ''),
+  );
+  const staging = accounts.find((a) => a.id === +orderAcct)?.provider === 'letsencrypt_staging';
+  const [orderDns, setOrderDns] = useState(String(dnsList[0]?.id ?? 0));
+  const [orderDomains, setOrderDomains] = useState('');
+  const { candidates, selected, setSelected, confirmReplace } = useDeployment(sites, staging);
+  const [orderChallenge, setOrderChallenge] = useState<'http01' | 'dns01'>('http01');
+  const [policy, setPolicy] = useState<Policy>({ auto: true, days: '30' });
+  const [saving, setSaving] = useState(false);
+  const domains = Array.from(
+    new Set([
+      ...selected.flatMap(namesOf),
+      ...orderDomains
+        .trim()
+        .toLowerCase()
+        .split(/[\s,，]+/)
+        .filter(Boolean),
+    ]),
+  );
+  const needsDns = orderChallenge === 'http01' && domains.some((d) => d.startsWith('*.'));
+  const disabled =
+    saving ||
+    !accounts.some((a) => a.id === +orderAcct) ||
+    domains.length === 0 ||
+    domains.length > 32 ||
+    needsDns ||
+    (orderChallenge === 'dns01' && !dnsList.some((d) => d.id === +orderDns)) ||
+    (policy.auto && !validLead(policy.days));
+  async function submit(issue: boolean) {
+    if (disabled) return;
+    setSaving(true);
+    try {
+      const { task_id } = await api.post<{ task_id: number | null }>('/acme/orders', {
+        account_id: +orderAcct,
+        dns_provider_id: orderChallenge === 'dns01' ? +orderDns : 0,
+        domains,
+        challenge_type: orderChallenge,
+        auto_renew: policy.auto,
+        renew_before_days: validLead(policy.days) ? +policy.days : 30,
+        issue_now: issue,
+        sites: siteSelection(selected),
+      });
+      toast.success(t(issue ? 'acme.issued' : 'acme.saved'));
+      onCreated(task_id, domains.join(', '));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !saving) onClose();
+      }}
+    >
+      <DialogContent className="max-w-[600px]">
+        <DialogHeader>
+          <DialogTitle>{t('acme.addOrder')}</DialogTitle>
+        </DialogHeader>
+        <fieldset disabled={saving} className="min-w-0 space-y-3">
+          <div className="space-y-1">
+            <Label className="text-xs">{t('acme.accounts')}</Label>
+            <NativeSelect value={orderAcct} onChange={(e) => setOrderAcct(e.target.value)}>
+              {accounts.map((a) => (
+                <NativeSelectOption key={a.id} value={String(a.id)}>
+                  {a.name} ({acmeProviderName(a.provider, t)})
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+          <div className="space-y-1">
+            {staging && (
+              <p role="alert" className="text-xs text-destructive">
+                {t('cert.stagingHint')}
+              </p>
+            )}
+            <Label className="text-xs">{t('acme.challenge')}</Label>
+            <NativeSelect
+              value={orderChallenge}
+              onChange={(e) => setOrderChallenge(e.target.value as 'http01' | 'dns01')}
+            >
+              <NativeSelectOption value="http01">HTTP-01 (Webroot)</NativeSelectOption>
+              <NativeSelectOption value="dns01">DNS-01 (*.example.com)</NativeSelectOption>
+            </NativeSelect>
+          </div>
+          {orderChallenge === 'dns01' && (
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <Label className="text-xs">{t('acme.dnsProvider')}</Label>
+                <AddDnsProvider
+                  onCreated={(id) => {
+                    setOrderDns(String(id));
+                    onDnsCreated();
+                  }}
+                />
+              </div>
+              <NativeSelect value={orderDns} onChange={(e) => setOrderDns(e.target.value)}>
+                <NativeSelectOption value="0">—</NativeSelectOption>
+                {dnsList.map((d) => (
+                  <NativeSelectOption key={d.id} value={String(d.id)}>
+                    {d.name} ({acmeProviderName(d.provider, t)})
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+          )}
+          <DeploymentPicker sites={candidates} selected={selected} onChange={setSelected} />
+          {selected.length > 0 && (
+            <div className="space-y-1 text-sm">
+              <div className="text-xs text-muted-foreground">
+                {t('web.certSan')} · {domains.length}/32
+              </div>
+              <div className="max-h-24 overflow-y-auto wrap-anywhere">{domains.join(', ')}</div>
+            </div>
+          )}
+          <Input
+            aria-label={t(selected.length ? 'web.aliases' : 'web.certSan')}
+            value={orderDomains}
+            onChange={(e) => setOrderDomains(e.target.value)}
+            placeholder={t(selected.length ? 'web.aliases' : 'acme.domains')}
+            className="font-mono"
+          />
+          {domains.length > 32 && (
+            <p className="text-xs text-destructive">{t('acme.domainLimit')}</p>
+          )}
+          {orderChallenge === 'http01' && (
+            <p className={needsDns ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>
+              {t(needsDns ? 'acme.wildcardHint' : 'acme.httpHint')}
+            </p>
+          )}
+          {orderChallenge === 'dns01' && !dnsList.length && (
+            <p className="text-xs text-destructive">{t('acme.noDns')}</p>
+          )}
+          <RenewalFields value={policy} onChange={setPolicy} />
+        </fieldset>
+        <DialogFooter className="flex-wrap">
+          <Button variant="outline" disabled={saving} onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <AsyncButton
+            confirm={confirmReplace}
+            disabled={disabled}
+            variant="outline"
+            onClick={() => submit(false)}
+          >
+            {t('acme.saveOnly')}
+          </AsyncButton>
+          <AsyncButton confirm={confirmReplace} disabled={disabled} onClick={() => submit(true)}>
+            {t('acme.start')}
+          </AsyncButton>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { observeSize } from '@/lib/resize';
-
+import { useCallback, useState, useMemo, type ReactNode } from 'react';
+import { usePolling, type PollFetcher } from '@/hooks/use-polling';
+import { MetricPlot } from '@/components/common/metric-plot';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/hooks/use-i18n';
-import { echarts, type ChartOption, type LineSeriesOption } from '@/lib/echarts';
 import { formatDecimal, formatPercent, formatShortTime, formatSpeed } from '@/lib/format';
 import type { MessageKey } from '@/lib/i18n';
 import {
@@ -12,22 +11,71 @@ import {
   CPU_COLOR_LIGHT,
   MEMORY_COLOR_DARK,
   MEMORY_COLOR_LIGHT,
+  deviceRate,
+  deviceQuery,
+  historyPoints,
+  presets,
+  type Device,
+  type DeviceRates,
+  type Archive,
+  type PlotPoint,
   type ChartTab,
   type MetricSample,
-  type OverviewSnapshot,
   type Range,
-} from './types';
+} from '@/lib/monitor/metrics';
+import type { OverviewSnapshot } from './types';
 
-const RANGES: Range[] = ['15m', '1h', '6h', '24h', '7d', '30d'];
-
-function formatChartAxisTime(unixSec: number, range: Range): string {
-  if (range !== '7d' && range !== '30d') return formatShortTime(unixSec);
-  const d = new Date(unixSec * 1000);
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mi = String(d.getMinutes()).padStart(2, '0');
-  return `${mm}-${dd} ${hh}:${mi}`;
+function DevicePlot({
+  target,
+  range,
+  rates,
+  dark,
+}: {
+  target: Device;
+  range: Range;
+  rates?: DeviceRates;
+  dark: boolean;
+}) {
+  const { t } = useI18n();
+  const minutes = presets.find(([, key]) => key === range)?.[0];
+  const path = '/monitor/history?' + deviceQuery(target) + '&minutes=' + minutes;
+  const [data, setData] = useState<{ path: string; report: Archive }>();
+  const load = useCallback(
+    async (read: PollFetcher) => {
+      const report = await read<Archive>(path);
+      setData({ path, report });
+    },
+    [path],
+  );
+  const { loadError } = usePolling(load, { delayMs: 0, pollMs: 60000 });
+  const report = data?.path === path ? data.report : undefined;
+  const { kind, name } = target;
+  const points = useMemo(() => {
+    if (!report) return [];
+    const history = historyPoints(report, 'mean');
+    // A missing or unplugged device has no current value. Keep its archived series.
+    const rate = deviceRate(rates, kind, name);
+    if (rate && rates && rates.time >= report.end) {
+      const { time } = rates;
+      if (time > report.end + 60) history.push({ time: report.end });
+      const live: PlotPoint =
+        kind === 'network'
+          ? { time, download: rate.input, upload: rate.output }
+          : { time, read: rate.input, write: rate.output };
+      history.push(live);
+    } else if (!report.samples.length) return [];
+    return history;
+  }, [report, kind, name, rates]);
+  if (loadError || !points.length)
+    return (
+      <div
+        role="status"
+        className="absolute inset-0 grid place-items-center text-sm text-muted-foreground"
+      >
+        {loadError || t(report ? 'mon.noSamples' : 'common.loading')}
+      </div>
+    );
+  return <MetricPlot history={points} chartTab={kind} dark={dark} range={range} />;
 }
 
 const CHART_TABS: [ChartTab, MessageKey][] = [
@@ -38,6 +86,7 @@ const CHART_TABS: [ChartTab, MessageKey][] = [
 ];
 
 export function RealtimeChartCard({
+  error,
   history,
   snap,
   cpuPct,
@@ -45,297 +94,149 @@ export function RealtimeChartCard({
   range,
   onRangeChange,
   dark,
+  chartTab,
+  onTabChange,
 }: {
+  error?: ReactNode;
   history?: MetricSample[];
   snap?: OverviewSnapshot;
-  cpuPct: number;
-  memPct: number;
+  cpuPct?: number;
+  memPct?: number;
   range: Range;
   onRangeChange: (next: Range) => void;
   dark: boolean;
+  chartTab: ChartTab;
+  onTabChange: (tab: ChartTab) => void;
 }) {
   const { t } = useI18n();
-  const [chartTab, setChartTab] = useState<ChartTab>('cpuMem');
-  const chartRef = useRef<HTMLDivElement | null>(null);
-  const chartInstance = useRef<echarts.ECharts | null>(null);
-
-  const latestSample = history?.[history.length - 1];
-
-  useEffect(() => {
-    const element = chartRef.current;
-    if (!element) return;
-    const inst = echarts.init(element, undefined, {
-      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
-    });
-    chartInstance.current = inst;
-    const stop = observeSize(element, (width, height) => {
-      if (inst.isDisposed() || (inst.getWidth() === width && inst.getHeight() === height)) return;
-      inst.resize({ width, height, silent: true });
-    });
-    return () => {
-      stop();
-      inst.dispose();
-      chartInstance.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    const inst = chartInstance.current;
-    if (!inst || !history) return;
-    const times = history.map((s) => formatChartAxisTime(s.time, range));
-    const cpuColor = dark ? CPU_COLOR_DARK : CPU_COLOR_LIGHT;
-    const memColor = dark ? MEMORY_COLOR_DARK : MEMORY_COLOR_LIGHT;
-    const axisColor = dark ? '#7d8594' : '#94a3b8';
-    const splitColor = dark ? '#242831' : '#edf0f5';
-    const textColor = dark ? '#eceef2' : '#334155';
-
-    let series: LineSeriesOption[];
-    let yMax: number | undefined;
-    let yMinInterval: number | undefined;
-    let yFormatter = (v: number) => `${v}`;
-
-    if (chartTab === 'cpuMem') {
-      yMax = 100;
-      yFormatter = (v) => `${v}%`;
-      series = [
-        {
-          name: t('dash.cpu'),
-          type: 'line',
-          smooth: 0.25,
-          showSymbol: false,
-          data: history.map((s) => s.cpu),
-          lineStyle: { width: 2, color: cpuColor },
-          areaStyle: { color: dark ? 'rgba(59,130,246,0.14)' : 'rgba(37,99,235,0.08)' },
-        },
-        {
-          name: t('dash.memory'),
-          type: 'line',
-          smooth: 0.25,
-          showSymbol: false,
-          data: history.map((s) => s.memory),
-          lineStyle: { width: 2, color: memColor },
-          areaStyle: { color: dark ? 'rgba(52,211,153,0.10)' : 'rgba(16,185,129,0.08)' },
-        },
-      ];
-    } else if (chartTab === 'network') {
-      const peak = history.reduce((m, s) => Math.max(m, s.download, s.upload), 0);
-      if (peak <= 0) yMax = 1024;
-      yMinInterval = 1;
-      yFormatter = (v) => formatSpeed(v);
-      series = [
-        {
-          name: t('dash.series.rx'),
-          type: 'line',
-          smooth: 0.25,
-          showSymbol: false,
-          data: history.map((s) => s.download),
-          lineStyle: { width: 2, color: cpuColor },
-          areaStyle: { color: dark ? 'rgba(59,130,246,0.14)' : 'rgba(37,99,235,0.08)' },
-        },
-        {
-          name: t('dash.series.tx'),
-          type: 'line',
-          smooth: 0.25,
-          showSymbol: false,
-          data: history.map((s) => s.upload),
-          lineStyle: { width: 2, color: memColor },
-          areaStyle: { color: dark ? 'rgba(52,211,153,0.10)' : 'rgba(16,185,129,0.08)' },
-        },
-      ];
-    } else if (chartTab === 'disk') {
-      const peak = history.reduce((m, s) => Math.max(m, s.read, s.write), 0);
-      if (peak <= 0) yMax = 1024;
-      yMinInterval = 1;
-      yFormatter = (v) => formatSpeed(v);
-      series = [
-        {
-          name: t('dash.series.read'),
-          type: 'line',
-          smooth: 0.25,
-          showSymbol: false,
-          data: history.map((s) => s.read),
-          lineStyle: { width: 2, color: cpuColor },
-          areaStyle: { color: dark ? 'rgba(59,130,246,0.11)' : 'rgba(37,99,235,0.07)' },
-        },
-        {
-          name: t('dash.series.write'),
-          type: 'line',
-          smooth: 0.25,
-          showSymbol: false,
-          data: history.map((s) => s.write),
-          lineStyle: { width: 2, color: memColor },
-          areaStyle: { color: dark ? 'rgba(52,211,153,0.09)' : 'rgba(16,185,129,0.07)' },
-        },
-      ];
-    } else {
-      const peak = history.reduce((m, s) => Math.max(m, s.load), 0);
-      if (peak <= 0) yMax = 1;
-      yFormatter = (v) => formatDecimal(v);
-      series = [
-        {
-          name: t('dash.series.load1'),
-          type: 'line',
-          smooth: 0.25,
-          showSymbol: false,
-          data: history.map((s) => s.load),
-          lineStyle: { width: 2, color: cpuColor },
-          areaStyle: { color: dark ? 'rgba(59,130,246,0.14)' : 'rgba(37,99,235,0.09)' },
-        },
-      ];
-    }
-
-    const formatTooltipVal = (raw: unknown): string => {
-      const num = typeof raw === 'number' ? raw : Number(raw);
-      if (!Number.isFinite(num)) return '—';
-      if (chartTab === 'cpuMem') return formatPercent(num);
-      if (chartTab === 'network' || chartTab === 'disk') return formatSpeed(num);
-      return formatDecimal(num);
-    };
-
-    const option: ChartOption = {
-      animationDuration: 220,
-      grid: { left: 78, right: 36, top: 24, bottom: 28 },
-      tooltip: {
-        trigger: 'axis',
-        backgroundColor: dark ? '#1b1e24' : '#ffffff',
-        borderColor: dark ? '#2f3440' : '#e2e6ee',
-        textStyle: { color: textColor, fontSize: 12 },
-        valueFormatter: formatTooltipVal,
-      },
-      xAxis: {
-        type: 'category',
-        boundaryGap: false,
-        data: times,
-        axisLine: { lineStyle: { color: splitColor } },
-        axisLabel: { color: axisColor, fontSize: 11, hideOverlap: true },
-      },
-      yAxis: {
-        type: 'value',
-        min: 0,
-        max: yMax,
-        minInterval: yMinInterval,
-        splitLine: { lineStyle: { color: splitColor } },
-        axisLabel: { color: axisColor, fontSize: 11, formatter: yFormatter },
-      },
-      series,
-    };
-    inst.setOption(option, { notMerge: true });
-  }, [history, chartTab, dark, range, t]);
+  const latestSample = history?.at(-1);
+  const [selected, setSelected] = useState({ network: '', disk: '' });
+  const kind = chartTab === 'network' || chartTab === 'disk' ? chartTab : undefined;
+  const target: Device | undefined =
+    kind && selected[kind] ? { kind, name: selected[kind] } : undefined;
+  const current = target && deviceRate(snap?.io, target.kind, target.name);
+  const timestamp = target ? (current ? snap?.io.time : undefined) : latestSample?.time;
+  const speed = (dir: 'input' | 'output', total?: number) => {
+    const value = target ? current?.[dir] : total;
+    return value === undefined ? '—' : formatSpeed(value);
+  };
+  const legend = {
+    cpuMem: [
+      [t('dash.cpu'), cpuPct === undefined ? '—' : formatPercent(cpuPct)],
+      [t('dash.memory'), memPct === undefined ? '—' : formatPercent(memPct)],
+    ],
+    network: [
+      [t('dash.series.rx'), speed('input', latestSample?.download)],
+      [t('dash.series.tx'), speed('output', latestSample?.upload)],
+    ],
+    disk: [
+      [t('dash.series.read'), speed('input', latestSample?.read)],
+      [t('dash.series.write'), speed('output', latestSample?.write)],
+    ],
+    load: [
+      [t('dash.detail.load1'), snap ? formatDecimal(snap.load.load1) : '—'],
+      [t('dash.detail.load5'), snap ? formatDecimal(snap.load.load5) : '—'],
+      [t('dash.detail.load15'), snap ? formatDecimal(snap.load.load15) : '—'],
+    ],
+  }[chartTab];
 
   return (
-    <Card className="flex flex-auto flex-col">
-      <CardHeader className="flex-wrap">
-        <div className="flex flex-wrap items-center gap-3">
-          <CardTitle>{t('dash.realtime')}</CardTitle>
-          <Tabs value={chartTab} onValueChange={(value) => setChartTab(value as ChartTab)}>
-            <TabsList>
-              {CHART_TABS.map(([key, labelKey]) => (
-                <TabsTrigger key={key} value={key}>
-                  {t(labelKey)}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+    <Card className="overview-chart">
+      <CardHeader>
+        <CardTitle>{t('dash.realtime')}</CardTitle>
+        <div className="plot-choices" role="group" aria-label={t('dash.realtime')}>
+          {CHART_TABS.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={chartTab === key}
+              onClick={() => onTabChange(key)}
+            >
+              {t(label)}
+            </button>
+          ))}
         </div>
-
-        <Tabs value={range} onValueChange={(value) => onRangeChange(value as Range)}>
-          <TabsList>
-            {RANGES.map((r) => (
-              <TabsTrigger key={r} value={r} className="px-2.5 font-mono tabular-nums">
-                {r}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        <NativeSelect
+          size="sm"
+          wrapperClassName="w-20 shrink-0"
+          aria-label={t('logs.timeRange')}
+          value={range}
+          onChange={(e) => onRangeChange(e.target.value as Range)}
+        >
+          {presets.map(([, r]) => (
+            <NativeSelectOption key={r} value={r}>
+              {r}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
       </CardHeader>
-      <CardContent className="flex flex-auto flex-col">
-        <div className="mb-2 flex flex-wrap items-center gap-5 font-mono text-xs text-subtle-foreground tabular-nums">
-          {chartTab === 'cpuMem' && (
-            <>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="size-2 rounded-full"
-                  style={{ backgroundColor: dark ? CPU_COLOR_DARK : CPU_COLOR_LIGHT }}
-                />
-                {t('dash.cpu')} <strong className="text-foreground">{formatPercent(cpuPct)}</strong>
+      <CardContent>
+        <div className="plot-readings" key={chartTab}>
+          {legend.map(([label, value], index) => (
+            <div key={label}>
+              <span className="flex items-center gap-2 text-xs text-subtle-foreground">
+                {(index === 0 || chartTab !== 'load') && (
+                  <span
+                    className="h-0.5 w-4 rounded-full"
+                    style={{
+                      backgroundColor:
+                        index === 0
+                          ? dark
+                            ? CPU_COLOR_DARK
+                            : CPU_COLOR_LIGHT
+                          : dark
+                            ? MEMORY_COLOR_DARK
+                            : MEMORY_COLOR_LIGHT,
+                    }}
+                  />
+                )}
+                {label}
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="size-2 rounded-full"
-                  style={{ backgroundColor: dark ? MEMORY_COLOR_DARK : MEMORY_COLOR_LIGHT }}
-                />
-                {t('dash.memory')}{' '}
-                <strong className="text-foreground">{formatPercent(memPct)}</strong>
-              </span>
-            </>
+              <strong className="font-semibold">{value}</strong>
+            </div>
+          ))}
+          {kind && (
+            <NativeSelect
+              aria-label={t(kind === 'network' ? 'mon.interface' : 'mon.device')}
+              size="sm"
+              wrapperClassName="ml-auto max-w-40 w-auto"
+              value={selected[kind]}
+              onChange={(e) => setSelected({ ...selected, [kind]: e.target.value })}
+            >
+              <NativeSelectOption value="">{t('mon.hostTotal')}</NativeSelectOption>
+              {Array.from(new Set([...Object.keys(snap?.io[kind] ?? {}), selected[kind]]))
+                .filter(Boolean)
+                .map((name) => (
+                  <NativeSelectOption key={name} value={name}>
+                    {name}
+                  </NativeSelectOption>
+                ))}
+            </NativeSelect>
           )}
-          {chartTab === 'network' && (
-            <>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="size-2 rounded-full"
-                  style={{ backgroundColor: dark ? CPU_COLOR_DARK : CPU_COLOR_LIGHT }}
-                />
-                {t('dash.series.rx')}{' '}
-                <strong className="text-foreground">
-                  {formatSpeed(latestSample?.download ?? 0)}
-                </strong>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="size-2 rounded-full"
-                  style={{ backgroundColor: dark ? MEMORY_COLOR_DARK : MEMORY_COLOR_LIGHT }}
-                />
-                {t('dash.series.tx')}{' '}
-                <strong className="text-foreground">
-                  {formatSpeed(latestSample?.upload ?? 0)}
-                </strong>
-              </span>
-            </>
-          )}
-          {chartTab === 'disk' && (
-            <>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="size-2 rounded-full"
-                  style={{ backgroundColor: dark ? CPU_COLOR_DARK : CPU_COLOR_LIGHT }}
-                />
-                {t('dash.series.read')}{' '}
-                <strong className="text-foreground">{formatSpeed(latestSample?.read ?? 0)}</strong>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="size-2 rounded-full"
-                  style={{ backgroundColor: dark ? MEMORY_COLOR_DARK : MEMORY_COLOR_LIGHT }}
-                />
-                {t('dash.series.write')}{' '}
-                <strong className="text-foreground">{formatSpeed(latestSample?.write ?? 0)}</strong>
-              </span>
-            </>
-          )}
-          {chartTab === 'load' && (
-            <>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="size-2 rounded-full"
-                  style={{ backgroundColor: dark ? CPU_COLOR_DARK : CPU_COLOR_LIGHT }}
-                />
-                {t('dash.detail.load1')}{' '}
-                <strong className="text-foreground">{formatDecimal(snap?.load.load1 ?? 0)}</strong>
-              </span>
-              <span>
-                {t('dash.detail.load5')}{' '}
-                <strong className="text-foreground">{formatDecimal(snap?.load.load5 ?? 0)}</strong>
-              </span>
-              <span>
-                {t('dash.detail.load15')}{' '}
-                <strong className="text-foreground">{formatDecimal(snap?.load.load15 ?? 0)}</strong>
-              </span>
-            </>
+          {timestamp !== undefined && (
+            <time key={timestamp} className="ml-auto text-xs text-muted-foreground">
+              {formatShortTime(timestamp)}
+            </time>
           )}
         </div>
-        <div className="relative min-h-[clamp(15rem,26dvh,var(--chart-height))] w-full flex-auto">
-          <div ref={chartRef} className="absolute inset-0" />
+        <div className="relative min-h-28 w-full flex-1">
+          {target ? (
+            <DevicePlot target={target} rates={snap?.io} range={range} dark={dark} />
+          ) : (
+            <MetricPlot history={history} chartTab={chartTab} dark={dark} range={range} />
+          )}
+          {error ? (
+            <div className="absolute inset-0 grid place-items-center overflow-auto bg-card/75">
+              {error}
+            </div>
+          ) : (
+            !target &&
+            !history?.length && (
+              <div className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">
+                {t(history ? 'common.empty' : 'common.loading')}
+              </div>
+            )
+          )}
         </div>
       </CardContent>
     </Card>

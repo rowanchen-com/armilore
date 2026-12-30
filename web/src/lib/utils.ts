@@ -21,8 +21,6 @@ export const cn = createCn({
         'page',
         'card',
         'grid',
-        'gauge',
-        'chart',
       ],
       container: ['login'],
       animate: ['page-enter', 'progress'],

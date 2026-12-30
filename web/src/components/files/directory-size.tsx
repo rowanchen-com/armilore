@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
 import { apiRequest } from '@/lib/api';
 import { formatBytes } from '@/lib/format';
 import type { FileEntry } from './types';
 
-type Size = { bytes: number; truncated: boolean };
+import type { MeasuredSize as Size } from './use-file-list';
 const waiting = new Set<() => Promise<void>>();
 let active = 0;
 function drain() {
@@ -19,41 +19,57 @@ function drain() {
   }
 }
 
-export function DirectorySize({ entry, onDetails }: { entry: FileEntry; onDetails: () => void }) {
+export function DirectorySize({
+  entry,
+  onDetails,
+  size,
+  measure,
+}: {
+  entry: FileEntry;
+  onDetails: () => void;
+  size: Size | null | undefined;
+  measure: (entry: FileEntry, size: Size | null) => void;
+}) {
   const { t } = useI18n();
   const ref = useRef<HTMLButtonElement>(null);
-  const [size, setSize] = useState<Size | null>();
   useEffect(() => {
-    const request = new AbortController();
-    const { signal } = request;
-    const measure = async () => {
-      observer.disconnect();
+    if (size !== undefined) return;
+    let delay: number | undefined;
+    let request: AbortController | undefined;
+    const calculate = async () => {
+      request = new AbortController();
+      const { signal } = request;
       try {
         const result = await apiRequest<Size>(
           `/files/size?path=${encodeURIComponent(entry.path)}`,
           { silent: true, signal },
         );
-        if (!signal.aborted) setSize(result);
+        if (!signal.aborted) measure(entry, result);
       } catch {
-        if (!signal.aborted) setSize(null);
+        if (!signal.aborted) measure(entry, null);
       }
     };
-    const observer = new IntersectionObserver(([row]) => {
-      if (!row.isIntersecting) {
-        waiting.delete(measure);
-        return;
-      }
-      waiting.add(measure);
-      drain();
+    const cancel = () => {
+      window.clearTimeout(delay);
+      waiting.delete(calculate);
+      request?.abort();
+      request = undefined;
+    };
+    // Rows passed over during fast scrolling shouldn't walk an entire subtree.
+    const observer = new IntersectionObserver((records) => {
+      cancel();
+      if (!records.at(-1)?.isIntersecting) return;
+      delay = window.setTimeout(() => {
+        waiting.add(calculate);
+        drain();
+      }, 150);
     });
-    const target = ref.current!;
-    observer.observe(target);
+    observer.observe(ref.current!);
     return () => {
       observer.disconnect();
-      waiting.delete(measure);
-      request.abort();
+      cancel();
     };
-  }, [entry]);
+  }, [entry, size, measure]);
   return (
     <button
       ref={ref}

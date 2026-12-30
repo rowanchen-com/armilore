@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import armiloreLogo from '@/assets/armilore.svg';
-import { AuthContext, type Branding, type SessionState } from '@/contexts/auth-context';
+import { AuthContext, type Branding, type SessionState } from '@/hooks/use-auth';
 import { api, onUnauthorized } from '@/lib/api';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -29,8 +29,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () =>
       api
         .get<SessionState>('/auth/session', true)
-        .then(setSession)
-        .catch(() => setSession(null))
+        .then((session) => {
+          setSession(session);
+          return Boolean(session?.user);
+        })
+        .catch(() => {
+          setSession(null);
+          return false;
+        })
         .finally(() => setLoading(false)),
     [],
   );

@@ -1,21 +1,24 @@
-export type ApplyStatus = 'draft' | 'applied' | 'error';
+import type { ProjectHealth } from '@/components/system/daemons/types';
+import type { SiteRedirect } from './redirects';
+
+type ApplyStatus = 'draft' | 'applied' | 'error';
 
 export interface ProxyRule {
   path: string;
   upstream: string;
-  host?: string;
+  host_header?: string;
   websocket?: boolean;
   cache_seconds?: number;
 }
 
-export interface HotlinkConfig {
+interface HotlinkConfig {
   enabled: boolean;
-  allow_empty: boolean;
+  allow_empty_referer: boolean;
   domains: string[];
-  extensions?: string[];
+  extensions?: string;
 }
 
-export interface BasicAuthConfig {
+interface BasicAuthConfig {
   enabled: boolean;
   realm: string;
   username?: string;
@@ -24,8 +27,8 @@ export interface BasicAuthConfig {
   path?: string;
 }
 
-export interface IpFilterConfig {
-  mode: 'off' | 'allow' | 'deny';
+interface IpFilterConfig {
+  mode: 'none' | 'allow' | 'deny';
   entries: string[];
 }
 
@@ -34,56 +37,111 @@ export interface CustomHeader {
   value: string;
 }
 
-export interface SslPolicy {
+export interface TrafficLimits {
+  enabled: boolean;
+  req_per_sec: number;
+  burst: number;
+  conn_limit: number;
+  site_conn_limit: number;
+  rate_kib: number;
+}
+
+export interface Maintenance {
+  enabled: boolean;
+  message: string;
+  retry_minutes: number;
+}
+
+export interface PageCache {
+  enabled: boolean;
+  ttl_seconds: number;
+  max_size_mb: number;
+  paths: string[];
+}
+
+interface SslPolicy {
   http2: boolean;
   hsts: boolean;
-  hsts_subdomains: boolean;
+  hsts_subdomains?: boolean;
   tls_profile: 'modern' | 'intermediate';
 }
 
+export interface SiteGroup {
+  schedules: number;
+  id: number;
+  name: string;
+  is_default: boolean;
+  revision: number;
+  count: number;
+}
+
+interface ProjectLink {
+  name: string;
+  id: string;
+  port: number;
+}
+
 export interface Website {
+  server_time: number;
+  expires_at: number;
+  group_id: number | null;
   revision: number;
   custom_config: boolean;
+  php_package?: string | null;
+  php_label?: string | null;
   php_install_id?: number | null;
   php_socket_ready?: boolean | null;
-  simulated: boolean;
+  php_pool?: string | null;
+  certificate_fingerprint: string;
   id: number;
   name: string;
   primary_domain: string;
   document_root: string;
+  backup_count?: number | null;
   provider: string;
+  provider_name?: string | null;
   site_type: string;
   enabled: boolean;
   remark: string;
-  spec?: {
-    deployment?: 'standalone' | 'system';
-    aliases?: string[];
-    proxy_pass?: string;
-    php?: string;
-    database?: { profile: string; name: string } | null;
-    run_dir?: string;
-    indexes?: string;
-    rewrite?: string;
-    certificate_id?: number;
-    force_https?: boolean;
-    root?: string;
-    default_server?: boolean;
-    client_max_body_size?: string;
-    proxy_rules?: ProxyRule[];
-    hotlink?: HotlinkConfig;
-    basic_auth?: BasicAuthConfig;
-    ip_filter?: IpFilterConfig;
-    custom_headers?: CustomHeader[];
-    ssl_policy?: SslPolicy;
-  };
+  spec?: SiteSpec;
   apply_status: ApplyStatus;
   config_path: string;
   apply_error: string;
   applied_at: number;
 }
 
+export interface SiteSpec {
+  provider_install_id: number;
+  aliases?: string[];
+  proxy_pass?: string;
+  project?: ProjectLink;
+  previous_project?: ProjectLink;
+  php?: string;
+  fastcgi_pool?: string;
+  database?: { profile: string; name: string } | null;
+  run_dir?: string;
+  indexes?: string;
+  rewrite?: string;
+  certificate_id?: number;
+  force_https?: boolean;
+  root?: string;
+  default_server?: boolean;
+  client_max_body_size?: string;
+  proxy_rules?: ProxyRule[];
+  redirects?: SiteRedirect[];
+  maintenance?: Maintenance;
+  hotlink?: HotlinkConfig;
+  basic_auth?: BasicAuthConfig;
+  ip_filter?: IpFilterConfig;
+  rate_limit?: Partial<TrafficLimits>;
+  page_cache?: PageCache;
+  custom_headers?: CustomHeader[];
+  ssl_policy?: SslPolicy;
+}
+
 export interface ApplyResponse {
-  simulated: boolean;
+  database_created?: boolean;
+  account_failed?: boolean;
   id: number;
   applied: boolean;
   apply_status: ApplyStatus;
@@ -92,11 +150,27 @@ export interface ApplyResponse {
   applied_at: number;
 }
 
+export interface SiteReview {
+  health?: ProjectHealth[] | null;
+  current: string;
+  config_revision: string;
+  manual: boolean;
+  auth_changed: boolean;
+  plan: {
+    content: string;
+    domains: string[];
+    revision: string;
+    path: string;
+    enabled: boolean;
+    cache_active: boolean;
+  };
+}
+
 export interface ToggleResponse extends ApplyResponse {
   enabled: boolean;
 }
 
-export type SiteAction = 'apply' | 'toggle' | 'delete';
+type SiteAction = 'apply' | 'toggle' | 'delete';
 
 export interface SiteBusy {
   id: number;
@@ -112,16 +186,12 @@ export interface CertItem {
   source: string;
   domains: string[];
   issuer: string;
+  fingerprint: string;
+  not_before: number;
   not_after: number;
+  created_at: number;
+  server_time: number;
   bound_panel: boolean;
-}
-
-/** A certificate counts as expiring once it has fewer than 30 days left. */
-const CERT_EXPIRING_MS = 30 * 24 * 60 * 60 * 1000;
-
-/** Status value for the certificate badge; `notAfter` is a Unix timestamp in seconds. */
-export function certValidity(notAfter: number, now: number): 'valid' | 'expiring' | 'expired' {
-  const expiresAt = notAfter * 1000;
-  if (expiresAt <= now) return 'expired';
-  return expiresAt - now < CERT_EXPIRING_MS ? 'expiring' : 'valid';
+  bound_acme: boolean;
+  sites: { name: string; domain: string; enabled: number }[];
 }

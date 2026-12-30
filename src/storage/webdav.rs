@@ -1,88 +1,117 @@
-//! WebDAV object upload, deletion, and connectivity verification over `net_http`.
-
-use crate::net_http::{self, HttpRequest};
+//! WebDAV connections use the configured base collection and a relative key.
+use crate::http_client::{self, HttpRequest};
 use anyhow::{Result, ensure};
 use base64::Engine;
 
-fn basic_auth(user: &str, pass: &str) -> String {
-    format!(
-        "Basic {}",
-        base64::engine::general_purpose::STANDARD.encode(format!("{user}:{pass}"))
-    )
+pub(super) fn validate(endpoint: &str, user: &str) -> Result<()> {
+    let uri = endpoint.parse::<hyper::Uri>()?;
+    ensure!(
+        matches!(uri.scheme_str(), Some("https" | "http"))
+            && uri
+                .authority()
+                .is_some_and(|host| !host.as_str().contains('@') && !host.host().is_empty())
+            && !endpoint.contains(['#', '?', '\\'])
+            && !user.contains(':'),
+        "invalid WebDAV base URL or username"
+    );
+    Ok(())
 }
 
-fn target_url(endpoint: &str, key: &str) -> Result<String> {
-    let ep = endpoint.trim().trim_end_matches('/');
-    ensure!(
-        ep.starts_with("https://") || ep.starts_with("http://"),
-        "WebDAV endpoint must start with http:// or https://"
-    );
-    let clean_key = key.trim_start_matches('/');
-    if clean_key.is_empty() {
-        Ok(format!("{ep}/"))
-    } else {
-        Ok(format!("{ep}/{clean_key}"))
+pub(super) struct Client<'a> {
+    endpoint: &'a str,
+    prefix: &'a str,
+    auth: String,
+}
+
+impl<'a> Client<'a> {
+    pub(super) fn new(target: &'a super::StorageTarget) -> Result<Self> {
+        validate(&target.endpoint, &target.username)?;
+        let credentials = base64::engine::general_purpose::STANDARD
+            .encode(format!("{}:{}", target.username, target.secret));
+        Ok(Self {
+            endpoint: &target.endpoint,
+            prefix: &target.prefix,
+            auth: format!("Basic {credentials}"),
+        })
     }
-}
 
-pub async fn put_object(
-    endpoint: &str,
-    user: &str,
-    pass: &str,
-    key: &str,
-    file: &std::path::Path,
-) -> Result<()> {
-    let url = target_url(endpoint, key)?;
-    let mut req = HttpRequest::new("PUT", url)
-        .header("Authorization", basic_auth(user, pass))
-        .header("Content-Type", "application/octet-stream");
-    req.timeout_secs = 120;
-    let resp = net_http::send_file(&req, file).await?;
-    ensure!(
-        resp.status < 300,
-        "WebDAV PUT failed (HTTP {}): {}",
-        resp.status,
-        resp.text()
-    );
-    Ok(())
-}
+    fn request(&self, method: &str, key: &str) -> HttpRequest {
+        let url = format!("{}/{}", self.endpoint, crate::ops::uri::path(key));
+        HttpRequest::new(method, url).header("Authorization", &self.auth)
+    }
 
-pub async fn download(
-    endpoint: &str,
-    user: &str,
-    pass: &str,
-    key: &str,
-    dest: &std::path::Path,
-    size: u64,
-) -> Result<()> {
-    let mut req = HttpRequest::new("GET", target_url(endpoint, key)?)
-        .header("Authorization", basic_auth(user, pass));
-    req.timeout_secs = 90;
-    net_http::download_file(&req, dest, size).await
-}
+    async fn collection(&self, key: &str) -> Result<u16> {
+        let req = self.request("PROPFIND", key).header("Depth", "0");
+        Ok(http_client::send(&req).await?.status)
+    }
 
-pub async fn delete_object(endpoint: &str, user: &str, pass: &str, key: &str) -> Result<()> {
-    let url = target_url(endpoint, key)?;
-    let req = HttpRequest::new("DELETE", url).header("Authorization", basic_auth(user, pass));
-    let resp = net_http::send(&req).await?;
-    ensure!(
-        resp.status < 300 || resp.status == 404,
-        "WebDAV DELETE failed (HTTP {})",
-        resp.status
-    );
-    Ok(())
-}
+    // Only create folders below the configured base, never its parents.
+    async fn ensure_prefix(&self) -> Result<()> {
+        if self.prefix.is_empty() {
+            return Ok(());
+        }
+        let status = self.collection(&format!("{}/", self.prefix)).await?;
+        if status < 300 {
+            return Ok(());
+        }
+        ensure!(
+            status == 404,
+            "WebDAV directory check failed (HTTP {status})"
+        );
+        let mut path = String::new();
+        for part in self.prefix.split('/').filter(|s| !s.is_empty()) {
+            path.push_str(part);
+            path.push('/');
+            let created = http_client::send(&self.request("MKCOL", &path))
+                .await?
+                .status;
+            ensure!(
+                created < 300 || (created == 405 && self.collection(&path).await? < 300),
+                "WebDAV directory creation failed (HTTP {created})"
+            );
+        }
+        Ok(())
+    }
 
-pub async fn test_connection(endpoint: &str, user: &str, pass: &str) -> Result<()> {
-    let url = target_url(endpoint, "")?;
-    let req = HttpRequest::new("PROPFIND", url)
-        .header("Authorization", basic_auth(user, pass))
-        .header("Depth", "0");
-    let resp = net_http::send(&req).await?;
-    ensure!(
-        resp.status < 300,
-        "WebDAV PROPFIND failed (HTTP {})",
-        resp.status
-    );
-    Ok(())
+    pub(super) async fn upload(&self, key: &str, file: &std::path::Path) -> Result<()> {
+        self.ensure_prefix().await?;
+        let mut req = self
+            .request("PUT", key)
+            .header("Content-Type", "application/octet-stream");
+        req.timeout_secs = 120;
+        let resp = http_client::send_file(&req, file).await?;
+        ensure!(
+            resp.status < 300,
+            "WebDAV PUT failed (HTTP {})",
+            resp.status
+        );
+        Ok(())
+    }
+
+    pub(super) async fn download(
+        &self,
+        key: &str,
+        dest: http_client::Download<'_>,
+        size: u64,
+    ) -> Result<()> {
+        let mut req = self.request("GET", key);
+        req.timeout_secs = 90;
+        http_client::download_object(&req, dest, size).await
+    }
+
+    pub(super) async fn delete(&self, key: &str) -> Result<()> {
+        let resp = http_client::send(&self.request("DELETE", key)).await?;
+        ensure!(
+            resp.status < 300 || resp.status == 404,
+            "WebDAV DELETE failed (HTTP {})",
+            resp.status
+        );
+        Ok(())
+    }
+
+    pub(super) async fn test_connection(&self) -> Result<()> {
+        let status = self.collection("").await?;
+        ensure!(status < 300, "WebDAV PROPFIND failed (HTTP {status})");
+        self.ensure_prefix().await
+    }
 }

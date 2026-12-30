@@ -1,35 +1,38 @@
 //! Armilore, a self-hosted Linux server control panel. One binary serves the JSON API and
 //! the embedded React SPA, and carries the recovery commands.
 
+#[cfg(not(target_os = "linux"))]
+compile_error!("Armilore requires a Linux target.");
+
 mod acme;
-mod adopt;
 mod agent;
 mod auth;
-mod backup_engine;
+mod backups;
 mod catalog;
 mod cli;
 mod config;
-mod confval;
+mod credentials;
+mod databases;
 mod db;
-mod distro;
 mod docker;
 mod files;
-mod files_advanced;
+mod firewall;
+mod host;
 mod http;
-mod jobs;
+mod http_client;
 mod logging;
-mod native_apps;
-mod net_http;
+mod notifications;
 mod ops;
 mod pty;
-mod recovery;
+mod schedules;
 mod server;
 mod sites;
 mod state;
 mod storage;
-mod task_recovery;
+mod tasks;
 mod telemetry;
 mod tls;
+mod update;
 
 use clap::Parser;
 use cli::{Cli, Command, ServeArgs};
@@ -51,34 +54,37 @@ async fn main() -> anyhow::Result<()> {
         .unwrap_or_else(|| Command::Serve(ServeArgs::default()))
     {
         Command::Serve(args) => server::serve(args).await,
+        Command::InternalUpdate { id, snapshot } => update::worker(&id, snapshot),
+        Command::InternalUpgrade { root, snapshot } => update::installer(root, snapshot.as_deref()),
+        Command::AddDockerMirror { url } => docker::daemon::configure_registry_mirror(&url).await,
+        Command::CheckCatalog { path } => {
+            let count = catalog::sync::validate_checkout(&path)?;
+            println!("{count} apps");
+            Ok(())
+        }
+        Command::InitAdmin { root } => cli::init_admin(root),
         Command::Agent {
             root,
             listen,
             ca,
             cert,
             key,
-            token,
             token_file,
             allow_terminal,
         } => {
-            let token = if let Some(path) = token_file {
-                let meta = path.symlink_metadata()?;
+            let meta = token_file.symlink_metadata()?;
+            anyhow::ensure!(
+                meta.is_file() && meta.len() <= 4096,
+                "invalid agent token file"
+            );
+            {
+                use std::os::unix::fs::PermissionsExt;
                 anyhow::ensure!(
-                    meta.is_file() && meta.len() <= 4096,
-                    "invalid agent token file"
+                    meta.permissions().mode() & 0o077 == 0,
+                    "agent token file must be owner-only (0600)"
                 );
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    anyhow::ensure!(
-                        meta.permissions().mode() & 0o077 == 0,
-                        "agent token file must be owner-only (0600)"
-                    );
-                }
-                std::fs::read_to_string(path)?
-            } else {
-                token.unwrap_or_default()
-            };
+            }
+            let token = std::fs::read_to_string(token_file)?;
             agent::server::run_agent_cli(
                 &listen,
                 &ca,
@@ -103,9 +109,9 @@ async fn main() -> anyhow::Result<()> {
             keep_agents,
         } => {
             if keep_agents {
-                recovery::restore_with_bindings(root, backup, sha256, confirm, true)
+                backups::offline::restore_with_bindings(root, backup, sha256, confirm, true)
             } else {
-                recovery::restore(root, backup, sha256, confirm)
+                backups::offline::restore(root, backup, sha256, confirm)
             }
         }
         Command::ResetEntrance { root } => cli::reset_entrance(root),

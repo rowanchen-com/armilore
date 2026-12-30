@@ -1,5 +1,5 @@
 import { useLocation } from 'react-router';
-import { api } from '@/lib/api';
+import { apiRequest } from '@/lib/api';
 
 export interface AgentTarget {
   id: number;
@@ -8,19 +8,48 @@ export interface AgentTarget {
   binding: string;
 }
 
-export function agentPath(path: string, node: AgentTarget) {
-  return path + '?' + new URLSearchParams({ node: String(node.id), binding: node.binding });
+export interface HostNode extends Omit<AgentTarget, 'binding'> {
+  binding: string | null;
+  enrolled: boolean;
+  group: string;
+  host: string;
+  port: number;
+  endpoint: string;
+  ssh_user: string;
+  ssh_status: string;
+  ssh_latency_ms: number;
+  status: string;
+  latency_ms: number;
+  last_seen_at: number;
 }
 
-// Settings and the cross-node task ledger belong to the controller.
+export function isAgentTarget(node: HostNode): node is HostNode & AgentTarget {
+  return node.agent_ready && !!node.binding;
+}
+
+export function isControllerPath(path: string) {
+  return /^\/(?:settings|nodes|mcp)(?:[/?#]|$)/.test(path);
+}
+
+function withTarget(path: string, id: string, binding: string) {
+  const url = new URL(path, window.location.origin);
+  url.searchParams.set('node', id);
+  url.searchParams.set('binding', binding);
+  return url.pathname + url.search + url.hash;
+}
+
+export function agentPath(path: string, node: AgentTarget) {
+  return withTarget(path, String(node.id), node.binding);
+}
+
 export function useTargetPath() {
   const params = new URLSearchParams(useLocation().search);
   const id = params.get('node');
   const binding = params.get('binding');
   return (path: string) =>
-    path === '/settings' || path === '/tasks' || (id === null && binding === null)
+    isControllerPath(path) || (id === null && binding === null)
       ? path
-      : path + '?' + new URLSearchParams({ node: id ?? '', binding: binding ?? '' });
+      : withTarget(path, id ?? '', binding ?? '');
 }
 
 export async function agentCall<T>(
@@ -28,11 +57,13 @@ export async function agentCall<T>(
   method: string,
   params: Record<string, unknown> = {},
   quiet = true,
+  signal?: AbortSignal,
 ) {
-  const result = await api.post<{ data: T }>(
-    `/nodes/${node.id}/rpc`,
-    { binding: node.binding, method, params },
-    quiet,
-  );
+  const result = await apiRequest<{ data: T }>(`/nodes/${node.id}/rpc`, {
+    method: 'POST',
+    body: JSON.stringify({ binding: node.binding, method, params }),
+    silent: quiet,
+    signal,
+  });
   return result.data;
 }

@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { Key, LockKey, Plus, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
-import { AsyncButton } from '@/components/async-button';
+import { AsyncButton } from '@/components/common/async-button';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -13,7 +15,6 @@ import { useI18n } from '@/hooks/use-i18n';
 import { api, apiRequest, errorMessage } from '@/lib/api';
 
 interface SshView {
-  editable: boolean;
   port: number;
   permit_root_login: string;
   password_auth: boolean;
@@ -24,27 +25,38 @@ interface SshView {
 
 export function SshToolboxTab() {
   const { t } = useI18n();
-  const [editable, setEditable] = useState(false);
-  const [port, setPort] = useState('22');
-  const [rootLogin, setRootLogin] = useState('yes');
+  const [port, setPort] = useState('');
+  const [rootLogin, setRootLogin] = useState('');
   const [passAuth, setPassAuth] = useState(true);
   const [pubAuth, setPubAuth] = useState(true);
-  const [maxTries, setMaxTries] = useState('6');
+  const [maxTries, setMaxTries] = useState('');
   const [keys, setKeys] = useState<string[]>([]);
   const [newKey, setNewKey] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  const editable = !loading && !loadError;
+  const validPort = Number.isInteger(+port) && +port > 0 && +port <= 65535;
+  const validTries = Number.isInteger(+maxTries) && +maxTries > 0 && +maxTries <= 20;
+  const canSave = editable && validPort && validTries && !!rootLogin && (passAuth || pubAuth);
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       const res = await api.get<SshView>('/toolbox/ssh');
-      setEditable(res.editable);
-      setPort(String(res.port || 22));
-      setRootLogin(res.permit_root_login || 'yes');
+      setPort(String(res.port));
+      setRootLogin(res.permit_root_login);
       setPassAuth(res.password_auth);
       setPubAuth(res.pubkey_auth);
-      setMaxTries(String(res.max_auth_tries || 6));
-      setKeys(res.authorized_keys || []);
+      setMaxTries(String(res.max_auth_tries));
+      setKeys(res.authorized_keys);
+      setLoadError('');
     } catch (e) {
-      toast.error(errorMessage(e));
+      const message = errorMessage(e);
+      setLoadError(message);
+      toast.error(message);
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -57,11 +69,11 @@ export function SshToolboxTab() {
   async function saveSsh() {
     try {
       await api.put('/toolbox/ssh', {
-        port: Number(port) || 22,
+        port: Number(port),
         permit_root_login: rootLogin,
         password_auth: passAuth,
         pubkey_auth: pubAuth,
-        max_auth_tries: Number(maxTries) || 6,
+        max_auth_tries: Number(maxTries),
       });
       toast.success(t('sysx.sshSaved'));
       await load();
@@ -84,13 +96,23 @@ export function SshToolboxTab() {
 
   return (
     <div className="space-y-grid">
+      {loadError && (
+        <Alert variant="destructive">
+          <AlertDescription className="flex flex-wrap items-center gap-2">
+            <span className="min-w-0 flex-1 break-words">{loadError}</span>
+            <Button size="sm" variant="outline" onClick={() => void load()}>
+              {t('common.refresh')}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-sm">
             <LockKey className="size-4 text-primary" />
             {t('sysx.sshConfig')}
           </CardTitle>
-          <AsyncButton size="sm" disabled={!editable} onClick={saveSsh}>
+          <AsyncButton size="sm" disabled={!canSave} onClick={saveSsh}>
             {t('common.save')}
           </AsyncButton>
         </CardHeader>
@@ -100,14 +122,26 @@ export function SshToolboxTab() {
             <Input
               className="font-mono"
               type="number"
+              min={1}
+              max={65535}
+              aria-invalid={editable && !validPort}
               value={port}
+              disabled={!editable}
               onChange={(e) => setPort(e.target.value)}
             />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">{t('sysx.permitRoot')}</Label>
-            <NativeSelect value={rootLogin} onChange={(e) => setRootLogin(e.target.value)}>
+            <NativeSelect
+              value={rootLogin}
+              disabled={!editable}
+              onChange={(e) => setRootLogin(e.target.value)}
+            >
+              {!rootLogin && <NativeSelectOption value="">—</NativeSelectOption>}
               <NativeSelectOption value="yes">yes</NativeSelectOption>
+              <NativeSelectOption value="forced-commands-only">
+                forced-commands-only
+              </NativeSelectOption>
               <NativeSelectOption value="prohibit-password">prohibit-password</NativeSelectOption>
               <NativeSelectOption value="no">no</NativeSelectOption>
             </NativeSelect>
@@ -117,17 +151,21 @@ export function SshToolboxTab() {
             <Input
               className="font-mono"
               type="number"
+              min={1}
+              max={20}
+              aria-invalid={editable && !validTries}
               value={maxTries}
+              disabled={!editable}
               onChange={(e) => setMaxTries(e.target.value)}
             />
           </div>
           <label className="flex items-center justify-between rounded-md border px-3 py-2 text-xs">
             {t('sysx.passwordAuth')}
-            <Switch checked={passAuth} onCheckedChange={setPassAuth} />
+            <Switch checked={passAuth} disabled={!editable} onCheckedChange={setPassAuth} />
           </label>
           <label className="flex items-center justify-between rounded-md border px-3 py-2 text-xs">
             {t('sysx.pubkeyAuth')}
-            <Switch checked={pubAuth} onCheckedChange={setPubAuth} />
+            <Switch checked={pubAuth} disabled={!editable} onCheckedChange={setPubAuth} />
           </label>
         </CardContent>
       </Card>
@@ -146,6 +184,7 @@ export function SshToolboxTab() {
               className="flex-1 font-mono text-xs"
               placeholder={t('sysx.sshKeyPlaceholder')}
               value={newKey}
+              disabled={!editable}
               onChange={(e) => setNewKey(e.target.value)}
             />
             <AsyncButton size="sm" disabled={!editable || !newKey.trim()} onClick={addKey}>
@@ -153,7 +192,9 @@ export function SshToolboxTab() {
               {t('sysx.addSshKey')}
             </AsyncButton>
           </div>
-          {keys.length === 0 ? (
+          {loading ? (
+            <p className="py-4 text-center text-xs text-muted-foreground">{t('common.loading')}</p>
+          ) : keys.length === 0 ? (
             <p className="py-4 text-center text-xs text-muted-foreground">{t('common.empty')}</p>
           ) : (
             <div className="space-y-1.5">

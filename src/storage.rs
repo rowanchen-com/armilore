@@ -1,43 +1,84 @@
-//! Unified remote backup storage dispatcher supporting S3 / MinIO / OSS / COS / R2,
-//! WebDAV, and SFTP.
+//! All remote operations resolve the same provider settings and ledger key.
 
-pub mod s3;
-pub mod sftp;
-pub mod webdav;
+mod s3;
+mod sftp;
+pub mod targets;
+mod webdav;
 
+use crate::http_client::Download;
 use anyhow::{Result, bail, ensure};
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::path::Path;
+pub use targets::StorageTarget;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct StorageTarget {
-    pub id: i64,
-    pub name: String,
-    pub kind: String,
-    pub endpoint: String,
-    pub bucket: String,
-    pub region: String,
-    pub prefix: String,
-    pub username: String,
-    pub secret: String,
-    pub extra: Value,
+enum Client<'a> {
+    S3(s3::S3Config<'a>),
+    WebDav(webdav::Client<'a>),
+    Sftp(sftp::SftpConfig<'a>),
 }
 
-fn prefixed_key(prefix: &str, filename: &str) -> String {
-    let p = prefix.trim().trim_matches('/');
-    if p.is_empty() {
-        filename.to_string()
-    } else {
-        format!("{p}/{filename}")
+impl StorageTarget {
+    fn client(&self, cert_dir: &Path) -> Result<Client<'_>> {
+        Ok(match self.kind.as_str() {
+            "s3" | "oss" | "cos" | "r2" => Client::S3(s3::S3Config {
+                endpoint: &self.endpoint,
+                bucket: &self.bucket,
+                region: &self.region,
+                access_key: &self.username,
+                secret_key: &self.secret,
+                virtual_host: self.extra.virtual_host.unwrap_or(false),
+            }),
+            "webdav" => Client::WebDav(webdav::Client::new(self)?),
+            "sftp" => Client::Sftp(sftp::SftpConfig::open(self, cert_dir)?),
+            _ => bail!("unknown storage type"),
+        })
+    }
+
+    fn key(&self, filename: &str) -> Result<String> {
+        ensure!(
+            !filename.is_empty()
+                && !filename.contains(['/', '\\'])
+                && !filename.starts_with('.')
+                && !self
+                    .prefix
+                    .split('/')
+                    .any(|part| matches!(part, "." | "..")),
+            "invalid object path"
+        );
+        if self.kind == "sftp" {
+            return Ok(filename.to_owned());
+        }
+        let prefix = self.prefix.trim_matches('/');
+        Ok(if prefix.is_empty() {
+            filename.to_owned()
+        } else {
+            format!("{prefix}/{filename}")
+        })
     }
 }
 
-fn use_virtual_host(target: &StorageTarget) -> bool {
-    if let Some(explicit) = target.extra["virtual_host"].as_bool() {
-        return explicit;
+impl Client<'_> {
+    fn remote_path(&self, key: &str) -> String {
+        match self {
+            Self::S3(cfg) => format!("{}/{key}", cfg.bucket),
+            Self::WebDav(_) => key.to_owned(),
+            Self::Sftp(cfg) => {
+                let dir = cfg.remote_dir.trim_end_matches('/');
+                if dir.is_empty() {
+                    format!("/{key}")
+                } else {
+                    format!("{dir}/{key}")
+                }
+            }
+        }
     }
-    matches!(target.kind.as_str(), "oss" | "cos")
+
+    fn check_path(&self, key: &str, recorded: &str) -> Result<()> {
+        ensure!(
+            self.remote_path(key) == recorded,
+            "storage target or remote key changed"
+        );
+        Ok(())
+    }
 }
 
 pub async fn upload_backup(
@@ -47,121 +88,36 @@ pub async fn upload_backup(
     filename: &str,
     sha256: &str,
 ) -> Result<String> {
-    let key = prefixed_key(&target.prefix, filename);
-    match target.kind.as_str() {
-        "s3" | "oss" | "cos" | "r2" => {
-            let cfg = s3::S3Config {
-                endpoint: &target.endpoint,
-                bucket: &target.bucket,
-                region: &target.region,
-                access_key: &target.username,
-                secret_key: &target.secret,
-                virtual_host: use_virtual_host(target),
-            };
-            s3::put_object(&cfg, &key, local_file, sha256).await?;
-            Ok(format!("{}/{key}", target.bucket))
-        }
-        "webdav" => {
-            webdav::put_object(
-                &target.endpoint,
-                &target.username,
-                &target.secret,
-                &key,
-                local_file,
-            )
-            .await?;
-            Ok(key)
-        }
-        "sftp" => {
-            let fallback_port = target.extra["port"].as_u64().unwrap_or(22).clamp(1, 65535) as u16;
-            let (host, port) = sftp::parse_host_port(&target.endpoint, fallback_port);
-            let remote_dir = sftp::normalize_remote_dir(&target.prefix);
-            let key_file = sftp::resolve_identity_file(
-                cert_dir,
-                target.id,
-                target.extra["identity_file"].as_str().unwrap_or(""),
-                &target.secret,
-            )?;
-            let cfg = sftp::SftpConfig {
-                host: &host,
-                port,
-                user: target.username.trim(),
-                remote_dir: &remote_dir,
-                identity_file: key_file.as_deref().and_then(|p| p.to_str()).unwrap_or(""),
-            };
-            sftp::upload_file(&cfg, local_file, filename).await
-        }
-        other => bail!("unsupported storage target kind: {other}"),
+    let key = target.key(filename)?;
+    let client = target.client(cert_dir)?;
+    match &client {
+        Client::S3(cfg) => s3::put_object(cfg, &key, local_file, sha256).await?,
+        Client::WebDav(cfg) => cfg.upload(&key, local_file).await?,
+        Client::Sftp(cfg) => sftp::upload_file(cfg, local_file, filename).await?,
     }
+    Ok(client.remote_path(&key))
 }
 
-/// The ledger records the exact key used for the upload. Never silently
-/// redirect a restore to a different bucket, prefix or remote directory.
-pub async fn download_backup(
+pub(crate) async fn download_backup(
     cert_dir: &Path,
     target: &StorageTarget,
     remote: &str,
     filename: &str,
-    dest: &Path,
+    dest: Download<'_>,
     size: u64,
 ) -> Result<()> {
-    let key = prefixed_key(&target.prefix, filename);
-    ensure!(
-        !key.split('/').any(|v| matches!(v, "." | "..")),
-        "invalid object path"
-    );
-    match target.kind.as_str() {
-        "s3" | "oss" | "cos" | "r2" => {
-            ensure!(
-                remote == format!("{}/{key}", target.bucket),
-                "storage target changed"
-            );
-            let cfg = s3::S3Config {
-                endpoint: &target.endpoint,
-                bucket: &target.bucket,
-                region: &target.region,
-                access_key: &target.username,
-                secret_key: &target.secret,
-                virtual_host: use_virtual_host(target),
+    let key = target.key(filename)?;
+    let client = target.client(cert_dir)?;
+    client.check_path(&key, remote)?;
+    match client {
+        Client::S3(cfg) => s3::download(&cfg, &key, dest, size).await,
+        Client::WebDav(cfg) => cfg.download(&key, dest, size).await,
+        Client::Sftp(cfg) => {
+            let Download::File(path) = dest else {
+                bail!("SFTP verification requires private staging")
             };
-            s3::download(&cfg, &key, dest, size).await
+            sftp::download(&cfg, filename, path, size).await
         }
-        "webdav" => {
-            ensure!(remote == key, "WebDAV path changed");
-            webdav::download(
-                &target.endpoint,
-                &target.username,
-                &target.secret,
-                &key,
-                dest,
-                size,
-            )
-            .await
-        }
-        "sftp" => {
-            let fallback = target.extra["port"].as_u64().unwrap_or(22).clamp(1, 65535) as u16;
-            let (host, port) = sftp::parse_host_port(&target.endpoint, fallback);
-            let dir = sftp::normalize_remote_dir(&target.prefix);
-            ensure!(
-                remote == format!("{}/{filename}", dir.trim_end_matches('/')),
-                "SFTP path changed"
-            );
-            let identity = sftp::resolve_identity_file(
-                cert_dir,
-                target.id,
-                target.extra["identity_file"].as_str().unwrap_or(""),
-                &target.secret,
-            )?;
-            let cfg = sftp::SftpConfig {
-                host: &host,
-                port,
-                user: target.username.trim(),
-                remote_dir: &dir,
-                identity_file: identity.as_deref().and_then(Path::to_str).unwrap_or(""),
-            };
-            sftp::download(&cfg, filename, dest, size).await
-        }
-        _ => bail!("unknown remote storage type"),
     }
 }
 
@@ -169,89 +125,22 @@ pub async fn delete_remote(
     cert_dir: &Path,
     target: &StorageTarget,
     remote_path: &str,
+    filename: &str,
 ) -> Result<()> {
-    match target.kind.as_str() {
-        "s3" | "oss" | "cos" | "r2" => {
-            let key = remote_path
-                .strip_prefix(&format!("{}/", target.bucket))
-                .unwrap_or(remote_path);
-            let cfg = s3::S3Config {
-                endpoint: &target.endpoint,
-                bucket: &target.bucket,
-                region: &target.region,
-                access_key: &target.username,
-                secret_key: &target.secret,
-                virtual_host: use_virtual_host(target),
-            };
-            s3::delete_object(&cfg, key).await
-        }
-        "webdav" => {
-            webdav::delete_object(
-                &target.endpoint,
-                &target.username,
-                &target.secret,
-                remote_path,
-            )
-            .await
-        }
-        "sftp" => {
-            let fallback_port = target.extra["port"].as_u64().unwrap_or(22).clamp(1, 65535) as u16;
-            let (host, port) = sftp::parse_host_port(&target.endpoint, fallback_port);
-            let remote_dir = sftp::normalize_remote_dir(&target.prefix);
-            let key_file = sftp::resolve_identity_file(
-                cert_dir,
-                target.id,
-                target.extra["identity_file"].as_str().unwrap_or(""),
-                &target.secret,
-            )?;
-            let cfg = sftp::SftpConfig {
-                host: &host,
-                port,
-                user: target.username.trim(),
-                remote_dir: &remote_dir,
-                identity_file: key_file.as_deref().and_then(|p| p.to_str()).unwrap_or(""),
-            };
-            sftp::delete_file(&cfg, remote_path).await
-        }
-        _ => Ok(()),
+    let key = target.key(filename)?;
+    let client = target.client(cert_dir)?;
+    client.check_path(&key, remote_path)?;
+    match client {
+        Client::S3(cfg) => s3::delete_object(&cfg, &key).await,
+        Client::WebDav(cfg) => cfg.delete(&key).await,
+        Client::Sftp(cfg) => sftp::delete_file(&cfg, filename).await,
     }
 }
 
 pub async fn test_target(cert_dir: &Path, target: &StorageTarget) -> Result<()> {
-    match target.kind.as_str() {
-        "s3" | "oss" | "cos" | "r2" => {
-            let cfg = s3::S3Config {
-                endpoint: &target.endpoint,
-                bucket: &target.bucket,
-                region: &target.region,
-                access_key: &target.username,
-                secret_key: &target.secret,
-                virtual_host: use_virtual_host(target),
-            };
-            s3::test_connection(&cfg).await
-        }
-        "webdav" => {
-            webdav::test_connection(&target.endpoint, &target.username, &target.secret).await
-        }
-        "sftp" => {
-            let fallback_port = target.extra["port"].as_u64().unwrap_or(22).clamp(1, 65535) as u16;
-            let (host, port) = sftp::parse_host_port(&target.endpoint, fallback_port);
-            let remote_dir = sftp::normalize_remote_dir(&target.prefix);
-            let key_file = sftp::resolve_identity_file(
-                cert_dir,
-                target.id,
-                target.extra["identity_file"].as_str().unwrap_or(""),
-                &target.secret,
-            )?;
-            let cfg = sftp::SftpConfig {
-                host: &host,
-                port,
-                user: target.username.trim(),
-                remote_dir: &remote_dir,
-                identity_file: key_file.as_deref().and_then(|p| p.to_str()).unwrap_or(""),
-            };
-            sftp::test_connection(&cfg).await
-        }
-        other => bail!("unsupported storage kind: {other}"),
+    match target.client(cert_dir)? {
+        Client::S3(cfg) => s3::test_connection(&cfg).await,
+        Client::WebDav(cfg) => cfg.test_connection().await,
+        Client::Sftp(cfg) => sftp::test_connection(&cfg).await,
     }
 }

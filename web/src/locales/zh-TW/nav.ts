@@ -2,6 +2,7 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/nav';
 
 export default {
+  'nav.modules': '主導覽',
   'nav.group.workspace': '工作台',
   'nav.group.services': '網站與服務',
   'nav.group.ops': '主機維運',

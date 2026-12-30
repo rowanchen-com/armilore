@@ -1,51 +1,25 @@
 //! Nginx site configs: validation of every value that is rendered into a config (domain,
 //! site type, upstream, document root) and rendering of the managed `server` block.
 
+use crate::sites::limits::RateLimitConfig;
+use crate::sites::maintenance::Maintenance;
+use crate::sites::page_cache::PageCache;
 use crate::sites::presets::{
-    self, BasicAuthConfig, CustomHeader, HotlinkConfig, IpFilterConfig, ProxyRule, RateLimitConfig,
-    SslPolicy,
+    self, BasicAuthConfig, CustomHeader, HotlinkConfig, IpFilterConfig, ProxyRule, SslPolicy,
 };
+use crate::sites::redirects::{self, Redirect};
 use anyhow::{Result, bail, ensure};
 use std::fmt::Write as _;
 use std::path::{Component, Path, PathBuf};
 
-/// A saved site always keeps its original deployment. Never infer a new target
-/// just because another binary becomes available on the same machine.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Deployment {
-    #[default]
-    Standalone,
-    System,
-}
-impl Deployment {
-    pub fn from_spec(spec: &serde_json::Value) -> Result<Self> {
-        match spec.get("deployment") {
-            None => Ok(Self::Standalone),
-            Some(value) => Ok(serde_json::from_value(value.clone())?),
-        }
-    }
-    pub fn paths(self, state: &crate::state::AppState) -> Result<NginxPaths> {
-        match self {
-            Self::Standalone => Ok(NginxPaths::from_root(&state.layout.root)),
-            Self::System => {
-                ensure!(
-                    state.full_host_access,
-                    "system Nginx requires a Linux production host"
-                );
-                Ok(NginxPaths::system(&state.layout.root))
-            }
-        }
-    }
-}
-
-/// Fixed locations for the supported Nginx deployments.
+/// Every operation on a website uses one set of paths from the same deployment.
 #[derive(Debug, Clone)]
 pub struct NginxPaths {
     pub home: PathBuf,
     pub certificates: PathBuf,
     pub acme_webroot: PathBuf,
     pub auth_dir: PathBuf,
+    pub cache_dir: PathBuf,
     pub fastcgi_params: PathBuf,
     pub available: PathBuf,
     pub enabled: PathBuf,
@@ -55,47 +29,40 @@ pub struct NginxPaths {
 }
 
 impl NginxPaths {
-    pub fn from_root(root: &Path) -> Self {
-        let home = root.join("server").join("nginx");
-        let conf_root = home.join("conf");
+    pub fn managed(root: &Path, provider: &crate::catalog::web::Provider) -> Result<Self> {
+        let conf_root = provider
+            .config
+            .parent()
+            .ok_or_else(|| anyhow::anyhow!("missing configuration directory"))?;
+        let home = conf_root
+            .parent()
+            .ok_or_else(|| anyhow::anyhow!("missing web server prefix"))?;
+        ensure!(
+            home.starts_with(root.join("server").join(&provider.package)),
+            "invalid web server prefix"
+        );
+        Ok(Self::under(
+            root,
+            home,
+            provider.config.clone(),
+            provider.logs.clone(),
+        ))
+    }
+
+    fn under(root: &Path, home: &Path, conf: PathBuf, logs: PathBuf) -> Self {
+        let conf_root = conf.parent().expect("configuration file has a parent");
         Self {
             certificates: root.join("panel/cert/sites"),
-            acme_webroot: root.join("panel/cert/acme-webroot"),
-            auth_dir: root.join("panel/conf/site-auth"),
+            acme_webroot: crate::config::acme_webroot(root),
+            auth_dir: root.join("server/site-auth"),
+            cache_dir: root.join("server/site-cache"),
             fastcgi_params: conf_root.join("fastcgi_params"),
             available: conf_root.join("sites-available"),
             enabled: conf_root.join("sites-enabled"),
-            logs: home.join("logs"),
+            logs,
             bin: home.join("sbin").join("nginx"),
-            conf: conf_root.join("nginx.conf"),
-            home,
-        }
-    }
-
-    pub fn system(root: &Path) -> Self {
-        let deb_avail = Path::new("/etc/nginx/sites-available");
-        let deb_enabled = Path::new("/etc/nginx/sites-enabled");
-        let (available, enabled) = if deb_avail.is_dir() && deb_enabled.is_dir() {
-            (deb_avail.to_path_buf(), deb_enabled.to_path_buf())
-        } else {
-            // OpenCloudOS 9 / Alibaba Cloud Linux 3 / Rocky / Alma / openEuler / Anolis
-            // load `/etc/nginx/conf.d/*.conf` by default without `sites-enabled`.
-            (
-                PathBuf::from("/etc/nginx/armilore-sites-available"),
-                PathBuf::from("/etc/nginx/conf.d"),
-            )
-        };
-        Self {
-            home: PathBuf::new(),
-            conf: "/etc/nginx/nginx.conf".into(),
-            bin: "/usr/sbin/nginx".into(),
-            available,
-            enabled,
-            logs: "/var/log/nginx".into(),
-            fastcgi_params: "/etc/nginx/fastcgi_params".into(),
-            certificates: root.join("panel/cert/sites"),
-            acme_webroot: root.join("panel/cert/acme-webroot"),
-            auth_dir: root.join("panel/conf/site-auth"),
+            conf,
+            home: home.to_path_buf(),
         }
     }
 
@@ -160,6 +127,17 @@ pub fn normalize_upstream(raw: &str) -> Result<String> {
             || matches!(c, ';' | '{' | '}' | '"' | '\'' | '\\' | '$' | '#' | '`')),
         "proxy_pass contains unsupported characters"
     );
+    let uri = value
+        .parse::<hyper::Uri>()
+        .map_err(|_| anyhow::anyhow!("invalid proxy URL"))?;
+    ensure!(
+        uri.authority().is_some_and(|a| !a.host().is_empty()
+            && !a.as_str().contains('@')
+            && (!a.as_str().contains(':')
+                || a.host().ends_with(']') && a.as_str().ends_with(']')
+                || a.port_u16().is_some_and(|port| port > 0))),
+        "choose an HTTP(S) endpoint with a valid host and port and without credentials"
+    );
     Ok(value.to_string())
 }
 
@@ -202,15 +180,21 @@ pub struct SiteOptions {
     pub run_dir: String,
     pub indexes: String,
     pub php: String,
+    /// Optional dedicated PHP-FPM pool created by the runtime package.
+    #[serde(default)]
+    pub fastcgi_pool: String,
     pub rewrite: String,
     pub certificate_id: Option<i64>,
     pub force_https: bool,
     pub default_server: bool,
     pub client_max_body_size: String,
     pub proxy_rules: Vec<ProxyRule>,
+    pub redirects: Vec<Redirect>,
+    pub maintenance: Maintenance,
     pub hotlink: HotlinkConfig,
     pub basic_auth: BasicAuthConfig,
     pub rate_limit: RateLimitConfig,
+    pub(super) page_cache: PageCache,
     pub ip_filter: IpFilterConfig,
     pub custom_headers: Vec<CustomHeader>,
     pub ssl_policy: SslPolicy,
@@ -224,108 +208,55 @@ fn valid_part(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
-pub fn php_socket(root: &Path, id: &str) -> Result<PathBuf> {
-    let (source, version) = id.split_once(':').unwrap_or(("", ""));
-    let parts: Vec<_> = version.split('.').collect();
-    ensure!(
-        matches!(parts.len(), 2 | 3)
-            && parts
-                .iter()
-                .all(|s| (1..=3).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())),
-        "select a PHP-FPM version"
-    );
-    match source {
-        "managed" => Ok(root
-            .join("server/php")
-            .join(version)
-            .join("run/php-fpm.sock")),
-        "system" => {
-            let deb = PathBuf::from(format!("/run/php/php{version}-fpm.sock"));
-            if socket_exists(&deb) || Path::new(&format!("/usr/sbin/php-fpm{version}")).is_file() {
-                Ok(deb)
-            } else {
-                let rhel = PathBuf::from("/run/php-fpm/www.sock");
-                if socket_exists(&rhel) || Path::new("/usr/sbin/php-fpm").is_file() {
-                    Ok(rhel)
-                } else {
-                    Ok(deb)
-                }
-            }
-        }
-        _ => bail!("unknown PHP provider"),
-    }
-}
-
-pub fn socket_exists(path: &Path) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::FileTypeExt;
-        path.metadata().is_ok_and(|m| m.file_type().is_socket())
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = path;
-        false
-    }
-}
-
-pub fn php_runtimes(root: &Path) -> Vec<String> {
-    let mut found = Vec::new();
-    for (source, dir) in [
-        ("managed", root.join("server/php")),
-        ("system", PathBuf::from("/run/php")),
-    ] {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let version = if source == "system" {
-                let Some(v) = name
-                    .strip_prefix("php")
-                    .and_then(|n| n.strip_suffix("-fpm.sock"))
-                else {
-                    continue;
-                };
-                v
-            } else {
-                &name
-            };
-            let id = format!("{source}:{version}");
-            if php_socket(root, &id).is_ok_and(|p| socket_exists(&p)) {
-                found.push(id);
-            }
-        }
-    }
-    // Also detect single-version system PHP-FPM on dnf distros (OpenCloudOS / Alibaba Cloud Linux / Rocky / Alma).
-    let rhel_sock = Path::new("/run/php-fpm/www.sock");
-    if socket_exists(rhel_sock)
-        && Path::new("/usr/sbin/php-fpm").is_file()
-        && let Ok(out) = std::process::Command::new("/usr/sbin/php-fpm")
-            .arg("-v")
-            .output()
-        && out.status.success()
-    {
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        if let Some(ver) = stdout
-            .split_whitespace()
-            .find(|tok| tok.chars().next().is_some_and(|c| c.is_ascii_digit()))
-            .map(|tok| tok.split('.').take(2).collect::<Vec<_>>().join("."))
-            && !ver.is_empty()
-        {
-            let id = format!("system:{ver}");
-            if !found.contains(&id) {
-                found.push(id);
-            }
-        }
-    }
-    found.sort();
-    found
-}
-
 impl SiteOptions {
+    /// New sites, edits and clones persist the same normalized rules.
+    pub fn for_save(spec: &mut serde_json::Value, domain: &str, kind: &str) -> Result<Self> {
+        use serde_json::json;
+        if kind != "php"
+            && let Some(object) = spec.as_object_mut()
+        {
+            object.remove("page_cache");
+            object.insert(
+                "fastcgi_pool".into(),
+                serde_json::Value::String(String::new()),
+            );
+        }
+        let options = Self::parse(spec, domain, kind)?;
+        ensure!(
+            options.ip_filter.mode == "none" || !options.ip_filter.entries.is_empty(),
+            "an enabled IP filter requires at least one address"
+        );
+        spec["aliases"] = json!(options.aliases);
+        spec["proxy_rules"] = json!(options.proxy_rules);
+        spec["redirects"] = json!(options.redirects);
+        spec["maintenance"] = json!(options.maintenance);
+        spec["hotlink"] = json!(options.hotlink);
+        spec["basic_auth"] = json!(options.basic_auth);
+        spec["ip_filter"] = json!(options.ip_filter);
+        spec["rate_limit"] = json!(options.rate_limit);
+        if spec.get("page_cache").is_some() {
+            spec["page_cache"] = json!(options.page_cache);
+        }
+        spec["custom_headers"] = json!(options.custom_headers);
+        spec["ssl_policy"] = json!(options.ssl_policy);
+        spec["client_max_body_size"] = json!(options.client_max_body_size);
+        spec["default_server"] = json!(options.default_server);
+        Ok(options)
+    }
+
     pub fn parse(spec: &serde_json::Value, domain: &str, kind: &str) -> Result<Self> {
         let mut opts: Self = serde_json::from_value(spec.clone())?;
+        if kind != "php" {
+            ensure!(
+                opts.fastcgi_pool.is_empty(),
+                "FastCGI pool requires a PHP website"
+            );
+        } else if !opts.fastcgi_pool.is_empty() {
+            ensure!(
+                crate::catalog::fastcgi::valid_pool_name(&opts.fastcgi_pool),
+                "invalid FastCGI pool name"
+            );
+        }
         ensure!(
             !opts.force_https || opts.certificate_id.is_some(),
             "select a certificate to enable HTTPS redirect"
@@ -340,6 +271,8 @@ impl SiteOptions {
             *alias = normalize_domain(alias)?;
             ensure!(names.insert(alias.clone()), "duplicate domain: {alias}");
         }
+        redirects::validate(&mut opts.redirects, domain, &opts.aliases)?;
+        opts.maintenance.validate()?;
         if kind != "proxy" {
             ensure!(
                 opts.run_dir.is_empty()
@@ -383,7 +316,19 @@ impl SiteOptions {
         opts.hotlink = presets::validate_hotlink(&opts.hotlink)?;
         opts.basic_auth = presets::validate_basic_auth(&opts.basic_auth)?;
         opts.ip_filter = presets::validate_ip_filter(&opts.ip_filter)?;
+        opts.rate_limit.validate()?;
         opts.custom_headers = presets::validate_custom_headers(&opts.custom_headers)?;
+        opts.page_cache.validate()?;
+        if opts.page_cache.enabled {
+            ensure!(kind == "php", "page caching requires a PHP website");
+            ensure!(
+                !opts
+                    .custom_headers
+                    .iter()
+                    .any(|header| header.name.eq_ignore_ascii_case("X-Armilore-Cache")),
+                "X-Armilore-Cache is reserved for page cache status"
+            );
+        }
         if !matches!(
             opts.ssl_policy.tls_profile.as_str(),
             "modern" | "intermediate"
@@ -399,6 +344,9 @@ fn render_nginx_site(site: &NginxSiteRender<'_>) -> Result<String> {
     let opts = SiteOptions::parse(&serde_json::json!({}), site.domain, site.site_type)?;
     render_site(site, &opts, None)
 }
+
+const CHALLENGE_EXCEPTION: &str =
+    r"    if ($uri ~ ^/\.well-known/acme-challenge/[a-zA-Z0-9_-]+$) { break; }";
 
 pub fn render_site(
     site: &NginxSiteRender<'_>,
@@ -437,7 +385,16 @@ pub fn render_site(
         .paths
         .auth_dir
         .join(format!("site-{}.htpasswd", site.id));
-    presets::render_basic_auth_maps(&mut out, site.id, &htpasswd_path, &opts.basic_auth);
+    let maintenance = opts.maintenance.enabled;
+    let page_cache = opts.active_cache(&site_type);
+    if let Some(cache) = page_cache {
+        cache.render_zone(&mut out, site.id, site.paths)?;
+    }
+    if !maintenance {
+        opts.rate_limit.render_zones(&mut out, site.id);
+        presets::render_hotlink_map(&mut out, site.id, &opts.hotlink);
+        presets::render_basic_auth_maps(&mut out, site.id, &htpasswd_path, &opts.basic_auth);
+    }
     writeln!(out, "server {{").unwrap();
     writeln!(out, "    listen 80{default_flag};").unwrap();
     let names = std::iter::once(domain.as_str())
@@ -445,6 +402,7 @@ pub fn render_site(
         .collect::<Vec<_>>()
         .join(" ");
     writeln!(out, "    server_name {names};").unwrap();
+    let mut hsts = None;
     if let Some(id) = opts.certificate_id {
         let cert = site.paths.certificates.join(format!("site-{id}"));
         writeln!(out, "    listen 443 ssl{default_flag};").unwrap();
@@ -461,14 +419,29 @@ pub fn render_site(
         writeln!(out, "    ssl_protocols {protocols};").unwrap();
         writeln!(out, "    ssl_prefer_server_ciphers off;").unwrap();
         if opts.ssl_policy.hsts {
+            let scope = if opts.ssl_policy.hsts_subdomains {
+                "; includeSubDomains"
+            } else {
+                ""
+            };
+            let value = format!("max-age=31536000{scope}");
             writeln!(
                 out,
-                "    add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;"
+                "    add_header Strict-Transport-Security \"{value}\" always;"
             )
             .unwrap();
+            hsts = Some(value);
         }
     }
     writeln!(out, "    server_tokens off;").unwrap();
+    if page_cache.is_some() {
+        // A location-level add_header would override inherited HSTS and security headers.
+        writeln!(
+            out,
+            "    add_header X-Armilore-Cache $upstream_cache_status always;"
+        )
+        .unwrap();
+    }
     writeln!(out, "    access_log {};", access_log.display()).unwrap();
     writeln!(out, "    error_log {} warn;", error_log.display()).unwrap();
     writeln!(
@@ -482,20 +455,37 @@ pub fn render_site(
     )
     .unwrap();
     writeln!(out).unwrap();
-    presets::render_server_basic_auth(&mut out, site.id, &htpasswd_path, &opts.basic_auth);
+    if !maintenance {
+        opts.rate_limit.render_server(&mut out, site.id);
+        presets::render_server_basic_auth(&mut out, site.id, &htpasswd_path, &opts.basic_auth);
+    }
     writeln!(out, "    location ^~ /.well-known/acme-challenge/ {{").unwrap();
     writeln!(out, "        root {};", site.paths.acme_webroot.display()).unwrap();
     writeln!(out, "        default_type \"text/plain\";").unwrap();
+    if opts.rate_limit.enabled && opts.rate_limit.rate_kib > 0 {
+        writeln!(out, "        limit_rate 0;").unwrap();
+    }
     writeln!(out, "        auth_basic off;").unwrap();
     writeln!(out, "        allow all;").unwrap();
     writeln!(out, "    }}").unwrap();
-    if opts.certificate_id.is_some() && opts.force_https {
+    let force_https = opts.certificate_id.is_some() && opts.force_https;
+    if force_https || (!maintenance && opts.redirects.iter().any(|rule| rule.enabled)) {
+        // Server rewrites run before location selection, including the ACME location.
+        writeln!(out, "{CHALLENGE_EXCEPTION}").unwrap();
+    }
+    if force_https {
         writeln!(
             out,
             "    if ($scheme = http) {{ return 308 https://$host$request_uri; }}"
         )
         .unwrap();
     }
+    if maintenance {
+        opts.maintenance.render(&mut out, hsts.as_deref());
+        writeln!(out, "}}").unwrap();
+        return Ok(out);
+    }
+    redirects::render(&mut out, &opts.redirects, &domain, &opts.aliases);
     writeln!(out, "    location ~ /\\.(?!well-known) {{").unwrap();
     writeln!(out, "        deny all;").unwrap();
     writeln!(out, "        return 404;").unwrap();
@@ -510,7 +500,7 @@ pub fn render_site(
         &opts.custom_headers,
     );
     if site_type == "proxy" {
-        let upstream = normalize_upstream(site.upstream.unwrap_or("http://127.0.0.1:3000"))?;
+        let upstream = normalize_upstream(site.upstream.unwrap_or_default())?;
         writeln!(out, "    location / {{").unwrap();
         writeln!(out, "        proxy_pass {upstream};").unwrap();
         writeln!(out, "        proxy_http_version 1.1;").unwrap();
@@ -553,6 +543,9 @@ pub fn render_site(
             .unwrap();
             writeln!(out, "        fastcgi_param PATH_INFO $armilore_path_info;").unwrap();
             writeln!(out, "        fastcgi_param HTTP_PROXY \"\";").unwrap();
+            if let Some(cache) = page_cache {
+                cache.render_fastcgi(&mut out, site.id);
+            }
             writeln!(out, "        fastcgi_pass unix:{};", socket.display()).unwrap();
             writeln!(out, "    }}").unwrap();
         }
@@ -571,7 +564,9 @@ mod tests {
     use super::*;
 
     fn paths() -> NginxPaths {
-        NginxPaths::from_root(Path::new("/srv/armilore"))
+        let root = Path::new("/srv/armilore");
+        let home = root.join("server/nginx");
+        NginxPaths::under(root, &home, home.join("conf/nginx.conf"), home.join("logs"))
     }
 
     #[test]

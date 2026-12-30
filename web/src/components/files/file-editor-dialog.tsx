@@ -1,84 +1,40 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowsIn, ArrowsOut, FloppyDisk } from '@phosphor-icons/react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { FileHistoryDialog } from './file-history-dialog';
+import { EditorReviewDialog, type EditorReview } from './editor-review-dialog';
+import {
+  ArrowsIn,
+  ArrowsOut,
+  FloppyDisk,
+  DownloadSimple,
+  ClockCounterClockwise,
+  TextAlignLeft,
+} from '@phosphor-icons/react';
 import { toast } from 'sonner';
-import { basicSetup } from 'codemirror';
+import { editorDefaults, editorPhrases } from '@/lib/editor/setup';
 import { EditorView } from '@codemirror/view';
-import { Compartment, EditorState } from '@codemirror/state';
-import { StreamLanguage } from '@codemirror/language';
-import { javascript } from '@codemirror/lang-javascript';
-import { html } from '@codemirror/lang-html';
-import { php } from '@codemirror/lang-php';
-import { css } from '@codemirror/lang-css';
-import { json } from '@codemirror/lang-json';
-import { sql } from '@codemirror/lang-sql';
-import { markdown } from '@codemirror/lang-markdown';
-import { shell } from '@codemirror/legacy-modes/mode/shell';
-import { nginx } from '@codemirror/legacy-modes/mode/nginx';
-import { properties } from '@codemirror/legacy-modes/mode/properties';
-import { yaml } from '@codemirror/legacy-modes/mode/yaml';
-import { toml } from '@codemirror/legacy-modes/mode/toml';
-import { python } from '@codemirror/legacy-modes/mode/python';
-import { rust } from '@codemirror/legacy-modes/mode/rust';
+import { isolateHistory } from '@codemirror/commands';
+import { Compartment } from '@codemirror/state';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import {
+  changed,
+  endingHistory,
+  endingLabel,
+  fileContent,
+  fileDocument,
+  lineEndings,
+  parseDocument,
+  setEndings,
+  type FileDocument,
+} from './line-endings';
+import { editorLanguage } from '@/lib/editor/languages';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { useTheme } from '@/hooks/use-theme';
-import { api, errorMessage } from '@/lib/api';
+import { formatBytes } from '@/lib/format';
+import { api, apiRequest, ApiRequestError, errorMessage } from '@/lib/api';
 import type { EditingFile } from './types';
-
-function language(path: string) {
-  const ext = path.split('.').pop()?.toLowerCase();
-  switch (ext) {
-    case 'php':
-    case 'phtml':
-      return php();
-    case 'html':
-    case 'htm':
-    case 'vue':
-      return html();
-    case 'js':
-    case 'mjs':
-    case 'cjs':
-    case 'ts':
-    case 'jsx':
-    case 'tsx':
-      return javascript({ typescript: ext.startsWith('t'), jsx: ext.endsWith('x') });
-    case 'css':
-      return css();
-    case 'json':
-      return json();
-    case 'sql':
-      return sql();
-    case 'md':
-      return markdown();
-    case 'sh':
-    case 'bash':
-    case 'bashrc':
-    case 'zshrc':
-      return StreamLanguage.define(shell);
-    case 'yml':
-    case 'yaml':
-      return StreamLanguage.define(yaml);
-    case 'toml':
-      return StreamLanguage.define(toml);
-    case 'py':
-      return StreamLanguage.define(python);
-    case 'rs':
-      return StreamLanguage.define(rust);
-    case 'conf':
-      if (path.includes('nginx') || path.includes('openresty')) return StreamLanguage.define(nginx);
-      return StreamLanguage.define(properties);
-    case 'env':
-    case 'ini':
-    case 'service':
-    case 'properties':
-      return StreamLanguage.define(properties);
-    default:
-      return [];
-  }
-}
 
 export function FileEditorDialog({
   editing,
@@ -89,13 +45,23 @@ export function FileEditorDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const translate = useEffectEvent(t);
   const { dark } = useTheme();
   const [theme] = useState(() => new Compartment());
-  const confirm = useConfirm();
+  const [phrases] = useState(() => new Compartment());
+  const [initial] = useState(() => parseDocument(editing.content));
+  const [lineBreak, setLineBreak] = useState(() => endingLabel(initial.endings));
+  const [wrap] = useState(() => new Compartment());
+  const [wrapped, setWrapped] = useState(
+    () => localStorage.getItem('armilore_editor_wrap') === '1',
+  );
+  const [compare, setCompare] = useState<string>();
+  const [review, setReview] = useState<EditorReview>();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const baseline = useRef(editing);
+  const revision = useRef(editing.revision);
+  const savedDoc = useRef<FileDocument>(initial);
   const [full, setFull] = useState(false);
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -103,18 +69,24 @@ export function FileEditorDialog({
   useEffect(() => {
     const editor = new EditorView({
       parent: host.current!,
-      doc: editing.content,
+      doc: initial.doc,
       extensions: [
-        basicSetup,
-        language(editing.path),
+        editorDefaults(''),
+        lineEndings.init(() => initial.endings),
+        endingHistory,
+        EditorView.clipboardInputFilter.of((text) => text.replaceAll('\r\n', '\n')),
+        editorLanguage(editing.path),
         theme.of([]),
-        EditorState.lineSeparator.of(editing.content.includes('\r\n') ? '\r\n' : '\n'),
-        EditorView.theme({
-          '&': { height: '100%' },
-          '.cm-scroller': { fontFamily: 'var(--font-mono)', fontSize: '13px', lineHeight: '1.65' },
-        }),
+        phrases.of(editorPhrases(translate)),
+        wrap.of([]),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) setDirty(true);
+          if (
+            update.docChanged ||
+            update.startState.field(lineEndings) !== update.state.field(lineEndings)
+          ) {
+            setDirty(changed(update.state, savedDoc.current));
+            setLineBreak(endingLabel(update.state.field(lineEndings)));
+          }
           if (update.docChanged || update.selectionSet) {
             const cursor = update.state.selection.main.head;
             const line = update.state.doc.lineAt(cursor);
@@ -123,47 +95,133 @@ export function FileEditorDialog({
         }),
       ],
     });
+    savedDoc.current = initial;
     view.current = editor;
+    const from = editing.match?.from ?? editing.cursor;
+    const to = editing.match?.to ?? from;
+    if ((from > 0 || to > 0) && from >= 0 && to >= from && to <= editor.state.doc.length) {
+      editor.dispatch({
+        selection: { anchor: from, head: to },
+        effects: EditorView.scrollIntoView(from, {
+          y: editing.match ? 'center' : 'start',
+          x: 'nearest',
+        }),
+      });
+    }
     editor.focus();
     return () => {
       editor.destroy();
       view.current = null;
     };
-  }, [editing, theme]);
+  }, [editing, theme, wrap, initial, phrases]);
+  useEffect(() => {
+    view.current?.dispatch({ effects: phrases.reconfigure(editorPhrases(translate)) });
+  }, [phrases, locale]);
   useEffect(() => {
     view.current?.dispatch({ effects: theme.reconfigure(dark ? oneDark : []) });
   }, [theme, dark, editing]);
-  async function close() {
-    if (busy) return;
-    if (
-      dirty &&
-      view.current?.state.sliceDoc() !== baseline.current.content &&
-      !(await confirm({
-        title: t('fs.discard'),
-        confirmText: t('fs.discardConfirm'),
-        destructive: true,
-      }))
-    )
-      return;
-    onClose();
+  useEffect(() => {
+    view.current?.dispatch({ effects: wrap.reconfigure(wrapped ? EditorView.lineWrapping : []) });
+  }, [wrap, wrapped, editing]);
+  useEffect(() => {
+    if (!dirty && !busy) return;
+    function warn(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = true;
+    }
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty, busy]);
+  function loadVersion(content: string) {
+    const editor = view.current;
+    if (!editor) return;
+    const snapshot = parseDocument(content);
+    editor.dispatch({
+      changes: { from: 0, to: editor.state.doc.length, insert: snapshot.doc },
+      annotations: isolateHistory.of('full'),
+      effects: setEndings.of(snapshot.endings),
+      selection: { anchor: 0 },
+      scrollIntoView: true,
+      userEvent: 'input.history',
+    });
+    setCompare(undefined);
+    editor.focus();
   }
-  async function save() {
-    if (!view.current || busy || !dirty) return;
-    const content = view.current.state.sliceDoc();
+  function close() {
+    if (busy || review || compare !== undefined) return;
+    if (view.current && changed(view.current.state, savedDoc.current)) setReview('close');
+    else onClose();
+  }
+
+  function downloadDraft() {
+    const editor = view.current;
+    if (!editor) return;
+    const url = URL.createObjectURL(
+      new Blob([fileContent(editor.state)], { type: 'text/plain;charset=utf-8' }),
+    );
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = editing.path.split(/[\\/]/).pop() || 'draft.txt';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function resolveConflict(server: EditingFile, keepDraft: boolean) {
+    const editor = view.current;
+    if (!editor) return;
+    // Save must still match the exact revision the user just reviewed.
+    revision.current = server.revision;
+    savedDoc.current = parseDocument(server.content);
+    if (!keepDraft) {
+      editor.dispatch({
+        changes: { from: 0, to: editor.state.doc.length, insert: savedDoc.current.doc },
+        annotations: isolateHistory.of('full'),
+        effects: setEndings.of(savedDoc.current.endings),
+        selection: { anchor: 0 },
+        scrollIntoView: true,
+        userEvent: 'input.reload',
+      });
+    }
+    setDirty(changed(editor.state, savedDoc.current));
+    setReview(undefined);
+    editor.focus();
+  }
+
+  async function save(closeAfter = false) {
+    if (!view.current || busy || !dirty || compare !== undefined || (review && !closeAfter)) return;
+    setReview(undefined);
+    const saved = view.current.state;
+    const content = new Blob([fileContent(saved)], { type: 'text/plain;charset=UTF-8' });
+    if (content.size > editing.edit_limit) {
+      toast.error(t('fs.editLimit', { size: formatBytes(editing.edit_limit) }));
+      return;
+    }
     setBusy(true);
     try {
-      const result = await api.post<{ revision: string }>('/files/edit', {
-        action: 'save',
-        path: editing.path,
-        content,
-        revision: baseline.current.revision,
+      const params = new URLSearchParams({ path: editing.path, revision: revision.current });
+      const result = await apiRequest<{ revision: string }>('/files/edit?' + params, {
+        method: 'PUT',
+        headers: { 'Content-Type': content.type },
+        body: content,
       });
-      baseline.current = { path: editing.path, content, revision: result.revision };
-      setDirty(view.current?.state.sliceDoc() !== content);
+      revision.current = result.revision;
+      savedDoc.current = fileDocument(saved);
+      const unchanged = view.current && !changed(view.current.state, savedDoc.current);
+      setDirty(!unchanged);
       toast.success(t('common.save'));
       onSaved();
+      if (closeAfter && unchanged) onClose();
     } catch (error) {
-      toast.error(errorMessage(error));
+      if (error instanceof ApiRequestError && error.status === 409) {
+        try {
+          const server = await api.get<EditingFile>(
+            '/files/read?path=' + encodeURIComponent(editing.path),
+          );
+          if (view.current) setReview({ server, draft: fileContent(view.current.state) });
+        } catch (reloadError) {
+          toast.error(errorMessage(reloadError));
+        }
+      } else toast.error(errorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -172,7 +230,7 @@ export function FileEditorDialog({
     <Dialog
       open
       onOpenChange={(o) => {
-        if (!o) void close();
+        if (!o) close();
       }}
     >
       <DialogContent
@@ -197,6 +255,39 @@ export function FileEditorDialog({
           <Button
             variant="ghost"
             size="icon-sm"
+            title={t('fs.downloadDraft')}
+            aria-label={t('fs.downloadDraft')}
+            onClick={downloadDraft}
+          >
+            <DownloadSimple />
+          </Button>
+          <Button
+            size="icon-sm"
+            variant={wrapped ? 'secondary' : 'ghost'}
+            aria-label={t('fs.wrap')}
+            title={t('fs.wrap')}
+            aria-pressed={wrapped}
+            onClick={() => {
+              setWrapped(!wrapped);
+              localStorage.setItem('armilore_editor_wrap', wrapped ? '0' : '1');
+            }}
+          >
+            <TextAlignLeft />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            title={t('fs.history')}
+            aria-label={t('fs.history')}
+            onClick={() => view.current && setCompare(fileContent(view.current.state))}
+          >
+            <ClockCounterClockwise />
+            <span className="hidden sm:inline">{t('fs.history')}</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
             title={t(full ? 'fs.restore' : 'fs.expand')}
             aria-label={t(full ? 'fs.restore' : 'fs.expand')}
             onClick={() => setFull(!full)}
@@ -205,11 +296,38 @@ export function FileEditorDialog({
           </Button>
         </div>
         <div ref={host} className="min-h-0 flex-1 overflow-hidden" />
-        <div className="flex items-center gap-3 border-t px-4 py-2.5">
-          <span className="mr-auto font-mono text-xs text-muted-foreground">
-            {position} · UTF-8 · {editing.content.includes('\r\n') ? 'CRLF' : 'LF'}
+        <div className="flex flex-wrap items-center gap-2 border-t px-3 py-2.5">
+          <span className="font-mono text-xs text-muted-foreground">
+            {position}
+            <span className="hidden sm:inline"> · UTF-8</span>
           </span>
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => void close()}>
+          <NativeSelect
+            size="sm"
+            aria-label={t('fs.lineEndings')}
+            title={t('fs.lineEndings')}
+            wrapperClassName="mr-auto w-auto"
+            className="font-mono text-xs"
+            value={lineBreak}
+            disabled={busy}
+            onChange={(event) => {
+              const editor = view.current;
+              if (!editor) return;
+              editor.dispatch({
+                annotations: isolateHistory.of('full'),
+                effects: setEndings.of(event.target.value === 'CRLF' ? 'CRLF' : 'LF'),
+              });
+              editor.focus();
+            }}
+          >
+            {lineBreak === 'mixed' && (
+              <NativeSelectOption value="mixed" disabled>
+                {t('fs.mixedEol')}
+              </NativeSelectOption>
+            )}
+            <NativeSelectOption value="LF">LF</NativeSelectOption>
+            <NativeSelectOption value="CRLF">CRLF</NativeSelectOption>
+          </NativeSelect>
+          <Button variant="outline" size="sm" disabled={busy} onClick={close}>
             {t('common.close')}
           </Button>
           <Button size="sm" disabled={!dirty || busy} onClick={() => void save()}>
@@ -219,6 +337,24 @@ export function FileEditorDialog({
           </Button>
         </div>
       </DialogContent>
+      {review && (
+        <EditorReviewDialog
+          review={review}
+          path={editing.path}
+          onCancel={() => setReview(undefined)}
+          onDiscard={onClose}
+          onSave={() => void save(true)}
+          onResolve={resolveConflict}
+        />
+      )}
+      {compare !== undefined && (
+        <FileHistoryDialog
+          path={editing.path}
+          current={compare}
+          onClose={() => setCompare(undefined)}
+          onApply={loadVersion}
+        />
+      )}
     </Dialog>
   );
 }

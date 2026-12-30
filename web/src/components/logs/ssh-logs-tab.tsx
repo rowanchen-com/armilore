@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react';
 import { DownloadSimple, MagnifyingGlass } from '@phosphor-icons/react';
 
-import { LogPagination } from '@/components/logs/log-pagination';
-import { StatusBadge } from '@/components/status-badge';
+import { TablePagination } from '@/components/common/table-pagination';
+import { StatusBadge } from '@/components/common/status-badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,8 +19,10 @@ import {
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
 import { apiUrl } from '@/lib/api';
-import { AutoRefreshSelect, LogRefreshButton } from './log-controls';
-import { formatLocation, useLogLoader, type LogFetcher } from './log-utils';
+import { AutoRefreshSelect } from './log-controls';
+import { RefreshButton } from '@/components/common/refresh-button';
+import { formatLocation } from './log-utils';
+import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 
 interface SshLogRow {
   ip: string;
@@ -64,7 +66,7 @@ export function SshLogsTab({
   });
 
   const fetcher = useCallback(
-    async (read: LogFetcher, signal: AbortSignal) => {
+    async (read: PollFetcher, signal: AbortSignal) => {
       const qs = new URLSearchParams({
         page: String(page),
         page_size: String(pageSize),
@@ -80,7 +82,7 @@ export function SshLogsTab({
     [page, pageSize, status, search],
   );
 
-  const { loading, loadError, refresh } = useLogLoader(fetcher, {
+  const { loading, loadError, refresh } = usePolling(fetcher, {
     pollMs: autoRefreshSec > 0 ? autoRefreshSec * 1000 : 0,
   });
 
@@ -148,11 +150,11 @@ export function SshLogsTab({
                   setPage(1);
                 }}
                 placeholder={t('logs.searchPlaceholder')}
-                className="h-8 pl-8 text-[13px]"
+                className="h-8 pl-8 text-sm"
               />
             </div>
 
-            <LogRefreshButton loading={loading} onClick={refresh} />
+            <RefreshButton loading={loading} onClick={refresh} />
             <AutoRefreshSelect value={autoRefreshSec} onChange={onAutoRefreshChange} />
           </div>
         </div>
@@ -171,7 +173,19 @@ export function SshLogsTab({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.items.length === 0 ? (
+              {loadError ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="py-12 text-center text-destructive">
+                    {loadError}
+                  </TableCell>
+                </TableRow>
+              ) : loading ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="py-12 text-center text-muted-foreground">
+                    {t('common.loading')}
+                  </TableCell>
+                </TableRow>
+              ) : data.items.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={7} className="py-12 text-center text-muted-foreground">
                     {t('common.empty')}
@@ -180,13 +194,13 @@ export function SshLogsTab({
               ) : (
                 data.items.map((row, idx) => (
                   <TableRow key={`${row.ip}-${row.time}-${idx}`}>
-                    <TableCell className="font-mono text-xs font-medium text-foreground tabular-nums">
+                    <TableCell className="text-xs font-medium text-foreground tabular-nums">
                       {row.ip}
                     </TableCell>
                     <TableCell className="text-subtle-foreground">
                       {formatLocation(row.location, t)}
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
+                    <TableCell className="text-xs text-muted-foreground tabular-nums">
                       {row.port || '—'}
                     </TableCell>
                     <TableCell>
@@ -208,7 +222,7 @@ export function SshLogsTab({
                     <TableCell>
                       <StatusBadge status={row.status} />
                     </TableCell>
-                    <TableCell className="text-right font-mono text-xs text-muted-foreground tabular-nums">
+                    <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
                       {row.time}
                     </TableCell>
                   </TableRow>
@@ -216,7 +230,7 @@ export function SshLogsTab({
               )}
             </TableBody>
           </Table>
-          <LogPagination
+          <TablePagination
             total={data.total}
             page={page}
             pageSize={pageSize}

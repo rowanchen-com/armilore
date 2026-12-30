@@ -1,7 +1,7 @@
 import { Badge } from '@/components/ui/badge';
 import { useI18n } from '@/hooks/use-i18n';
 import { formatTimestamp } from '@/lib/format';
-import type { InstalledAppInstance } from '@/lib/app-catalog';
+import type { InstalledAppInstance } from '@/lib/apps/types';
 
 const states = {
   running: ['success', 'apps.status.running'],
@@ -18,7 +18,7 @@ export function InstanceStatus({
   instance,
   dot = false,
 }: {
-  instance: InstalledAppInstance;
+  instance: Pick<InstalledAppInstance, 'service_status' | 'last_probed_at'>;
   dot?: boolean;
 }) {
   const { t } = useI18n();

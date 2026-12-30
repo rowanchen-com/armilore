@@ -1,13 +1,23 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Check, Copy, DownloadSimple, TextAlignLeft, Trash } from '@phosphor-icons/react';
-import { toast } from 'sonner';
+import { useEffect, useMemo, useRef, useState, useDeferredValue, type ReactNode } from 'react';
+import {
+  ArrowUp,
+  ArrowDown,
+  MagnifyingGlass,
+  DownloadSimple,
+  TextAlignLeft,
+  Trash,
+} from '@phosphor-icons/react';
+import { CopyButton } from '@/components/common/copy-button';
+import { LogLine, type LogHighlightMode } from './log-line';
+import { LogFindBar } from './log-find-bar';
 
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/hooks/use-i18n';
 import { formatBytes } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { downloadLog } from './download-log';
 
-export type LogHighlightMode = 'system' | 'nginx';
+const fontSizes = [12, 13, 14, 16, 18, 20, 22, 24];
 
 interface LogTerminalViewerProps {
   lines: string[];
@@ -15,146 +25,25 @@ interface LogTerminalViewerProps {
   filename: string;
   size: number;
   follow?: boolean;
+  onFollowChange?: (active: boolean) => void;
+  heightClass?: string;
+  fill?: boolean;
   search?: string;
   loading?: boolean;
   emptyText: string;
   onClear?: () => void;
+  externalFind?: {
+    active: boolean;
+    open: () => void;
+    close: () => void;
+    bar: ReactNode;
+    highlight?: { from: number; to: number };
+  };
+  pagePosition?: 'top' | 'bottom';
+  downloadFile?: () => void;
+  showExcerptDownload?: boolean;
+  copyContent?: string;
   clearing?: boolean;
-}
-
-/** Highlights search matches inside a plain text span. */
-function highlightSearch(text: string, needle: string, keyPrefix: string): ReactNode {
-  if (!needle) return text;
-  const lower = text.toLowerCase();
-  const target = needle.toLowerCase();
-  if (!lower.includes(target)) return text;
-
-  const nodes: ReactNode[] = [];
-  let cursor = 0;
-  let idx = lower.indexOf(target, cursor);
-  let part = 0;
-  while (idx !== -1) {
-    if (idx > cursor) nodes.push(text.slice(cursor, idx));
-    nodes.push(
-      <mark
-        key={`${keyPrefix}-m-${part++}`}
-        className="rounded-[2px] bg-amber-400/25 px-0.5 text-amber-200"
-      >
-        {text.slice(idx, idx + target.length)}
-      </mark>,
-    );
-    cursor = idx + target.length;
-    idx = lower.indexOf(target, cursor);
-  }
-  if (cursor < text.length) nodes.push(text.slice(cursor));
-  return nodes;
-}
-
-function renderSystemLine(line: string, needle: string, lineIdx: number): ReactNode {
-  // Match tracing_subscriber ISO timestamp + level + target + message
-  const tracingMatch = line.match(
-    /^(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?)\s+(TRACE|DEBUG|INFO|WARN|ERROR)\s+([^:]+:)(.*)$/,
-  );
-  if (tracingMatch) {
-    const [, ts, level, target, rest] = tracingMatch;
-    const levelClass =
-      level === 'ERROR'
-        ? 'text-rose-400 font-semibold'
-        : level === 'WARN'
-          ? 'text-amber-300 font-semibold'
-          : level === 'INFO'
-            ? 'text-sky-400 font-medium'
-            : 'text-slate-500';
-    return (
-      <>
-        <span className="text-slate-500">{ts}</span> <span className={levelClass}>{level}</span>{' '}
-        <span className="text-emerald-400/85">
-          {highlightSearch(target, needle, `${lineIdx}-t`)}
-        </span>
-        <span className="text-slate-200">{highlightSearch(rest, needle, `${lineIdx}-m`)}</span>
-      </>
-    );
-  }
-
-  // Match bracketed `[2026-12-25 00:00:00] [INFO] ...`
-  const bracketMatch = line.match(/^(\[[^\]]+\])\s*(\[(?:INFO|WARN|ERROR|DEBUG)\])(.*)$/i);
-  if (bracketMatch) {
-    const [, ts, lvl, rest] = bracketMatch;
-    const upper = lvl.toUpperCase();
-    const levelClass = upper.includes('ERROR')
-      ? 'text-rose-400 font-semibold'
-      : upper.includes('WARN')
-        ? 'text-amber-300 font-semibold'
-        : upper.includes('INFO')
-          ? 'text-sky-400 font-medium'
-          : 'text-slate-500';
-    return (
-      <>
-        <span className="text-slate-500">{ts}</span> <span className={levelClass}>{lvl}</span>
-        <span className="text-slate-200">{highlightSearch(rest, needle, `${lineIdx}-b`)}</span>
-      </>
-    );
-  }
-
-  return <span className="text-slate-200">{highlightSearch(line, needle, `${lineIdx}-p`)}</span>;
-}
-
-function renderNginxLine(line: string, needle: string, lineIdx: number): ReactNode {
-  // Nginx error log: `2026/12/15 06:43:34 [error] 37#37: *64863 ...`
-  const errMatch = line.match(
-    /^(\d{4}\/\d{2}\/\d{2}\s+\d{2}:\d{2}:\d{2})\s+(\[(?:emerg|alert|crit|error|warn|notice|info|debug)\])(.*)$/i,
-  );
-  if (errMatch) {
-    const [, ts, lvl, rest] = errMatch;
-    const lower = lvl.toLowerCase();
-    const levelClass =
-      lower.includes('error') ||
-      lower.includes('crit') ||
-      lower.includes('emerg') ||
-      lower.includes('alert')
-        ? 'text-rose-400 font-semibold'
-        : lower.includes('warn')
-          ? 'text-amber-300 font-semibold'
-          : 'text-sky-400';
-    return (
-      <>
-        <span className="text-slate-500">{ts}</span> <span className={levelClass}>{lvl}</span>
-        <span className="text-slate-200">{highlightSearch(rest, needle, `${lineIdx}-e`)}</span>
-      </>
-    );
-  }
-
-  // Nginx combined access log: `1.2.3.4 - - [date] "GET /path HTTP/2.0" 200 1234 "ref" "ua"`
-  const accMatch = line.match(
-    /^(\S+)(\s+\S+\s+\S+\s+)(\[[^\]]+\])(\s+")([A-Z]+)(\s+[^"]*?)(")\s+(\d{3})(\s+\d+)(.*)$/,
-  );
-  if (accMatch) {
-    const [, ip, mid, ts, q1, method, uri, q2, status, bytes, rest] = accMatch;
-    const code = Number(status);
-    const statusClass =
-      code >= 500
-        ? 'text-rose-400 font-semibold'
-        : code >= 400
-          ? 'text-amber-300 font-semibold'
-          : code >= 300
-            ? 'text-sky-400 font-medium'
-            : 'text-emerald-400 font-medium';
-    return (
-      <>
-        <span className="text-cyan-400">{highlightSearch(ip, needle, `${lineIdx}-ip`)}</span>
-        <span className="text-slate-500">{mid}</span>
-        <span className="text-slate-400">{ts}</span>
-        <span className="text-slate-500">{q1}</span>
-        <span className="text-sky-300 font-medium">{method}</span>
-        <span className="text-amber-100/90">{highlightSearch(uri, needle, `${lineIdx}-uri`)}</span>
-        <span className="text-slate-500">{q2}</span> <span className={statusClass}>{status}</span>
-        <span className="text-slate-400">{bytes}</span>
-        <span className="text-slate-400/90">{highlightSearch(rest, needle, `${lineIdx}-r`)}</span>
-      </>
-    );
-  }
-
-  return <span className="text-slate-200">{highlightSearch(line, needle, `${lineIdx}-n`)}</span>;
 }
 
 export function LogTerminalViewer({
@@ -163,75 +52,207 @@ export function LogTerminalViewer({
   filename,
   size,
   follow = false,
+  onFollowChange,
+  heightClass,
+  fill,
   search = '',
   loading = false,
   emptyText,
   onClear,
+  pagePosition,
+  externalFind,
+  downloadFile,
+  showExcerptDownload = true,
+  copyContent,
   clearing = false,
 }: LogTerminalViewerProps) {
   const { t } = useI18n();
-  const [wrap, setWrap] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [wrap, setWrap] = useState(() => localStorage.getItem('armilore.logs.wrap') === '1');
+  const [fontSize, setFontSize] = useState(() => {
+    const saved = Number(localStorage.getItem('armilore.logs.fontSize'));
+    return fontSizes.includes(saved) ? saved : 13;
+  });
+  const [finding, setFinding] = useState(false);
+  const [term, setTerm] = useState('');
+  const [position, setPosition] = useState(0);
+  const keyword = useDeferredValue(finding && !follow ? term.trim().toLowerCase() : '');
+  const matches = useMemo(
+    () =>
+      keyword ? lines.flatMap((line, i) => (line.toLowerCase().includes(keyword) ? [i] : [])) : [],
+    [lines, keyword],
+  );
+  const current = matches.length ? position % matches.length : 0;
+  const highlight = externalFind?.highlight;
+  const focused = highlight ? 0 : matches[current];
+  const findActive = externalFind?.active ?? finding;
+  const findRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const lastTop = useRef(0);
+  const [pausedByScroll, setPausedByScroll] = useState(false);
 
   const joined = useMemo(() => lines.join('\n'), [lines]);
-
-  useEffect(() => {
-    if (!follow || !scrollRef.current) return;
-    scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [lines, follow]);
-
-  async function handleCopy() {
-    if (!joined) return;
-    try {
-      await navigator.clipboard.writeText(joined);
-      setCopied(true);
-      toast.success(t('common.copied'));
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      toast.error(t('common.copyFailed'));
-    }
+  // Resume can come from the switch outside the viewer or the bottom button.
+  if (follow && (pausedByScroll || finding)) {
+    setPausedByScroll(false);
+    setFinding(false);
+    setTerm('');
+    setPosition(0);
   }
 
-  function handleDownload() {
-    if (!joined) return;
-    const blob = new Blob([joined], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename || 'armilore.log';
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  useEffect(() => {
+    if (!follow || !scrollRef.current || finding) return;
+    scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    lastTop.current = scrollRef.current.scrollTop;
+  }, [lines, follow, wrap, heightClass, fontSize, finding]);
+  useEffect(() => {
+    if (!pagePosition || !scrollRef.current || pausedByScroll || finding || follow) return;
+    const el = scrollRef.current;
+    el.scrollTop = pagePosition === 'bottom' ? el.scrollHeight : 0;
+    lastTop.current = el.scrollTop;
+  }, [lines, pagePosition, pausedByScroll, finding, follow]);
+  useEffect(() => {
+    if (!findActive || follow || focused == null || !scrollRef.current) return;
+    const row = scrollRef.current.querySelector('[aria-current="true"]');
+    (row?.querySelector('mark') ?? row)?.scrollIntoView({ block: 'center', inline: 'nearest' });
+  }, [focused, keyword, wrap, fontSize, heightClass, findActive, follow, highlight]);
+  function openFind() {
+    if (externalFind) return externalFind.open();
+    pauseScroll();
+    if (finding) findRef.current?.select();
+    else setFinding(true);
+  }
+  function closeFind() {
+    externalFind?.close();
+    setFinding(false);
+    setTerm('');
+    setPosition(0);
+    scrollRef.current?.focus({ preventScroll: true });
+  }
+
+  function pauseScroll() {
+    if (follow && onFollowChange) {
+      setPausedByScroll(true);
+      onFollowChange(false);
+    }
+  }
+  function jump(end: boolean) {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (findActive) closeFind();
+    if (!end) pauseScroll();
+    else if (pausedByScroll) {
+      setPausedByScroll(false);
+      onFollowChange?.(true);
+    }
+    el.scrollTop = end ? el.scrollHeight : 0;
+    lastTop.current = el.scrollTop;
   }
 
   return (
-    <div className="overflow-hidden rounded-[12px] border border-border bg-[#0d0f14] text-slate-200 shadow-xs">
+    <div
+      data-log-viewer=""
+      data-log-find={findActive || undefined}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === 'Escape' && findActive) {
+          event.preventDefault();
+          event.stopPropagation();
+          closeFind();
+        }
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+          event.preventDefault();
+          openFind();
+        }
+      }}
+      className={cn(
+        'overflow-hidden rounded-[12px] border border-border bg-[#0d0f14] text-slate-200 shadow-xs',
+        fill && 'flex min-h-52 flex-auto flex-col max-sm:shrink-0',
+      )}
+    >
       {/* Terminal Status Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#13161e] px-3.5 py-2 text-xs">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#13161e] px-3.5 py-2 text-xs">
+        <div className="flex min-w-0 max-w-full items-center gap-2.5">
           {follow && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-300">
               <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
-              LIVE
+              {t('logs.follow')}
             </span>
           )}
-          <span className="truncate font-mono text-[12px] text-slate-300">{filename}</span>
-          <span className="text-white/20">·</span>
-          <span className="shrink-0 font-mono text-[11.5px] text-slate-400 tabular-nums">
+          <span className="min-w-0 truncate font-mono text-xs text-slate-300" title={filename}>
+            {filename}
+          </span>
+          <span className="h-3 w-px bg-slate-500" aria-hidden />
+          <span className="shrink-0 font-mono text-xs text-slate-400 tabular-nums">
             {lines.length} {t('logs.linesUnit')}
           </span>
-          <span className="text-white/20">·</span>
-          <span className="shrink-0 font-mono text-[11.5px] text-slate-400 tabular-nums">
+          <span className="h-3 w-px bg-slate-500 max-sm:hidden" aria-hidden />
+          <span className="shrink-0 font-mono text-xs text-slate-400 tabular-nums max-sm:hidden">
             {formatBytes(size)}
           </span>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            onClick={() => setWrap((v) => !v)}
+            aria-pressed={findActive}
+            onClick={() => (findActive ? closeFind() : openFind())}
+            className="h-7 px-2 text-xs text-slate-300 hover:bg-white/10 hover:text-white aria-pressed:bg-white/10"
+          >
+            <MagnifyingGlass />
+            {t('logs.find')}
+          </Button>
+          <select
+            aria-label={t('logs.fontSize')}
+            title={t('logs.fontSize')}
+            className="h-7 rounded-md bg-[#13161e] px-1 text-xs text-slate-200 hover:bg-white/10 focus-visible:outline-2"
+            value={fontSize}
+            onChange={(event) => {
+              setFontSize(Number(event.target.value));
+              localStorage.setItem('armilore.logs.fontSize', event.target.value);
+            }}
+          >
+            {fontSizes.map((size) => (
+              <option key={size} value={size} className="bg-[#13161e] text-slate-100">
+                {size} px
+              </option>
+            ))}
+          </select>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => jump(false)}
+            disabled={!lines.length}
+            className="h-7 px-2 text-xs text-slate-300 hover:bg-white/10 hover:text-white"
+          >
+            <ArrowUp />
+            {t('logs.top')}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => jump(true)}
+            disabled={!lines.length && !pausedByScroll}
+            className={cn(
+              'h-7 px-2 text-xs text-slate-300 hover:bg-white/10 hover:text-white',
+              pausedByScroll && !follow && 'bg-sky-500/20 text-sky-200',
+            )}
+          >
+            <ArrowDown />
+            {t(pausedByScroll && !follow ? 'logs.resume' : 'logs.bottom')}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-pressed={wrap}
+            onClick={() => {
+              setWrap(!wrap);
+              localStorage.setItem('armilore.logs.wrap', wrap ? '0' : '1');
+            }}
             className={cn(
               'h-7 px-2 text-xs text-slate-300 hover:bg-white/10 hover:text-white',
               wrap && 'bg-white/10 text-white',
@@ -240,32 +261,28 @@ export function LogTerminalViewer({
             <TextAlignLeft weight="regular" className="size-3.5" />
             {t('logs.wrap')}
           </Button>
-          <Button
+          <CopyButton
             type="button"
             variant="ghost"
             size="sm"
-            disabled={lines.length === 0}
-            onClick={handleCopy}
+            showLabel
+            text={copyContent ?? joined}
+            disabled={!(copyContent ?? joined)}
             className="h-7 px-2 text-xs text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-35"
-          >
-            {copied ? (
-              <Check weight="bold" className="size-3.5 text-emerald-400" />
-            ) : (
-              <Copy className="size-3.5" />
-            )}
-            {t('common.copy')}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={lines.length === 0}
-            onClick={handleDownload}
-            className="h-7 px-2 text-xs text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-35"
-          >
-            <DownloadSimple weight="regular" className="size-3.5" />
-            {t('logs.download')}
-          </Button>
+          />
+          {(downloadFile || showExcerptDownload) && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={!downloadFile && lines.length === 0}
+              onClick={downloadFile ?? (() => downloadLog(joined, filename))}
+              className="h-7 px-2 text-xs text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-35"
+            >
+              <DownloadSimple weight="regular" className="size-3.5" />
+              {t(downloadFile ? 'fs.downloadFull' : 'logs.download')}
+            </Button>
+          )}
           {onClear && (
             <Button
               type="button"
@@ -282,10 +299,55 @@ export function LogTerminalViewer({
         </div>
       </div>
 
+      {externalFind?.bar}
+      {finding && (
+        <LogFindBar
+          inputRef={findRef}
+          value={term}
+          onChange={(value) => {
+            setPosition(0);
+            setTerm(value);
+          }}
+          status={`${matches.length ? current + 1 : 0} / ${matches.length}`}
+          disabled={!matches.length}
+          navigate={(offset) => {
+            if (matches.length) setPosition((current + offset + matches.length) % matches.length);
+          }}
+          close={closeFind}
+        />
+      )}
       {/* Log Canvas */}
       <div
         ref={scrollRef}
-        className="h-[540px] overflow-auto px-3 py-3 font-mono text-[12.5px] leading-[1.65] tabular-nums"
+        style={{ fontSize }}
+        tabIndex={0}
+        aria-label={filename}
+        onPointerMove={(event) => {
+          if (event.buttons === 1 && !window.getSelection()?.isCollapsed) pauseScroll();
+        }}
+        onPointerUp={(event) => {
+          const selection = window.getSelection();
+          if (
+            selection &&
+            !selection.isCollapsed &&
+            event.currentTarget.contains(selection.anchorNode)
+          )
+            pauseScroll();
+        }}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          if (
+            el.scrollTop < lastTop.current &&
+            el.scrollHeight - el.clientHeight - el.scrollTop > 12
+          )
+            pauseScroll();
+          lastTop.current = el.scrollTop;
+        }}
+        className={cn(
+          'h-[clamp(16rem,55dvh,36rem)] overflow-auto overscroll-contain px-3 py-3 font-mono text-xs leading-[1.65] tabular-nums',
+          fill && 'min-h-0',
+          heightClass,
+        )}
       >
         {loading && lines.length === 0 ? (
           <div className="flex h-full items-center justify-center text-xs text-slate-400">
@@ -296,22 +358,32 @@ export function LogTerminalViewer({
             {emptyText}
           </div>
         ) : (
-          <div className="min-w-max">
+          <div className={wrap ? 'w-full' : 'min-w-max'}>
             {lines.map((line, i) => (
               <div
                 key={i}
+                aria-current={i === focused ? true : undefined}
                 className={cn(
+                  i === focused && 'bg-amber-300/15 ring-1 ring-amber-300/60',
                   'flex gap-3 rounded-[3px] px-1.5 hover:bg-white/[0.04]',
                   wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre',
                 )}
               >
-                <span className="w-10 shrink-0 text-right text-[11px] text-slate-600 select-none">
+                <span className="w-[4ch] shrink-0 text-right text-slate-400 select-none">
                   {i + 1}
                 </span>
                 <span className="min-w-0 flex-1">
-                  {mode === 'nginx'
-                    ? renderNginxLine(line, search.trim(), i)
-                    : renderSystemLine(line, search.trim(), i)}
+                  {highlight && i === 0 ? (
+                    <>
+                      {line.slice(0, highlight.from)}
+                      <mark className="rounded-sm bg-amber-300 text-amber-950">
+                        {line.slice(highlight.from, highlight.to)}
+                      </mark>
+                      {line.slice(highlight.to)}
+                    </>
+                  ) : (
+                    <LogLine text={line} index={i} mode={mode} needle={keyword || search.trim()} />
+                  )}
                 </span>
               </div>
             ))}

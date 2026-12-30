@@ -2,6 +2,7 @@ export default {
   'status.running': 'Đang chạy',
   'status.pending': 'Đang chờ',
   'status.queued': 'Trong hàng đợi',
+  'status.partial': 'Một phần',
   'status.success': 'Thành công',
   'status.failed': 'Không đạt',
   'status.timeout': 'Hết thời gian',

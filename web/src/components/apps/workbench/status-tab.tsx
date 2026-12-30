@@ -15,21 +15,14 @@ import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/hooks/use-i18n';
 import { apiUrl } from '@/lib/api';
-import {
-  installationLabel,
-  pickLocalized,
-  resolveMountPath,
-  type AppAction,
-  type HostLimits,
-  type InstalledAppInstance,
-  type NativeAppProfile,
-} from '@/lib/app-catalog';
+import { installationLabel, isLocalSql, resolveMountPath } from '@/lib/apps/instances';
+import { pickLocalized } from '@/lib/apps/fields';
+import { type AppAction, type HostLimits, type InstalledAppInstance } from '@/lib/apps/types';
 import { formatTimestamp } from '@/lib/format';
 import { InstanceUsage } from './instance-usage';
 
 interface WorkbenchStatusTabProps {
   instance: InstalledAppInstance;
-  profile: NativeAppProfile | null;
   hostLimits: HostLimits | null;
   serviceActions: AppAction[];
   runningActionId: string | null;
@@ -49,7 +42,6 @@ function serviceIcon(id: string) {
 
 export function WorkbenchStatusTab({
   instance,
-  profile,
   hostLimits,
   serviceActions,
   runningActionId,
@@ -62,10 +54,6 @@ export function WorkbenchStatusTab({
   const { locale, t } = useI18n();
   const navigate = useNavigate();
   const appId = instance.package;
-  const isDatabaseApp =
-    !instance.adopted &&
-    (instance.capabilities?.includes('database.sql') ??
-      ['mysql', 'mariadb', 'percona', 'postgresql'].includes(appId));
 
   return (
     <>
@@ -124,39 +112,13 @@ export function WorkbenchStatusTab({
         </div>
       )}
 
-      {/* Live Load Status Cards */}
       {isAdmin &&
-      instance.deployment !== 'container' &&
-      instance.install_id > 0 &&
-      (profile?.supported || instance.adopted || serviceActions.length > 0) ? (
-        <InstanceUsage key={instance.install_id} instance={instance} />
-      ) : (
-        profile &&
-        profile.load.length > 0 && (
-          <div className="space-y-2">
-            <div className="text-sm font-medium text-muted-foreground">
-              {t('apps.native.loadStatus')}
-            </div>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              {profile.load.map((m) => (
-                <div
-                  key={m.name}
-                  className="rounded-[8px] border border-border bg-card px-3.5 py-2.5"
-                >
-                  <div className="truncate text-sm text-muted-foreground">
-                    {m.name === 'Processes' ? t('apps.native.processCount') : m.name}
-                  </div>
-                  <div className="mt-1 font-mono text-sm font-semibold text-foreground tabular-nums">
-                    {m.value}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )
-      )}
+        instance.deployment === 'standalone' &&
+        (instance.deep_manage || serviceActions.length > 0) && (
+          <InstanceUsage key={instance.install_id} instance={instance} />
+        )}
 
-      {isDatabaseApp && isAdmin && (
+      {isLocalSql(instance) && isAdmin && (
         <Button
           variant="outline"
           onClick={() => {

@@ -1,19 +1,18 @@
 import {
-  AppWindow,
   ArrowsClockwise,
   Check,
   List,
   MagnifyingGlass,
   MoonStars,
-  SidebarSimple,
   SignOut,
   Sun,
 } from '@phosphor-icons/react';
 import { useLocation, useNavigate } from 'react-router';
 
 import armiloreLogo from '@/assets/armilore.svg';
-import { TaskWindow } from '@/components/layout/task-window';
-import { LanguageMenu } from '@/components/language-menu';
+import { UploadIndicator } from '@/components/files/upload-status';
+import { TaskWindow } from '@/components/tasks/task-window';
+import { LanguageMenu } from '@/components/layout/language-menu';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -25,22 +24,18 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { getVisibleNavGroups, isNavPathActive, type NavItem } from '@/config/navigation';
-import type { LayoutMode } from '@/contexts/theme-context';
+import { LAYOUTS } from '@/config/appearance';
+import { useTheme } from '@/hooks/use-theme';
 import { useTargetPath, type AgentTarget } from '@/lib/agent-target';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
-import { useTheme } from '@/hooks/use-theme';
-import type { MessageKey } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
 
-const LAYOUT_OPTIONS: { id: LayoutMode; labelKey: MessageKey; icon: typeof SidebarSimple }[] = [
-  { id: 'inset', labelKey: 'set.layoutInset', icon: SidebarSimple },
-  { id: 'top', labelKey: 'set.layoutTop', icon: AppWindow },
-];
+import { cn } from '@/lib/utils';
 
 interface AppHeaderProps {
   targetSelector?: React.ReactNode;
   nodes: AgentTarget[];
+  selected?: AgentTarget;
   currentNav: NavItem;
   mobile: boolean;
   topNavMode?: boolean;
@@ -52,6 +47,7 @@ interface AppHeaderProps {
 export function AppHeader({
   targetSelector,
   nodes,
+  selected,
   currentNav,
   mobile,
   topNavMode = false,
@@ -72,7 +68,7 @@ export function AppHeader({
     navGroups.find((g) => g.items.some((item) => isNavPathActive(item.path, location.pathname))) ??
     navGroups[0];
 
-  const ActiveLayoutIcon = LAYOUT_OPTIONS.find((opt) => opt.id === layout)?.icon ?? SidebarSimple;
+  const ActiveLayoutIcon = LAYOUTS.find((opt) => opt.id === layout)?.icon ?? LAYOUTS[0].icon;
 
   const rightTools = (
     <div className="flex shrink-0 items-center gap-1">
@@ -99,7 +95,8 @@ export function AppHeader({
         </button>
       )}
 
-      {isAdmin && <TaskWindow nodes={nodes} />}
+      {isAdmin && <UploadIndicator />}
+      {isAdmin && <TaskWindow nodes={nodes} selected={selected} />}
       <Button
         variant="ghost"
         size="icon"
@@ -110,7 +107,6 @@ export function AppHeader({
         <ArrowsClockwise weight="regular" className="size-[18px]" />
       </Button>
 
-      {/* Live Layout Switcher (Inset Canvas / Top Horizon) */}
       {!mobile && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -128,7 +124,7 @@ export function AppHeader({
               {t('set.layout')}
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            {LAYOUT_OPTIONS.map((opt) => {
+            {LAYOUTS.map((opt) => {
               const Icon = opt.icon;
               return (
                 <DropdownMenuItem
@@ -187,7 +183,6 @@ export function AppHeader({
     </div>
   );
 
-  // Dual-Tier Top Horizon Navigation (full-width desktop mode)
   if (topNavMode && !mobile) {
     return (
       <div className="shrink-0 bg-background">
@@ -215,7 +210,7 @@ export function AppHeader({
 
             <nav
               className="flex min-w-0 items-center gap-1 overflow-x-auto"
-              aria-label="Primary modules"
+              aria-label={t('nav.modules')}
             >
               {navGroups.map((group) => {
                 const isCurrentGroup = group.labelKey === activeGroup?.labelKey;
@@ -223,12 +218,13 @@ export function AppHeader({
                 return (
                   <button
                     key={group.labelKey}
+                    aria-current={isCurrentGroup ? 'true' : undefined}
                     type="button"
                     onClick={() => {
                       if (!isCurrentGroup) navigate(targetPath(firstTarget));
                     }}
                     className={cn(
-                      'shrink-0 cursor-pointer rounded-[8px] px-3 py-1.5 text-[13.5px] font-medium whitespace-nowrap transition-colors',
+                      'shrink-0 cursor-pointer rounded-[8px] px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
                       isCurrentGroup
                         ? 'bg-primary text-primary-foreground'
                         : 'text-subtle-foreground hover:bg-muted hover:text-foreground',
@@ -247,7 +243,7 @@ export function AppHeader({
         {activeGroup && (
           <nav
             className="flex h-[44px] items-center gap-1 overflow-x-auto border-b border-border bg-shell/60 px-6"
-            aria-label="Section navigation"
+            aria-label={t(activeGroup.labelKey)}
           >
             {activeGroup.items.map((item) => {
               const Icon = item.icon;
@@ -255,10 +251,11 @@ export function AppHeader({
               return (
                 <button
                   key={item.path}
+                  aria-current={active ? 'page' : undefined}
                   type="button"
                   onClick={() => navigate(targetPath(item.path))}
                   className={cn(
-                    'relative inline-flex h-full shrink-0 cursor-pointer items-center gap-2 px-3 text-[13.5px] font-medium transition-colors',
+                    'relative inline-flex h-full shrink-0 cursor-pointer items-center gap-2 px-3 text-sm font-medium transition-colors',
                     active
                       ? 'text-foreground after:absolute after:right-2 after:bottom-0 after:left-2 after:h-[2px] after:rounded-full after:bg-primary'
                       : 'text-subtle-foreground hover:text-foreground',

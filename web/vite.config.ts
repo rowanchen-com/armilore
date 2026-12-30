@@ -33,8 +33,14 @@ export default defineConfig({
         // Long-lived vendor chunks; pages are split per route by the lazy imports in app.tsx.
         codeSplitting: {
           groups: [
-            { name: 'react', test: /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/ },
-            { name: 'ui', test: /[\\/]node_modules[\\/](@radix-ui|radix-ui|@floating-ui|cmdk|sonner)[\\/]/ },
+            {
+              name: 'react',
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/,
+            },
+            {
+              name: 'ui',
+              test: /[\\/]node_modules[\\/](@radix-ui|radix-ui|@floating-ui|cmdk|sonner)[\\/]/,
+            },
             { name: 'echarts', test: /[\\/]node_modules[\\/](echarts|zrender)[\\/]/ },
             { name: 'xterm', test: /[\\/]node_modules[\\/]@xterm[\\/]/ },
           ],
@@ -43,8 +49,10 @@ export default defineConfig({
     },
   },
   server: {
+    host: '127.0.0.1',
     port: 5173,
-    // `armilore serve --dev` listens on 127.0.0.1:18080 with the fixed `armilore` entrance.
+    strictPort: true,
+    // Keep the local proxy aligned with the documented development listener.
     proxy: {
       '/armilore/api': {
         target: 'http://127.0.0.1:18080',

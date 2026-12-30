@@ -1,0 +1,129 @@
+//! A rebuild uses the installed recipe and the active files. Only an explicit
+//! pull may change the image. A missing container can be recreated from disk.
+use super::container::inspect;
+use crate::{catalog::instances::snapshots, state::AppState};
+use anyhow::{Context, Result, ensure};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+
+#[derive(Serialize)]
+pub(crate) struct Plan {
+    pub revision: String,
+    pub container: String,
+    pub tag: String,
+    pub image_id: Option<String>,
+    pub container_id: Option<String>,
+    pub state: String,
+    pub external: bool,
+    pub pinned: bool,
+}
+
+pub(crate) async fn review(state: &AppState, id: i64) -> Result<Plan> {
+    let copy = state.clone();
+    let (instance, container, tag, view) = tokio::task::spawn_blocking(move || {
+        let cfg = snapshots::config(&copy, id)?;
+        let recipe = copy
+            .catalog
+            .installed_package(&cfg.id, &cfg.deployment, id)?;
+        recipe.check_compatibility()?;
+        ensure!(
+            recipe.is_container() && recipe.actions.iter().any(|a| a.id == "rebuild"),
+            "rebuild is not supported by this installation"
+        );
+        let view = snapshots::compose_view(&copy, &cfg)?;
+        let tag = cfg
+            .params
+            .get("tag")
+            .filter(|v| !v.is_empty())
+            .context("missing saved image tag")?
+            .clone();
+        let container = super::container::name(&cfg.instance_name, &cfg.advanced);
+        ensure!(
+            view.image_tag.as_ref() == Some(&tag),
+            "image tag differs from saved settings"
+        );
+        Ok::<_, anyhow::Error>((cfg.instance_name, container, tag, view))
+    })
+    .await??;
+    let live = inspect(&container, &instance).await?;
+    if let Some(current) = &live {
+        ensure!(
+            current
+                .image
+                .rsplit_once(':')
+                .is_some_and(|(_, v)| v == tag),
+            "container image differs from the installation"
+        );
+    }
+    let revision = hex::encode(Sha256::digest(serde_json::to_vec(&(
+        &view.revision,
+        &live,
+    ))?));
+    Ok(Plan {
+        revision,
+        container,
+        tag,
+        pinned: view.pinned,
+        external: view.external.is_some(),
+        state: live
+            .as_ref()
+            .map_or("absent", |l| l.status.as_str())
+            .to_owned(),
+        container_id: live.as_ref().map(|l| l.container_id.clone()),
+        image_id: live.map(|l| l.image_id),
+    })
+}
+
+pub(crate) async fn verify(state: &AppState, id: i64, revision: &str, pull: bool) -> Result<Plan> {
+    let plan = review(state, id).await?;
+    ensure!(
+        plan.revision == revision,
+        "container or configuration changed, review the deployment again"
+    );
+    ensure!(
+        !plan.external,
+        "review external Compose changes in application settings before rebuilding"
+    );
+    ensure!(
+        !pull || !plan.pinned,
+        "use Upgrade to replace a pinned image"
+    );
+    ensure!(
+        matches!(
+            plan.state.as_str(),
+            "running" | "created" | "exited" | "absent"
+        ),
+        "cannot rebuild the container in its current state"
+    );
+    Ok(plan)
+}
+
+/// Return true only if the rebuild replaced an existing image. An ordinary
+/// rebuild must not displace the last known rollback target.
+pub(in crate::catalog) async fn check_result(
+    instance: &str,
+    plan: &Plan,
+    pull: bool,
+) -> Result<bool> {
+    let after = inspect(&plan.container, instance)
+        .await?
+        .context("container missing after rebuild")?;
+    ensure!(
+        plan.container_id.as_ref() != Some(&after.container_id),
+        "container was not recreated"
+    );
+    ensure!(
+        after.status == "running"
+            && after
+                .image
+                .rsplit_once(':')
+                .is_some_and(|(_, tag)| tag == plan.tag),
+        "unexpected service after rebuild"
+    );
+    let changed = plan
+        .image_id
+        .as_ref()
+        .is_some_and(|id| id != &after.image_id);
+    ensure!(pull || !changed, "rebuild replaced the local image");
+    Ok(changed)
+}

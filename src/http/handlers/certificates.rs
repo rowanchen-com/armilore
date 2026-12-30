@@ -12,16 +12,40 @@ use rusqlite::params;
 use serde::Deserialize;
 use serde_json::json;
 
+pub(super) fn routes() -> axum::Router<crate::state::AppState> {
+    use axum::routing::{delete, get, post};
+
+    axum::Router::new()
+        .route(
+            "/certificates",
+            get(list_certificates).post(create_certificate),
+        )
+        .route("/certificates/{id}/coverage", post(coverage))
+        .route("/certificates/{id}", delete(delete_certificate))
+}
+
 pub async fn list_certificates(State(state): State<AppState>, _: AuthUser) -> ApiResult {
+    let now = Timestamp::now().as_second();
     let items = state.db.with_conn(|c| {
+        // Include disabled sites. Their configurations still reference the certificate.
         let mut stmt = c.prepare(
-            "SELECT id, name, source, domains_json, issuer, fingerprint, not_before, not_after, bound_panel, created_at
-             FROM certificates ORDER BY id DESC",
+            "WITH bindings AS (
+                SELECT json_extract(spec_json,'$.certificate_id') AS cert_id,
+                       json_group_array(json_object('name',name,'domain',primary_domain,'enabled',enabled)) AS sites
+                FROM websites GROUP BY cert_id
+             )
+             SELECT c.id,c.name,c.source,c.domains_json,c.issuer,c.fingerprint,c.not_before,c.not_after,
+                    c.bound_panel,c.created_at,coalesce(b.sites,'[]'),
+                    c.id IN (SELECT certificate_id FROM acme_orders WHERE certificate_id>0)
+             FROM certificates c LEFT JOIN bindings b ON b.cert_id=c.id ORDER BY c.id DESC",
         )?;
-        let rows = stmt.query_map([], |r| {
+        let mut rows = stmt.query([])?;
+        let mut items = Vec::new();
+        while let Some(r) = rows.next()? {
             let domains_raw: String = r.get(3)?;
             let domains: Vec<String> = serde_json::from_str(&domains_raw).unwrap_or_default();
-            Ok(json!({
+            let sites: serde_json::Value = serde_json::from_str(&r.get::<_, String>(10)?)?;
+            items.push(json!({
                 "id": r.get::<_, i64>(0)?,
                 "name": r.get::<_, String>(1)?,
                 "source": r.get::<_, String>(2)?,
@@ -31,12 +55,55 @@ pub async fn list_certificates(State(state): State<AppState>, _: AuthUser) -> Ap
                 "not_before": r.get::<_, i64>(6)?,
                 "not_after": r.get::<_, i64>(7)?,
                 "bound_panel": r.get::<_, i64>(8)? != 0,
-                "created_at": r.get::<_, i64>(9)?
-            }))
-        })?;
-        Ok(rows.flatten().collect::<Vec<_>>())
+                "created_at": r.get::<_, i64>(9)?,
+                "sites": sites,
+                "bound_acme": r.get::<_, bool>(11)?,
+                "server_time": now,
+            }));
+        }
+        Ok(items)
     })?;
     ok_json(items)
+}
+
+/// Return only the unmatched names and the fingerprint of the actual leaf.
+/// Publication revalidates the pair under the site lock.
+pub async fn coverage(
+    State(state): State<AppState>,
+    Path((_entrance, id)): Path<(String, i64)>,
+    _: AdminUser,
+    Json(mut names): Json<Vec<String>>,
+) -> ApiResult {
+    if !(1..=6500).contains(&names.len()) {
+        return Err(ApiError::bad_request(
+            "provide names for up to 100 sites with 64 aliases each",
+        ));
+    }
+    for name in &mut names {
+        *name = crate::sites::nginx::normalize_domain(name)
+            .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    }
+    let (cert, key, start, end): (String, String, i64, i64) = state
+        .db
+        .with_conn(|c| {
+            use rusqlite::OptionalExtension;
+            Ok(c.query_row(
+                "SELECT cert_pem,key_pem,not_before,not_after FROM certificates WHERE id=?1",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .optional()?)
+        })?
+        .ok_or_else(|| ApiError::not_found("certificate not found"))?;
+    if !(start..end).contains(&Timestamp::now().as_second()) {
+        return Err(ApiError::bad_request("certificate is not currently valid"));
+    }
+    let (fingerprint, missing) =
+        tokio::task::spawn_blocking(move || crate::tls::site_pair_coverage(&cert, &key, &names))
+            .await
+            .map_err(|e| ApiError::internal(e.to_string()))?
+            .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    ok_value(json!({"fingerprint":fingerprint,"missing":missing}))
 }
 
 #[derive(Deserialize)]
@@ -57,8 +124,7 @@ fn default_cert_source() -> String {
     "self_signed".into()
 }
 
-/// A manual upload is only checked for PEM markers; its expiry is recorded as one year
-/// from now.
+/// Manual imports use the supplied certificate's actual validity period.
 pub async fn create_certificate(
     State(state): State<AppState>,
     AdminUser(user): AdminUser,
@@ -138,7 +204,7 @@ pub async fn create_certificate(
     ok_value(json!({ "id": id }))
 }
 
-/// Refuses a certificate bound to the panel.
+/// Do not orphan a website, the panel or an order that will renew this certificate in place.
 pub async fn delete_certificate(
     State(state): State<AppState>,
     Path((_entrance, id)): Path<(String, i64)>,
@@ -148,8 +214,9 @@ pub async fn delete_certificate(
     let _guard = crate::sites::apply::lock().await;
     let deleted = state.db.with_conn(|c| {
         Ok(c.execute(
-            "DELETE FROM certificates WHERE id=?1 AND bound_panel=0 AND NOT EXISTS
-         (SELECT 1 FROM websites WHERE json_extract(spec_json,'$.certificate_id')=?1)",
+            "DELETE FROM certificates WHERE id=?1 AND bound_panel=0
+             AND NOT EXISTS(SELECT 1 FROM websites WHERE json_extract(spec_json,'$.certificate_id')=?1)
+             AND NOT EXISTS(SELECT 1 FROM acme_orders WHERE certificate_id=?1)",
             [id],
         )?)
     })?;

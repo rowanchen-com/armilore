@@ -1,13 +1,20 @@
 //! Keep the installed package's runner, version templates and shared library independent
 //! of the mutable store checkout. The digest identifies local bytes, not publisher trust.
+mod changes;
+mod recipe;
 use super::{CachedManifest, CatalogService, valid_app_id};
 use anyhow::{Context, Result, ensure};
+pub(crate) use recipe::{RecipePlan, RecipeSelection};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 const MAX_FILES: usize = 4096;
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
+
+fn valid_digest(key: &str) -> bool {
+    key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit())
+}
 
 struct Staging(PathBuf);
 impl Drop for Staging {
@@ -40,7 +47,18 @@ fn collect(base: &Path, relative: &Path, files: &mut Vec<PathBuf>, depth: usize)
     Ok(())
 }
 
-fn digest_tree(base: &Path, id: &str, dest: Option<&Path>) -> Result<String> {
+pub(super) fn digest_tree(base: &Path, id: &str, dest: Option<&Path>) -> Result<String> {
+    visit_tree(base, id, dest, |_, _| {})
+}
+
+// Keep a single byte ordering for archiving, verification and manual previews.
+// Ordinary operations do not build a file index or hash each file separately.
+fn visit_tree(
+    base: &Path,
+    id: &str,
+    dest: Option<&Path>,
+    mut visit: impl FnMut(&str, &[u8]),
+) -> Result<String> {
     let mut files = Vec::new();
     collect(base, Path::new(id), &mut files, 0)?;
     if base.join("shared").try_exists()? {
@@ -70,11 +88,11 @@ fn digest_tree(base: &Path, id: &str, dest: Option<&Path>) -> Result<String> {
         hash.update(name.as_bytes());
         hash.update(meta.len().to_be_bytes());
         hash.update(&data);
+        visit(&name, &data);
         if let Some(dir) = dest {
             let new = dir.join(&file);
             fs::create_dir_all(new.parent().context("missing package directory")?)?;
             fs::write(&new, &data)?;
-            #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
                 let mode = if meta.permissions().mode() & 0o111 != 0 {
@@ -94,59 +112,51 @@ impl CatalogService {
         self.root_dir.join("panel/data/packages")
     }
 
-    /// Only use archived scripts that were captured while the package was installed.
-    pub(crate) fn retained_dir(&self, id: &str) -> Result<Option<PathBuf>> {
-        ensure!(
-            valid_app_id(id) && id != "shared",
-            "invalid package identifier"
-        );
-        let Some(key) = self.db.get_setting(&format!("installed_bundle:{id}"))? else {
-            return Ok(None);
-        };
-        self.verified_dir(id, &key).map(Some)
-    }
-
-    pub(crate) fn instance_dir(&self, id: &str, install_id: i64) -> Result<Option<PathBuf>> {
-        let Some(key) = self
-            .db
-            .get_setting(&format!("instance_bundle:{install_id}"))?
-        else {
-            return self.retained_dir(id);
-        };
-        self.verified_dir(id, &key).map(Some)
+    pub(super) fn management_key(&self, package: &str, install_id: i64) -> Result<String> {
+        self.db.with_conn(|c| {
+            let mut stmt = c.prepare_cached(
+                "SELECT COALESCE(management_digest,bundle_digest)
+                 FROM app_installs WHERE id=?1 AND package=?2",
+            )?;
+            Ok(stmt.query_row(rusqlite::params![install_id, package], |row| row.get(0))?)
+        })
     }
 
     pub(super) fn verified_dir(&self, id: &str, key: &str) -> Result<PathBuf> {
+        self.verify_with(id, key, |_, _| {})
+    }
+
+    fn verify_with(&self, id: &str, key: &str, visit: impl FnMut(&str, &[u8])) -> Result<PathBuf> {
         ensure!(
             valid_app_id(id) && id != "shared",
             "invalid application identifier"
         );
-        ensure!(
-            key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
-            "invalid package digest"
-        );
+        ensure!(valid_digest(key), "invalid package digest");
         let dir = self.bundle_base().join(key);
         ensure!(dir.symlink_metadata()?.is_dir(), "missing package archive");
         ensure!(
-            digest_tree(&dir, id, None)? == key,
+            visit_tree(&dir, id, None, visit)? == key,
             "installed package archive changed: {id}"
         );
         Ok(dir.join(id))
     }
 
-    /// Installed actions keep using the locally verified package until an explicit upgrade.
-    /// For older instances without a retained copy, fall back to a validated live directory.
+    /// Installed actions keep using the locally verified package until an explicit recipe or software update.
     pub(crate) fn management_dir(&self, id: &str, install_id: i64) -> Result<PathBuf> {
-        if let Some(archived) = self.instance_dir(id, install_id)? {
-            return Ok(archived);
-        }
-        let live = self.catalog_dir().join(id);
-        Self::checked_manifest(id, &live)?;
-        Ok(live)
+        let key = self.management_key(id, install_id)?;
+        self.verified_dir(id, &key)
     }
 
     /// Publish by rename. A failed refresh leaves the old archive referenced.
     pub(crate) fn capture_bundle(&self, id: &str) -> Result<(PathBuf, String)> {
+        self.capture_validated_bundle(id, |_, _| Ok(()))
+    }
+
+    fn capture_validated_bundle(
+        &self,
+        id: &str,
+        validate: impl FnOnce(&Path, &str) -> Result<()>,
+    ) -> Result<(PathBuf, String)> {
         ensure!(
             valid_app_id(id) && id != "shared",
             "invalid package identifier"
@@ -159,17 +169,18 @@ impl CatalogService {
         );
         let staging = Staging(base.join(format!(".stage-{}", uuid::Uuid::new_v4())));
         fs::create_dir(&staging.0)?;
-        let key = digest_tree(&self.catalog_dir(), id, Some(&staging.0))?;
+        let key = digest_tree(self.catalog_dir(), id, Some(&staging.0))?;
         let copy = staging.0.join(id);
         Self::checked_manifest(id, &copy)?;
+        validate(&copy, &key)?;
         let target = base.join(&key);
-        if target.try_exists()? {
-            ensure!(
-                target.symlink_metadata()?.is_dir() && digest_tree(&target, id, None)? == key,
-                "package cache integrity failure"
-            );
-        } else {
-            fs::rename(&staging.0, &target)?;
+        // Concurrent installation and sync may publish the same digest.
+        // A failed rename is safe to reuse only after verifying the winner.
+        if let Err(error) = crate::ops::rename_exclusive(&staging.0, &target) {
+            if !target.try_exists()? {
+                return Err(error.into());
+            }
+            self.verified_dir(id, &key)?;
         }
         Ok((target.join(id), key))
     }
@@ -181,132 +192,36 @@ impl CatalogService {
         deployment: &str,
         version: &str,
     ) -> Result<Vec<String>> {
-        let adopted = self.db.with_conn(|c| {
-            use rusqlite::OptionalExtension;
-            Ok(c.query_row(
-                "SELECT service_unit FROM app_installs WHERE id=?1 AND package=?2 AND adopted=1",
-                rusqlite::params![install_id, id],
-                |r| r.get::<_, String>(0),
-            )
-            .optional()?)
-        })?;
-        if let Some(unit) = adopted {
-            ensure!(crate::adopt::valid_unit(&unit), "invalid adopted unit");
-            return Ok(vec![unit]);
-        }
-        let dir = self.management_dir(id, install_id)?;
-        let manifest = Self::checked_manifest(id, &dir)?;
-        let raw = &manifest.raw;
-        let alt = raw.alternatives.iter().find(|a| a.deployment == deployment);
-        let verify = alt.map_or(&raw.lifecycle, |a| &a.lifecycle).verify.as_str();
-        // Install verification does not determine whether the installed app has a service.
-        let mut names = alt
-            .map_or(&raw.workbench, |a| &a.workbench)
-            .as_ref()
-            .map(|wb| wb.service_units.clone())
-            .unwrap_or_default();
-        if version.is_empty() && (id == "php" || names.iter().any(|s| s.contains("${VERSION}"))) {
+        let digest = self.management_key(id, install_id)?;
+        let manifest = self.archived_metadata(id, &digest)?;
+        ensure!(
+            manifest.raw.deployment == deployment,
+            "unknown installation mode"
+        );
+        let Some(wb) = &manifest.raw.workbench else {
             return Ok(Vec::new());
-        }
-        // Older package revisions shared a workbench between deployment modes.
-        if (names.len() > 1 || names.is_empty()) && id == "php" && !version.is_empty() {
-            names = vec![if deployment == "system" {
-                format!("php{version}-fpm")
-            } else {
-                format!("armilore-php{version}-fpm")
-            }];
-        }
-        if (names.len() > 1 || names.is_empty()) && id == "nginx" {
-            names = vec![if deployment == "system" {
-                "nginx".into()
-            } else {
-                "armilore-nginx".into()
-            }];
-        }
-        if names.is_empty() && verify == "running" {
-            names.push(id.into());
-        }
-        Ok(names
+        };
+        wb.service_units
             .iter()
-            .map(|u| u.replace("${VERSION}", version))
-            .collect())
+            .map(|unit| {
+                ensure!(
+                    !version.is_empty() || !unit.contains("${VERSION}"),
+                    "missing service version"
+                );
+                let resolved = unit.replace("${VERSION}", version);
+                ensure!(
+                    crate::host::systemd::valid_unit(&resolved),
+                    "invalid service unit"
+                );
+                Ok(resolved)
+            })
+            .collect()
     }
 
     pub(super) fn checked_manifest(id: &str, dir: &Path) -> Result<CachedManifest> {
-        let manifest = CachedManifest::read(dir, true)?;
+        let manifest = CachedManifest::read(dir)?;
         ensure!(manifest.raw.id == id, "wrong application package");
         Ok(manifest)
-    }
-
-    pub(crate) fn package_dir(&self, id: &str) -> Result<PathBuf> {
-        ensure!(
-            valid_app_id(id) && id != "shared",
-            "invalid package identifier"
-        );
-        let live = self.catalog_dir().join(id);
-        if live.symlink_metadata().is_ok_and(|m| m.is_dir())
-            && live
-                .join("run.sh")
-                .symlink_metadata()
-                .is_ok_and(|m| m.is_file())
-            && live
-                .join("data.yml")
-                .symlink_metadata()
-                .is_ok_and(|m| m.is_file())
-        {
-            return Ok(live);
-        }
-        Ok(self.retained_dir(id)?.unwrap_or(live))
-    }
-
-    /// Backfill pre-archive installs before their first store sync. Do not auto-run scripts.
-    pub(crate) fn retain_existing(&self) -> Result<()> {
-        let rows = self.db.with_conn(|c| {
-            let mut stmt = c.prepare(
-                "SELECT id,package FROM app_installs i WHERE i.adopted=0 AND NOT EXISTS
-              (SELECT 1 FROM settings WHERE key='instance_bundle:'||i.id) ORDER BY package,id",
-            )?;
-            let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
-            Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
-        })?;
-        let mut captured = std::collections::HashMap::<String, String>::new();
-        for (install_id, id) in rows {
-            if !valid_app_id(&id) {
-                continue;
-            }
-            if !captured.contains_key(&id) {
-                let hash =
-                    if let Some(key) = self.db.get_setting(&format!("installed_bundle:{id}"))? {
-                        if let Err(e) = self.verified_dir(&id, &key) {
-                            tracing::warn!("invalid prior bundle for {id}: {e}");
-                            continue;
-                        }
-                        key
-                    } else {
-                        if !self.catalog_dir().join(&id).join("run.sh").is_file() {
-                            continue;
-                        }
-                        match self.capture_bundle(&id) {
-                            Ok((_, key)) => key,
-                            Err(err) => {
-                                tracing::warn!("could not retain {id}: {err:#}");
-                                continue;
-                            }
-                        }
-                    };
-                captured.insert(id.clone(), hash);
-            }
-            let Some(key) = captured.get(&id) else {
-                continue;
-            };
-            self.db.with_conn(|c|{
-                c.execute("INSERT OR IGNORE INTO settings(key,value,updated_at)
-                    SELECT 'instance_bundle:'||id,?3,unixepoch() FROM app_installs WHERE id=?1 AND package=?2",
-                    rusqlite::params![install_id,id,key])?;
-                Ok(())
-            })?;
-        }
-        Ok(())
     }
 }
 
@@ -339,18 +254,18 @@ mod tests {
         let layout = Layout::new(&dir.0);
         layout.ensure_dirs().unwrap();
 
-        let catalog_dir = dir.0.join("store");
+        let catalog_dir = layout.appstore_dir().join("apps");
         let app_dir = catalog_dir.join("demo");
-        fs::create_dir_all(&app_dir).unwrap();
+        crate::catalog::fixture_release(&app_dir, "1.0.0");
         fs::write(
             app_dir.join("data.yml"),
-            "schema_version: 1\nid: demo\nname: Demo\nversion: '1.0.0'\ngroup: system\nkind: native\ndeployment: system\nlifecycle:\n  verify: installed\nactions:\n  - id: install\n    fields: []\n",
+            "schema_version: 1\nid: demo\nname: Demo\nversion: '1.0.0'\ngroup: system\nkind: native\ndeployment: standalone\ncompatibility: { min_panel: '0.0.1', architectures: [amd64, arm64] }\nlifecycle:\n  verify: installed\nactions:\n  - id: install\n    fields: []\n",
         )
         .unwrap();
         fs::write(app_dir.join("run.sh"), "#!/usr/bin/env bash\necho ok\n").unwrap();
 
         let db = Database::open(&layout.db_path()).unwrap();
-        let svc = CatalogService::new(catalog_dir, dir.0.clone(), db);
+        let svc = CatalogService::new(&layout, db);
 
         let (retained, digest) = svc.capture_bundle("demo").unwrap();
         assert_eq!(digest.len(), 64);

@@ -3,7 +3,7 @@ import { IconContext } from '@phosphor-icons/react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 
 import { AppLayout } from '@/components/layout/app-layout';
-import { AdminOnly, GuestOnly, RequireAuth } from '@/components/route-guards';
+import { AdminOnly, GuestOnly, RequireAuth } from '@/components/layout/route-guards';
 import { Toaster } from '@/components/ui/sonner';
 import { getBasePath } from '@/lib/api';
 import { AuthProvider } from '@/providers/auth-provider';
@@ -85,7 +85,7 @@ function AppRoutes() {
 
 export function App() {
   return (
-    <IconContext.Provider value={{ weight: 'duotone' }}>
+    <IconContext.Provider value={{ weight: 'duotone', size: '1em' }}>
       <ThemeProvider>
         <I18nProvider>
           <AuthProvider>

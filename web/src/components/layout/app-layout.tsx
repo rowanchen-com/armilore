@@ -1,45 +1,57 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { ArrowCircleUp, ArrowSquareOut } from '@phosphor-icons/react';
+import { ArrowSquareOut } from '@phosphor-icons/react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 
-import { CommandPalette } from '@/components/command-palette';
+import { CommandPalette } from '@/components/layout/command-palette';
 import { AppHeader } from '@/components/layout/app-header';
 import { AppSidebar } from '@/components/layout/app-sidebar';
 import { VersionDialog } from '@/components/layout/version-dialog';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { getVisibleNavGroups, isNavPathActive, NAV_GROUPS } from '@/config/navigation';
+import { UploadProvider } from '@/providers/upload-provider';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useTheme } from '@/hooks/use-theme';
 import { cn } from '@/lib/utils';
 
-import { api, errorMessage } from '@/lib/api';
-import { agentPath, type AgentTarget } from '@/lib/agent-target';
+import { useNodeDirectory } from '@/hooks/use-node-directory';
+import { agentPath, isAgentTarget, isControllerPath } from '@/lib/agent-target';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
 const AgentWorkspace = lazy(() => import('@/components/nodes/agent-workspace'));
 const COLLAPSED_KEY = 'armilore_sidebar_collapsed';
 
-/**
- * Authenticated shell supporting Armilore Horizon workspace modes:
- * - `inset` (default): macOS Sequoia warm-stone matte outer frame + floating rounded canvas sheet
- * - `top`: Vercel / Stripe dual-tier top navigation with 100% full-width widescreen canvas
- */
 export function AppLayout() {
+  const { session, isAdmin } = useAuth();
+  const account = JSON.stringify([session?.user.id, session?.user.username]);
+  return (
+    <UploadProvider account={account} key={account + String(isAdmin)}>
+      <PanelLayout />
+    </UploadProvider>
+  );
+}
+
+function PanelLayout() {
   const { t } = useI18n();
-  const { branding, session, isAdmin } = useAuth();
+  const { branding, isAdmin } = useAuth();
   const { layout } = useTheme();
   const location = useLocation();
   const mobile = useIsMobile();
   const navigate = useNavigate();
   const params = new URLSearchParams(location.search);
-  const remote = params.has('node') || params.has('binding');
-  const [inventory, setInventory] = useState<{ nodes: AgentTarget[]; error?: string }>();
+  const remote =
+    !isControllerPath(location.pathname) && (params.has('node') || params.has('binding'));
+  const [refreshSeed, setRefreshSeed] = useState(0);
+  const scope = remote
+    ? JSON.stringify([params.get('node'), params.get('binding')])
+    : location.pathname === '/nodes'
+      ? 'directory'
+      : 'local';
+  const directory = useNodeDirectory(isAdmin, scope, refreshSeed);
   const [locked, lock] = useState(false);
-  const nodes = inventory?.nodes ?? [];
+  const nodes = useMemo(() => directory.nodes.filter(isAgentTarget), [directory.nodes]);
   const selected = nodes.find(
     (n) => String(n.id) === params.get('node') && n.binding === params.get('binding'),
   );
@@ -56,7 +68,8 @@ export function AppLayout() {
           return;
         }
         const next = nodes.find((n) => String(n.id) === e.target.value);
-        if (next) navigate(agentPath(location.pathname, next));
+        if (next)
+          navigate(agentPath(isControllerPath(location.pathname) ? '/' : location.pathname, next));
       }}
     >
       <NativeSelectOption value="0">{t('agx.localNode')}</NativeSelectOption>
@@ -76,29 +89,10 @@ export function AppLayout() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === 'true');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [versionOpen, setVersionOpen] = useState(false);
-  const [refreshSeed, setRefreshSeed] = useState(0);
 
   useEffect(() => {
     localStorage.setItem(COLLAPSED_KEY, String(collapsed));
   }, [collapsed]);
-
-  useEffect(() => {
-    if (!isAdmin) return;
-    let active = true;
-    async function load() {
-      try {
-        const data = await api.get<AgentTarget[]>('/nodes', true);
-        if (active) setInventory({ nodes: data.filter((n) => n.agent_ready && n.binding) });
-      } catch (e) {
-        if (active) setInventory({ nodes: [], error: errorMessage(e) });
-      }
-    }
-    void load();
-    return () => {
-      active = false;
-    };
-  }, [isAdmin, location.pathname, refreshSeed, remote]);
 
   const currentNav = useMemo(() => {
     const items = getVisibleNavGroups(isAdmin).flatMap((group) => group.items);
@@ -116,6 +110,7 @@ export function AppLayout() {
       .join(' | ');
   }, [pageTitle, remote, selected?.name, branding.name]);
 
+  const overview = location.pathname === '/' && !remote;
   const isTopMode = layout === 'top' && !mobile;
   const isInsetMode = !isTopMode && !mobile;
 
@@ -127,7 +122,6 @@ export function AppLayout() {
           isTopMode ? 'flex-col bg-background' : 'bg-shell',
         )}
       >
-        {/* Left Sidebar (hidden in desktop Top Horizon mode) */}
         {!mobile && !isTopMode && (
           <aside
             data-collapsed={collapsed}
@@ -140,11 +134,10 @@ export function AppLayout() {
           </aside>
         )}
 
-        {/* Mobile Drawer */}
         {mobile && drawerOpen && (
           <div className="fixed inset-0 z-50 flex">
             <div className="fixed inset-0 bg-black/45" onClick={() => setDrawerOpen(false)} />
-            <div className="relative z-10 h-full w-sidebar max-w-[90vw]">
+            <div className="navigation-drawer relative z-10 h-full w-sidebar max-w-[90vw]">
               <AppSidebar
                 collapsed={false}
                 drawer
@@ -155,7 +148,6 @@ export function AppLayout() {
           </div>
         )}
 
-        {/* Right Workspace Shell (elevated floating sheet in `inset` mode) */}
         <div
           className={cn(
             'flex min-h-0 min-w-0 flex-1 flex-col',
@@ -172,6 +164,7 @@ export function AppLayout() {
             <AppHeader
               currentNav={currentNav}
               nodes={nodes}
+              selected={selected}
               targetSelector={targetSelector}
               mobile={mobile}
               topNavMode={isTopMode}
@@ -181,38 +174,49 @@ export function AppLayout() {
             />
 
             <div className="relative flex min-h-0 flex-1 flex-col">
+              <div
+                key={JSON.stringify([location.key, scope])}
+                aria-hidden
+                className="pointer-events-none absolute inset-x-0 top-0 z-30 h-0.5 origin-left animate-route-progress bg-primary motion-reduce:hidden"
+              />
               <Suspense
                 key={location.pathname}
-                fallback={createPortal(
+                fallback={
                   <div
-                    role="progressbar"
-                    aria-label={t('common.loading')}
-                    className="fixed inset-x-0 top-0 z-[100] h-[3px] overflow-hidden bg-primary/10 pointer-events-none"
+                    role="status"
+                    aria-live="polite"
+                    className="flex min-h-48 items-center justify-center text-sm text-muted-foreground"
                   >
-                    <div className="h-full w-1/3 animate-progress bg-primary motion-reduce:w-full motion-reduce:animate-none" />
-                  </div>,
-                  document.body,
-                )}
+                    {t('common.loading')}
+                  </div>
+                }
               >
-                <main className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-x-hidden overflow-y-scroll p-page">
+                <main
+                  className={cn(
+                    'min-h-0 flex-1 overflow-x-hidden overflow-y-auto',
+                    overview ? 'overview-viewport' : 'p-page [scrollbar-gutter:stable]',
+                  )}
+                >
                   <div
-                    key={`${location.pathname}-${selected?.binding ?? ''}-${refreshSeed}`}
-                    className={cn(
-                      'w-full',
-                      location.pathname === '/' && !remote && 'grid min-h-full grid-cols-1',
-                    )}
+                    key={`${location.key}-${selected?.id ?? ''}-${selected?.binding ?? ''}`}
+                    className={cn('page-view w-full', overview && 'overview-container')}
                   >
                     {!remote ? (
-                      <Outlet />
+                      <Outlet context={directory} />
                     ) : isAdmin && selected ? (
                       <AgentWorkspace node={selected} lock={lock} />
                     ) : (
                       <div className="space-y-3 rounded-lg border p-card" role="status">
                         <p>
-                          {isAdmin && !inventory
+                          {isAdmin && directory.loading
                             ? t('common.loading')
-                            : inventory?.error || t('agx.unavailable')}
+                            : directory.error || t('agx.unavailable')}
                         </p>
+                        {isAdmin && !directory.loading && (
+                          <Button variant="outline" onClick={directory.reload}>
+                            {t('common.refresh')}
+                          </Button>
+                        )}{' '}
                         <Button variant="outline" onClick={local}>
                           {t('agx.returnLocal')}
                         </Button>
@@ -226,16 +230,7 @@ export function AppLayout() {
             <footer className="flex min-h-footer shrink-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap border-t border-border/80 bg-background px-3 py-1.5 text-sm leading-5 text-muted-foreground sm:gap-3 sm:px-6 [&>span[aria-hidden]]:shrink-0">
               <span className="ml-auto hidden min-w-0 truncate sm:block">{branding.name}</span>
               <span aria-hidden className="hidden h-3.5 w-px bg-border sm:block" />
-              <span className="ml-auto tabular-nums sm:ml-0">v{session?.version}</span>
-              <span aria-hidden className="h-3.5 w-px bg-border" />
-              <button
-                type="button"
-                onClick={() => setVersionOpen(true)}
-                className="inline-flex cursor-pointer items-center gap-1 hover:text-primary"
-              >
-                {t('set.checkUpdate')}
-                <ArrowCircleUp className="size-4 shrink-0" />
-              </button>
+              <VersionDialog />
               <span aria-hidden className="h-3.5 w-px bg-border" />
               <a
                 href="https://github.com/rowanchen-com/armilore"
@@ -252,11 +247,6 @@ export function AppLayout() {
       </div>
 
       <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
-      <VersionDialog
-        open={versionOpen}
-        onOpenChange={setVersionOpen}
-        fallbackVersion={session?.version}
-      />
     </TooltipProvider>
   );
 }

@@ -1,13 +1,51 @@
-//! Installed instance home pinning, display ordering, and package preferences.
+//! Installed instance home pinning, display ordering and ignored updates.
 
-use crate::catalog::AppPreference;
 use crate::http::error::{ApiError, ApiResult, ok_value};
-use crate::http::extract::AdminUser;
+use crate::http::extract::{AdminUser, client_ip};
 use crate::state::AppState;
 use axum::Json;
 use axum::extract::{Path, State};
+use axum::http::HeaderMap;
 use serde::Deserialize;
 use serde_json::json;
+
+#[derive(Deserialize)]
+pub(super) struct UpdatePreference {
+    current: String,
+    version: String,
+    ignored: bool,
+}
+
+pub(super) async fn set_update_ignored(
+    State(state): State<AppState>,
+    Path((_entrance, install_id)): Path<(String, i64)>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Json(req): Json<UpdatePreference>,
+) -> ApiResult {
+    super::read_catalog(move || {
+        if !state
+            .catalog
+            .set_update_ignored(install_id, &req.current, &req.version, req.ignored)?
+        {
+            return Err(ApiError::conflict("update selection changed"));
+        }
+        state.db.log_operation(
+            "app",
+            if req.ignored {
+                "ignore_update"
+            } else {
+                "restore_update"
+            },
+            &format!("{install_id}@{}", req.version),
+            &user.username,
+            &client_ip(&headers),
+            "success",
+        );
+        ok_value(json!({"saved":true}))
+    })
+    .await
+}
 
 #[derive(Deserialize)]
 pub struct InstalledHomeRequest {
@@ -49,58 +87,5 @@ pub async fn save_installed_order(
         .map(|i| (i.install_id, i.position))
         .collect();
     state.catalog.save_installed_order(&pairs)?;
-    ok_value(json!({ "saved": true }))
-}
-
-#[derive(Deserialize)]
-pub struct SavePreferenceRequest {
-    package: String,
-    #[serde(default)]
-    home: bool,
-    #[serde(default)]
-    position: i64,
-    #[serde(default)]
-    ignored_update: String,
-}
-
-pub async fn save_preference(
-    State(state): State<AppState>,
-    _: AdminUser,
-    Json(req): Json<SavePreferenceRequest>,
-) -> ApiResult {
-    if req.package.trim().is_empty() {
-        return Err(ApiError::bad_request("package id required"));
-    }
-    state.catalog.save_preference(&AppPreference {
-        package: req.package.trim().to_string(),
-        home: req.home,
-        position: req.position,
-        ignored_update: req.ignored_update,
-    })?;
-    ok_value(json!({ "saved": true }))
-}
-
-#[derive(Deserialize)]
-pub struct OrderItem {
-    package: String,
-    position: i64,
-}
-
-#[derive(Deserialize)]
-pub struct SaveOrderRequest {
-    items: Vec<OrderItem>,
-}
-
-pub async fn save_order(
-    State(state): State<AppState>,
-    _: AdminUser,
-    Json(req): Json<SaveOrderRequest>,
-) -> ApiResult {
-    let pairs: Vec<(String, i64)> = req
-        .items
-        .into_iter()
-        .map(|i| (i.package, i.position))
-        .collect();
-    state.catalog.save_order(&pairs)?;
     ok_value(json!({ "saved": true }))
 }

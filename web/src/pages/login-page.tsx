@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type SubmitEvent } from 'react';
+import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react';
 import {
   Eye,
   EyeSlash as EyeOff,
@@ -11,10 +11,11 @@ import {
 import { useLocation, useNavigate } from 'react-router';
 
 import armiloreLogo from '@/assets/armilore.svg';
-import { LanguageMenu } from '@/components/language-menu';
+import { LanguageMenu } from '@/components/layout/language-menu';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { VerificationCodeInput } from '@/components/common/verification-code-input';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
@@ -22,7 +23,8 @@ import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiRequestError } from '@/lib/api';
-import { returnPath } from '@/lib/login-redirect';
+import type { MessageKey } from '@/lib/i18n';
+import { returnPath } from '@/lib/auth/redirect';
 
 export function LoginPage() {
   const { t } = useI18n();
@@ -43,7 +45,18 @@ export function LoginPage() {
   const [mfaRequired, setMfaRequired] = useState(false);
   const [mfaCode, setMfaCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<MessageKey>();
+  const codeInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (mfaRequired) codeInput.current?.focus();
+  }, [mfaRequired]);
+
+  function resetVerification() {
+    setMfaRequired(false);
+    setMfaCode('');
+    setError(undefined);
+  }
+
   const [version, setVersion] = useState('');
 
   useEffect(() => {
@@ -55,7 +68,17 @@ export function LoginPage() {
 
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    setError('');
+    if (submitting) return;
+    if (!username.trim() || !password) {
+      setError('login.error');
+      return;
+    }
+    if (mfaRequired && !/^\d{6}$/.test(mfaCode)) {
+      setError('login.invalidCode');
+      codeInput.current?.focus();
+      return;
+    }
+    setError(undefined);
     setSubmitting(true);
     try {
       const res = await api.post<{ mfa_required?: boolean }>('/auth/login', {
@@ -65,18 +88,24 @@ export function LoginPage() {
       });
       if (res?.mfa_required) {
         setMfaRequired(true);
-        setSubmitting(false);
+        setShowPwd(false);
         return;
       }
-      await refreshSession();
+      if (!(await refreshSession())) {
+        setError('login.sessionFailed');
+        return;
+      }
       // RequireAuth recorded the page the user was on when the session ended.
       navigate(returnPath(location.state), { replace: true });
     } catch (err) {
-      if (err instanceof ApiRequestError) {
-        setError(err.message || t('login.error'));
-      } else {
-        setError(t('login.error'));
-      }
+      const status = err instanceof ApiRequestError ? err.status : 0;
+      if (status === 429) setError('login.tooMany');
+      else if (status === 403) setError('login.denied');
+      else if (status === 401 && mfaRequired) {
+        setError('login.invalidCode');
+        codeInput.current?.select();
+      } else if (status === 401 || status === 400) setError('login.error');
+      else setError(status ? 'login.unavailable' : 'common.networkError');
     } finally {
       setSubmitting(false);
     }
@@ -106,7 +135,7 @@ export function LoginPage() {
             <div className="mb-3.5 flex size-13 items-center justify-center rounded-[14px] border border-border bg-muted/60 shadow-2xs">
               <img src={branding.logo || armiloreLogo} alt={branding.name} className="size-8" />
             </div>
-            <h1 className="break-all text-[22px] font-semibold tracking-[-0.02em] text-foreground">
+            <h1 className="break-all text-kpi font-semibold tracking-[-0.02em] text-foreground">
               {branding.name}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">{t('brand.subtitle')}</p>
@@ -120,7 +149,11 @@ export function LoginPage() {
                 <Input
                   id={usernameId}
                   value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  readOnly={submitting}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    resetVerification();
+                  }}
                   placeholder={t('login.usernamePlaceholder')}
                   autoComplete="username"
                   required
@@ -137,7 +170,11 @@ export function LoginPage() {
                   id={passwordId}
                   type={showPwd ? 'text' : 'password'}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  readOnly={submitting}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    resetVerification();
+                  }}
                   placeholder={t('login.passwordPlaceholder')}
                   autoComplete="current-password"
                   required
@@ -159,13 +196,17 @@ export function LoginPage() {
                 <Label htmlFor={mfaCodeId}>{t('login.mfaCode')}</Label>
                 <div className="relative">
                   <KeyRound className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
+                  <VerificationCodeInput
                     id={mfaCodeId}
                     value={mfaCode}
-                    onChange={(e) => setMfaCode(e.target.value)}
+                    ref={codeInput}
+                    readOnly={submitting}
+                    aria-invalid={error === 'login.invalidCode'}
+                    onValueChange={(code) => {
+                      setMfaCode(code);
+                      setError(undefined);
+                    }}
                     placeholder={t('login.mfaPlaceholder')}
-                    inputMode="numeric"
-                    maxLength={6}
                     required
                     className="pl-9 font-mono tabular-nums"
                   />
@@ -175,7 +216,7 @@ export function LoginPage() {
 
             {error && (
               <Alert variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
+                <AlertDescription>{t(error)}</AlertDescription>
               </Alert>
             )}
 
@@ -183,7 +224,7 @@ export function LoginPage() {
               type="submit"
               disabled={submitting}
               aria-busy={submitting || undefined}
-              className="h-[42px] w-full text-[15px]"
+              className="h-[42px] w-full text-sm"
             >
               {submitting && <Spinner />}
               {submitting ? t('login.signingIn') : t('login.submit')}

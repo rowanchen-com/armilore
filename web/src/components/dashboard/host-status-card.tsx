@@ -1,4 +1,4 @@
-import { CaretRight as ChevronRight } from '@phosphor-icons/react';
+import { BellRinging, CaretRight as ChevronRight } from '@phosphor-icons/react';
 import { useNavigate } from 'react-router';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,70 +10,51 @@ import {
   CPU_COLOR_LIGHT,
   MEMORY_COLOR_DARK,
   MEMORY_COLOR_LIGHT,
-  type OverviewSnapshot,
-} from './types';
+  type ChartTab,
+} from '@/lib/monitor/metrics';
+import type { OverviewSnapshot } from './types';
 
-function StatusRing({
+function ResourceMeter({
   label,
   percent,
   subtext,
   color,
   details,
   ranking,
+  onSelect,
 }: {
   label: string;
-  percent: number;
+  percent?: number;
+  onSelect: () => void;
   subtext: string;
   color: string;
   ranking?: { label: string; rows: { pid: number; name: string; value: string }[] };
   details?: [string, string][];
 }) {
-  const clamped = Math.max(0, Math.min(100, percent));
-  const r = 42;
-  const c = 2 * Math.PI * r;
-  const offset = c * (1 - clamped / 100);
-
-  const ring = (
-    <div
-      tabIndex={0}
-      className="flex flex-col items-center gap-2 rounded-md p-1.5 transition-colors hover:bg-muted/70"
-    >
-      <div className="text-center text-xs font-medium text-subtle-foreground">{label}</div>
-      <div className="relative size-[clamp(var(--gauge-size),11dvh,11rem)]">
-        <svg viewBox="0 0 100 100" className="size-full -rotate-90">
-          <circle cx="50" cy="50" r={r} fill="none" strokeWidth="6.5" className="stroke-border" />
-          <circle
-            cx="50"
-            cy="50"
-            r={r}
-            fill="none"
-            stroke={color}
-            strokeWidth="6.5"
-            strokeLinecap="round"
-            strokeDasharray={c}
-            strokeDashoffset={offset}
-            style={{ transition: 'stroke-dashoffset 400ms ease' }}
-          />
-        </svg>
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span className="font-mono text-sm font-semibold text-foreground tabular-nums">
-            {formatPercent(clamped)}
-          </span>
-        </div>
-      </div>
-      <div className="text-center font-mono text-xs leading-snug text-muted-foreground tabular-nums">
-        {subtext}
-      </div>
-    </div>
+  const clamped = Math.max(0, Math.min(100, percent ?? 0));
+  const meter = (
+    <button type="button" className="resource-meter" onClick={onSelect}>
+      <span className="flex w-full min-w-0 items-baseline gap-2">
+        <span className="truncate text-sm font-medium" title={label}>
+          {label}
+        </span>
+        <span className="ml-auto truncate text-xs text-muted-foreground">{subtext}</span>
+        <strong className="w-[4.75em] shrink-0 text-right font-semibold">
+          {percent === undefined ? '—' : formatPercent(percent, 1)}
+        </strong>
+      </span>
+      <span aria-hidden className="meter-track">
+        <span style={{ backgroundColor: color, width: `${clamped}%` }} />
+      </span>
+    </button>
   );
-
-  if (!details || details.length === 0) return ring;
+  if (!details?.length) return meter;
 
   return (
     <Tooltip>
-      <TooltipTrigger asChild>{ring}</TooltipTrigger>
+      <TooltipTrigger asChild>{meter}</TooltipTrigger>
       <TooltipContent
-        side="bottom"
+        side="left"
         align="center"
         sideOffset={8}
         className="w-max max-w-[320px] rounded-md border bg-popover p-3 text-popover-foreground shadow-lg"
@@ -83,7 +64,7 @@ function StatusRing({
           {details.map(([k, v]) => (
             <div key={k} className="flex items-start justify-between gap-4">
               <dt className="shrink-0 text-muted-foreground">{k}</dt>
-              <dd className="text-right font-mono break-all text-foreground tabular-nums">{v}</dd>
+              <dd className="text-right break-all text-foreground tabular-nums">{v}</dd>
             </div>
           ))}
         </dl>
@@ -105,48 +86,58 @@ function StatusRing({
 }
 
 export function HostStatusCard({
+  openAlerts,
   snap,
   cpuPct,
   memPct,
   loadPct,
   dark,
+  onSelect,
 }: {
+  openAlerts: number;
   snap?: OverviewSnapshot;
-  cpuPct: number;
-  memPct: number;
-  loadPct: number;
+  cpuPct?: number;
+  memPct?: number;
+  loadPct?: number;
   dark: boolean;
+  onSelect: (tab: ChartTab) => void;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
 
   return (
-    <Card>
+    <Card className="overview-resources">
       <CardHeader>
-        <div className="flex items-center gap-2.5">
-          <CardTitle>{t('dash.hostStatus')}</CardTitle>
-          {snap && (
-            <span className="hidden items-center rounded-sm border bg-muted px-2 py-0.5 font-mono text-xs text-subtle-foreground tabular-nums sm:inline-flex">
-              {snap.cpu.cores}C · {formatBytes(snap.memory.total)}
-            </span>
+        <CardTitle>
+          {t('dash.hostStatus')}
+          {openAlerts > 0 && (
+            <button
+              type="button"
+              onClick={() => navigate('/monitor?tab=alerts&status=open')}
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-destructive hover:bg-destructive/10"
+              aria-label={t('mon.openCount', { n: openAlerts })}
+              title={t('mon.openCount', { n: openAlerts })}
+            >
+              <BellRinging className="size-3.5" />
+              <span className="tabular-nums">{openAlerts}</span>
+            </button>
           )}
-        </div>
-        <button
-          type="button"
-          onClick={() => navigate('/monitor')}
-          className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-subtle-foreground hover:text-primary"
-        >
+        </CardTitle>
+        <button type="button" onClick={() => navigate('/monitor')} className="overview-action">
           <span>{t('nav.monitor')}</span>
           <ChevronRight weight="bold" className="size-3" />
         </button>
       </CardHeader>
       <CardContent>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5">
-          <StatusRing
+        <div className="meter-list">
+          <ResourceMeter
             label={t('dash.load')}
             percent={loadPct}
-            subtext={loadPct > 80 ? t('dash.loadBusy') : t('dash.loadSmooth')}
-            color={loadPct > 80 ? '#f59e0b' : '#10b981'}
+            onSelect={() => onSelect('load')}
+            subtext={
+              loadPct === undefined ? '—' : loadPct > 80 ? t('dash.loadBusy') : t('dash.loadSmooth')
+            }
+            color={(loadPct ?? 0) > 80 ? 'var(--warning)' : 'var(--metric-load)'}
             details={
               snap
                 ? [
@@ -158,30 +149,32 @@ export function HostStatusCard({
                 : undefined
             }
           />
-          <StatusRing
+          <ResourceMeter
             label={t('dash.cpu')}
             percent={cpuPct}
+            onSelect={() => onSelect('cpuMem')}
             ranking={{
               label: t('mon.topCpu'),
               rows: (snap?.top_cpu ?? [])
                 .slice(0, 5)
                 .map((p) => ({ ...p, value: formatPercent(p.cpu) })),
             }}
-            subtext={`${snap?.cpu.cores ?? 0} ${t('dash.cores')}`}
+            subtext={snap ? `${snap.cpu.cores} ${t('dash.cores')}` : '—'}
             color={dark ? CPU_COLOR_DARK : CPU_COLOR_LIGHT}
             details={
               snap
                 ? [
                     [t('dash.detail.model'), snap.cpu.model_name],
                     [t('dash.detail.cores'), String(snap.cpu.cores)],
-                    [t('dash.detail.usage'), formatPercent(cpuPct)],
+                    [t('dash.detail.usage'), cpuPct === undefined ? '—' : formatPercent(cpuPct)],
                   ]
                 : undefined
             }
           />
-          <StatusRing
+          <ResourceMeter
             label={t('dash.memory')}
             percent={memPct}
+            onSelect={() => onSelect('cpuMem')}
             ranking={{
               label: t('mon.topMemory'),
               rows: (snap?.top_memory ?? [])
@@ -190,10 +183,16 @@ export function HostStatusCard({
             }}
             subtext={
               snap
-                ? `${formatBytes(snap.memory.used, 2)} / ${formatBytes(snap.memory.total, 2)}`
+                ? `${formatBytes(snap.memory.used, 1)} / ${formatBytes(snap.memory.total, 1)}`
                 : '—'
             }
-            color={memPct > 85 ? '#e5534b' : dark ? '#38bdf8' : '#0ea5e9'}
+            color={
+              (memPct ?? 0) > 85
+                ? 'var(--destructive)'
+                : dark
+                  ? MEMORY_COLOR_DARK
+                  : MEMORY_COLOR_LIGHT
+            }
             details={
               snap
                 ? [
@@ -211,12 +210,13 @@ export function HostStatusCard({
             }
           />
           {(snap?.disks || []).slice(0, 2).map((d) => (
-            <StatusRing
+            <ResourceMeter
               key={d.path}
-              label={d.path}
+              label={d.path === '/' ? `${t('dash.disk')} /` : d.path}
+              onSelect={() => onSelect('disk')}
               percent={d.percent}
-              subtext={`${formatBytes(d.used, 2)} / ${formatBytes(d.size, 2)}`}
-              color={d.percent > 85 ? '#d99b26' : dark ? MEMORY_COLOR_DARK : MEMORY_COLOR_LIGHT}
+              subtext={`${formatBytes(d.used, 1)} / ${formatBytes(d.size, 1)}`}
+              color={d.percent > 85 ? 'var(--warning)' : 'var(--metric-disk)'}
               details={[
                 [t('dash.detail.mount'), d.path],
                 [t('dash.detail.device'), d.device || '—'],

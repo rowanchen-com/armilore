@@ -11,11 +11,13 @@ import { cn } from '@/lib/utils';
 import type { TuneGroupDef } from './tune-schemas';
 
 interface WorkbenchTuneTabProps {
-  appId: string;
-  isPhp: boolean;
+  scenarios: { id: string; label: string }[];
+  canRecommend: boolean;
+  changed: boolean;
   tuneGroups: TuneGroupDef[];
   activeTuneGroup: TuneGroupDef;
   tuneValues: Record<string, string>;
+  sources: Record<string, string>;
   scenario: string;
   editable: boolean;
   isAdmin: boolean;
@@ -28,11 +30,13 @@ interface WorkbenchTuneTabProps {
 }
 
 export function WorkbenchTuneTab({
-  appId,
-  isPhp,
+  scenarios,
+  canRecommend,
+  changed,
   tuneGroups,
   activeTuneGroup,
   tuneValues,
+  sources,
   scenario,
   editable,
   isAdmin,
@@ -50,7 +54,7 @@ export function WorkbenchTuneTab({
       {/* Preset Recommendation Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-[10px] border border-border bg-muted/40 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
-          {(isPhp || ['redis', 'valkey'].includes(appId) || appId === 'postgresql') && (
+          {scenarios.length > 0 && (
             <NativeSelect
               aria-label={t('apps.native.scenario')}
               size="default"
@@ -58,43 +62,31 @@ export function WorkbenchTuneTab({
               wrapperClassName="w-[180px]"
               onChange={(e) => onScenarioChange(e.target.value)}
             >
-              {isPhp ? (
-                <>
-                  <NativeSelectOption value="50">{t('tune.wordpress')}</NativeSelectOption>
-                  <NativeSelectOption value="80">{t('tune.laravel')}</NativeSelectOption>
-                  <NativeSelectOption value="128">{t('tune.heavy')}</NativeSelectOption>
-                </>
-              ) : ['redis', 'valkey'].includes(appId) ? (
-                <>
-                  <NativeSelectOption value="cache">{t('tune.cache')}</NativeSelectOption>
-                  <NativeSelectOption value="mixed">{t('tune.mixed')}</NativeSelectOption>
-                  <NativeSelectOption value="persistent">{t('tune.persistent')}</NativeSelectOption>
-                </>
-              ) : (
-                <>
-                  <NativeSelectOption value="ssd">SSD</NativeSelectOption>
-                  <NativeSelectOption value="nvme">NVMe</NativeSelectOption>
-                  <NativeSelectOption value="hdd">HDD</NativeSelectOption>
-                </>
-              )}
+              {scenarios.map((s) => (
+                <NativeSelectOption key={s.id} value={s.id}>
+                  {s.label}
+                </NativeSelectOption>
+              ))}
             </NativeSelect>
           )}
-          <Button
-            type="button"
-            size="default"
-            variant="outline"
-            disabled={!isAdmin}
-            onClick={onApplyPreset}
-          >
-            <Sparkles className="size-3.5 text-primary" />
-            {t('apps.native.generatePreset')}
-          </Button>
+          {canRecommend && (
+            <Button
+              type="button"
+              size="default"
+              variant="outline"
+              disabled={!isAdmin || !editable || savingTune}
+              onClick={onApplyPreset}
+            >
+              <Sparkles className="size-3.5 text-primary" />
+              {t('apps.native.generatePreset')}
+            </Button>
+          )}
         </div>
 
         <Button
           type="button"
           size="default"
-          disabled={!isAdmin || !editable || savingTune}
+          disabled={!isAdmin || !editable || savingTune || !changed}
           onClick={onSaveTune}
         >
           {savingTune ? <Spinner /> : <Save className="size-3.5" />}
@@ -130,16 +122,21 @@ export function WorkbenchTuneTab({
               key={field.key}
               className={cn('space-y-1.5', field.type === 'textarea' && 'sm:col-span-2')}
             >
-              <Label className="text-sm font-medium text-foreground">{field.label}</Label>
+              <Label htmlFor={'tune-' + field.key} className="text-sm font-medium text-foreground">
+                {field.label}
+              </Label>
               {field.type === 'select' && field.options ? (
                 <NativeSelect
+                  id={'tune-' + field.key}
                   value={val}
                   disabled={!isAdmin || !editable || savingTune}
                   className="font-mono text-sm"
                   onChange={(e) => onChangeValue(field.key, e.target.value)}
                 >
-                  {!field.options.some((o) => o.value === val) && val !== '' && (
-                    <NativeSelectOption value={val}>{val}</NativeSelectOption>
+                  {!field.options.some((o) => o.value === val) && (
+                    <NativeSelectOption value={val} disabled={!val}>
+                      {val || '—'}
+                    </NativeSelectOption>
                   )}
                   {field.options.map((o) => (
                     <NativeSelectOption key={o.value} value={o.value}>
@@ -149,6 +146,7 @@ export function WorkbenchTuneTab({
                 </NativeSelect>
               ) : field.type === 'textarea' ? (
                 <Textarea
+                  id={'tune-' + field.key}
                   value={val}
                   rows={4}
                   disabled={!isAdmin || !editable || savingTune}
@@ -158,6 +156,7 @@ export function WorkbenchTuneTab({
                 />
               ) : (
                 <Input
+                  id={'tune-' + field.key}
                   type={field.type === 'password' ? 'password' : 'text'}
                   value={val}
                   disabled={!isAdmin || !editable || savingTune}
@@ -165,6 +164,11 @@ export function WorkbenchTuneTab({
                   onChange={(e) => onChangeValue(field.key, e.target.value)}
                   className="font-mono text-sm"
                 />
+              )}
+              {sources[field.key] && (
+                <p className="break-all text-xs text-muted-foreground">
+                  {t('apps.native.settingSource')} <code>{sources[field.key]}</code>
+                </p>
               )}
             </div>
           );

@@ -13,12 +13,14 @@ import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, apiUrl, errorMessage } from '@/lib/api';
-import { isContainerApp, type InstalledAppInstance } from '@/lib/app-catalog';
+import { installationLabel, instanceVersionLabel, isContainerApp } from '@/lib/apps/instances';
+import { type InstalledAppInstance } from '@/lib/apps/types';
 import { cn } from '@/lib/utils';
 
 export const MAX_QUICK_APPS = 6;
@@ -28,7 +30,7 @@ function AppKindTag({ container, label }: { container: boolean; label: string })
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-[5px] border bg-card px-1.5 py-[2px] text-[11px] leading-none font-medium',
+        'inline-flex shrink-0 items-center gap-1 rounded-[5px] border bg-card px-1.5 py-[2px] text-xs leading-none font-medium',
         container
           ? 'border-sky-600/25 text-sky-700 dark:border-sky-400/30 dark:bg-sky-500/[0.08] dark:text-sky-300'
           : 'border-amber-700/25 text-amber-800 dark:border-amber-400/30 dark:bg-amber-500/[0.08] dark:text-amber-300',
@@ -67,6 +69,8 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
 
   const [installed, setInstalled] = useState<InstalledAppInstance[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [selectedIds, setSelectedIds] = useState<number[]>(() =>
     initialIds.slice(0, MAX_QUICK_APPS),
@@ -84,12 +88,17 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
         if (!active) return;
         const rows = list || [];
         setInstalled(rows);
+        setLoadError('');
         setLoaded(true);
         const validSet = new Set(rows.map((r) => r.install_id));
         setSelectedIds((prev) => prev.filter((id) => validSet.has(id)).slice(0, MAX_QUICK_APPS));
       })
       .catch((err: unknown) => {
-        if (active) toast.error(errorMessage(err));
+        if (active) {
+          const message = errorMessage(err);
+          setLoadError(message);
+          toast.error(message);
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -97,7 +106,7 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
     return () => {
       active = false;
     };
-  }, []);
+  }, [attempt]);
 
   const byId = useMemo(
     () => new Map(installed.map((item) => [item.install_id, item])),
@@ -208,10 +217,10 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
             <SquaresFour className="size-5" />
           </div>
           <div className="min-w-0 flex-1 pt-0.5">
-            <DialogTitle className="text-[16px] leading-snug font-semibold tracking-[-0.015em] text-foreground">
+            <DialogTitle className="text-title leading-snug font-semibold tracking-[-0.015em] text-foreground">
               {t('dash.quickAppsTitle')}
             </DialogTitle>
-            <DialogDescription className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+            <DialogDescription className="mt-0.5 text-sm leading-relaxed text-muted-foreground">
               {t('dash.quickAppsSubtitle')}
             </DialogDescription>
           </div>
@@ -231,6 +240,26 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
           <div className="flex h-[320px] items-center justify-center gap-2 text-sm text-muted-foreground">
             <Spinner />
             <span>{t('common.loading')}</span>
+          </div>
+        ) : loadError ? (
+          <div className="flex min-h-[320px] items-center justify-center px-6 py-12">
+            <Alert variant="destructive" className="max-w-lg">
+              <AlertDescription className="flex flex-wrap items-center gap-3">
+                <span className="min-w-0 flex-1 break-words">{loadError}</span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setLoaded(false);
+                    setLoading(true);
+                    setLoadError('');
+                    setAttempt((value) => value + 1);
+                  }}
+                >
+                  {t('common.refresh')}
+                </Button>
+              </AlertDescription>
+            </Alert>
           </div>
         ) : installed.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
@@ -257,7 +286,7 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
             <div className="flex min-h-0 flex-col">
               <div className="shrink-0 space-y-2.5 border-b border-border/70 px-4 py-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[13px] font-semibold text-foreground">
+                  <span className="text-sm font-semibold text-foreground">
                     {t('dash.quickAppsInstalled')}
                     <span className="ml-1.5 font-mono text-xs font-normal text-muted-foreground">
                       ({installed.length})
@@ -278,7 +307,7 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder={t('dash.quickAppsSearch')}
-                    className="h-8 pl-8 text-[13px]"
+                    className="h-8 pl-8 text-sm"
                   />
                 </div>
               </div>
@@ -331,7 +360,7 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
                               className="size-full object-contain"
                             />
                           ) : (
-                            <Storefront className="size-4 text-primary" />
+                            <Storefront className="size-4 text-slate-800" />
                           )}
                           <span
                             className={cn(
@@ -347,26 +376,19 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
 
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
-                            <span className="truncate text-[13.5px] font-medium text-foreground">
+                            <span className="truncate text-sm font-medium text-foreground">
                               {item.app_name}
                             </span>
                             {showSlug && (
-                              <span className="truncate rounded border border-border/80 bg-muted/60 px-1.5 py-0.5 font-mono text-[11px] leading-none text-muted-foreground">
+                              <span className="truncate rounded border border-border/80 bg-muted/60 px-1.5 py-0.5 font-mono text-xs leading-none text-muted-foreground">
                                 {item.name}
                               </span>
                             )}
                           </div>
                           <div className="mt-1 flex items-center gap-1.5">
-                            <AppKindTag
-                              container={container}
-                              label={
-                                container
-                                  ? t('dash.quickAppsKindContainer')
-                                  : t('dash.quickAppsKindNative')
-                              }
-                            />
-                            <span className="truncate font-mono text-[11.5px] text-muted-foreground tabular-nums">
-                              {item.version ? `v${item.version}` : t('apps.unknownVersion')}
+                            <AppKindTag container={container} label={installationLabel(item, t)} />
+                            <span className="truncate text-xs text-muted-foreground tabular-nums">
+                              {instanceVersionLabel(item, t)}
                             </span>
                           </div>
                         </div>
@@ -381,12 +403,12 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
             <div className="flex min-h-0 flex-col bg-muted/15">
               <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4 py-3">
                 <div className="flex items-center gap-2">
-                  <span className="text-[13px] font-semibold text-foreground">
+                  <span className="text-sm font-semibold text-foreground">
                     {t('dash.quickAppsSelected')}
                   </span>
                   <span
                     className={cn(
-                      'inline-flex h-5 min-w-5 items-center justify-center rounded-full border bg-card px-2 font-mono text-[11px] font-semibold tabular-nums',
+                      'inline-flex h-5 min-w-5 items-center justify-center rounded-full border bg-card px-2 text-xs font-semibold tabular-nums',
                       atLimit
                         ? 'border-amber-500/35 text-amber-700 dark:border-amber-400/30 dark:text-amber-300'
                         : 'border-border text-foreground',
@@ -401,7 +423,7 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
               <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-3">
                 {selectedItems.length === 0 ? (
                   <div className="flex h-full min-h-[220px] flex-col items-center justify-center gap-2 rounded-[10px] border border-dashed border-border-strong/80 px-4 text-center text-xs text-muted-foreground">
-                    <SquaresFour className="size-7 text-muted-foreground/60" />
+                    <SquaresFour className="size-7 text-muted-foreground" />
                     <span className="max-w-[210px] leading-relaxed">
                       {t('dash.quickAppsNoneSelected')}
                     </span>
@@ -446,9 +468,9 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
                       >
                         <DotsSixVertical
                           weight="regular"
-                          className="size-4 shrink-0 text-muted-foreground/75"
+                          className="size-4 shrink-0 text-muted-foreground"
                         />
-                        <span className="w-4 shrink-0 text-center font-mono text-[11px] font-medium text-muted-foreground tabular-nums">
+                        <span className="w-4 shrink-0 text-center text-xs font-medium text-muted-foreground tabular-nums">
                           {idx + 1}
                         </span>
 
@@ -460,26 +482,19 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
                               className="size-full object-contain"
                             />
                           ) : (
-                            <Storefront className="size-4 text-primary" />
+                            <Storefront className="size-4 text-slate-800" />
                           )}
                         </span>
 
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
-                            <span className="truncate text-[13.5px] font-medium text-foreground">
+                            <span className="truncate text-sm font-medium text-foreground">
                               {item.app_name}
                             </span>
-                            <AppKindTag
-                              container={container}
-                              label={
-                                container
-                                  ? t('dash.quickAppsKindContainer')
-                                  : t('dash.quickAppsKindNative')
-                              }
-                            />
+                            <AppKindTag container={container} label={installationLabel(item, t)} />
                           </div>
                           {showSlug && (
-                            <div className="truncate font-mono text-[11px] text-muted-foreground">
+                            <div className="truncate font-mono text-xs text-muted-foreground">
                               {item.name}
                             </div>
                           )}
@@ -490,7 +505,8 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
                             type="button"
                             disabled={saving || idx === 0}
                             onClick={() => moveItem(idx, -1)}
-                            aria-label="Move up"
+                            aria-label={t('common.moveUp')}
+                            title={t('common.moveUp')}
                             className="inline-flex size-6 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
                           >
                             <ArrowUp weight="bold" className="size-3" />
@@ -499,7 +515,8 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
                             type="button"
                             disabled={saving || idx === selectedItems.length - 1}
                             onClick={() => moveItem(idx, 1)}
-                            aria-label="Move down"
+                            aria-label={t('common.moveDown')}
+                            title={t('common.moveDown')}
                             className="inline-flex size-6 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
                           >
                             <ArrowDown weight="bold" className="size-3" />

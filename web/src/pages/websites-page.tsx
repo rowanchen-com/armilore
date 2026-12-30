@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Archive,
   Code as Code2,
+  Copy,
   Plus,
   ArrowsClockwise as RefreshCw,
   ShieldCheck,
@@ -10,14 +12,15 @@ import {
 import { Link, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 
-import { AsyncButton } from '@/components/async-button';
-import { StatusBadge } from '@/components/status-badge';
+import { AsyncButton } from '@/components/common/async-button';
+import { StatusBadge } from '@/components/common/status-badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import { SiteToolbar } from '@/components/websites/batch/site-toolbar';
+import { matchesCategory } from '@/components/websites/batch/operations';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import {
@@ -29,66 +32,167 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  certificateLabels,
+  describeCertificate,
+  isStaging,
+  useCertificateElapsed,
+} from '@/components/websites/certificate';
 import { AcmeTab } from '@/components/websites/acme-tab';
+import { useSiteBatches } from '@/components/websites/batch/use-site-batches';
+import { SiteBatchDialog } from '@/components/websites/batch/batch-dialog';
+import { SiteBatchHistory } from '@/components/websites/batch/batch-history';
 import { CertificatesTab } from '@/components/websites/certificates-tab';
+import { SiteCloneRow } from '@/components/websites/site-clone-row';
+import { useSiteClones } from '@/components/websites/use-site-clones';
+import { SiteCloneDialog } from '@/components/websites/site-clone-dialog';
+import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
 import { SiteFormDialog } from '@/components/websites/site-form-dialog';
+import { SiteGroups } from '@/components/websites/site-groups';
+import { SiteExpiry } from '@/components/websites/site-expiry';
 import { SiteLogsDialog } from '@/components/websites/site-logs-dialog';
 import { SiteWorkbenchDialog } from '@/components/websites/site-workbench-dialog';
 import type {
   ApplyResponse,
   CertItem,
   SiteBusy,
+  SiteGroup,
   ToggleResponse,
   Website,
   WebsitesTab,
 } from '@/components/websites/types';
 import { useAuth } from '@/hooks/use-auth';
+import { useConfirm } from '@/hooks/use-confirm';
+import { instanceLink } from '@/lib/apps/instances';
+import { profileDatabaseLink } from '@/lib/databases/profiles';
+import { runtimeLabel } from '@/lib/apps/fastcgi';
 import { useI18n } from '@/hooks/use-i18n';
-import { api, errorMessage } from '@/lib/api';
+import { api, apiRequest, errorMessage } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
+
+function SiteCertificate({
+  site,
+  cert,
+  elapsed,
+}: {
+  site: Website;
+  cert?: CertItem;
+  elapsed: number;
+}) {
+  const { t } = useI18n();
+  const dates = cert && describeCertificate(cert, elapsed);
+  if (!cert || !dates) return <Badge variant="outline">{t('cert.unknown')}</Badge>;
+  if (dates.status === 'expired' || dates.status === 'future' || dates.status === 'unknown')
+    return <Badge variant="destructive">{t(certificateLabels[dates.status])}</Badge>;
+  if (isStaging(cert)) return <Badge variant="secondary">{t('cert.staging')}</Badge>;
+  if (
+    site.custom_config ||
+    !site.enabled ||
+    site.apply_status !== 'applied' ||
+    !site.certificate_fingerprint ||
+    site.certificate_fingerprint !== cert.fingerprint
+  )
+    return (
+      <Badge variant="outline" title={t('cert.reapply')}>
+        {t('cert.unverified')}
+      </Badge>
+    );
+  if (cert.source === 'self_signed')
+    return <Badge variant="secondary">{t('cert.selfSigned')}</Badge>;
+  if (dates.status === 'expiring') return <Badge variant="outline">{t('cert.expiring')}</Badge>;
+  return (
+    <span title={cert.name + ' · ' + formatTimestamp(cert.not_after)}>
+      <ShieldCheck
+        className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+        aria-label={t('web.cert') + ' · ' + t('web.applySuccess')}
+      />
+    </span>
+  );
+}
 
 export function WebsitesPage() {
   const { t } = useI18n();
   const { isAdmin } = useAuth();
+  const confirm = useConfirm();
   const [params, setParams] = useSearchParams();
   const port = Number(params.get('proxyPort'));
   const fromContainer = Number.isInteger(port) && port > 0 && port <= 65535;
 
-  const [tab, setTab] = useState<WebsitesTab>('sites');
+  const [selectedTab, setTab] = useState<WebsitesTab>('sites');
+  const tab = isAdmin && params.has('batch') ? 'sites' : selectedTab;
   const [sites, setSites] = useState<Website[]>([]);
   const [certs, setCerts] = useState<CertItem[]>([]);
   const [certsLoadedAt, setCertsLoadedAt] = useState(0);
-  const [filter, setFilter] = useState('');
+  const elapsed = useCertificateElapsed(certsLoadedAt);
+  const certById = new Map(certs.map((c) => [c.id, c]));
+  const [filter, setFilter] = useState(() => params.get('domain') ?? '');
+  const [category, setCategory] = useState('all');
+  const [groups, setGroups] = useState<SiteGroup[]>([]);
+  const [groupFilter, setGroupFilter] = useState(-1);
+  const [managingGroups, setManagingGroups] = useState(false);
+  const groupNames = new Map(groups.map((g) => [g.id, g.name]));
+  const newGroup = groupFilter >= 0 ? groupFilter : (groups.find((g) => g.is_default)?.id ?? 0);
 
   const [siteModalOpen, setSiteModalOpen] = useState(fromContainer && isAdmin);
+  const [cloning, setCloning] = useState<Website>();
   const [editing, setEditing] = useState<Website>();
   const [initialProxyPort, setInitialProxyPort] = useState<number | undefined>(
     fromContainer ? port : undefined,
   );
   const [certModalOpen, setCertModalOpen] = useState(false);
 
+  const [expirySite, setExpirySite] = useState<Website>();
   const [logSite, setLogSite] = useState<Website>();
   const [workbenchSite, setWorkbenchSite] = useState<Website>();
   const [previewText, setPreviewText] = useState<string | null>(null);
   const [siteBusy, setSiteBusy] = useState<SiteBusy | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [loading, setLoading] = useState(true);
 
-  const load = useCallback(
-    () =>
-      Promise.all([api.get<Website[]>('/websites'), api.get<CertItem[]>('/certificates')])
-        .then(([s, c]) => {
-          setSites(s || []);
-          setCerts(c || []);
-          setCertsLoadedAt(Date.now());
-        })
-        .catch((err: unknown) => {
-          toast.error(errorMessage(err));
-        }),
-    [],
-  );
-
+  // A task may finish while an earlier list refresh is still in flight.
+  const request = useRef<AbortController | null>(null);
+  const cancelLoad = useCallback(() => request.current?.abort(), []);
+  const load = useCallback(() => {
+    cancelLoad();
+    setLoading(true);
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
+    return Promise.all([
+      apiRequest<Website[]>('/websites', { signal }),
+      apiRequest<CertItem[]>('/certificates', { signal }),
+      apiRequest<SiteGroup[]>('/websites/groups', { signal }),
+    ])
+      .then(([sites, certs, groups]) => {
+        if (signal.aborted) return;
+        setGroups(groups);
+        setGroupFilter((prev) => (prev > 0 && !groups.some((g) => g.id === prev) ? -1 : prev));
+        setSites(sites);
+        setCerts(certs);
+        setCertsLoadedAt(Date.now());
+        setLoadError('');
+      })
+      .catch((error: unknown) => {
+        if (!signal.aborted) {
+          const message = errorMessage(error);
+          setLoadError(message);
+          toast.error(message);
+        }
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
+  }, [cancelLoad]);
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void load();
+    });
+    return () => {
+      active = false;
+      cancelLoad();
+    };
+  }, [load, cancelLoad]);
 
   useEffect(() => {
     if (fromContainer) {
@@ -96,6 +200,7 @@ export function WebsitesPage() {
         (prev) => {
           const next = new URLSearchParams(prev);
           next.delete('proxyPort');
+          next.delete('batch');
           return next;
         },
         { replace: true },
@@ -103,19 +208,33 @@ export function WebsitesPage() {
     }
   }, [fromContainer, setParams]);
 
-  const filtered = sites.filter((site) =>
-    [
-      site.primary_domain,
-      site.name,
-      site.remark,
-      site.spec?.database?.name || '',
-      site.spec?.database?.profile || '',
-      ...(site.spec?.aliases || []),
-    ]
-      .join(' ')
-      .toLowerCase()
-      .includes(filter.trim().toLowerCase()),
+  const clones = useSiteClones(isAdmin && tab === 'sites', load);
+  const running = isAdmin ? clones.running : [];
+  const activity = isAdmin ? [...running, ...clones.issues] : [];
+  const pending = new Set(running.map((task) => task.target));
+  const filtered = sites.filter(
+    (site) =>
+      !pending.has(site.primary_domain) &&
+      (groupFilter < 0 || (site.group_id ?? 0) === groupFilter) &&
+      matchesCategory(site, category) &&
+      [
+        groupNames.get(site.group_id ?? 0) ?? '',
+        site.primary_domain,
+        site.name,
+        site.spec?.project?.name || '',
+        site.remark,
+        site.spec?.database?.name || '',
+        site.spec?.database?.profile || '',
+        ...(site.spec?.aliases || []),
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(filter.trim().toLowerCase()),
   );
+
+  const batches = useSiteBatches(isAdmin && tab === 'sites' && !fromContainer, filtered, load);
+  const selected = batches.selected.length;
+  const locked = siteBusy !== null || !!batches.running;
 
   function openSite(site?: Website) {
     setEditing(site);
@@ -123,13 +242,13 @@ export function WebsitesPage() {
     setSiteModalOpen(true);
   }
 
-  async function handleApplySite(id: number) {
+  async function handleApplySite({ id, revision }: Website) {
     if (!isAdmin || siteBusy) return;
     setSiteBusy({ id, action: 'apply' });
     try {
-      const res = await api.post<ApplyResponse>(`/websites/${id}/apply`, {});
+      const res = await api.post<ApplyResponse>(`/websites/${id}/apply?revision=${revision}`, {});
       if (res.applied) {
-        toast.success(res.simulated ? t('web.savedConfig') : t('web.applySuccess'));
+        toast.success(t('web.applySuccess'));
       } else {
         toast.error(t('web.applyFailed') + (res.apply_error || t('web.applyError')));
       }
@@ -141,15 +260,38 @@ export function WebsitesPage() {
     }
   }
 
-  async function handleToggleSite(id: number) {
+  async function handleToggleSite(
+    { id, revision, primary_domain, spec }: Website,
+    enabled: boolean,
+  ) {
     if (!isAdmin || siteBusy) return;
+    if (
+      !enabled &&
+      !(await confirm({
+        title: t('maint.disable', { domain: primary_domain }),
+        description: t('maint.disableHint'),
+        destructive: true,
+      }))
+    )
+      return;
+    if (
+      enabled &&
+      spec?.maintenance?.enabled &&
+      !(await confirm({
+        title: t('maint.enter', { domain: primary_domain }),
+        description: t('maint.summary'),
+      }))
+    )
+      return;
     setSiteBusy({ id, action: 'toggle' });
     try {
-      const res = await api.post<ToggleResponse>(`/websites/${id}/toggle`, {});
+      const res = await api.post<ToggleResponse>(`/websites/${id}/toggle?revision=${revision}`, {
+        enabled,
+      });
       if (res.apply_error) {
         toast.error(t('web.toggleApplyFailed') + res.apply_error);
       } else if (res.applied) {
-        toast.success(res.simulated ? t('web.savedConfig') : t('web.applySuccess'));
+        toast.success(t('web.applySuccess'));
       } else {
         toast.error(t('web.toggleApplyFailed') + t('web.applyError'));
       }
@@ -165,7 +307,7 @@ export function WebsitesPage() {
     if (!isAdmin || siteBusy) return;
     setSiteBusy({ id: site.id, action: 'delete' });
     try {
-      await api.delete(`/websites/${site.id}`);
+      await api.delete(`/websites/${site.id}?revision=${site.revision}`);
     } catch (err) {
       toast.error(t('web.deleteFailed') + errorMessage(err));
     } finally {
@@ -192,7 +334,13 @@ export function WebsitesPage() {
       )}
       <Card>
         <CardHeader>
-          <Tabs value={tab} onValueChange={(value) => setTab(value as WebsitesTab)}>
+          <Tabs
+            value={tab}
+            onValueChange={(value) => {
+              setTab(value as WebsitesTab);
+              if (tab === 'acme') void load();
+            }}
+          >
             <TabsList>
               <TabsTrigger value="sites">
                 {t('web.sites')} ({sites.length})
@@ -205,7 +353,7 @@ export function WebsitesPage() {
           </Tabs>
           {isAdmin &&
             (tab === 'sites' ? (
-              <Button disabled={siteBusy !== null} onClick={() => openSite()}>
+              <Button disabled={locked} onClick={() => openSite()}>
                 <Plus weight="bold" />
                 {t('web.addSite')}
               </Button>
@@ -217,25 +365,77 @@ export function WebsitesPage() {
             ) : null)}
         </CardHeader>
 
+        {loadError && tab !== 'sites' && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs text-destructive"
+          >
+            <span className="min-w-0 flex-1 break-words">{loadError}</span>
+            <Button size="sm" variant="outline" onClick={() => void load()}>
+              {t('common.refresh')}
+            </Button>
+          </div>
+        )}
+
         {tab === 'sites' ? (
           <CardContent className="p-0">
-            <div className="flex flex-wrap items-center gap-3 border-b px-3.5 py-2">
-              <Input
-                className="max-w-xs"
-                type="search"
-                placeholder={t('web.filter')}
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              />
-              {isAdmin && (
-                <span className="text-2xs text-muted-foreground">
-                  {t(sites[0]?.simulated ? 'web.simulated' : 'web.applyHint')}
-                </span>
-              )}
-            </div>
+            <SiteToolbar
+              batches={batches}
+              filter={filter}
+              setFilter={setFilter}
+              category={category}
+              setCategory={setCategory}
+              groups={groups}
+              groupFilter={groupFilter}
+              setGroupFilter={setGroupFilter}
+              manageGroups={() => setManagingGroups(true)}
+              reload={load}
+              isAdmin={isAdmin}
+              locked={locked}
+            />
+            {loadError && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs text-destructive"
+              >
+                <span className="min-w-0 flex-1 break-words">{loadError}</span>
+                <Button size="sm" variant="outline" onClick={() => void load()}>
+                  {t('common.refresh')}
+                </Button>
+              </div>
+            )}
+            {clones.loadError && isAdmin && (
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-2 px-3.5 py-2 text-xs text-destructive"
+              >
+                {clones.loadError}
+                <Button size="sm" variant="outline" onClick={clones.refresh}>
+                  {t('common.refresh')}
+                </Button>
+              </div>
+            )}
             <Table>
               <TableHeader>
                 <TableRow>
+                  {isAdmin && (
+                    <TableHead className="w-10">
+                      <input
+                        type="checkbox"
+                        className="size-4 align-middle accent-primary"
+                        aria-label={t('siteBatch.select')}
+                        title={t('siteBatch.select')}
+                        ref={(element) => {
+                          if (element)
+                            element.indeterminate =
+                              selected > 0 && selected < Math.min(100, filtered.length);
+                        }}
+                        checked={selected > 0 && selected === Math.min(100, filtered.length)}
+                        disabled={locked || !filtered.length}
+                        onChange={(e) => batches.selectAll(e.currentTarget.checked)}
+                      />
+                    </TableHead>
+                  )}
                   <TableHead>{t('web.domain')}</TableHead>
                   <TableHead>{t('web.engine')}</TableHead>
                   <TableHead>{t('web.type')}</TableHead>
@@ -245,29 +445,85 @@ export function WebsitesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.length === 0 ? (
+                {activity.map((task) => (
+                  <SiteCloneRow
+                    key={'clone-' + task.id}
+                    task={task}
+                    showLog={clones.showLog}
+                    dismiss={clones.dismiss}
+                  />
+                ))}
+                {loadError ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
-                      {t('common.empty')}
+                    <TableCell
+                      colSpan={isAdmin ? 7 : 6}
+                      className="py-10 text-center text-muted-foreground"
+                    >
+                      {loadError}
+                    </TableCell>
+                  </TableRow>
+                ) : filtered.length === 0 && !activity.length ? (
+                  <TableRow>
+                    <TableCell
+                      colSpan={isAdmin ? 7 : 6}
+                      className="py-10 text-center text-muted-foreground"
+                    >
+                      {t(loading ? 'common.loading' : 'common.empty')}
                     </TableCell>
                   </TableRow>
                 ) : (
                   filtered.map((s) => {
+                    const expired =
+                      s.expires_at > 0 && s.expires_at <= s.server_time + (elapsed ?? 0);
                     const busyHere = siteBusy !== null && siteBusy.id === s.id;
                     const applyingThis = busyHere && siteBusy.action === 'apply';
                     const togglingThis = busyHere && siteBusy.action === 'toggle';
+                    const picked = batches.picked.has(s.id);
                     return (
-                      <TableRow key={s.id}>
-                        <TableCell className="font-mono font-medium tabular-nums">
-                          <div className="flex items-center gap-1.5">
-                            <span>{s.primary_domain}</span>
+                      <TableRow key={s.id} data-state={picked ? 'selected' : undefined}>
+                        {isAdmin && (
+                          <TableCell>
+                            <input
+                              type="checkbox"
+                              className="size-4 align-middle accent-primary"
+                              aria-label={s.primary_domain}
+                              checked={picked}
+                              disabled={locked || (!picked && selected >= 100)}
+                              onChange={(e) => batches.select(s.id, e.currentTarget.checked)}
+                            />
+                          </TableCell>
+                        )}
+                        <TableCell className="font-medium tabular-nums">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="max-w-64 break-all">{s.primary_domain}</span>
+                            {isAdmin && s.site_type !== 'proxy' && (
+                              <Button
+                                size="xs"
+                                variant="ghost"
+                                className="gap-1 px-1.5 text-muted-foreground hover:text-foreground"
+                                asChild
+                              >
+                                <Link
+                                  to={
+                                    '/backups?' +
+                                    new URLSearchParams({ site: String(s.id), scope: 'website' })
+                                  }
+                                  aria-label={t('bk.backupSite', { domain: s.primary_domain })}
+                                  title={t('bk.backupSite', { domain: s.primary_domain })}
+                                >
+                                  <Archive className="size-3.5" />
+                                  {t('jobs.backup')} {s.backup_count ?? 0}
+                                </Link>
+                              </Button>
+                            )}
                             {s.custom_config && (
                               <Badge variant="outline">{t('siteLink.manual')}</Badge>
                             )}
                             {s.spec?.certificate_id && (
-                              <ShieldCheck
-                                className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
-                                aria-label="HTTPS"
+                              <SiteCertificate
+                                site={s}
+                                cert={certById.get(s.spec.certificate_id)}
+                                elapsed={elapsed ?? 0}
                               />
                             )}
                           </div>
@@ -288,6 +544,28 @@ export function WebsitesPage() {
                               {s.spec.aliases.join(', ')}
                             </div>
                           )}
+                          {(s.group_id || s.name !== s.primary_domain) && (
+                            <div className="mt-1 flex max-w-64 items-center gap-1.5 text-xs text-muted-foreground">
+                              {s.group_id && (
+                                <button
+                                  type="button"
+                                  className="max-w-36 cursor-pointer truncate rounded bg-muted px-1.5 py-0.5 hover:text-foreground"
+                                  title={groupNames.get(s.group_id)}
+                                  onClick={() => {
+                                    batches.selectAll(false);
+                                    setGroupFilter(s.group_id!);
+                                  }}
+                                >
+                                  {groupNames.get(s.group_id) ?? '#' + s.group_id}
+                                </button>
+                              )}
+                              {s.name !== s.primary_domain && (
+                                <span className="truncate" title={s.name}>
+                                  {s.name}
+                                </span>
+                              )}
+                            </div>
+                          )}
                           {s.remark && (
                             <div
                               className="max-w-64 truncate font-sans text-xs text-muted-foreground"
@@ -299,54 +577,100 @@ export function WebsitesPage() {
                         </TableCell>
                         <TableCell>
                           <Badge variant="secondary">
-                            {s.spec?.deployment === 'system'
-                              ? t('web.systemNginx')
-                              : t('web.standaloneNginx')}
+                            {t('web.managedEngine', { name: s.provider_name || s.provider })}
                           </Badge>
+                          {s.site_type === 'php' && s.php_pool && (
+                            <div className="mt-1 text-xs text-muted-foreground">
+                              {t('web.phpPool')}: <code>{s.php_pool}</code>
+                            </div>
+                          )}
                         </TableCell>
                         <TableCell>
                           <Badge variant="secondary">
                             {s.site_type === 'php'
-                              ? 'PHP ' + (s.spec?.php?.split(':')[1] || '')
+                              ? runtimeLabel(s.spec?.php, s.php_label)
                               : s.site_type === 'static'
                                 ? t('web.typeStatic')
                                 : t('web.typeProxy')}
                           </Badge>
-                          {isAdmin && s.site_type === 'php' && s.php_install_id && (
-                            <Link
-                              className="mt-1 block text-xs text-primary hover:underline"
-                              to={'/apps?tab=installed&focus=php&instance=' + s.php_install_id}
-                            >
-                              {t('containers.openApp')} ·{' '}
-                              {s.spec?.php?.startsWith('system:') ? t('web.system') : 'Armilore'}
-                            </Link>
-                          )}
+                          {isAdmin &&
+                            s.site_type === 'php' &&
+                            s.php_install_id &&
+                            s.php_package && (
+                              <Link
+                                className="mt-1 block text-xs text-primary hover:underline"
+                                to={instanceLink(s.php_package, s.php_install_id)}
+                              >
+                                {t('containers.openApp')}
+                              </Link>
+                            )}
                           {isAdmin && s.php_socket_ready === false && (
                             <Badge variant="warning">{t('siteLink.phpUnavailable')}</Badge>
                           )}
-                          {isAdmin && s.spec?.database && (
+                          {isAdmin && s.spec?.project && (
                             <Link
-                              className="mt-1 block text-xs text-primary hover:underline"
-                              title={t('siteLink.backup')}
-                              to={'/backups?' + new URLSearchParams({ site: String(s.id) })}
+                              className="mt-1 block max-w-52 truncate text-xs text-primary hover:underline"
+                              to={
+                                '/runtimes?' +
+                                new URLSearchParams({ tab: 'projects', project: s.spec.project.id })
+                              }
                             >
-                              {s.spec.database.profile} / {s.spec.database.name}
+                              {s.spec.project.name} · {s.spec.project.port}
                             </Link>
+                          )}
+                          {isAdmin && s.spec?.database && (
+                            <div className="mt-1 flex items-center gap-1">
+                              <Link
+                                className="max-w-52 truncate text-xs text-primary hover:underline"
+                                title={s.spec.database.profile + ' / ' + s.spec.database.name}
+                                to={profileDatabaseLink(
+                                  s.spec.database.profile,
+                                  s.spec.database.name,
+                                )}
+                              >
+                                {s.spec.database.profile} / {s.spec.database.name}
+                              </Link>
+                              <Button asChild size="icon-xs" variant="ghost">
+                                <Link
+                                  title={t('siteLink.backup')}
+                                  aria-label={t('siteLink.backup') + ' · ' + s.spec.database.name}
+                                  to={
+                                    '/backups?' +
+                                    new URLSearchParams({ site: String(s.id), scope: 'database' })
+                                  }
+                                >
+                                  <Archive className="size-4" />
+                                </Link>
+                              </Button>
+                            </div>
                           )}
                         </TableCell>
                         <TableCell>
                           <div className="flex max-w-[260px] flex-col items-start gap-1">
-                            {s.simulated && s.apply_status === 'applied' ? (
-                              <Badge variant="secondary">{t('web.savedConfig')}</Badge>
-                            ) : (
-                              <StatusBadge
-                                status={s.apply_status}
-                                title={
-                                  s.apply_status === 'error'
-                                    ? s.apply_error || undefined
-                                    : s.config_path || undefined
-                                }
-                              />
+                            <StatusBadge
+                              status={s.apply_status}
+                              title={
+                                s.apply_status === 'error'
+                                  ? s.apply_error || undefined
+                                  : s.config_path || undefined
+                              }
+                            />
+                            {(isAdmin || s.expires_at > 0) && (
+                              <button
+                                type="button"
+                                className="max-w-full break-all text-left text-xs text-muted-foreground enabled:hover:text-primary enabled:hover:underline data-[expired=true]:text-destructive"
+                                disabled={!isAdmin || locked}
+                                data-expired={expired}
+                                onClick={() => setExpirySite(s)}
+                              >
+                                {s.expires_at > 0
+                                  ? t('mon.siteDeadline', { date: formatTimestamp(s.expires_at) })
+                                  : t('mon.setDeadline')}
+                                {expired && ' · ' + t('status.expired')}
+                              </button>
+                            )}
+                            {s.spec?.maintenance?.enabled && (
+                              <Badge variant="warning">{t('maint.title')}</Badge>
                             )}
                             {s.apply_status === 'error' && s.apply_error && (
                               <span
@@ -367,10 +691,11 @@ export function WebsitesPage() {
                           <div className="flex items-center gap-2">
                             <Switch
                               checked={s.enabled}
-                              disabled={!isAdmin || siteBusy !== null}
+                              disabled={!isAdmin || locked}
                               aria-busy={togglingThis || undefined}
                               title={!isAdmin ? t('auth.adminRequired') : undefined}
-                              onCheckedChange={() => void handleToggleSite(s.id)}
+                              aria-label={s.primary_domain}
+                              onCheckedChange={(enabled) => void handleToggleSite(s, enabled)}
                             />
                             {togglingThis && <Spinner className="size-3.5 text-muted-foreground" />}
                           </div>
@@ -381,7 +706,7 @@ export function WebsitesPage() {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                disabled={siteBusy !== null}
+                                disabled={locked}
                                 onClick={() => setWorkbenchSite(s)}
                               >
                                 <SlidersHorizontal className="size-3.5" />
@@ -392,10 +717,21 @@ export function WebsitesPage() {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                disabled={siteBusy !== null}
+                                disabled={locked}
                                 onClick={() => openSite(s)}
                               >
                                 {t('common.edit')}
+                              </Button>
+                            )}
+                            {isAdmin && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={locked}
+                                onClick={() => setCloning(s)}
+                              >
+                                <Copy className="size-3.5" />
+                                {t('clone.action')}
                               </Button>
                             )}
                             {isAdmin && (
@@ -417,8 +753,8 @@ export function WebsitesPage() {
                               <AsyncButton
                                 variant="secondary"
                                 size="sm"
-                                disabled={siteBusy !== null}
-                                onClick={() => handleApplySite(s.id)}
+                                disabled={locked}
+                                onClick={() => handleApplySite(s)}
                               >
                                 <RefreshCw weight="regular" className="size-3.5" />
                                 {applyingThis ? t('web.applying') : t('web.apply')}
@@ -428,12 +764,14 @@ export function WebsitesPage() {
                               <AsyncButton
                                 variant="ghost"
                                 size="icon-sm"
-                                disabled={siteBusy !== null}
+                                disabled={locked}
                                 aria-label={t('common.delete')}
                                 title={t('common.delete')}
                                 confirm={{
                                   title: t('web.deleteTitle', { domain: s.primary_domain }),
-                                  description: t('web.deleteDesc'),
+                                  description: [t('web.deleteDesc'), t('bk.afterDeletion')].join(
+                                    ' ',
+                                  ),
                                   confirmText: t('common.delete'),
                                   destructive: true,
                                   typeToConfirm: s.primary_domain,
@@ -455,21 +793,24 @@ export function WebsitesPage() {
         ) : tab === 'certs' ? (
           <CertificatesTab
             certs={certs}
-            certsLoadedAt={certsLoadedAt}
+            elapsed={elapsed}
             isAdmin={isAdmin}
             certModalOpen={certModalOpen}
             onCertModalChange={setCertModalOpen}
             onReload={load}
           />
         ) : (
-          <AcmeTab isAdmin={isAdmin} onCertificatesChanged={load} />
+          <AcmeTab sites={sites} isAdmin={isAdmin} onCertificatesChanged={load} />
         )}
       </Card>
 
       {isAdmin && (
         <SiteFormDialog
           open={siteModalOpen}
+          groups={groups}
+          newGroup={newGroup}
           editing={editing}
+          elapsed={elapsed ?? 0}
           initialProxyPort={initialProxyPort}
           certs={certs}
           onClose={() => setSiteModalOpen(false)}
@@ -477,6 +818,45 @@ export function WebsitesPage() {
         />
       )}
 
+      {isAdmin && managingGroups && (
+        <SiteGroups groups={groups} reload={load} onClose={() => setManagingGroups(false)} />
+      )}
+      {isAdmin && batches.draft && (
+        <SiteBatchDialog
+          sites={batches.draft}
+          groups={groups}
+          newGroup={newGroup}
+          onSelect={batches.setDraft}
+          certs={certs}
+          elapsed={elapsed ?? 0}
+          onClose={() => batches.setDraft(undefined)}
+          onSubmitted={batches.submitted}
+        />
+      )}
+      {isAdmin && expirySite && (
+        <SiteExpiry site={expirySite} close={() => setExpirySite(undefined)} reload={load} />
+      )}
+      {isAdmin && batches.history && <SiteBatchHistory batches={batches} groupNames={groupNames} />}
+      {cloning && isAdmin && (
+        <SiteCloneDialog
+          source={cloning}
+          certs={certs}
+          elapsed={elapsed ?? 0}
+          onClose={() => setCloning(undefined)}
+          onQueued={(task) => {
+            setCloning(undefined);
+            clones.onQueued(task);
+          }}
+        />
+      )}
+      {isAdmin && (
+        <TaskLogDialog
+          taskId={clones.log}
+          title={t('clone.title')}
+          onClose={() => clones.showLog(null)}
+          onCompleted={clones.onCompleted}
+        />
+      )}
       {logSite && isAdmin && (
         <SiteLogsDialog site={logSite} onClose={() => setLogSite(undefined)} />
       )}

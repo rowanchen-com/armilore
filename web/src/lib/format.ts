@@ -1,5 +1,21 @@
 import type { Translate } from '@/lib/i18n';
 
+// datetime-local has no offset. Calculate the offset for the chosen date, including DST.
+export function localDateTime(seconds: number) {
+  const date = new Date(seconds * 1000);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+}
+
+export function browserZone() {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+}
+
+export function formatAddress(host: string, port: number) {
+  if (!port) return host;
+  const address = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+  return `${address}:${port}`;
+}
+
 export function formatDecimal(value: number, maxDecimals = 2): string {
   if (!Number.isFinite(value)) return '0';
   return Number(value.toFixed(maxDecimals)).toFixed(maxDecimals);
@@ -21,6 +37,13 @@ export function formatBytes(bytes: number, decimals = 2): string {
 
 export function formatSpeed(bytesPerSec: number): string {
   return `${formatBytes(bytesPerSec, 2)}/s`;
+}
+
+export function formatRemaining(seconds: number) {
+  const minutes = Math.floor(seconds / 60);
+  return [Math.floor(minutes / 60), minutes % 60, seconds % 60]
+    .map((part) => String(part).padStart(2, '0'))
+    .join(':');
 }
 
 /** Uptime in days, hours and minutes, with the unit words of the current locale (`3d 4h 12m`). */

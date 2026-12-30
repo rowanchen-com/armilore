@@ -8,70 +8,114 @@ use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
-pub struct SftpConfig<'a> {
-    pub host: &'a str,
-    pub port: u16,
-    pub user: &'a str,
-    pub remote_dir: &'a str,
-    pub identity_file: &'a str,
+pub(super) struct SftpConfig<'a> {
+    host: &'a str,
+    port: u16,
+    user: &'a str,
+    remote_dir: &'a str,
+    identity_file: Option<Identity>,
 }
 
-/// Parses `host:port`, `[ipv6]:port`, or bare `host` into `(host, port)`.
-pub fn parse_host_port(endpoint: &str, fallback_port: u16) -> (String, u16) {
-    let clean = endpoint
-        .trim()
-        .strip_prefix("sftp://")
-        .or_else(|| endpoint.trim().strip_prefix("ssh://"))
-        .unwrap_or(endpoint.trim())
-        .trim_end_matches('/');
-    if let Some(rest) = clean.strip_prefix('[')
-        && let Some((host, tail)) = rest.split_once(']')
-    {
-        if host.parse::<std::net::Ipv6Addr>().is_err()
-            || (!tail.is_empty()
-                && !tail
-                    .strip_prefix(':')
-                    .is_some_and(|s| s.parse::<u16>().is_ok_and(|p| p > 0)))
-        {
-            return (String::new(), 0);
-        }
-        let port = tail
-            .strip_prefix(':')
-            .and_then(|p| p.parse::<u16>().ok())
-            .filter(|&p| p > 0)
-            .unwrap_or(fallback_port);
-        return (host.to_string(), port);
-    }
-    if clean.matches(':').count() == 1
-        && let Some((h, p_str)) = clean.rsplit_once(':')
-        && let Ok(p) = p_str.parse::<u16>()
-        && p > 0
-    {
-        return (h.trim().to_string(), p);
-    }
-    (clean.to_string(), fallback_port)
+pub(super) fn remote_dir(raw: &str) -> Result<String> {
+    ensure!(
+        raw.starts_with('/')
+            && raw
+                .chars()
+                .all(|c| c.is_alphanumeric() || "/._-".contains(c))
+            && !raw.split('/').any(|v| matches!(v, "." | "..")),
+        "SFTP requires an absolute directory without dot segments or spaces"
+    );
+    let parts = raw.split('/').filter(|s| !s.is_empty()).collect::<Vec<_>>();
+    Ok(format!("/{}", parts.join("/")))
 }
 
-/// Ensures remote backup directories always start with `/` and reject traversal.
-pub fn normalize_remote_dir(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        "/var/backups/armilore".into()
-    } else {
-        format!("/{}", trimmed.trim_matches('/'))
+pub(super) fn validate(target: &super::StorageTarget) -> Result<()> {
+    let host = target.endpoint.as_str();
+    let user = target.username.as_str();
+    ensure!(
+        !host.is_empty()
+            && !host.starts_with('-')
+            && host.len() <= 253
+            && (!host.contains(':') || host.parse::<std::net::Ipv6Addr>().is_ok())
+            && host
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '-' | '_')),
+        "enter the SFTP host or IP without a port"
+    );
+    ensure!(
+        target.extra.port.is_some_and(|port| port > 0),
+        "invalid SFTP port"
+    );
+    ensure!(
+        !user.is_empty()
+            && !user.starts_with('-')
+            && user.len() <= 64
+            && user
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')),
+        "invalid SFTP username"
+    );
+    if let Some(path) = &target.extra.identity_file {
+        ensure!(
+            target.secret.is_empty(),
+            "choose a private key file or paste a key, not both"
+        );
+        ensure!(
+            Path::new(path).is_absolute() && Path::new(path).is_file(),
+            "SFTP key must be an existing absolute file"
+        );
+    } else if !target.secret.is_empty() {
+        ensure!(
+            target.secret.starts_with("-----BEGIN ")
+                && target.secret.ends_with("PRIVATE KEY-----")
+                && target.secret.contains("\n-----END "),
+            "SFTP requires a private key"
+        );
+    }
+    Ok(())
+}
+
+impl<'a> SftpConfig<'a> {
+    pub(super) fn open(target: &'a super::StorageTarget, cert_dir: &Path) -> Result<Self> {
+        validate(target)?;
+        ensure!(
+            remote_dir(&target.prefix)? == target.prefix,
+            "invalid SFTP destination"
+        );
+        let identity_file = if let Some(path) = &target.extra.identity_file {
+            Some(Identity {
+                path: PathBuf::from(path),
+                temporary: false,
+            })
+        } else if !target.secret.is_empty() {
+            std::fs::create_dir_all(cert_dir)?;
+            let path = cert_dir.join(format!(
+                ".sftp-{}-{}.key",
+                target.id,
+                uuid::Uuid::new_v4().simple()
+            ));
+            crate::ops::write_atomic(&path, format!("{}\n", target.secret).as_bytes())?;
+            Some(Identity {
+                path,
+                temporary: true,
+            })
+        } else {
+            None
+        };
+        Ok(Self {
+            host: &target.endpoint,
+            port: target.extra.port.context("missing SFTP port")?,
+            user: &target.username,
+            remote_dir: &target.prefix,
+            identity_file,
+        })
     }
 }
 
 /// Inline keys are private to one transfer and removed even when the command fails.
-pub struct Identity {
+struct Identity {
     path: PathBuf,
     temporary: bool,
-}
-impl std::ops::Deref for Identity {
-    type Target = Path;
-    fn deref(&self) -> &Path {
-        &self.path
-    }
 }
 impl Drop for Identity {
     fn drop(&mut self) {
@@ -81,89 +125,6 @@ impl Drop for Identity {
             tracing::warn!("could not remove temporary SFTP identity: {e}");
         }
     }
-}
-
-pub fn resolve_identity_file(
-    cert_dir: &Path,
-    target_id: i64,
-    explicit_path: &str,
-    secret_pem: &str,
-) -> Result<Option<Identity>> {
-    let trimmed_path = explicit_path.trim();
-    if !trimmed_path.is_empty() {
-        let p = PathBuf::from(trimmed_path);
-        ensure!(
-            p.is_file(),
-            "SFTP private key file not found: {trimmed_path}"
-        );
-        ensure!(p.is_absolute(), "SFTP key path must be absolute");
-        return Ok(Some(Identity {
-            path: p,
-            temporary: false,
-        }));
-    }
-    let pem = secret_pem.trim();
-    if pem.contains("PRIVATE KEY-----") {
-        std::fs::create_dir_all(cert_dir)?;
-        let path = cert_dir.join(format!(
-            ".sftp-{target_id}-{}.key",
-            uuid::Uuid::new_v4().simple()
-        ));
-        crate::ops::write_atomic(&path, format!("{pem}\n").as_bytes())?;
-        return Ok(Some(Identity {
-            path,
-            temporary: true,
-        }));
-    }
-    ensure!(
-        pem.is_empty(),
-        "SFTP requires a private key, password login is not supported"
-    );
-    Ok(None)
-}
-
-fn validate(cfg: &SftpConfig<'_>) -> Result<()> {
-    ensure!(
-        !cfg.host.is_empty()
-            && !cfg.host.starts_with('-')
-            && (!cfg.host.contains(':') || cfg.host.parse::<std::net::Ipv6Addr>().is_ok())
-            && cfg.host.len() <= 253
-            && cfg
-                .host
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '-' | '_')),
-        "invalid SFTP host"
-    );
-    ensure!(cfg.port >= 1, "invalid SFTP port");
-    ensure!(
-        !cfg.user.is_empty()
-            && !cfg.user.starts_with('-')
-            && cfg.user.len() <= 64
-            && cfg
-                .user
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')),
-        "invalid SFTP username"
-    );
-    ensure!(
-        cfg.remote_dir.starts_with('/')
-            && cfg
-                .remote_dir
-                .chars()
-                .all(|c| c.is_alphanumeric() || "/._-".contains(c))
-            && !cfg.remote_dir.contains("..")
-            && !cfg.remote_dir.chars().any(|c| {
-                c.is_control() || c.is_whitespace() || matches!(c, '\'' | '"' | ';' | '$' | '`')
-            }),
-        "invalid SFTP remote directory"
-    );
-    if !cfg.identity_file.trim().is_empty() {
-        ensure!(
-            Path::new(cfg.identity_file.trim()).is_file(),
-            "SFTP private key file not found"
-        );
-    }
-    Ok(())
 }
 
 fn filename(name: &str) -> Result<()> {
@@ -180,7 +141,6 @@ fn filename(name: &str) -> Result<()> {
 
 async fn batch(cfg: &SftpConfig<'_>, commands: &str, seconds: u64) -> Result<()> {
     use std::process::Stdio;
-    validate(cfg)?;
     let mut cmd = Command::new("sftp");
     cmd.args([
         "-q",
@@ -195,8 +155,8 @@ async fn batch(cfg: &SftpConfig<'_>, commands: &str, seconds: u64) -> Result<()>
         "-P",
         &cfg.port.to_string(),
     ]);
-    if !cfg.identity_file.is_empty() {
-        cmd.args(["-o", "IdentitiesOnly=yes", "-i", cfg.identity_file]);
+    if let Some(key) = &cfg.identity_file {
+        cmd.args(["-o", "IdentitiesOnly=yes", "-i"]).arg(&key.path);
     }
     let host = if cfg.host.contains(':') {
         format!("[{}]", cfg.host)
@@ -241,7 +201,11 @@ fn directory_commands(dir: &str) -> String {
     out
 }
 
-pub async fn upload_file(cfg: &SftpConfig<'_>, local: &Path, remote_name: &str) -> Result<String> {
+pub(super) async fn upload_file(
+    cfg: &SftpConfig<'_>,
+    local: &Path,
+    remote_name: &str,
+) -> Result<()> {
     filename(remote_name)?;
     let local = local.to_str().context("invalid local path")?;
     ensure!(
@@ -253,14 +217,15 @@ pub async fn upload_file(cfg: &SftpConfig<'_>, local: &Path, remote_name: &str) 
         "{}put \"{local}\" {partial}\nrename {partial} {remote_name}\n",
         directory_commands(cfg.remote_dir)
     );
-    batch(cfg, &commands, 3600).await?;
-    Ok(format!(
-        "{}/{remote_name}",
-        cfg.remote_dir.trim_end_matches('/')
-    ))
+    batch(cfg, &commands, 3600).await
 }
 
-pub async fn download(cfg: &SftpConfig<'_>, name: &str, dest: &Path, size: u64) -> Result<()> {
+pub(super) async fn download(
+    cfg: &SftpConfig<'_>,
+    name: &str,
+    dest: &Path,
+    size: u64,
+) -> Result<()> {
     filename(name)?;
     let local = dest.to_str().context("invalid local backup path")?;
     ensure!(
@@ -283,15 +248,12 @@ pub async fn download(cfg: &SftpConfig<'_>, name: &str, dest: &Path, size: u64) 
     }
 }
 
-pub async fn delete_file(cfg: &SftpConfig<'_>, remote_path: &str) -> Result<()> {
-    let name = remote_path
-        .strip_prefix(&format!("{}/", cfg.remote_dir.trim_end_matches('/')))
-        .context("remote path changed")?;
+pub(super) async fn delete_file(cfg: &SftpConfig<'_>, name: &str) -> Result<()> {
     filename(name)?;
-    batch(cfg, &format!("rm {remote_path}\n"), 30).await
+    batch(cfg, &format!("cd {}\nrm {name}\n", cfg.remote_dir), 30).await
 }
 
-pub async fn test_connection(cfg: &SftpConfig<'_>) -> Result<()> {
+pub(super) async fn test_connection(cfg: &SftpConfig<'_>) -> Result<()> {
     let temp = format!(".armilore-{}", uuid::Uuid::new_v4().simple());
     let commands = format!(
         "{}mkdir {temp}\nrmdir {temp}\n",
@@ -305,21 +267,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_sftp_endpoints_and_normalizes_remote_dirs() {
-        assert_eq!(
-            parse_host_port("backup.example.com:2222", 22),
-            ("backup.example.com".into(), 2222)
-        );
-        assert_eq!(
-            parse_host_port("sftp://10.0.0.5", 22),
-            ("10.0.0.5".into(), 22)
-        );
-        assert_eq!(
-            parse_host_port("[2001:db8::1]:2200", 22),
-            ("2001:db8::1".into(), 2200)
-        );
-        assert_eq!(normalize_remote_dir("armilore"), "/armilore");
-        assert_eq!(normalize_remote_dir("/srv/backups/"), "/srv/backups");
-        assert_eq!(normalize_remote_dir(""), "/var/backups/armilore");
+    fn requires_absolute_remote_dirs() {
+        assert_eq!(remote_dir("/srv//backups/").unwrap(), "/srv/backups");
+        assert_eq!(remote_dir("/").unwrap(), "/");
+        assert!(remote_dir("armilore").is_err());
+        assert!(remote_dir("/srv/../keys").is_err());
     }
 }

@@ -2,7 +2,7 @@
 //! validation and one-click rollback to the previous snapshot.
 
 use crate::sites::apply::{self, Site};
-use crate::sites::nginx::{self, config_file_name};
+use crate::sites::nginx;
 use crate::state::AppState;
 use anyhow::{Result, ensure};
 use std::fs;
@@ -16,20 +16,6 @@ pub fn has_rollback_snapshot(state: &AppState, site_id: i64) -> bool {
             .is_ok_and(|m| m.is_file() && m.len() <= 512 * 1024)
 }
 
-pub fn read_raw_config(state: &AppState, site: &Site) -> Result<(String, String, bool)> {
-    let paths = site.paths(state)?;
-    let cfg_path = paths.available.join(config_file_name(site.id));
-    let content = match apply::actual_config(state, site).map_err(anyhow::Error::msg)? {
-        Some(data) => String::from_utf8(data)?,
-        None => apply::render(state, site).map_err(anyhow::Error::msg)?,
-    };
-    Ok((
-        content,
-        cfg_path.to_string_lossy().to_string(),
-        has_rollback_snapshot(state, site.id),
-    ))
-}
-
 fn ensure_ownership_header(site: &Site, raw: &str) -> String {
     let prefix = format!("# Managed by Armilore. site_id={};", site.id);
     if raw.starts_with(&prefix) {
@@ -41,7 +27,12 @@ fn ensure_ownership_header(site: &Site, raw: &str) -> String {
 
 /// Atomically writes a manually edited Nginx config, tests with `nginx -t` + reloads on Linux,
 /// and automatically restores the previous config if Nginx rejects the syntax.
-pub async fn save_raw_config(state: &AppState, site: &Site, raw_input: &str) -> Result<String> {
+pub async fn save_raw_config(
+    state: &AppState,
+    site: &Site,
+    raw_input: &str,
+    revision: &str,
+) -> Result<String> {
     ensure!(
         !raw_input.trim().is_empty() && raw_input.len() <= 512 * 1024 && !raw_input.contains('\0'),
         "Nginx config must be non-empty UTF-8 (max 512 KiB)"
@@ -51,13 +42,12 @@ pub async fn save_raw_config(state: &AppState, site: &Site, raw_input: &str) -> 
         body.len() <= 512 * 1024,
         "configuration including ownership header exceeds 512 KiB"
     );
-    apply::publish_raw(state, site, body)
+    apply::publish_raw(state, site, body, revision)
         .await
         .map_err(anyhow::Error::msg)
 }
 
-/// Restores the last saved config snapshot for `site` and validates/reloads Nginx.
-pub async fn rollback_raw_config(state: &AppState, site: &Site) -> Result<String> {
+pub fn read_snapshot(state: &AppState, site: &Site) -> Result<String> {
     let snap = apply::site_snapshot_path(state, site.id);
     ensure!(
         has_rollback_snapshot(state, site.id),
@@ -69,7 +59,22 @@ pub async fn rollback_raw_config(state: &AppState, site: &Site) -> Result<String
         "snapshot belongs to another site"
     );
     let _ = nginx::normalize_domain(&site.primary_domain)?;
-    save_raw_config(state, site, &prev_text).await
+    Ok(prev_text)
+}
+
+/// Only apply the exact snapshot shown to the administrator.
+pub async fn rollback_raw_config(
+    state: &AppState,
+    site: &Site,
+    revision: &str,
+    expected: &str,
+) -> Result<String> {
+    let prev_text = read_snapshot(state, site)?;
+    ensure!(
+        crate::auth::sha256_hex(&prev_text) == expected,
+        "snapshot changed; review the previous version again"
+    );
+    save_raw_config(state, site, &prev_text, revision).await
 }
 
 #[cfg(test)]
@@ -79,6 +84,7 @@ mod tests {
     use crate::config::{Layout, PanelConfig};
     use crate::db::Database;
     use crate::telemetry::TelemetryService;
+    use std::os::unix::fs::PermissionsExt;
     use std::sync::{Arc, RwLock};
 
     #[tokio::test]
@@ -93,16 +99,68 @@ mod tests {
             config: Arc::new(RwLock::new(PanelConfig::default())),
             db: db.clone(),
             telemetry: TelemetryService::new(db.clone()).expect("telemetry initialization"),
-            catalog: CatalogService::new(root.join("apps"), root.clone(), db.clone()),
-            dev_mode: true,
-            tls_active: false,
-            full_host_access: false,
+            catalog: CatalogService::new(&layout, db.clone()),
+            listen_addr: ([127, 0, 0, 1], 18080).into(),
+            panel_tls: None,
         };
 
+        let package = state.catalog.catalog_dir().join("web");
+        crate::catalog::fixture_release(&package, "1.0");
+        fs::write(package.join("run.sh"), "#!/bin/sh\n").unwrap();
+        fs::write(
+            package.join("data.yml"),
+            r#"schema_version: 1
+id: web
+name: Web
+version: '1.0'
+group: web
+kind: native
+deployment: standalone
+capabilities: [web.nginx]
+compatibility: { min_panel: "0.0.1", architectures: [amd64, arm64] }
+lifecycle: {verify: installed, rollback: none}
+actions: [{id: install}, {id: test}, {id: reload}]
+workbench:
+  service_units: [armilore-web]
+  config_check: test-reload
+  config_path: ${ARMILORE_ROOT}/server/web/conf/nginx.conf
+  log_path: ${ARMILORE_ROOT}/server/web/logs/error.log
+"#,
+        )
+        .unwrap();
+        let (_, digest) = state.catalog.capture_bundle("web").unwrap();
+        let home = layout.server_dir.join("web");
+        fs::create_dir_all(home.join("conf")).unwrap();
+        fs::create_dir_all(home.join("sbin")).unwrap();
+        fs::write(home.join("conf/nginx.conf"), "events {}\n").unwrap();
+        // Exercise the real command, include and rollback paths without a system daemon.
+        let bin = home.join("sbin/nginx");
+        fs::write(
+            &bin,
+            r#"#!/bin/sh
+set -eu
+test "$1" = -p && test "$3" = -c && test -f "$4" || exit 1
+site="$2/conf/sites-enabled/armilore-1.conf"
+test -f "$site"
+case "$5" in
+  -t) ! grep -q 'reject-this' "$site" ;;
+  -T) printf '# configuration file %s:\n' "$site" ;;
+  -s) test "$6" = reload && echo reload >> "$2/reloads" ;;
+  *) exit 1 ;;
+esac
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
         db.with_conn(|c| {
             c.execute(
+                "INSERT INTO app_installs(id, package, name, deployment, version, bundle_digest)
+                 VALUES (1, 'web', 'web', 'standalone', '1.0', ?1)",
+                [digest],
+            )?;
+            c.execute(
                 "INSERT INTO websites (id, name, primary_domain, provider, site_type, enabled, remark, spec_json, created_at, updated_at)
-                 VALUES (1, 'demo.test', 'demo.test', 'nginx', 'static', 1, '', '{}', 100, 100)",
+                 VALUES (1, 'demo.test', 'demo.test', 'web', 'static', 1, '', json_object('provider_install_id',1), 100, 100)",
                 [],
             )?;
             Ok(())
@@ -115,15 +173,40 @@ mod tests {
         // Save hand-edited raw config; verify custom_config SHA-256 fingerprint & rollback snapshot.
         let site = apply::fetch_site(&state, 1).unwrap().unwrap();
         let custom = "# Managed by Armilore. site_id=1; domain=demo.test\nserver {\n    listen 80;\n    server_name demo.test;\n    # custom-hand-edit\n}\n";
-        save_raw_config(&state, &site, custom).await.unwrap();
+        let revision = apply::inspect_config(&state, &site).unwrap().revision;
+        assert!(
+            save_raw_config(&state, &site, "reject-this", &revision)
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            apply::inspect_config(&state, &site).unwrap().revision,
+            revision
+        );
+        save_raw_config(&state, &site, custom, &revision)
+            .await
+            .unwrap();
         let updated = apply::fetch_site(&state, 1).unwrap().unwrap();
         assert!(!updated.custom_config.is_empty());
         assert!(has_rollback_snapshot(&state, 1));
 
         // Rollback restores previous generated config and clears custom_config when matching rendered output.
-        rollback_raw_config(&state, &updated).await.unwrap();
-        let (restored, _, _) = read_raw_config(&state, &updated).unwrap();
+        let expected = crate::auth::sha256_hex(read_snapshot(&state, &updated).unwrap());
+        let revision = apply::inspect_config(&state, &updated).unwrap().revision;
+        rollback_raw_config(&state, &updated, &revision, &expected)
+            .await
+            .unwrap();
+        let updated = apply::fetch_site(&state, 1).unwrap().unwrap();
+        assert!(updated.custom_config.is_empty());
+        let restored = apply::inspect_config(&state, &updated).unwrap().content;
         assert!(!restored.contains("custom-hand-edit"));
+        assert_eq!(
+            fs::read_to_string(home.join("reloads"))
+                .unwrap()
+                .lines()
+                .count(),
+            3
+        );
 
         let _ = fs::remove_dir_all(&root);
     }

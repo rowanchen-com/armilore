@@ -1,0 +1,31 @@
+import type { Messages } from '../types';
+import type source from '../zh-CN/nav';
+
+export default {
+  'nav.modules': 'メインナビゲーション',
+  'nav.group.workspace': 'ワークスペース',
+  'nav.group.services': 'Web とサービス',
+  'nav.group.ops': 'ホスト管理',
+  'nav.group.system': 'システム管理',
+  'nav.dashboard': '概要',
+  'nav.apps': 'アプリストア',
+  'nav.monitor': 'システム監視',
+  'nav.websites': 'サイト管理',
+  'nav.runtimes': 'ランタイム',
+  'nav.databases': 'データベース',
+  'nav.containers': 'コンテナ',
+  'nav.files': 'ファイル管理',
+  'nav.terminal': 'ターミナル',
+  'nav.schedules': 'スケジュール',
+  'nav.firewall': 'ファイアウォール',
+  'nav.system': 'サービスとリソース',
+  'nav.nodes': 'ホストとクラスタ',
+  'nav.backups': 'バックアップと復元',
+  'nav.tasks': 'タスク',
+  'nav.logs': '監査ログ',
+  'nav.mcp': 'MCP ゲートウェイ',
+  'nav.settings': 'パネル設定',
+  'nav.collapse': 'サイドバーを折りたたむ',
+  'nav.expand': 'サイドバーを展開',
+  'nav.logout': 'ログアウト',
+} satisfies Messages<typeof source>;

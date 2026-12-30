@@ -1,25 +1,55 @@
 //! Request extractors: the authenticated caller, and the client IP recorded in audit rows
 //! and used by the login rate limit.
 //!
-//! A handler declares its policy by taking [`AuthUser`] or [`AdminUser`]. Extractors run in
+//! A handler declares its policy with a caller or token extractor. Extractors run in
 //! argument order. Handlers list these after `Path`, `Query` and `WebSocketUpgrade`, whose
 //! rejections have always come first, and before the body extractor, so an unauthenticated
 //! client is rejected before its body is read or parsed.
 
-use crate::auth::{Principal, authenticate_request};
+use crate::auth::{Principal, authenticate_request, tokens};
 use crate::http::error::ApiError;
 use crate::state::AppState;
 use axum::extract::FromRequestParts;
 use axum::http::HeaderMap;
 use axum::http::request::Parts;
 
-/// Any caller with a valid session cookie or API token. Rejects with 401
+/// Any caller with a valid session cookie or read/admin API token. Rejects with 401
 /// `authentication required`.
 pub struct AuthUser(pub Principal);
 
 /// An administrator session or an admin-scope API token. Rejects with 401 like
 /// [`AuthUser`], or with 403 `administrator role required`.
 pub struct AdminUser(pub Principal);
+
+/// Changing who can authenticate requires a signed-in administrator.
+pub struct AdminSession(pub Principal);
+
+impl FromRequestParts<AppState> for AdminSession {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        let AdminUser(user) = AdminUser::from_request_parts(parts, state).await?;
+        if user.id == 0 {
+            return Err(ApiError::forbidden("administrator session required"));
+        }
+        Ok(Self(user))
+    }
+}
+
+/// Prometheus scrapes require an explicitly issued, revocable metrics token.
+pub struct MetricsToken;
+
+impl FromRequestParts<AppState> for MetricsToken {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        if tokens::lookup(&state.db, &parts.headers, &["metrics"])?.is_some() {
+            Ok(Self)
+        } else {
+            Err(ApiError::unauthorized("metrics token required"))
+        }
+    }
+}
 
 impl FromRequestParts<AppState> for AuthUser {
     type Rejection = ApiError;

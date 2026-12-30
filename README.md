@@ -18,19 +18,27 @@
 
 ## Quick install
 
-We recommend Debian 12 or Ubuntu 24.04 on an AMD64 or ARM64 server running systemd. Run the command as root or with an account that has sudo access.
+Use an AMD64 or ARM64 server running systemd on one of the following releases. Run the command as root or with sudo.
+
+- Debian 12 or 13 and Ubuntu 22.04, 24.04 or 26.04 LTS
+- Rocky Linux 9 or 10 and AlmaLinux 9 or 10
+- OpenCloudOS 9
 
 ```bash
 curl -fsSLo armilore-install.sh https://github.com/rowanchen-com/armilore/releases/latest/download/install.sh && bash armilore-install.sh --channel stable
 ```
 
-Choose the installation directory, port and login path, then decide whether to install Docker. The installer prints the HTTPS sign-in URL and initial credentials. On a cloud server, allow your IP address to access the panel port in the security group.
+Choose the installation directory, port and login path. You can install Docker and its Compose plugin now or from the app installation dialog later.
+
+Append `--locale fr` to select the installer language and the fallback for a new panel. Supported tags are `zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `de`, `fr`, `ru` and `vi`. You can switch languages or follow your browser from the sign-in page, toolbar or settings.
+
+The installer prints the HTTPS sign-in URL and initial credentials. On a cloud server, allow your IP address to access the panel port in the security group.
 
 > Install on a clean Linux server without an existing panel, web server, PHP-FPM or database service.
 
 ## Upgrade
 
-To upgrade an existing Rust installation to the latest stable release, back up important data and run the command below. The panel service will restart briefly.
+Back up important data before upgrading. Use **Check for updates** in the panel or run the command below. The panel restarts briefly. If the new service fails its health check, the installer attempts to restore the previous executable, database and configuration.
 
 ```bash
 curl -fsSLo armilore-install.sh https://github.com/rowanchen-com/armilore/releases/latest/download/install.sh && bash armilore-install.sh --upgrade --channel stable
@@ -44,5 +52,13 @@ Run `armilore version` to see the installed version and build ID. Run `armilore 
 - **Apps and databases** — Install applications, manage database users and back up data.
 - **Containers** — Manage Docker containers, images and Compose projects. View logs and open terminals.
 - **Servers** — Monitor resources and alerts. Manage files, firewall rules, scheduled tasks and remote nodes.
+
+### Prometheus metrics
+
+Optional. In **Settings → API Tokens**, issue a **Metrics only** token and copy the endpoint URL. Use the token as the Bearer credential in your Prometheus scrape configuration. This endpoint reuses the panel’s existing samples.
+
+```text
+https://<host>:<port>/<entrance>/api/v1/metrics
+```
 
 [Packages](https://github.com/rowanchen-com/armilore-packages) · [MIT license](LICENSE)

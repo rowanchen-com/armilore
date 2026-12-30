@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowCounterClockwise, Plus, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
-import { AsyncButton } from '@/components/async-button';
+import { useConfirm } from '@/hooks/use-confirm';
+import { TextDiff } from '@/components/common/text-diff';
+import { CopyButton } from '@/components/common/copy-button';
+import { AsyncButton } from '@/components/common/async-button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,14 +22,34 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import type { CustomHeader, ProxyRule, Website } from '@/components/websites/types';
+import { boundNames, redirectErrors } from './redirects';
+import { SiteRedirects } from './site-redirects';
+import { SiteChangeReview } from './site-change-review';
+import { SiteMaintenance } from './site-maintenance';
+import { SitePageCache } from './site-page-cache';
+import { cacheError, pageCache, publicPaths } from './page-cache';
+import { SiteRewriteSelect } from './site-rewrite-select';
+import { SiteTrafficLimits } from './site-traffic-limits';
+import { limitError, trafficLimits } from './site-traffic';
+import type {
+  ApplyResponse,
+  CustomHeader,
+  ProxyRule,
+  SiteReview,
+  SiteSpec,
+  Website,
+} from '@/components/websites/types';
 import { useI18n } from '@/hooks/use-i18n';
-import { api, errorMessage } from '@/lib/api';
+import { api, apiRequest, errorMessage } from '@/lib/api';
 
-interface PresetItem {
-  id: string;
-  name: string;
-  description: string;
+const ConfigEditor = lazy(() => import('@/components/common/config-editor'));
+
+interface Snapshot {
+  project: { name: string; port: number } | null;
+  content: string;
+  revision: string;
+  previous_revision: string;
+  site_revision: number;
 }
 
 interface Props {
@@ -35,22 +58,48 @@ interface Props {
   onSaved: () => Promise<void>;
 }
 
-type WbTab = 'general' | 'proxy' | 'security' | 'raw';
+type WbTab = 'general' | 'proxy' | 'redirects' | 'cache' | 'security' | 'raw';
 
 export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
   const { t } = useI18n();
-  const spec = site.spec ?? {};
+  const spec: SiteSpec = site.spec ?? { provider_install_id: 0 };
   const [tab, setTab] = useState<WbTab>('general');
-  const [presets, setPresets] = useState<PresetItem[]>([]);
+  const scrollArea = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    scrollArea.current?.scrollTo({ top: 0 });
+  }, [tab]);
 
-  const [rewrite, setRewrite] = useState(spec.rewrite || 'none');
+  const [rewrite, setRewrite] = useState(
+    spec.rewrite || (site.site_type === 'static' ? 'spa' : 'none'),
+  );
   const [defaultServer, setDefaultServer] = useState(Boolean(spec.default_server));
   const [maxBody, setMaxBody] = useState(spec.client_max_body_size || '64m');
 
   const [proxyRules, setProxyRules] = useState<ProxyRule[]>(spec.proxy_rules || []);
 
+  const [redirects, setRedirects] = useState(spec.redirects ?? []);
+  const [maintenance, setMaintenance] = useState(
+    spec.maintenance ?? { enabled: false, message: '', retry_minutes: 15 },
+  );
+  const [savedMaintenance, setSavedMaintenance] = useState(maintenance);
+  const maintenanceActive = savedMaintenance.enabled;
+  const maintenanceDirty =
+    maintenance.enabled !== maintenanceActive ||
+    maintenance.message !== savedMaintenance.message ||
+    maintenance.retry_minutes !== savedMaintenance.retry_minutes;
+  const bound = boundNames(site.primary_domain, spec.aliases ?? []);
+  const redirectIssues = redirectErrors(redirects, bound);
+  const [limits, setLimits] = useState(() => trafficLimits(spec.rate_limit));
+  const php = site.site_type === 'php';
+  const [cache, setCache] = useState(() => pageCache(spec.page_cache));
+  const [cacheRefreshable, setCacheRefreshable] = useState(false);
+  const [extensions, setExtensions] = useState(
+    (spec.hotlink?.extensions ?? '').split('|').join(', '),
+  );
   const [hotlinkOn, setHotlinkOn] = useState(Boolean(spec.hotlink?.enabled));
-  const [hotlinkAllowEmpty, setHotlinkAllowEmpty] = useState(spec.hotlink?.allow_empty ?? true);
+  const [hotlinkAllowEmpty, setHotlinkAllowEmpty] = useState(
+    spec.hotlink?.allow_empty_referer ?? true,
+  );
   const [hotlinkDomains, setHotlinkDomains] = useState((spec.hotlink?.domains || []).join(' '));
 
   const [authOn, setAuthOn] = useState(Boolean(spec.basic_auth?.enabled));
@@ -61,206 +110,481 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
   const [authPass, setAuthPass] = useState('');
   const [authConfigured, setAuthConfigured] = useState(Boolean(spec.basic_auth?.configured));
 
-  const [ipMode, setIpMode] = useState<'off' | 'allow' | 'deny'>(spec.ip_filter?.mode || 'off');
+  const [ipMode, setIpMode] = useState<'none' | 'allow' | 'deny'>(spec.ip_filter?.mode || 'none');
   const [ipEntries, setIpEntries] = useState((spec.ip_filter?.entries || []).join('\n'));
 
   const [headers, setHeaders] = useState<CustomHeader[]>(spec.custom_headers || []);
 
   const [http2, setHttp2] = useState(spec.ssl_policy?.http2 ?? true);
   const [hsts, setHsts] = useState(Boolean(spec.ssl_policy?.hsts));
-  const [hstsSub, setHstsSub] = useState(Boolean(spec.ssl_policy?.hsts_subdomains));
+  const [hstsSub, setHstsSub] = useState(spec.ssl_policy?.hsts_subdomains ?? false);
   const [tlsProfile, setTlsProfile] = useState<'modern' | 'intermediate'>(
     spec.ssl_policy?.tls_profile === 'modern' ? 'modern' : 'intermediate',
   );
 
   const [siteRevision, setSiteRevision] = useState(site.revision);
   const [custom, setCustom] = useState(site.custom_config);
+  const [maintenanceReady, setMaintenanceReady] = useState(!site.custom_config);
   const [revision, setRevision] = useState('');
   const [rawContent, setRawContent] = useState('');
   const [rawPath, setRawPath] = useState('');
   const [hasRollback, setHasRollback] = useState(false);
 
+  const [baseline, setBaseline] = useState('');
+  const [previous, setPrevious] = useState<Snapshot>();
+  const [review, setReview] = useState<SiteReview>();
+  const [compare, setCompare] = useState(false);
+  const [reset, setReset] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState('');
+  const [stale, setStale] = useState(false);
+  const confirm = useConfirm();
+  const rawDirty = rawContent !== baseline;
+  const fields = JSON.stringify([
+    rewrite,
+    defaultServer,
+    maxBody,
+    proxyRules,
+    redirects,
+    hotlinkOn,
+    extensions,
+    limits,
+    cache,
+    hotlinkAllowEmpty,
+    hotlinkDomains,
+    authOn,
+    authPath,
+    authRealm,
+    authUser,
+    ipMode,
+    ipEntries,
+    headers,
+    http2,
+    hsts,
+    hstsSub,
+    tlsProfile,
+  ]);
+  const [savedFields, setSavedFields] = useState(fields);
+  const settingsDirty = fields !== savedFields || !!authPass;
+  const dirty = rawDirty || settingsDirty || maintenanceDirty;
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  async function discard() {
+    return confirm({
+      title: t('fs.discard'),
+      confirmText: t('fs.discardConfirm'),
+      destructive: true,
+    });
+  }
+  async function close() {
+    if (busy) return;
+    if (review) {
+      setReview(undefined);
+      return;
+    }
+    if (!dirty || (await discard())) onClose();
+  }
   const loadRaw = useCallback(
-    async (expected = site.revision) => {
+    async (expected: number, signal?: AbortSignal) => {
       try {
-        const res = await api.get<{
+        const res = await apiRequest<{
           content: string;
           path: string;
           has_rollback: boolean;
           site_revision: number;
           custom_config: boolean;
+          maintenance_ready: boolean;
+          cache_refreshable: boolean;
           revision: string;
-        }>(`/websites/${site.id}/raw-config`);
+        }>(`/websites/${site.id}/raw-config`, { signal });
+        if (signal?.aborted) return;
+        setIssue('');
         if (res.site_revision !== expected) {
           setRevision('');
-          toast.error(t('siteLink.changed'));
+          setStale(true);
           return;
         }
         setSiteRevision(res.site_revision);
         setCustom(res.custom_config);
+        setMaintenanceReady(res.maintenance_ready);
+        setCacheRefreshable(res.cache_refreshable);
         setRevision(res.revision);
         setRawContent(res.content);
+        setBaseline(res.content);
         setRawPath(res.path);
         setHasRollback(res.has_rollback);
       } catch (e) {
-        toast.error(errorMessage(e));
+        if (!signal?.aborted) setIssue(errorMessage(e));
       }
     },
-    [site.id, site.revision, t],
+    [site.id],
   );
 
   useEffect(() => {
-    void api
-      .get<PresetItem[]>('/websites/presets', true)
-      .then((list) => setPresets(list || []))
-      .catch(() => {});
+    const controller = new AbortController();
+    const { signal } = controller;
     queueMicrotask(() => {
-      void loadRaw();
+      if (signal.aborted) return;
+      void loadRaw(site.revision, signal);
     });
-  }, [loadRaw]);
+    return () => controller.abort();
+  }, [loadRaw, site.revision]);
 
-  async function saveStructured() {
+  async function mutate(action: () => Promise<void>, closeAfterSave = false) {
+    if (busy || !revision) return;
+    setBusy(true);
+    setIssue('');
     try {
-      const nextSpec = {
-        ...spec,
-        rewrite,
-        default_server: defaultServer,
-        client_max_body_size: maxBody.trim() || '64m',
-        proxy_rules: proxyRules.filter((r) => r.path.trim() && r.upstream.trim()),
-        hotlink: {
-          enabled: hotlinkOn,
-          allow_empty: hotlinkAllowEmpty,
-          domains: hotlinkDomains
-            .split(/[\s,]+/)
-            .map((s) => s.trim())
-            .filter(Boolean),
-        },
-        basic_auth: {
-          enabled: authOn,
-          realm: authRealm.trim() || 'Restricted',
-          username: authUser.trim(),
-          password: authPass,
-          path: authPath.trim() || '/',
-        },
-        ip_filter: {
-          mode: ipMode,
-          entries: ipEntries
-            .split(/[\r\n,]+/)
-            .map((s) => s.trim())
-            .filter(Boolean),
-        },
-        custom_headers: headers.filter((h) => h.name.trim() && h.value.trim()),
-        ssl_policy: {
-          http2,
-          hsts,
-          hsts_subdomains: hstsSub,
-          tls_profile: tlsProfile,
-        },
-      };
-      await api.post('/websites', {
-        id: site.id,
+      await action();
+      if (closeAfterSave) {
+        onClose();
+        await onSaved();
+        return;
+      }
+      setSiteRevision(siteRevision + 1);
+      setRevision('');
+      setPrevious(undefined);
+      setCompare(false);
+      setBaseline(rawContent);
+      await Promise.all([onSaved(), loadRaw(siteRevision + 1)]);
+    } catch (e) {
+      setIssue(errorMessage(e));
+      await onSaved();
+    } finally {
+      setReview(undefined);
+      setBusy(false);
+    }
+  }
+
+  async function refreshPageCache() {
+    if (dirty || stale || !cacheRefreshable) return;
+    await mutate(async () => {
+      const result = await api.post<ApplyResponse>('/websites/' + site.id + '/page-cache/refresh', {
         revision: siteRevision,
-        regenerate: custom,
-        name: site.name,
-        primary_domain: site.primary_domain,
-        provider: site.provider,
-        site_type: site.site_type,
-        enabled: site.enabled,
-        remark: site.remark,
-        spec: nextSpec,
+        config_revision: revision,
       });
+      if (!result.applied) throw new Error(result.apply_error || t('web.applyError'));
+      toast.success(t('pageCache.refreshed'));
+    });
+  }
+
+  async function previewPrevious() {
+    setBusy(true);
+    setIssue('');
+    try {
+      const result = await api.get<Snapshot>('/websites/' + site.id + '/raw-config?previous=true');
+      if (result.site_revision !== siteRevision || result.revision !== revision) {
+        setStale(true);
+        return;
+      }
+      setPrevious(result);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveStructured(reviewOnly = false) {
+    if (
+      maintenance.enabled &&
+      (!maintenanceReady ||
+        !maintenance.message.trim() ||
+        !Number.isInteger(maintenance.retry_minutes) ||
+        maintenance.retry_minutes < 1 ||
+        maintenance.retry_minutes > 1440)
+    ) {
+      setTab('general');
+      toast.error(t(!maintenanceReady ? 'maint.manual' : 'maint.invalid'));
+      return;
+    }
+    if (proxyRules.some((r) => !r.path.trim() || !r.upstream.trim())) {
+      setTab('proxy');
+      toast.error(t('web.incompleteProxy'));
+      return;
+    }
+    if (
+      proxyRules.some(
+        (rule) =>
+          rule.path.trim() === '/' || rule.path.trim().startsWith('/.well-known/acme-challenge/'),
+      )
+    ) {
+      setTab('proxy');
+      toast.error(t('wb.proxyReserved'));
+      return;
+    }
+    const invalidRedirect = redirectIssues.findIndex(Boolean);
+    if (invalidRedirect !== -1) {
+      setTab('redirects');
+      toast.error('#' + (invalidRedirect + 1) + ' · ' + t(redirectIssues[invalidRedirect]!));
+      return;
+    }
+    const invalidCache = php && cache.enabled && cacheError(cache);
+    if (invalidCache) {
+      setTab('cache');
+      toast.error(t(invalidCache));
+      return;
+    }
+    if (
+      php &&
+      cache.enabled &&
+      headers.some((h) => h.name.trim().toLowerCase() === 'x-armilore-cache')
+    ) {
+      setTab('security');
+      toast.error(t('pageCache.reserved'));
+      return;
+    }
+    const problem = limitError(limits);
+    if (problem || (ipMode !== 'none' && !ipEntries.split(/[\s,]+/).some(Boolean))) {
+      setTab('security');
+      toast.error(t(problem ?? 'wb.ipRequired'));
+      return;
+    }
+    if (headers.some((h) => !h.name.trim() || !h.value.trim())) {
+      setTab('security');
+      toast.error(t('web.incompleteHeader'));
+      return;
+    }
+    const nextSpec = {
+      ...spec,
+      rewrite,
+      default_server: defaultServer,
+      client_max_body_size: maxBody.trim() || '64m',
+      proxy_rules: proxyRules,
+      redirects,
+      maintenance,
+      rate_limit: limits,
+      page_cache:
+        php && (cache.enabled || spec.page_cache)
+          ? { ...cache, paths: publicPaths(cache) }
+          : undefined,
+      hotlink: {
+        extensions,
+        enabled: hotlinkOn,
+        allow_empty_referer: hotlinkAllowEmpty,
+        domains: hotlinkDomains
+          .split(/[\s,]+/)
+          .map((s) => s.trim())
+          .filter(Boolean),
+      },
+      basic_auth: {
+        enabled: authOn,
+        realm: authRealm.trim() || 'Restricted',
+        username: authUser.trim(),
+        password: authPass,
+        path: authPath.trim() || '/',
+      },
+      ip_filter: {
+        mode: ipMode,
+        entries: ipEntries
+          .split(/[\s,]+/)
+          .map((s) => s.trim())
+          .filter(Boolean),
+      },
+      custom_headers: headers,
+      ssl_policy: {
+        http2,
+        hsts,
+        hsts_subdomains: hstsSub,
+        tls_profile: tlsProfile,
+      },
+    };
+    const payload = {
+      id: site.id,
+      revision: siteRevision,
+      config_revision: revision,
+      regenerate: review?.manual ?? false,
+      plan_revision: review?.plan.revision,
+      name: site.name,
+      primary_domain: site.primary_domain,
+      provider: site.provider,
+      site_type: site.site_type,
+      enabled: site.enabled,
+      remark: site.remark,
+      spec: nextSpec,
+    };
+    if (!review && (reviewOnly || custom || !maintenanceReady)) {
+      setBusy(true);
+      setIssue('');
+      try {
+        const data = await api.post<SiteReview>('/websites/review', payload);
+        if (data.config_revision !== revision) {
+          setStale(true);
+          return;
+        }
+        setReview(data);
+      } catch (err) {
+        setIssue(t('siteReview.failed') + ' · ' + errorMessage(err));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    if (rawDirty && !(await discard())) return;
+    if (
+      maintenanceActive !== maintenance.enabled &&
+      !(await confirm({
+        title: t(maintenance.enabled ? 'maint.enter' : 'maint.leave', {
+          domain: site.primary_domain,
+        }),
+        description: t(maintenance.enabled ? 'maint.summary' : 'maint.restore'),
+        destructive: maintenance.enabled,
+      }))
+    )
+      return;
+    await mutate(async () => {
+      if (maintenanceDirty && !settingsDirty && !review?.manual) {
+        const result = await api.put<ApplyResponse>('/websites/' + site.id + '/maintenance', {
+          revision: siteRevision,
+          config_revision: revision,
+          plan_revision: review?.plan.revision,
+          maintenance,
+        });
+        if (!result.applied) throw new Error(result.apply_error || t('web.applyError'));
+        setSavedMaintenance(maintenance);
+        toast.success(t('wb.savedWorkbench'));
+        return;
+      }
+      const result = await api.post<ApplyResponse>('/websites', payload);
+      if (!result.applied) throw new Error(result.apply_error || t('web.applyError'));
+      setSavedFields(fields);
+      setSavedMaintenance(maintenance);
       setAuthPass('');
       setAuthConfigured(authOn);
       setSavedPath(authPath.trim() || '/');
       toast.success(t('wb.savedWorkbench'));
-      await onSaved();
-      setRevision('');
-      await loadRaw(siteRevision + 1);
-    } catch (e) {
-      toast.error(errorMessage(e));
-    }
+    });
   }
 
   async function saveRaw() {
-    try {
-      await api.put(`/websites/${site.id}/raw-config`, {
+    await mutate(async () => {
+      await api.put('/websites/' + site.id + '/raw-config', {
         content: rawContent,
         revision,
         site_revision: siteRevision,
       });
       toast.success(t('wb.savedWorkbench'));
-      await onSaved();
-      setRevision('');
-      await loadRaw(siteRevision + 1);
-    } catch (e) {
-      toast.error(errorMessage(e));
-    }
+    }, site.site_type === 'proxy');
   }
 
   async function rollbackRaw() {
-    try {
-      await api.post(`/websites/${site.id}/rollback`, { revision, site_revision: siteRevision });
+    if (!previous) return;
+    await mutate(async () => {
+      await api.post('/websites/' + site.id + '/rollback', {
+        revision,
+        site_revision: siteRevision,
+        previous_revision: previous.previous_revision,
+      });
       toast.success(t('wb.rolledBack'));
-      await onSaved();
-      setRevision('');
-      await loadRaw(siteRevision + 1);
-    } catch (e) {
-      toast.error(errorMessage(e));
-    }
+    }, site.site_type === 'proxy');
   }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[88vh] max-w-3xl overflow-y-auto">
+    <Dialog
+      open
+      onOpenChange={(o) => {
+        if (!o) void close();
+      }}
+    >
+      <DialogContent
+        showCloseButton={!busy}
+        scrollable={false}
+        className="flex max-h-[90dvh] max-w-3xl flex-col"
+      >
         <DialogHeader>
           <DialogTitle>{t('wb.title', { domain: site.primary_domain })}</DialogTitle>
+          {maintenanceActive && <Badge variant="warning">{t('maint.title')}</Badge>}
         </DialogHeader>
-        {rawContent &&
+        {!maintenanceActive &&
+          baseline &&
           ((authConfigured &&
-            (!rawContent.includes('auth_basic_user_file') ||
-              (savedPath !== '/' && !rawContent.includes('$armilore_auth_orig_')))) ||
-            (rawContent.includes('fastcgi_pass ') &&
-              !rawContent.includes('fastcgi_param PATH_INFO'))) && (
+            (!baseline.includes('auth_basic_user_file') ||
+              (savedPath !== '/' && !baseline.includes('$armilore_auth_orig_')))) ||
+            (baseline.includes('fastcgi_pass ') &&
+              !baseline.includes('fastcgi_param PATH_INFO'))) && (
             <Alert>
               <AlertDescription>{t('sysx.authResave')}</AlertDescription>
             </Alert>
           )}
 
-        <Tabs value={tab} onValueChange={(v) => setTab(v as WbTab)}>
-          <TabsList className="w-full justify-start">
-            <TabsTrigger value="general">{t('wb.tabGeneral')}</TabsTrigger>
-            <TabsTrigger value="proxy">
-              {t('wb.tabProxy')} ({proxyRules.length})
-            </TabsTrigger>
-            <TabsTrigger value="security">{t('wb.tabSecurity')}</TabsTrigger>
-            <TabsTrigger value="raw">{t('wb.tabRaw')}</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        {review && <SiteChangeReview review={review} />}
+        <div
+          hidden={!!review}
+          ref={scrollArea}
+          inert={busy}
+          aria-busy={busy}
+          className="-mx-1 min-h-0 overflow-y-auto px-1 pb-1"
+        >
+          <Tabs
+            className="sticky top-0 z-10 bg-popover pb-3"
+            value={tab}
+            onValueChange={(v) => {
+              setPrevious(undefined);
+              setCompare(false);
+              setTab(v as WbTab);
+            }}
+          >
+            <TabsList className="h-auto min-h-control w-full flex-wrap justify-start [&>button]:h-auto [&>button]:min-h-8">
+              <TabsTrigger value="general">{t('wb.tabGeneral')}</TabsTrigger>
+              <TabsTrigger value="proxy">
+                {t('wb.tabProxy')} ({proxyRules.length})
+              </TabsTrigger>
+              <TabsTrigger value="redirects">
+                {t('redir.title')} ({redirects.length})
+              </TabsTrigger>
+              <TabsTrigger value="security">{t('wb.tabSecurity')}</TabsTrigger>
+              {php && <TabsTrigger value="cache">{t('pageCache.tab')}</TabsTrigger>}
+              <TabsTrigger value="raw">{t('wb.tabRaw')}</TabsTrigger>
+            </TabsList>
+          </Tabs>
 
-        {tab === 'general' && (
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-medium">{t('wb.rewritePreset')}</Label>
-              <NativeSelect value={rewrite} onChange={(e) => setRewrite(e.target.value)}>
-                {presets.length > 0 ? (
-                  presets.map((p) => (
-                    <NativeSelectOption key={p.id} value={p.id}>
-                      {p.name} — {p.description}
-                    </NativeSelectOption>
-                  ))
-                ) : (
-                  <>
-                    <NativeSelectOption value="none">Default (404)</NativeSelectOption>
-                    <NativeSelectOption value="spa">SPA (index.html)</NativeSelectOption>
-                    <NativeSelectOption value="wordpress">WordPress</NativeSelectOption>
-                    <NativeSelectOption value="laravel">Laravel</NativeSelectOption>
-                    <NativeSelectOption value="thinkphp">ThinkPHP</NativeSelectOption>
-                    <NativeSelectOption value="typecho">Typecho</NativeSelectOption>
-                    <NativeSelectOption value="drupal">Drupal</NativeSelectOption>
-                  </>
-                )}
-              </NativeSelect>
-            </div>
+          {maintenance.enabled && tab !== 'general' && tab !== 'raw' && (
+            <Alert className="mb-3" variant="info">
+              <AlertDescription>{t('maint.deferred')}</AlertDescription>
+            </Alert>
+          )}
+          {tab === 'cache' && php && (
+            <SitePageCache
+              domain={site.primary_domain}
+              value={cache}
+              onChange={setCache}
+              paused={authOn || !site.enabled}
+              manual={custom || !maintenanceReady}
+              dirty={dirty}
+              canRefresh={cacheRefreshable && !stale && !busy && !!revision}
+              onRefresh={refreshPageCache}
+            />
+          )}
+          {tab === 'redirects' && (
+            <SiteRedirects
+              site={site.id}
+              revision={siteRevision}
+              domains={bound}
+              rules={redirects}
+              errors={redirectIssues}
+              onChange={setRedirects}
+            />
+          )}
+          <div hidden={tab !== 'general'} className="space-y-4">
+            <SiteMaintenance
+              value={maintenance}
+              manual={!maintenanceReady}
+              onChange={setMaintenance}
+            />
+            {site.site_type !== 'proxy' && (
+              <SiteRewriteSelect
+                kind={site.site_type}
+                label={t('wb.rewritePreset')}
+                value={rewrite}
+                onChange={setRewrite}
+              />
+            )}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label className="text-xs font-medium">{t('wb.maxBodySize')}</Label>
@@ -277,346 +601,478 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
               </div>
             </div>
           </div>
-        )}
 
-        {tab === 'proxy' && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">
-                {t('wb.proxyRules')}
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() =>
-                  setProxyRules((prev) => [
-                    ...prev,
-                    {
-                      path: '/api/',
-                      upstream: 'http://127.0.0.1:8080',
-                      host: '$host',
-                      websocket: true,
-                      cache_seconds: 0,
-                    },
-                  ])
-                }
-              >
-                <Plus weight="bold" className="size-3.5" />
-                {t('wb.addProxyRule')}
-              </Button>
-            </div>
-            {proxyRules.length === 0 ? (
-              <p className="rounded-md border border-dashed py-8 text-center text-xs text-muted-foreground">
-                {t('wb.noProxyRules')}
-              </p>
-            ) : (
-              proxyRules.map((rule, idx) => (
-                <div
-                  key={idx}
-                  className="space-y-2 rounded-md border border-border bg-muted/20 p-3"
+          {tab === 'proxy' && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">
+                  {t('wb.proxyRules')}
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setProxyRules((prev) => [
+                      ...prev,
+                      {
+                        path: '/api/',
+                        upstream: 'http://127.0.0.1:8080',
+                        host_header: '$host',
+                        websocket: true,
+                        cache_seconds: 0,
+                      },
+                    ])
+                  }
                 >
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                  <Plus weight="bold" className="size-3.5" />
+                  {t('wb.addProxyRule')}
+                </Button>
+              </div>
+              {proxyRules.length === 0 ? (
+                <p className="rounded-md border border-dashed py-8 text-center text-xs text-muted-foreground">
+                  {t('wb.noProxyRules')}
+                </p>
+              ) : (
+                proxyRules.map((rule, idx) => (
+                  <div
+                    key={idx}
+                    className="space-y-2 rounded-md border border-border bg-muted/20 p-3"
+                  >
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                      <Input
+                        className="font-mono sm:col-span-3"
+                        placeholder="/api/"
+                        value={rule.path}
+                        onChange={(e) =>
+                          setProxyRules((prev) =>
+                            prev.map((r, i) => (i === idx ? { ...r, path: e.target.value } : r)),
+                          )
+                        }
+                      />
+                      <Input
+                        className="font-mono sm:col-span-5"
+                        placeholder="http://127.0.0.1:8080"
+                        value={rule.upstream}
+                        onChange={(e) =>
+                          setProxyRules((prev) =>
+                            prev.map((r, i) =>
+                              i === idx ? { ...r, upstream: e.target.value } : r,
+                            ),
+                          )
+                        }
+                      />
+                      <Input
+                        className="font-mono sm:col-span-3"
+                        placeholder={t('wb.hostHeader')}
+                        value={rule.host_header || ''}
+                        onChange={(e) =>
+                          setProxyRules((prev) =>
+                            prev.map((r, i) =>
+                              i === idx ? { ...r, host_header: e.target.value } : r,
+                            ),
+                          )
+                        }
+                      />
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="sm:col-span-1"
+                        onClick={() => setProxyRules((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        <Trash className="text-destructive" />
+                      </Button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4 text-xs">
+                      <label className="flex items-center gap-2">
+                        <Switch
+                          checked={Boolean(rule.websocket)}
+                          onCheckedChange={(v) =>
+                            setProxyRules((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, websocket: v } : r)),
+                            )
+                          }
+                        />
+                        {t('wb.websocket')}
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-muted-foreground">{t('wb.cacheSeconds')}</span>
+                        <Input
+                          type="number"
+                          min={0}
+                          max={2592000}
+                          className="h-7 w-24 font-mono"
+                          value={rule.cache_seconds ?? 0}
+                          onChange={(e) =>
+                            setProxyRules((prev) =>
+                              prev.map((r, i) =>
+                                i === idx
+                                  ? { ...r, cache_seconds: Number(e.target.value) || 0 }
+                                  : r,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {tab === 'security' && (
+            <div className="space-y-4">
+              <div className="space-y-2 rounded-md border border-border p-3">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-semibold">{t('wb.hotlink')}</Label>
+                  <Switch checked={hotlinkOn} onCheckedChange={setHotlinkOn} />
+                </div>
+                {hotlinkOn && (
+                  <div className="space-y-2 pt-1">
                     <Input
-                      className="font-mono sm:col-span-3"
-                      placeholder="/api/"
-                      value={rule.path}
+                      aria-label={t('wb.hotlink')}
+                      value={hotlinkDomains}
+                      onChange={(e) => setHotlinkDomains(e.target.value)}
+                      placeholder="example.com *.example.com"
+                      className="font-mono"
+                    />
+                    <label className="grid gap-1.5 text-xs">
+                      {t('wb.extensions')}
+                      <Input
+                        value={extensions}
+                        onChange={(e) => setExtensions(e.target.value)}
+                        placeholder="gif, jpg, jpeg, png, bmp, webp, svg, ico, mp4, flv"
+                        className="font-mono"
+                      />
+                    </label>
+                    <label className="flex items-center gap-2 text-xs">
+                      <Switch checked={hotlinkAllowEmpty} onCheckedChange={setHotlinkAllowEmpty} />
+                      {t('wb.hotlinkAllowEmpty')}
+                    </label>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2 rounded-md border border-border p-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Label className="text-xs font-semibold">{t('wb.basicAuth')}</Label>
+                    {authConfigured && <Badge variant="secondary">{t('wb.authConfigured')}</Badge>}
+                  </div>
+                  <Switch checked={authOn} onCheckedChange={setAuthOn} />
+                </div>
+                {authOn && (
+                  <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-3">
+                    <label className="space-y-1 text-xs sm:col-span-3">
+                      {t('sysx.authPath')}
+                      <Input
+                        className="font-mono"
+                        placeholder="/"
+                        value={authPath}
+                        onChange={(e) => setAuthPath(e.target.value)}
+                      />
+                    </label>
+                    <Input
+                      value={authRealm}
+                      onChange={(e) => setAuthRealm(e.target.value)}
+                      placeholder={t('wb.authRealm')}
+                    />
+                    <Input
+                      value={authUser}
+                      onChange={(e) => setAuthUser(e.target.value)}
+                      placeholder={t('wb.authUser')}
+                      className="font-mono"
+                    />
+                    <Input
+                      type="password"
+                      autoComplete="new-password"
+                      value={authPass}
+                      onChange={(e) => setAuthPass(e.target.value)}
+                      placeholder={t('wb.authPassword')}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2 rounded-md border border-border p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-xs font-semibold">{t('wb.ipFilter')}</Label>
+                  <NativeSelect
+                    wrapperClassName="w-48"
+                    value={ipMode}
+                    onChange={(e) => setIpMode(e.target.value as 'none' | 'allow' | 'deny')}
+                  >
+                    <NativeSelectOption value="none">{t('wb.ipFilterOff')}</NativeSelectOption>
+                    <NativeSelectOption value="allow">{t('wb.ipFilterAllow')}</NativeSelectOption>
+                    <NativeSelectOption value="deny">{t('wb.ipFilterDeny')}</NativeSelectOption>
+                  </NativeSelect>
+                </div>
+                {ipMode !== 'none' && (
+                  <Textarea
+                    rows={3}
+                    className="font-mono text-xs"
+                    value={ipEntries}
+                    onChange={(e) => setIpEntries(e.target.value)}
+                    placeholder="10.0.0.0/8&#10;192.168.1.5"
+                  />
+                )}
+              </div>
+
+              <SiteTrafficLimits value={limits} onChange={setLimits} />
+              <div className="space-y-2 rounded-md border border-border p-3">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-semibold">{t('wb.customHeaders')}</Label>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      setHeaders((prev) => [
+                        ...prev,
+                        { name: 'X-Frame-Options', value: 'SAMEORIGIN' },
+                      ])
+                    }
+                  >
+                    <Plus weight="bold" className="size-3.5" />
+                    {t('wb.addHeader')}
+                  </Button>
+                </div>
+                {headers.map((h, idx) => (
+                  <div key={idx} className="grid grid-cols-12 gap-2">
+                    <Input
+                      className="col-span-5 font-mono"
+                      placeholder={t('wb.headerName')}
+                      value={h.name}
                       onChange={(e) =>
-                        setProxyRules((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, path: e.target.value } : r)),
+                        setHeaders((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, name: e.target.value } : r)),
                         )
                       }
                     />
                     <Input
-                      className="font-mono sm:col-span-5"
-                      placeholder="http://127.0.0.1:8080"
-                      value={rule.upstream}
+                      className="col-span-6 font-mono"
+                      placeholder={t('wb.headerValue')}
+                      value={h.value}
                       onChange={(e) =>
-                        setProxyRules((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, upstream: e.target.value } : r)),
-                        )
-                      }
-                    />
-                    <Input
-                      className="font-mono sm:col-span-3"
-                      placeholder={t('wb.hostHeader')}
-                      value={rule.host || ''}
-                      onChange={(e) =>
-                        setProxyRules((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, host: e.target.value } : r)),
+                        setHeaders((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)),
                         )
                       }
                     />
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      className="sm:col-span-1"
-                      onClick={() => setProxyRules((prev) => prev.filter((_, i) => i !== idx))}
+                      className="col-span-1"
+                      onClick={() => setHeaders((prev) => prev.filter((_, i) => i !== idx))}
                     >
                       <Trash className="text-destructive" />
                     </Button>
                   </div>
-                  <div className="flex flex-wrap items-center gap-4 text-xs">
-                    <label className="flex items-center gap-2">
-                      <Switch
-                        checked={Boolean(rule.websocket)}
-                        onCheckedChange={(v) =>
-                          setProxyRules((prev) =>
-                            prev.map((r, i) => (i === idx ? { ...r, websocket: v } : r)),
-                          )
-                        }
-                      />
-                      {t('wb.websocket')}
+                ))}
+              </div>
+
+              <div className="space-y-2 rounded-md border border-border p-3">
+                <Label className="text-xs font-semibold">{t('wb.sslPolicy')}</Label>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <label className="flex items-center justify-between rounded border px-2.5 py-1.5 text-xs">
+                    {t('wb.http2')}
+                    <Switch checked={http2} onCheckedChange={setHttp2} />
+                  </label>
+                  <label className="flex items-center justify-between rounded border px-2.5 py-1.5 text-xs">
+                    {t('wb.hsts')}
+                    <Switch checked={hsts} onCheckedChange={setHsts} />
+                  </label>
+                  {hsts && (
+                    <label className="flex items-center justify-between rounded border px-2.5 py-1.5 text-xs">
+                      {t('wb.hstsSubdomains')}
+                      <Switch checked={hstsSub} onCheckedChange={setHstsSub} />
                     </label>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-muted-foreground">{t('wb.cacheSeconds')}</span>
-                      <Input
-                        type="number"
-                        min={0}
-                        max={86400}
-                        className="h-7 w-24 font-mono"
-                        value={rule.cache_seconds ?? 0}
-                        onChange={(e) =>
-                          setProxyRules((prev) =>
-                            prev.map((r, i) =>
-                              i === idx ? { ...r, cache_seconds: Number(e.target.value) || 0 } : r,
-                            ),
-                          )
-                        }
-                      />
-                    </div>
-                  </div>
+                  )}
+                  <NativeSelect
+                    value={tlsProfile}
+                    onChange={(e) => setTlsProfile(e.target.value as 'modern' | 'intermediate')}
+                  >
+                    <NativeSelectOption value="intermediate">
+                      {t('wb.tlsIntermediate')}
+                    </NativeSelectOption>
+                    <NativeSelectOption value="modern">{t('wb.tlsModern')}</NativeSelectOption>
+                  </NativeSelect>
                 </div>
-              ))
+              </div>
+            </div>
+          )}
+
+          {tab === 'raw' && maintenanceActive && (
+            <div className="grid grid-cols-1 gap-3">
+              <Alert>
+                <AlertDescription>{t('maint.readOnly')}</AlertDescription>
+              </Alert>
+              <pre className="max-h-[42dvh] overflow-auto rounded-md border bg-muted p-3 text-xs">
+                {baseline}
+              </pre>
+            </div>
+          )}
+          {tab === 'raw' && !maintenanceActive && (
+            <div className="space-y-3">
+              <Alert variant="warning" className="text-xs">
+                <AlertDescription>
+                  {t('wb.rawWarning')}
+                  {previous?.project ? (
+                    <span className="block">
+                      {t('project.return')} · {previous.project.name} · 127.0.0.1:
+                      {previous.project.port}
+                    </span>
+                  ) : (
+                    spec.project && (
+                      <span className="block">
+                        {t('project.detach', { name: spec.project.name })}
+                      </span>
+                    )
+                  )}
+                </AlertDescription>
+              </Alert>
+              {revision && (
+                <>
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="min-w-0 flex-1 break-all font-mono text-xs text-muted-foreground">
+                      {rawPath}
+                    </span>
+                    <CopyButton text={rawPath} variant="ghost" size="icon-sm" />
+                    {previous ? (
+                      <span className="font-medium">{t('web.comparePrevious')}</span>
+                    ) : (
+                      rawDirty && (
+                        <Button size="sm" variant="outline" onClick={() => setCompare(!compare)}>
+                          {t(compare ? 'common.edit' : 'web.compareDraft')}
+                        </Button>
+                      )
+                    )}
+                  </div>
+                  {(previous || compare) && (
+                    <TextDiff original={baseline} modified={previous?.content ?? rawContent} />
+                  )}
+                  <div hidden={!!previous || compare}>
+                    <Suspense fallback={<p>{t('common.loading')}</p>}>
+                      <ConfigEditor
+                        syntax="nginx"
+                        key={siteRevision + '-' + reset}
+                        initial={rawContent}
+                        onChange={setRawContent}
+                      />
+                    </Suspense>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+        {!revision && !issue && !stale && <p role="status">{t('common.loading')}</p>}
+        {(issue || stale) && (
+          <div
+            role="alert"
+            className="mt-3 max-h-32 overflow-auto break-all whitespace-pre-wrap rounded-md border border-destructive/40 p-2.5 text-sm text-destructive"
+          >
+            {stale ? t('siteLink.changed') : issue}
+            {!stale && !revision && (
+              <AsyncButton variant="link" size="sm" onClick={() => loadRaw(siteRevision)}>
+                {t('common.refresh')}
+              </AsyncButton>
             )}
           </div>
         )}
-
-        {tab === 'security' && (
-          <div className="space-y-4">
-            <div className="space-y-2 rounded-md border border-border p-3">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-semibold">{t('wb.hotlink')}</Label>
-                <Switch checked={hotlinkOn} onCheckedChange={setHotlinkOn} />
-              </div>
-              {hotlinkOn && (
-                <div className="space-y-2 pt-1">
-                  <Input
-                    value={hotlinkDomains}
-                    onChange={(e) => setHotlinkDomains(e.target.value)}
-                    placeholder="example.com *.example.com"
-                    className="font-mono"
-                  />
-                  <label className="flex items-center gap-2 text-xs">
-                    <Switch checked={hotlinkAllowEmpty} onCheckedChange={setHotlinkAllowEmpty} />
-                    {t('wb.hotlinkAllowEmpty')}
-                  </label>
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2 rounded-md border border-border p-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Label className="text-xs font-semibold">{t('wb.basicAuth')}</Label>
-                  {authConfigured && <Badge variant="secondary">{t('wb.authConfigured')}</Badge>}
-                </div>
-                <Switch checked={authOn} onCheckedChange={setAuthOn} />
-              </div>
-              {authOn && (
-                <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-3">
-                  <label className="space-y-1 text-xs sm:col-span-3">
-                    {t('sysx.authPath')}
-                    <Input
-                      className="font-mono"
-                      placeholder="/"
-                      value={authPath}
-                      onChange={(e) => setAuthPath(e.target.value)}
-                    />
-                  </label>
-                  <Input
-                    value={authRealm}
-                    onChange={(e) => setAuthRealm(e.target.value)}
-                    placeholder={t('wb.authRealm')}
-                  />
-                  <Input
-                    value={authUser}
-                    onChange={(e) => setAuthUser(e.target.value)}
-                    placeholder={t('wb.authUser')}
-                    className="font-mono"
-                  />
-                  <Input
-                    type="password"
-                    autoComplete="new-password"
-                    value={authPass}
-                    onChange={(e) => setAuthPass(e.target.value)}
-                    placeholder={t('wb.authPassword')}
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2 rounded-md border border-border p-3">
-              <div className="flex items-center justify-between gap-2">
-                <Label className="text-xs font-semibold">{t('wb.ipFilter')}</Label>
-                <NativeSelect
-                  wrapperClassName="w-48"
-                  value={ipMode}
-                  onChange={(e) => setIpMode(e.target.value as 'off' | 'allow' | 'deny')}
-                >
-                  <NativeSelectOption value="off">{t('wb.ipFilterOff')}</NativeSelectOption>
-                  <NativeSelectOption value="allow">{t('wb.ipFilterAllow')}</NativeSelectOption>
-                  <NativeSelectOption value="deny">{t('wb.ipFilterDeny')}</NativeSelectOption>
-                </NativeSelect>
-              </div>
-              {ipMode !== 'off' && (
-                <Textarea
-                  rows={3}
-                  className="font-mono text-xs"
-                  value={ipEntries}
-                  onChange={(e) => setIpEntries(e.target.value)}
-                  placeholder="10.0.0.0/8&#10;192.168.1.5"
-                />
-              )}
-            </div>
-
-            <div className="space-y-2 rounded-md border border-border p-3">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-semibold">{t('wb.customHeaders')}</Label>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    setHeaders((prev) => [
-                      ...prev,
-                      { name: 'X-Frame-Options', value: 'SAMEORIGIN' },
-                    ])
-                  }
-                >
-                  <Plus weight="bold" className="size-3.5" />
-                  {t('wb.addHeader')}
-                </Button>
-              </div>
-              {headers.map((h, idx) => (
-                <div key={idx} className="grid grid-cols-12 gap-2">
-                  <Input
-                    className="col-span-5 font-mono"
-                    placeholder={t('wb.headerName')}
-                    value={h.name}
-                    onChange={(e) =>
-                      setHeaders((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, name: e.target.value } : r)),
-                      )
-                    }
-                  />
-                  <Input
-                    className="col-span-6 font-mono"
-                    placeholder={t('wb.headerValue')}
-                    value={h.value}
-                    onChange={(e) =>
-                      setHeaders((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)),
-                      )
-                    }
-                  />
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="col-span-1"
-                    onClick={() => setHeaders((prev) => prev.filter((_, i) => i !== idx))}
-                  >
-                    <Trash className="text-destructive" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-
-            <div className="space-y-2 rounded-md border border-border p-3">
-              <Label className="text-xs font-semibold">{t('wb.sslPolicy')}</Label>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <label className="flex items-center justify-between rounded border px-2.5 py-1.5 text-xs">
-                  {t('wb.http2')}
-                  <Switch checked={http2} onCheckedChange={setHttp2} />
-                </label>
-                <label className="flex items-center justify-between rounded border px-2.5 py-1.5 text-xs">
-                  {t('wb.hsts')}
-                  <Switch checked={hsts} onCheckedChange={setHsts} />
-                </label>
-                {hsts && (
-                  <label className="flex items-center justify-between rounded border px-2.5 py-1.5 text-xs">
-                    {t('wb.hstsSubdomains')}
-                    <Switch checked={hstsSub} onCheckedChange={setHstsSub} />
-                  </label>
-                )}
-                <NativeSelect
-                  value={tlsProfile}
-                  onChange={(e) => setTlsProfile(e.target.value as 'modern' | 'intermediate')}
-                >
-                  <NativeSelectOption value="intermediate">
-                    {t('wb.tlsIntermediate')}
-                  </NativeSelectOption>
-                  <NativeSelectOption value="modern">{t('wb.tlsModern')}</NativeSelectOption>
-                </NativeSelect>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {tab === 'raw' && (
-          <div className="space-y-3">
-            <Alert variant="warning" className="text-xs">
-              <AlertDescription>{t('wb.rawWarning')}</AlertDescription>
-            </Alert>
-            {rawPath && <div className="font-mono text-2xs text-muted-foreground">{rawPath}</div>}
-            <Textarea
-              rows={16}
-              className="font-mono text-xs leading-relaxed"
-              value={rawContent}
-              onChange={(e) => setRawContent(e.target.value)}
-            />
-          </div>
-        )}
-
-        <DialogFooter className="flex-wrap justify-between gap-2">
+        <DialogFooter className="shrink-0 flex-wrap justify-between gap-2">
           <div>
-            {tab === 'raw' && hasRollback && (
+            {tab !== 'raw' && !review && !custom && maintenanceReady && (
               <AsyncButton
                 variant="outline"
-                confirm={{
-                  title: t('wb.rollbackTitle', { domain: site.primary_domain }),
-                  description: t('wb.rollbackDesc'),
-                  destructive: true,
-                }}
-                disabled={!revision}
-                onClick={rollbackRaw}
+                disabled={stale || !revision || busy}
+                onClick={() => saveStructured(true)}
               >
-                <ArrowCounterClockwise className="size-3.5" />
-                {t('wb.rollback')}
+                {t('siteReview.open')}
               </AsyncButton>
             )}
+            {tab === 'raw' &&
+              !maintenanceActive &&
+              revision &&
+              !stale &&
+              (rawDirty ? (
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={async () => {
+                    if (await discard()) {
+                      setRawContent(baseline);
+                      setCompare(false);
+                      setIssue('');
+                      setReset((n) => n + 1);
+                    }
+                  }}
+                >
+                  {t('fs.discardConfirm')}
+                </Button>
+              ) : previous ? (
+                <Button variant="outline" disabled={busy} onClick={() => setPrevious(undefined)}>
+                  {t('common.cancel')}
+                </Button>
+              ) : (
+                hasRollback && (
+                  <AsyncButton variant="outline" disabled={busy} onClick={previewPrevious}>
+                    <ArrowCounterClockwise className="size-3.5" />
+                    {t('web.comparePrevious')}
+                  </AsyncButton>
+                )
+              ))}
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={onClose}>
-              {t('common.close')}
+            <Button variant="outline" disabled={busy} onClick={() => void close()}>
+              {t(review ? 'siteReview.back' : 'common.close')}
             </Button>
-            {tab === 'raw' ? (
-              <AsyncButton disabled={!revision} onClick={saveRaw}>
-                {t('wb.saveRaw')}
-              </AsyncButton>
+            {tab === 'raw' && maintenanceActive ? (
+              <Button variant="outline" onClick={() => setTab('general')} disabled={busy}>
+                {t('maint.title')}
+              </Button>
+            ) : tab === 'raw' ? (
+              previous ? (
+                <AsyncButton
+                  variant="destructive"
+                  disabled={stale || !revision || busy || previous.content === baseline}
+                  confirm={{
+                    title: t('wb.rollbackTitle', { domain: site.primary_domain }),
+                    description: t('wb.rollbackDesc'),
+                    destructive: true,
+                  }}
+                  onClick={rollbackRaw}
+                >
+                  {t('wb.rollback')}
+                </AsyncButton>
+              ) : (
+                <AsyncButton
+                  disabled={stale || !revision || busy || !rawDirty || !rawContent.trim()}
+                  confirm={
+                    spec.project
+                      ? {
+                          title: t('wb.saveRaw'),
+                          description: t('project.detach', { name: spec.project.name }),
+                        }
+                      : undefined
+                  }
+                  onClick={saveRaw}
+                >
+                  {t('wb.saveRaw')}
+                </AsyncButton>
+              )
             ) : (
               <AsyncButton
-                disabled={!revision}
-                confirm={
-                  custom
-                    ? {
-                        title: t('siteLink.regenerate'),
-                        description: t('siteLink.manualHint'),
-                        destructive: true,
-                      }
-                    : undefined
-                }
-                onClick={saveStructured}
+                disabled={stale || !revision || busy}
+                variant={review?.manual ? 'destructive' : 'default'}
+                onClick={() => saveStructured()}
               >
-                {t('wb.saveAndApply')}
+                {t(
+                  review?.manual
+                    ? 'siteReview.overwrite'
+                    : !review && (custom || !maintenanceReady)
+                      ? 'siteReview.open'
+                      : 'wb.saveAndApply',
+                )}
               </AsyncButton>
             )}
           </div>

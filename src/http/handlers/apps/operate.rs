@@ -2,7 +2,6 @@
 //! and capability-driven uninstall dependency checks.
 
 use super::store::operator_grants;
-use crate::catalog::ActionSpec;
 use crate::catalog::actions::{PreparedAction, prepare_action};
 use crate::catalog::runner::{self, PostRunState, Run};
 use crate::http::error::{ApiError, ApiResult, ok_value};
@@ -10,161 +9,80 @@ use crate::http::extract::{AdminUser, AuthUser, client_ip};
 use crate::state::AppState;
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, StatusCode};
 use serde::Deserialize;
 use serde_json::json;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
-/// Checks whether websites or other installed apps depend on this instance before uninstalling.
-/// Driven purely by declared manifest capabilities (`web_server`, `runtime.fastcgi`, `requires`).
+/// Inspect the target, its dependents and its snapshots under one checkout guard.
 pub async fn delete_check(
     State(state): State<AppState>,
     Path((_entrance, install_id)): Path<(String, i64)>,
     _: AdminUser,
 ) -> ApiResult {
-    let Some(cfg) = state.catalog.load_installed_config(install_id)? else {
-        return Err(ApiError::not_found("installed instance not found"));
-    };
-    ok_value(json!({"references": instance_references(&state, &cfg)?}))
-}
-
-pub(crate) fn check_instance_removal(
-    state: &AppState,
-    cfg: &crate::catalog::InstalledAppConfig,
-) -> anyhow::Result<()> {
-    let refs = instance_references(state, cfg).map_err(|e| anyhow::anyhow!("{}", e.message))?;
-    let names = refs
-        .iter()
-        .filter_map(|r| r["name"].as_str())
-        .collect::<Vec<_>>()
-        .join(", ");
-    anyhow::ensure!(refs.is_empty(), "instance is in use by {names}");
-    Ok(())
-}
-
-fn instance_references(
-    state: &AppState,
-    cfg: &crate::catalog::InstalledAppConfig,
-) -> Result<Vec<serde_json::Value>, ApiError> {
-    let packages = state.catalog.list_packages().unwrap_or_default();
-    let own = state
-        .catalog
-        .installed_package(&cfg.id, &cfg.deployment, cfg.install_id)
-        .ok();
-    let target_pkg = own
-        .as_ref()
-        .or_else(|| packages.iter().find(|p| p.id == cfg.id));
-    let is_web_server = target_pkg
-        .map(|p| p.capabilities.iter().any(|c| c == "web_server"))
-        .unwrap_or(cfg.id == "nginx");
-    let is_fastcgi_runtime = target_pkg
-        .map(|p| p.capabilities.iter().any(|c| c == "runtime.fastcgi"))
-        .unwrap_or(cfg.id == "php");
-
-    let mut refs = Vec::new();
-    let websites: Vec<(String, String, String, String)> = state.db.with_conn(|c| {
-        let mut stmt =
-            c.prepare("SELECT primary_domain, provider, site_type, spec_json FROM websites")?;
-        let rows = stmt.query_map([], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-                r.get::<_, String>(3)?,
-            ))
-        })?;
-        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
-    })?;
-
-    if is_web_server {
-        for (domain, provider, _, raw) in &websites {
-            let spec: serde_json::Value =
-                serde_json::from_str(raw).map_err(|e| ApiError::internal(e.to_string()))?;
-            let mode = crate::sites::nginx::Deployment::from_spec(&spec)?;
-            if (mode == crate::sites::nginx::Deployment::System) != (cfg.deployment == "system") {
-                continue;
-            }
-            if provider == &cfg.id || (provider.is_empty() && cfg.id == "nginx") {
-                refs.push(json!({ "kind": "website", "name": domain }));
-            }
-        }
-    }
-    if is_fastcgi_runtime {
-        let source = if cfg.deployment == "system" {
-            "system"
-        } else {
-            "managed"
+    super::read_catalog(move || {
+        let Some(cfg) = state.catalog.load_installed_config(install_id)? else {
+            return Err(ApiError::not_found("installed instance not found"));
         };
-        for (domain, _, site_type, spec_json) in &websites {
-            if site_type != "php" {
-                continue;
-            }
-            let spec: serde_json::Value =
-                serde_json::from_str(spec_json).map_err(|e| ApiError::internal(e.to_string()))?;
-            let binding = spec
-                .get("php")
-                .and_then(|v| v.as_str())
-                .and_then(|id| id.split_once(':'));
-            if binding.is_none_or(|(origin, version)| {
-                origin == source && (cfg.version.is_empty() || version == cfg.version)
-            }) {
-                refs.push(json!({ "kind": "website", "name": domain }));
-            }
-        }
-    }
-
-    let installed_instances = state.catalog.list_installed_instances()?;
-    for inst in &installed_instances {
-        if inst.install_id == cfg.install_id || inst.adopted {
-            continue;
-        }
-        let pinned = state
+        let references = state
             .catalog
-            .installed_package(&inst.package, &inst.deployment, inst.install_id)
-            .ok();
-        if let Some(pkg) = pinned
-            .as_ref()
-            .or_else(|| packages.iter().find(|p| p.id == inst.package))
-            && pkg.requires.contains(&cfg.id)
-        {
-            let label = if inst.name != inst.package {
-                format!("{} ({})", inst.app_name, inst.name)
-            } else {
-                inst.app_name.clone()
+            .instance_references(&cfg)
+            .map_err(|e| ApiError::bad_request(e.to_string()))?;
+        let (history, history_error) =
+            match crate::catalog::instances::snapshots::library::summary(&state, &cfg) {
+                Ok(summary) => (Some(summary), None),
+                Err(err) => (None, Some(err.to_string())),
             };
-            refs.push(json!({ "kind": "app", "name": label }));
-        }
-    }
-    Ok(refs)
+        ok_value(json!({"references":references,"history":history,"history_error":history_error}))
+    })
+    .await
 }
 
 #[derive(Default, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct OperateAppRequest {
     #[serde(skip)]
     retry_parent: Option<i64>,
     #[serde(skip)]
     operator_id: Option<i64>,
     action: String,
+    archive_revision: Option<String>,
     #[serde(default)]
     params: BTreeMap<String, String>,
     #[serde(default)]
     version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    expected_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    recommended: Option<bool>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    remove_modules: Vec<String>,
     #[serde(default)]
     pull_image: Option<bool>,
     #[serde(default)]
     backup: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    upgrade_backup_revision: Option<String>,
+    #[serde(default)]
+    keep_stopped: bool,
     #[serde(default)]
     force_delete: bool,
     #[serde(default)]
     delete_image: bool,
     #[serde(default)]
     delete_data: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    purge_snapshot_revision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rollback_revision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rebuild_revision: Option<String>,
 }
 
 impl OperateAppRequest {
     pub(in crate::http::handlers) fn from_replay(
         parent: i64,
-        plan: &crate::task_recovery::Replay,
+        plan: &crate::tasks::Replay,
     ) -> Result<Self, ApiError> {
         let mut req: Self = serde_json::from_value(plan.request.clone())?;
         if req.action != plan.action
@@ -187,30 +105,6 @@ impl OperateAppRequest {
     }
 }
 
-/// Lifecycle operation by package id.
-pub async fn operate_app(
-    State(state): State<AppState>,
-    Path((_entrance, id)): Path<(String, String)>,
-    AdminUser(user): AdminUser,
-    headers: HeaderMap,
-    Json(req): Json<OperateAppRequest>,
-) -> ApiResult {
-    let install_id = state
-        .catalog
-        .instance_id(&id, None)
-        .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    operate_inner(
-        state,
-        &id,
-        install_id,
-        user.username,
-        client_ip(&headers),
-        req,
-    )
-    .await
-}
-
-/// Lifecycle operation by `install_id` (multi-instance).
 pub async fn operate_installed(
     State(state): State<AppState>,
     Path((_entrance, install_id)): Path<(String, i64)>,
@@ -243,41 +137,82 @@ pub async fn operate_installed(
             ..Default::default()
         }
     };
-    let Some(cfg) = state.catalog.load_installed_config(install_id)? else {
-        return Err(ApiError::not_found("installed instance not found"));
-    };
-    operate_inner(
+    if req.action.trim() == "rebuild" {
+        let revision = req
+            .rebuild_revision
+            .as_deref()
+            .ok_or_else(|| ApiError::bad_request("review the deployment first"))?;
+        crate::catalog::rebuild::verify(
+            &state,
+            install_id,
+            revision,
+            req.pull_image.unwrap_or(false),
+        )
+        .await
+        .map_err(|e| ApiError {
+            status: StatusCode::CONFLICT,
+            message: e.to_string(),
+        })?;
+    }
+    if req.action.trim() == "rollback" {
+        let revision = req
+            .rollback_revision
+            .as_deref()
+            .ok_or_else(|| ApiError::bad_request("review the previous deployment first"))?;
+        crate::catalog::rollback::verify(&state, install_id, revision, req.keep_stopped)
+            .await
+            .map_err(|e| ApiError {
+                status: StatusCode::CONFLICT,
+                message: e.to_string(),
+            })?;
+    }
+    let (task_id, _) = enqueue_instance(
         state,
-        &cfg.id,
-        Some(install_id),
+        None,
+        install_id,
         user.username,
         client_ip(&headers),
         req,
     )
-    .await
-}
-
-async fn operate_inner(
-    state: AppState,
-    package_id: &str,
-    install_id: Option<i64>,
-    actor: String,
-    ip: String,
-    req: OperateAppRequest,
-) -> ApiResult {
-    let task_id = enqueue_instance(state, package_id, install_id, actor, ip, req)?;
+    .await?;
     ok_value(json!({"id": task_id, "status": "running"}))
 }
 
-pub(in crate::http::handlers) fn enqueue_instance(
+/// Return the actual instance name together with the reserved task for MCP callers.
+pub(in crate::http::handlers) async fn enqueue_instance(
     state: AppState,
-    package_id: &str,
-    install_id: Option<i64>,
+    package_id: Option<String>,
+    install_id: i64,
     actor: String,
     ip: String,
     req: OperateAppRequest,
-) -> Result<i64, ApiError> {
+) -> Result<(i64, String), ApiError> {
+    // Validating the installed archive and its dependents can involve many
+    // files. Never run these reads on an async worker handling other requests.
+    tokio::task::spawn_blocking(move || {
+        prepare_instance(state, package_id.as_deref(), install_id, actor, ip, req)
+    })
+    .await
+    .map_err(|e| ApiError::internal(e.to_string()))?
+}
+
+fn prepare_instance(
+    state: AppState,
+    expected_package: Option<&str>,
+    install_id: i64,
+    actor: String,
+    ip: String,
+    req: OperateAppRequest,
+) -> Result<(i64, String), ApiError> {
+    let checkout = super::action_checkout()?;
     let action_id = req.action.trim().to_string();
+    if req.purge_snapshot_revision.is_some()
+        && (action_id != "uninstall" || req.operator_id.is_some())
+    {
+        return Err(ApiError::bad_request(
+            "snapshot cleanup requires administrator uninstall",
+        ));
+    }
     if action_id == "install" {
         return Err(ApiError::bad_request(
             "use the install endpoint to create an instance",
@@ -287,107 +222,59 @@ pub(in crate::http::handlers) fn enqueue_instance(
         return Err(ApiError::bad_request("action is required"));
     }
 
-    let iid = install_id.ok_or_else(|| ApiError::not_found("installed instance not found"))?;
     let cfg = state
         .catalog
-        .load_installed_config(iid)?
+        .load_installed_config(install_id)?
         .ok_or_else(|| ApiError::not_found("installed instance not found"))?;
-    if cfg.id != package_id {
+    if expected_package.is_some_and(|id| cfg.id != id) {
         return Err(ApiError::bad_request(
             "instance belongs to a different package",
         ));
     }
-    let adopted:Option<(String,String)>=state.db.with_conn(|c|{
-        use rusqlite::OptionalExtension;
-        Ok(c.query_row("SELECT service_unit,binary_path FROM app_installs WHERE id=?1 AND adopted=1 AND deployment='system'",
-            [iid],|r|Ok((r.get(0)?,r.get(1)?))).optional()?)
-    })?;
-    if let Some((unit, binary)) = adopted {
-        if !state.full_host_access
-            || !matches!(action_id.as_str(), "start" | "stop" | "restart" | "reload")
-            || !crate::adopt::valid_unit(&unit)
-        {
-            return Err(ApiError::bad_request(
-                "adopted services support service control only; detach to stop managing",
-            ));
-        }
-        let task = runner::queue_for_member(
-            &state.db,
-            package_id,
-            &action_id,
-            &cfg.instance_name,
-            req.operator_id.map(|member| (member, iid)),
-            None,
-            None,
-        )?
-        .ok_or_else(|| ApiError::bad_request("service has an active task"))?;
-        crate::adopt::run_control(
-            state,
-            task,
-            iid,
-            cfg.id,
-            cfg.instance_name,
-            unit,
-            binary,
-            action_id,
-            actor,
-            ip,
-            req.operator_id,
-        );
-        return Ok(task);
-    }
+    let package_id = cfg.id.as_str();
     let package = if action_id == "upgrade" {
-        state
-            .catalog
-            .package_for_install(package_id, Some(&cfg.deployment))
+        state.catalog.package_for_upgrade(&cfg)
     } else {
         state
             .catalog
-            .installed_package(package_id, &cfg.deployment, iid)
+            .installed_package(package_id, &cfg.deployment, install_id)
     }
     .map_err(|e| ApiError::bad_request(format!("no usable local runner for {package_id}: {e}")))?;
 
-    if action_id == "uninstall" && !(req.force_delete && cfg.deployment == "container") {
-        check_instance_removal(&state, &cfg).map_err(|e| ApiError::bad_request(e.to_string()))?;
+    // Force is a container cleanup option, not approval to break live references.
+    if action_id == "uninstall" {
+        state
+            .catalog
+            .check_instance_removal(&cfg)
+            .map_err(|e| ApiError::bad_request(e.to_string()))?;
     }
-    if action_id == "restore" && package.capabilities.iter().any(|c| c == "database.sql") {
-        let name = req
-            .params
-            .get("archive")
-            .map(String::as_str)
-            .unwrap_or_default();
-        if !crate::http::handlers::databases::archive_matches(package_id, name)
-            || !state
-                .layout
-                .backup_dir
-                .join(name)
-                .symlink_metadata()
-                .is_ok_and(|m| m.is_file() && m.len() > 0)
-        {
-            return Err(ApiError::bad_request(
-                "backup file not found for this database engine",
-            ));
-        }
+    let is_container = package.is_container();
+    if let Some(revision) = req.upgrade_backup_revision.as_deref()
+        && (!is_container
+            || action_id != "upgrade"
+            || !req.backup
+            || req.delete_image
+            || !package
+                .capabilities
+                .iter()
+                .any(|cap| cap == "container.upgrade_backup")
+            || revision.len() != 64
+            || !revision.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
+        return Err(ApiError::bad_request(
+            "review the offline application backup and retain the current image",
+        ));
     }
-    let is_container = package.kind == "container" || package.deployment == "container";
+    if req.keep_stopped && (action_id != "rollback" || !is_container) {
+        return Err(ApiError::bad_request(
+            "a stopped deployment requires a container rollback",
+        ));
+    }
     let action = package
         .actions
         .iter()
         .find(|a| a.id == action_id)
         .cloned()
-        .or_else(|| {
-            if is_container && action_id == "rebuild" {
-                Some(ActionSpec {
-                    id: "rebuild".into(),
-                    destructive: true,
-                    label: HashMap::new(),
-                    resource: String::new(),
-                    fields: vec![],
-                })
-            } else {
-                None
-            }
-        })
         .ok_or_else(|| {
             ApiError::bad_request(format!(
                 "unsupported action '{action_id}' for {}",
@@ -400,13 +287,49 @@ pub(in crate::http::handlers) fn enqueue_instance(
             "installed version is unknown; cannot select a target version safely",
         ));
     }
+    let version = if action_id == "upgrade" {
+        let target = req
+            .version
+            .as_deref()
+            .ok_or_else(|| ApiError::bad_request("upgrade version is required"))?;
+        if action.resource == "version" && target != cfg.version {
+            return Err(ApiError::bad_request(
+                "upgrade the selected runtime series only",
+            ));
+        }
+        let current = if is_container {
+            cfg.params.get("tag").unwrap_or(&cfg.version)
+        } else {
+            &cfg.version
+        };
+        if req.expected_version.as_ref() != Some(current) {
+            return Err(ApiError::conflict("update selection changed"));
+        }
+        if req.recommended == Some(true)
+            && (package.recommended_upgrade(&cfg) != Some(target)
+                || !req.params.is_empty()
+                || !req.remove_modules.is_empty()
+                || req.delete_image
+                || (is_container && req.pull_image != Some(true))
+                || !action.can_reuse_upgrade(&cfg.params, cfg.advanced.edit_compose))
+        {
+            return Err(ApiError::conflict("update selection changed"));
+        }
+        target
+    } else {
+        if req.version.is_some() || req.expected_version.is_some() || req.recommended.is_some() {
+            return Err(ApiError::bad_request(
+                "only upgrades accept a release selection",
+            ));
+        }
+        cfg.version.as_str()
+    };
     let replay_request = if matches!(
         action_id.as_str(),
         "start" | "stop" | "restart" | "reload" | "upgrade" | "backup"
-    ) && req
-        .params
-        .keys()
-        .all(|k| matches!(k.as_str(), "version" | "tag"))
+    ) && req.params.keys().all(|k| k == "tag")
+        && req.upgrade_backup_revision.is_none()
+        && req.remove_modules.is_empty()
         && !req.force_delete
         && !req.delete_data
         && !req.delete_image
@@ -416,84 +339,92 @@ pub(in crate::http::handlers) fn enqueue_instance(
         None
     };
     let mut params = req.params;
-    if (action_id != "upgrade" || action.resource == "version")
-        && action.fields.iter().any(|f| f.key == "version")
-        && !cfg.version.is_empty()
-    {
-        if params
-            .get("version")
-            .is_some_and(|v| !v.is_empty() && v != &cfg.version)
+    if action_id == "upgrade" {
+        let previous = action.saved_build_profile(&cfg.params);
+        if !params.contains_key("build")
+            && let Some(method) = cfg.params.get("build")
+            && action
+                .fields
+                .iter()
+                .any(|f| f.key == "build" && f.options.contains(method))
         {
-            return Err(ApiError::bad_request(
-                "version does not match the selected instance",
-            ));
+            params.insert("build".into(), method.clone());
         }
-        params.insert("version".into(), cfg.version.clone());
-    }
-
-    if action_id == "upgrade"
-        && let Some(ref v) = req.version
-        && !v.trim().is_empty()
-    {
-        for key in ["tag", "version"] {
-            if action.fields.iter().any(|f| f.key == key)
-                && params.get(key).map(|s| s.trim().is_empty()).unwrap_or(true)
-            {
-                params.insert(key.to_string(), v.trim().to_string());
+        // An omitted selection retains the instance settings. An explicit
+        // empty selection rebuilds with the standard modules only.
+        if !params.contains_key("profile")
+            && params.get("build").is_none_or(|method| method == "source")
+            && let Some(profile) = &previous
+        {
+            params.insert("profile".into(), profile.clone());
+        }
+        // Never drop a newly enabled module based on a different tab's old
+        // upgrade form. A prebuilt package contains no optional source modules.
+        if action
+            .fields
+            .iter()
+            .any(|f| f.key == "profile" && f.kind == "multiple")
+            || !req.remove_modules.is_empty()
+        {
+            let next = params
+                .get("profile")
+                .map(String::as_str)
+                .unwrap_or_default();
+            let removed = previous
+                .as_deref()
+                .unwrap_or_default()
+                .split(',')
+                .filter(|module| !module.is_empty() && !next.split(',').any(|key| key == *module));
+            if !removed.eq(req.remove_modules.iter().map(String::as_str)) {
+                return Err(ApiError {
+                    status: StatusCode::CONFLICT,
+                    message: "build module selection changed, review the modules to remove".into(),
+                });
             }
         }
     }
-
-    let mut prepared: PreparedAction = prepare_action(&package, &action, &params)
+    let mut prepared: PreparedAction = prepare_action(&package, &action, version, &params)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    if action_id != "upgrade" {
-        prepared.selected_version = cfg.version.clone();
-    }
-    if action_id == "upgrade"
-        && let Some(ref v) = req.version
-        && !v.trim().is_empty()
-    {
-        if action.resource == "version" && v.trim() != cfg.version {
-            return Err(ApiError::bad_request(
-                "upgrade the selected runtime series only",
-            ));
-        }
-        if package.deployment == "standalone"
-            && let Some(selected) = prepared.env.get("ARG_VERSION")
-            && selected != v.trim()
-        {
-            return Err(ApiError::bad_request("conflicting upgrade versions"));
-        }
-        prepared.selected_version = v.trim().to_string();
-    }
-
-    if action_id == "upgrade"
-        && !package
-            .lifecycle
-            .permits_upgrade(&cfg.version, &prepared.selected_version)
-    {
-        return Err(ApiError::bad_request(
-            "incompatible upgrade or downgrade: use a separate data migration",
-        ));
+    if action_id == "restore" && action.fields.iter().any(|field| field.key == "archive") {
+        let name = params
+            .get("archive")
+            .ok_or_else(|| ApiError::bad_request("select an archive"))?;
+        let revision = req
+            .archive_revision
+            .ok_or_else(|| ApiError::bad_request("refresh and select a backup"))?;
+        crate::catalog::archives::verify(
+            &package,
+            &state.layout.backup_dir,
+            install_id,
+            name,
+            &revision,
+        )
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+        prepared.archive_revision = Some(revision);
     }
     let (dir, _) = runner::app_paths(
         &state,
         &package,
-        if action_id == "upgrade" {
-            None
-        } else {
-            Some(iid)
-        },
+        (action_id != "upgrade").then_some(install_id),
     )
     .map_err(ApiError::bad_request)?;
     if action_id == "upgrade" {
-        crate::catalog::manifest::select_template(
-            &package,
-            &dir,
-            req.version.as_deref().unwrap_or_default(),
-            &mut prepared,
-        )
-        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+        package
+            .resolve_image_tag(&dir, &mut prepared)
+            .map_err(|e| ApiError::bad_request(e.to_string()))?;
+        let installed = if is_container {
+            cfg.params.get("tag").unwrap_or(&cfg.version)
+        } else {
+            &cfg.version
+        };
+        if !package
+            .lifecycle
+            .permits_upgrade(installed, &prepared.selected_version)
+        {
+            return Err(ApiError::bad_request(
+                "incompatible upgrade or downgrade: use a separate data migration",
+            ));
+        }
     }
 
     let mut extra_env = BTreeMap::new();
@@ -510,7 +441,7 @@ pub(in crate::http::handlers) fn enqueue_instance(
         extra_env.insert("ARMILORE_DELETE_IMAGE".into(), "1".into());
     }
     if action_id == "uninstall" {
-        if req.force_delete {
+        if is_container && req.force_delete {
             extra_env.insert("ARMILORE_FORCE_DELETE".into(), "1".into());
         }
         if req.delete_image {
@@ -522,11 +453,6 @@ pub(in crate::http::handlers) fn enqueue_instance(
     }
 
     if is_container {
-        if action_id == "rollback"
-            && let Some(previous) = state.catalog.rollback_container(iid, &cfg.instance_name)?
-        {
-            extra_env.insert("ARMILORE_ROLLBACK_NAME".into(), previous);
-        }
         if action_id == "upgrade" && !cfg.advanced.edit_compose {
             extra_env.insert("ARMILORE_REFRESH_TEMPLATE".into(), "1".into());
         }
@@ -545,7 +471,22 @@ pub(in crate::http::handlers) fn enqueue_instance(
     }
 
     let post_state = match action_id.as_str() {
-        "start" | "restart" | "reload" | "rebuild" | "rollback" => PostRunState::ServiceStatus {
+        "rollback" if is_container => PostRunState::Rollback {
+            install_id,
+            keep_stopped: req.keep_stopped,
+            revision: req
+                .rollback_revision
+                .ok_or_else(|| ApiError::bad_request("review the previous deployment first"))?,
+        },
+        "rollback" => return Err(ApiError::bad_request("expected a container application")),
+        "rebuild" if is_container => PostRunState::Rebuild {
+            install_id,
+            revision: req
+                .rebuild_revision
+                .ok_or_else(|| ApiError::bad_request("review the deployment first"))?,
+            pull: req.pull_image.unwrap_or(false),
+        },
+        "start" | "restart" | "reload" => PostRunState::ServiceStatus {
             install_id,
             status: "running".to_string(),
         },
@@ -553,15 +494,21 @@ pub(in crate::http::handlers) fn enqueue_instance(
             install_id,
             status: "stopped".to_string(),
         },
-        "upgrade" => PostRunState::Upgrade { install_id },
-        "uninstall" => PostRunState::Uninstall { install_id },
+        "upgrade" => PostRunState::Upgrade {
+            install_id,
+            backup_revision: req.upgrade_backup_revision,
+        },
+        "uninstall" => PostRunState::Uninstall {
+            install_id,
+            purge_snapshot_revision: req.purge_snapshot_revision,
+        },
         _ => PostRunState::NoChange { install_id },
     };
 
     let replay = replay_request
         .filter(|_| prepared.stdin.is_none())
-        .map(|request| crate::task_recovery::Replay {
-            instance: iid,
+        .map(|request| crate::tasks::Replay {
+            instance: install_id,
             package: package.id.clone(),
             name: cfg.instance_name.clone(),
             version: cfg.version.clone(),
@@ -570,24 +517,36 @@ pub(in crate::http::handlers) fn enqueue_instance(
             request,
             release: prepared.selected_version.clone(),
         });
-    let target_name = cfg.instance_name;
-
-    let Some(task_id) = runner::queue_for_member(
+    let Some(task_id) = runner::queue::reserve(
         &state.db,
         &package.id,
         &action.id,
-        &target_name,
-        req.operator_id.map(|id| (id, iid)),
-        replay.as_ref(),
-        req.retry_parent,
+        &cfg.instance_name,
+        runner::queue::Operation {
+            owner: req.operator_id.map(|id| (id, install_id)),
+            replay: replay.as_ref(),
+            retry_parent: req.retry_parent,
+            upgrade: (action_id == "upgrade").then_some(&cfg),
+            recommended: req
+                .version
+                .as_deref()
+                .filter(|_| req.recommended == Some(true)),
+        },
     )
-    .map_err(|e| ApiError::bad_request(e.to_string()))?
+    .map_err(|e| {
+        if e.to_string() == "update selection changed" {
+            ApiError::conflict(e.to_string())
+        } else {
+            ApiError::bad_request(e.to_string())
+        }
+    })?
     else {
         return Err(ApiError::bad_request(
             "another task for this application is already running",
         ));
     };
 
+    let target_name = cfg.instance_name;
     state
         .db
         .log_operation("app", &action.id, &target_name, &actor, &ip, "started");
@@ -596,6 +555,7 @@ pub(in crate::http::handlers) fn enqueue_instance(
         state,
         Run {
             task_id,
+            checkout_revision: *checkout,
             package,
             operator_id: req.operator_id,
             action,
@@ -603,11 +563,11 @@ pub(in crate::http::handlers) fn enqueue_instance(
             extra_env,
             compose_override: None,
             post_state,
-            target: target_name,
+            target: target_name.clone(),
             actor,
             ip,
         },
     );
 
-    Ok(task_id)
+    Ok((task_id, target_name))
 }

@@ -1,12 +1,151 @@
-//! One decoder for the interactive store, retained runners and staged updates.
+//! One decoder for the interactive store and verified package runners.
 use super::{
-    ActionSpec, AppPackage, CachedManifest, RawManifest, WorkbenchSpec, actions::PreparedAction,
-    read_versions, valid_app_id, valid_version_segment,
+    ActionSpec, CachedManifest, RawManifest, WorkbenchSpec, valid_app_id, valid_release_version,
 };
 use anyhow::{Context, Result, ensure};
-use std::{collections::HashSet, fs, path::Path};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fs,
+    path::{Path, PathBuf},
+};
 
-fn check_actions(actions: &[ActionSpec], id: &str) -> Result<()> {
+/// A local refresh and a staged checkout must agree on which directories
+/// describe apps. A broken package should not simply disappear from the list.
+pub(super) fn package_dirs(root: &Path) -> Result<Vec<PathBuf>> {
+    let mut packages = Vec::new();
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        let ty = entry.file_type()?;
+        ensure!(!ty.is_symlink(), "link at root of application catalog");
+        if !ty.is_dir() {
+            continue;
+        }
+        let dir = entry.path();
+        if !dir.join("data.yml").try_exists()? {
+            ensure!(
+                !dir.join("run.sh").try_exists()? && !dir.join("versions").try_exists()?,
+                "missing data.yml in {}",
+                entry.file_name().to_string_lossy()
+            );
+            continue;
+        }
+        let name = entry.file_name();
+        let id = name.to_str().context("invalid application directory")?;
+        ensure!(
+            valid_app_id(id) && id != "shared",
+            "invalid application directory {id}"
+        );
+        packages.push(dir);
+    }
+    packages.sort();
+    Ok(packages)
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct TemplateTranslation {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    description: String,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct ComposeTemplate {
+    id: String,
+    name: String,
+    category: String,
+    description: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    translations: BTreeMap<String, TemplateTranslation>,
+    yaml: String,
+}
+
+fn valid_locale(tag: &str) -> bool {
+    let mut parts = tag.split('-');
+    let language = parts.next().unwrap_or_default();
+    let region = parts.next();
+    language.len() == 2
+        && language.bytes().all(|b| b.is_ascii_lowercase())
+        && region
+            .is_none_or(|value| value.len() == 2 && value.bytes().all(|b| b.is_ascii_uppercase()))
+        && parts.next().is_none()
+}
+
+pub(crate) fn compose_templates(root: &Path) -> Result<Vec<ComposeTemplate>> {
+    let path = root.join("shared/compose.yml");
+    if !path.try_exists()? {
+        return Ok(Vec::new());
+    }
+    let meta = path.symlink_metadata()?;
+    ensure!(
+        root.join("shared").symlink_metadata()?.is_dir() && meta.is_file() && meta.len() <= 2 << 20,
+        "invalid Compose catalog"
+    );
+    let templates: Vec<ComposeTemplate> = yaml_serde::from_slice(&fs::read(path)?)?;
+    let mut ids = HashSet::new();
+    for item in &templates {
+        ensure!(
+            valid_app_id(&item.id) && ids.insert(&item.id) && !item.name.trim().is_empty(),
+            "invalid or repeated Compose template {}",
+            item.id
+        );
+        ensure!(
+            !item.description.trim().is_empty()
+                && item
+                    .translations
+                    .get("zh-CN")
+                    .is_some_and(|text| !text.description.trim().is_empty())
+                && item.translations.iter().all(|(locale, text)| {
+                    valid_locale(locale)
+                        && !text.description.trim().is_empty()
+                        && text
+                            .name
+                            .as_ref()
+                            .is_none_or(|name| !name.trim().is_empty())
+                }),
+            "invalid localized Compose template {}",
+            item.id
+        );
+        super::actions::validate_compose_yaml(&item.yaml)
+            .with_context(|| format!("template {}", item.id))?;
+    }
+    Ok(templates)
+}
+
+fn expand_choices(actions: &mut [ActionSpec], workbench: Option<&WorkbenchSpec>) -> Result<()> {
+    for field in actions.iter_mut().flat_map(|a| &mut a.fields) {
+        if field.suggest != "workbench/extensions" {
+            continue;
+        }
+        let wb = workbench.context("extension choices require a workbench")?;
+        ensure!(
+            field.kind == "multiple" && field.options.is_empty() && !wb.extensions.is_empty(),
+            "extension suggestions require an open multiple choice"
+        );
+        field.manual_on = wb
+            .extensions
+            .iter()
+            .filter(|e| !e.manual_on.is_empty())
+            .map(|e| (e.package.clone(), e.manual_on.clone()))
+            .collect();
+        field.display = wb
+            .extensions
+            .iter()
+            .filter(|e| !e.package.starts_with("builtin/"))
+            .map(|e| {
+                (
+                    e.package.clone(),
+                    std::collections::HashMap::from([
+                        ("en".to_string(), e.name.clone()),
+                        ("zh-CN".to_string(), e.name.clone()),
+                    ]),
+                )
+            })
+            .collect();
+    }
+    Ok(())
+}
+
+fn check_actions(actions: &[ActionSpec], id: &str, mode: &str) -> Result<()> {
     let mut names = HashSet::new();
     for action in actions {
         ensure!(
@@ -17,15 +156,70 @@ fn check_actions(actions: &[ActionSpec], id: &str) -> Result<()> {
         let mut fields = HashSet::new();
         for field in &action.fields {
             ensure!(
-                !field.key.is_empty()
-                    && field
-                        .key
-                        .bytes()
-                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
-                    && fields.insert(field.key.as_str()),
+                super::versions::valid_field_key(&field.key) && fields.insert(field.key.as_str()),
                 "{id}: invalid or duplicate field {}",
                 field.key
             );
+            ensure!(
+                !field.install_only
+                    || (mode == "container" && action.id == "install" && field.key != "bind"),
+                "{id}: install_only requires a container installation parameter"
+            );
+            let catalog = field.is_release_selector();
+            ensure!(
+                (field.choices.is_none() || catalog)
+                    && (field.key != "version" || catalog)
+                    && (!catalog
+                        || (matches!(action.id.as_str(), "install" | "upgrade")
+                            && field.kind == "select"
+                            && field.required
+                            && field.key
+                                == if mode == "container" {
+                                    "tag"
+                                } else {
+                                    "version"
+                                }
+                            && field.options.is_empty()
+                            && field.default.is_none()
+                            && !field.version_default
+                            && field.pattern.is_none()))
+                    && (!field.version_default
+                        || (field.key == "tag"
+                            && mode == "container"
+                            && field.kind == "text"
+                            && field.default.is_none())),
+                "{id}: invalid release field {}",
+                field.key
+            );
+            if field.key == "profile" {
+                ensure!(
+                    matches!(action.id.as_str(), "install" | "upgrade")
+                        && field.kind == "multiple"
+                        && !field.required
+                        && field.default.is_none()
+                        && action
+                            .fields
+                            .iter()
+                            .any(|f| f.key == "build" && f.options.iter().any(|s| s == "source")),
+                    "{id}: optional build modules require a source build selector"
+                );
+            }
+            if !field.option_platforms.is_empty() {
+                ensure!(
+                    matches!(action.id.as_str(), "install" | "upgrade")
+                        && field.kind == "select"
+                        && field.choices.is_none()
+                        && field
+                            .options
+                            .iter()
+                            .any(|option| !field.option_platforms.contains_key(option))
+                        && field.option_platforms.iter().all(|(key, targets)| {
+                            field.options.contains(key) && !targets.is_empty()
+                        }),
+                    "{id}: {} needs a valid set of platform choices and an unrestricted option",
+                    field.key
+                );
+            }
             if field.kind == "password" {
                 ensure!(
                     field.default.is_none()
@@ -45,7 +239,114 @@ fn check_actions(actions: &[ActionSpec], id: &str) -> Result<()> {
     Ok(())
 }
 
-fn check_workbench(spec: &WorkbenchSpec) -> Result<()> {
+pub(crate) fn read_tuning(root: &Path, key: &str) -> Result<Option<serde_json::Value>> {
+    ensure!(valid_app_id(key), "invalid tuning form name");
+    let dir = root.join("shared/tuning");
+    let path = dir.join(format!("{key}.yml"));
+    if !path.try_exists()? {
+        return Ok(None);
+    }
+    let meta = path.symlink_metadata()?;
+    ensure!(
+        root.join("shared").symlink_metadata()?.is_dir()
+            && dir.symlink_metadata()?.is_dir()
+            && meta.is_file()
+            && meta.len() <= 512 * 1024,
+        "invalid tuning form {key}"
+    );
+    let form: serde_json::Value = yaml_serde::from_slice(&fs::read(path)?)?;
+    let groups = form["groups"].as_array().context("missing tuning groups")?;
+    for group in groups {
+        ensure!(
+            group["id"].is_string() && group["label"].is_object(),
+            "invalid group in {key}"
+        );
+        for field in group["fields"]
+            .as_array()
+            .context("missing tuning fields")?
+        {
+            ensure!(
+                field["key"].is_string() && field["label"].is_object(),
+                "invalid field in {key}"
+            );
+            if let Some(options) = field.get("options") {
+                ensure!(
+                    options.as_array().is_some_and(|opts| opts
+                        .iter()
+                        .all(|o| o["value"].is_string() && o["label"].is_object())),
+                    "invalid options in {key}"
+                );
+            }
+        }
+    }
+    if let Some(preset) = form.get("preset") {
+        ensure!(preset["values"].is_object(), "invalid preset in {key}");
+        for (section, required) in [
+            ("scale", "key"),
+            ("tiers", "values"),
+            ("scenarios", "values"),
+        ] {
+            if let Some(rows) = preset.get(section) {
+                ensure!(
+                    rows.as_array().is_some_and(|items| items.iter().all(|row| {
+                        if required == "key" {
+                            row["key"].is_string()
+                        } else {
+                            row["values"].is_object()
+                        }
+                    })),
+                    "invalid {section} in {key}"
+                );
+            }
+        }
+    }
+    Ok(Some(form))
+}
+
+fn check_workbench(spec: &WorkbenchSpec, actions: &[ActionSpec]) -> Result<()> {
+    let has = |id: &str| actions.iter().any(|a| a.id == id && !a.destructive);
+    if let Some(check) = spec.config_check {
+        ensure!(
+            has("test") && (check != super::ConfigCheck::TestReload || has("reload")),
+            "configuration check requires the corresponding package actions"
+        );
+    }
+    ensure!(
+        spec.extensions.is_empty() || has("modules"),
+        "extension inventory requires a modules action"
+    );
+    ensure!(
+        spec.tuning.is_empty() || valid_app_id(&spec.tuning),
+        "invalid tuning form"
+    );
+    let mut slugs = HashSet::new();
+    let mut packages = HashSet::new();
+    for ext in &spec.extensions {
+        let mut series = HashSet::new();
+        ensure!(
+            ext.manual_on.iter().all(|line| {
+                !ext.package.starts_with("builtin/")
+                    && line.split('.').count() == 2
+                    && line.split('.').all(|part| {
+                        (1..=8).contains(&part.len())
+                            && (part == "0" || !part.starts_with('0'))
+                            && part.bytes().all(|b| b.is_ascii_digit())
+                    })
+                    && series.insert(line)
+            }),
+            "invalid manual selection series for {}",
+            ext.slug
+        );
+        ensure!(
+            super::versions::valid_field_key(&ext.slug)
+                && !ext.name.trim().is_empty()
+                && !ext.package.is_empty()
+                && slugs.insert(&ext.slug)
+                && packages.insert(&ext.package),
+            "invalid extension {}",
+            ext.slug
+        );
+    }
     let mut keys = HashSet::new();
     for field in &spec.tune_fields {
         ensure!(
@@ -54,145 +355,195 @@ fn check_workbench(spec: &WorkbenchSpec) -> Result<()> {
             field.key
         );
         ensure!(
-            matches!(
-                field.format.as_str(),
-                "nginx"
-                    | "ini"
-                    | "php_ini"
-                    | "postgres"
-                    | "postgresql"
-                    | "directive"
-                    | "section_ini"
-            ),
-            "unsupported workbench format {}",
-            field.format
-        );
-        ensure!(
-            matches!(field.target.as_str(), "" | "primary" | "secondary")
+            (field.format != super::types::SettingFormat::SectionIni
+                || !field.section.trim().is_empty())
+                && matches!(field.target.as_str(), "" | "primary" | "secondary")
                 && (field.target != "secondary" || !spec.secondary_config_path.is_empty()),
             "invalid workbench target"
         );
     }
-    Ok(())
-}
-
-/// The release directory and image tag are distinct. A custom tag uses an existing
-/// Compose template; it must never become a filesystem path.
-pub(crate) fn select_template(
-    pkg: &AppPackage,
-    dir: &Path,
-    requested: &str,
-    prepared: &mut PreparedAction,
-) -> Result<()> {
-    if pkg.deployment != "container" && pkg.kind != "container" {
-        return Ok(());
-    }
-    let tag = prepared.env.get("ARG_TAG").cloned().unwrap_or_default();
-    let version = [requested, tag.as_str()]
-        .into_iter()
-        .find(|v| pkg.versions.iter().any(|s| s.as_str() == *v))
-        .or_else(|| pkg.versions.first().map(String::as_str))
-        .context("missing Compose template")?;
-    ensure!(valid_version_segment(version), "invalid release directory");
-    let path = dir.join("versions").join(version).join("data.yml");
-    let data: yaml_serde::Value = yaml_serde::from_slice(
-        &fs::read(&path)
-            .with_context(|| format!("unreadable release metadata: {}", path.display()))?,
-    )?;
-    if tag.is_empty() || tag == version {
-        let image = data["image"]
-            .as_str()
-            .context("image missing in release metadata")?;
-        let (_, image_tag) = image.rsplit_once(':').context("image has no tag")?;
+    let mut paths = std::collections::BTreeSet::new();
+    ensure!(
+        spec.tune_overrides.len() <= 8,
+        "too many tuning override files"
+    );
+    for layer in &spec.tune_overrides {
         ensure!(
-            !image_tag.is_empty()
-                && image_tag
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
-            "invalid release image tag"
+            !layer.fields.is_empty()
+                && paths.insert(&layer.path)
+                && layer.path.split('/').all(|part| !part.is_empty()
+                    && !part.starts_with('.')
+                    && part
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)))
+                && !layer.section.contains(['[', ']', '\n', '\r', '\0']),
+            "invalid tuning override file"
         );
-        prepared.env.insert("ARG_TAG".into(), image_tag.to_owned());
+        for (key, directive) in &layer.fields {
+            ensure!(
+                spec.tune_fields.iter().any(|f| f.key == *key
+                    && matches!(
+                        f.format,
+                        super::types::SettingFormat::Ini | super::types::SettingFormat::SectionIni
+                    ))
+                    && !directive.is_empty()
+                    && directive
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._-[]".contains(&b)),
+                "invalid tuning override for {key}"
+            );
+        }
     }
-    prepared.selected_version = version.to_owned();
     Ok(())
 }
 
-// Match catalogcheck's standalone matrix, including the implicit tag on older manifests.
-fn standalone_tag(id: &str, version: &str, data: &yaml_serde::Value) -> Result<String> {
-    let prefix = format!("pkg-{id}");
-    let tag = match data.get("release_tag") {
-        None | Some(yaml_serde::Value::Null) => "",
-        Some(value) => value.as_str().context("expected a release tag string")?,
-    };
-    let tag = if tag.is_empty() {
-        format!("{prefix}-{version}")
-    } else {
-        tag.to_owned()
-    };
+fn validate_recipe(raw: &RawManifest) -> Result<()> {
+    let id = &raw.id;
+    let mode = raw.deployment.as_str();
+    let arch = &raw.compatibility.architectures;
     ensure!(
-        tag.len() <= 128
-            && (tag == prefix || tag.starts_with(&format!("{prefix}-")))
-            && !tag.contains("..")
-            && !tag.ends_with('.')
-            && !tag.ends_with(".lock")
-            && tag
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
-        "{id}/{version}: invalid release tag"
+        !raw.compatibility.min_panel.is_empty()
+            && !arch.is_empty()
+            && arch
+                .iter()
+                .all(|item| matches!(item.as_str(), "amd64" | "arm64"))
+            && arch.iter().collect::<HashSet<_>>().len() == arch.len(),
+        "{id}: missing minimum panel version or invalid architectures"
     );
-    Ok(tag)
-}
-
-pub(super) struct RuntimeRelease {
-    pub tag: String,
-    pub source_sha256: Option<String>,
-}
-
-pub(super) fn runtime_release(
-    pkg: &AppPackage,
-    dir: &Path,
-    version: &str,
-) -> Result<Option<RuntimeRelease>> {
-    if pkg.deployment != "standalone" || pkg.versions.is_empty() {
-        return Ok(None);
+    ensure!(
+        matches!(mode, "container" | "standalone")
+            && (mode == "container") == (raw.kind == "container"),
+        "{id}: invalid deployment for package kind"
+    );
+    let actions = &raw.actions;
+    let lifecycle = &raw.lifecycle;
+    let wb = &raw.workbench;
+    let inventory = &raw.inventory;
+    ensure!(
+        matches!(lifecycle.verify.as_str(), "installed" | "running"),
+        "{id}: missing verification policy"
+    );
+    ensure!(
+        matches!(lifecycle.upgrade_scope.as_str(), "" | "major" | "series"),
+        "{id}: invalid upgrade scope"
+    );
+    check_actions(actions, id, mode)?;
+    if super::web::is_server(&raw.capabilities) {
+        ensure!(
+            ["test", "reload"]
+                .iter()
+                .all(|op| actions.iter().any(|a| a.id == *op)),
+            "{id}: web servers require test and reload actions"
+        );
     }
+    if mode == "standalone" {
+        let units = wb.as_ref().map_or(&[][..], |w| w.service_units.as_slice());
+        ensure!(
+            units.len() <= 32
+                && units
+                    .iter()
+                    .all(|unit| crate::host::systemd::valid_unit(&unit.replace("${VERSION}", "1"))),
+            "{id}: invalid service unit list"
+        );
+        if lifecycle.verify == "running"
+            || actions
+                .iter()
+                .any(|a| matches!(a.id.as_str(), "start" | "stop" | "restart"))
+        {
+            ensure!(!units.is_empty(), "{id}: missing application service units");
+        }
+    }
+    let native_sql =
+        mode == "standalone" && raw.capabilities.iter().any(|cap| cap == "database.sql");
     ensure!(
-        valid_version_segment(version) && pkg.versions.iter().any(|v| v == version),
-        "{}: undeclared package version {version}",
-        pkg.id
+        native_sql == inventory.is_some(),
+        "{id}: the SQL inventory belongs to a native SQL database"
     );
-    let path = dir.join("versions").join(version).join("data.yml");
-    ensure!(
-        path.symlink_metadata()?.is_file(),
-        "invalid version manifest"
-    );
-    let data: yaml_serde::Value = yaml_serde::from_slice(&fs::read(path)?)?;
-    ensure!(
-        data["version"].as_str() == Some(version),
-        "version mismatch"
-    );
-    let source_sha256 = data
-        .get("source_sha256")
-        .map(|value| {
-            let hash = value.as_str().context("expected source_sha256 string")?;
+    if let Some(view) = inventory {
+        for (columns, identifier) in [(&view.columns, "database"), (&view.account_columns, "user")]
+        {
+            let mut keys = HashSet::new();
             ensure!(
-                hash.len() == 64
-                    && hash
-                        .bytes()
-                        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
-                "invalid source_sha256"
+                columns
+                    .first()
+                    .is_some_and(|column| column.key == identifier)
+                    && columns
+                        .iter()
+                        .all(|column| super::versions::valid_field_key(&column.key)
+                            && keys.insert(&column.key)
+                            && !column.label.is_empty()),
+                "{id}: invalid {identifier} inventory columns"
             );
-            Ok::<_, anyhow::Error>(hash.to_owned())
-        })
-        .transpose()?;
-    Ok(Some(RuntimeRelease {
-        tag: standalone_tag(&pkg.id, version, &data)?,
-        source_sha256,
-    }))
+        }
+        ensure!(
+            matches!(view.diagnostics.as_str(), "" | "mysql" | "postgres"),
+            "{id}: invalid SQL dialect"
+        );
+    }
+    if let Some(view) = inventory
+        && (view.sql_import || view.sql_copy)
+    {
+        ensure!(
+            view.sql_import
+                && !view.diagnostics.is_empty()
+                && actions.iter().any(|a| a.id == "dump"
+                    && a.fields.iter().any(|f| f.key == "database" && f.required))
+                && actions.iter().any(|a| a.id == "restore"
+                    && a.fields
+                        .iter()
+                        .any(|f| f.key == "archive" && f.required && f.pattern.is_some())),
+            "{id}: SQL import requires a native dialect, single-database dump and archive restore"
+        );
+    }
+    if mode == "container"
+        && raw
+            .capabilities
+            .iter()
+            .any(|cap| cap == "container.rebuild")
+    {
+        ensure!(
+            ["rebuild", "rollback"]
+                .iter()
+                .all(|key| actions.iter().any(|a| a.id == *key)),
+            "{id}: missing rebuild or rollback action"
+        );
+    }
+    if mode == "container"
+        && raw
+            .capabilities
+            .iter()
+            .any(|cap| cap == "container.upgrade_backup")
+    {
+        ensure!(
+            lifecycle.rollback == "automatic_and_manual"
+                && raw
+                    .capabilities
+                    .iter()
+                    .any(|cap| cap == "container.rebuild")
+                && actions.iter().any(|a| a.id == "upgrade"),
+            "{id}: offline backups require upgrade, rebuild and verified rollback"
+        );
+    }
+    if let Some(spec) = wb {
+        check_workbench(spec, actions)?;
+        if !spec.fastcgi_socket.is_empty() {
+            ensure!(
+                mode == "standalone"
+                    && raw.capabilities.iter().any(|c| c == "runtime.fastcgi")
+                    && super::version_subdirectory(actions, &raw.version).is_some()
+                    && actions
+                        .iter()
+                        .all(|a| a.id != "upgrade" || a.resource == "version")
+                    && super::fastcgi::valid_socket(&spec.fastcgi_socket),
+                "{id}: invalid FastCGI version layout or socket path"
+            );
+        }
+    }
+    Ok(())
 }
 
 impl CachedManifest {
-    pub(super) fn read(dir: &Path, strict: bool) -> Result<Self> {
+    pub(super) fn read(dir: &Path) -> Result<Self> {
         let id = dir
             .file_name()
             .and_then(|s| s.to_str())
@@ -213,144 +564,32 @@ impl CachedManifest {
             "{id}: manifest identity mismatch"
         );
         ensure!(
-            raw.schema_version == 1 || (!strict && raw.schema_version == 0),
+            raw.schema_version == 1,
             "{id}: unsupported schema {}",
             raw.schema_version
         );
+        ensure!(
+            valid_release_version(&raw.version)
+                && !raw.group.trim().is_empty()
+                && matches!(raw.kind.as_str(), "native" | "runtime" | "container"),
+            "{id}: invalid version, group or kind"
+        );
+        expand_choices(&mut raw.actions, raw.workbench.as_ref())?;
+        super::web::validate_capabilities(&raw)?;
         let has_runner = dir
             .join("run.sh")
             .symlink_metadata()
             .is_ok_and(|m| m.is_file() && m.len() > 0);
-        if strict || raw.schema_version == 1 {
-            ensure!(has_runner, "{id}: missing run.sh");
-            let mut deployments = HashSet::new();
-            for (mode, actions, lifecycle, wb) in std::iter::once((
-                &raw.deployment,
-                &raw.actions,
-                &raw.lifecycle,
-                &raw.workbench,
-            ))
-            .chain(
-                raw.alternatives
-                    .iter()
-                    .map(|a| (&a.deployment, &a.actions, &a.lifecycle, &a.workbench)),
-            ) {
-                ensure!(
-                    matches!(mode.as_str(), "container" | "standalone" | "system")
-                        && deployments.insert(mode),
-                    "{id}: invalid or repeated deployment"
-                );
-                ensure!(
-                    matches!(lifecycle.verify.as_str(), "installed" | "running"),
-                    "{id}: missing verification policy"
-                );
-                ensure!(
-                    matches!(lifecycle.upgrade_scope.as_str(), "" | "major" | "series")
-                        && (lifecycle.upgrade_scope.is_empty() || mode == "standalone"),
-                    "{id}: invalid upgrade scope"
-                );
-                check_actions(actions, id)?;
-                if let Some(spec) = wb {
-                    check_workbench(spec)?;
-                }
-            }
-        }
-        let versions = read_versions(dir);
-        ensure!(
-            raw.deployment != "container" || !versions.is_empty(),
-            "{id}: missing container version template"
-        );
-        let mut default = None;
-        let mut release_tags = HashSet::new();
-        for version in &versions {
-            let root = dir.join("versions").join(version);
-            let meta = root.join("data.yml");
-            if !meta.is_file() && raw.schema_version == 0 && !strict {
-                continue;
-            }
-            ensure!(
-                meta.symlink_metadata()?.is_file(),
-                "{id}/{version}: version metadata must be a regular file"
-            );
-            let data: yaml_serde::Value = yaml_serde::from_slice(&fs::read(&meta)?)?;
-            if strict {
-                let mut files = HashSet::new();
-                for f in data
-                    .get("files")
-                    .and_then(yaml_serde::Value::as_sequence)
-                    .into_iter()
-                    .flatten()
-                {
-                    let name = f.as_str().context("invalid asset name")?;
-                    ensure!(
-                        valid_version_segment(name)
-                            && name != "data.yml"
-                            && files.insert(name)
-                            && root.join(name).symlink_metadata()?.is_file(),
-                        "{id}/{version}: invalid or duplicate asset {name}"
-                    );
-                }
-                for file in fs::read_dir(&root)? {
-                    let item = file?;
-                    let name = item.file_name();
-                    let name = name.to_str().context("invalid release filename")?;
-                    ensure!(
-                        name == "data.yml" || files.contains(name),
-                        "{id}/{version}: undeclared asset {name}"
-                    );
-                }
-            }
-            ensure!(
-                data["version"].as_str() == Some(version.as_str()),
-                "{id}/{version}: invalid version metadata"
-            );
-            if raw.deployment == "standalone" {
-                let tag = standalone_tag(id, version, &data)?;
-                ensure!(release_tags.insert(tag), "{id}: duplicate release tag");
-            }
-            if data["default"].as_bool() == Some(true) {
-                ensure!(
-                    default.replace(version.clone()).is_none(),
-                    "{id}: multiple default versions"
-                );
-            }
-            if raw.deployment == "container" {
-                ensure!(
-                    data["image"].as_str().is_some_and(|s| !s.is_empty()),
-                    "{id}/{version}: missing image"
-                );
-                let compose = root.join("docker-compose.yml");
-                ensure!(
-                    compose.symlink_metadata()?.is_file(),
-                    "expected a regular compose file"
-                );
-                let services: yaml_serde::Value = yaml_serde::from_slice(&fs::read(compose)?)?;
-                ensure!(
-                    services["services"]
-                        .as_mapping()
-                        .is_some_and(|s| !s.is_empty()),
-                    "{id}/{version}: invalid Compose services"
-                );
-            }
-        }
-        if let Some(selected) = default.as_ref().or_else(|| versions.first()) {
-            for action in &mut raw.actions {
-                for field in &mut action.fields {
-                    if field.version_default || field.choices.as_deref() == Some("catalog/versions")
-                    {
-                        field.default = Some(selected.clone());
-                    }
-                }
-            }
-        }
-        let has_logo = ["logo.svg", "logo.png"]
+        ensure!(has_runner, "{id}: missing run.sh");
+        validate_recipe(&raw)?;
+        let versions = super::releases::load_versions(dir, &raw)?;
+        let has_logo = super::LOGO_FILES
             .iter()
             .any(|p| dir.join(p).symlink_metadata().is_ok_and(|m| m.is_file()));
         Ok(Self {
             raw,
             versions,
             has_logo,
-            has_runner,
         })
     }
 }

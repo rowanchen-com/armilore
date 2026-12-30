@@ -1,6 +1,6 @@
 //! Data-root layout, the panel configuration file and small shared helpers.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -40,6 +40,11 @@ pub struct Layout {
     pub docker_dir: PathBuf,
     pub sites_dir: PathBuf,
     pub backup_dir: PathBuf,
+}
+
+/// Shared public challenge files. Keep them outside the private panel certificate tree.
+pub(crate) fn acme_webroot(root: &Path) -> PathBuf {
+    root.join("server/acme")
 }
 
 impl Layout {
@@ -83,7 +88,6 @@ impl Layout {
             &self.backup_dir,
         ] {
             fs::create_dir_all(dir)?;
-            #[cfg(unix)]
             if dir == &self.data_dir
                 || dir == &self.cert_dir
                 || dir == &self.site_cert_dir
@@ -120,6 +124,10 @@ impl Layout {
 
     pub fn db_path(&self) -> PathBuf {
         self.data_dir.join("armilore.db")
+    }
+
+    pub(crate) fn panel_dir(&self) -> &Path {
+        &self.panel_dir
     }
 
     pub fn tmp_dir(&self) -> &Path {
@@ -196,12 +204,29 @@ impl Default for PanelConfig {
 }
 
 impl PanelConfig {
+    pub fn login_origin(&self, listen: std::net::SocketAddr) -> String {
+        let scheme = if self.tls_enabled { "https" } else { "http" };
+        let authority = if self.bind_domain_enabled {
+            format!("{}:{}", self.bind_domain, listen.port())
+        } else if listen.ip().is_unspecified() {
+            format!("<host>:{}", listen.port())
+        } else {
+            listen.to_string().replace('%', "%25")
+        };
+        format!("{scheme}://{authority}")
+    }
+
+    pub fn load(path: &Path) -> Result<Self> {
+        let raw = fs::read_to_string(path)
+            .with_context(|| format!("cannot read panel configuration {}", path.display()))?;
+        let mut cfg: PanelConfig = serde_json::from_str(&raw)?;
+        cfg.entrance = sanitize_entrance(&cfg.entrance);
+        Ok(cfg)
+    }
+
     pub fn load_or_create(path: &Path) -> Result<Self> {
-        if path.exists() {
-            let raw = fs::read_to_string(path)?;
-            let mut cfg: PanelConfig = serde_json::from_str(&raw)?;
-            cfg.entrance = sanitize_entrance(&cfg.entrance);
-            return Ok(cfg);
+        if path.try_exists()? {
+            return Self::load(path);
         }
         let cfg = Self::default();
         cfg.save(path)?;
@@ -217,7 +242,6 @@ impl PanelConfig {
         let temp = path.with_file_name(format!(".panel-{}", random_alnum(16)));
         let mut opts = fs::OpenOptions::new();
         opts.create_new(true).write(true);
-        #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
             opts.mode(0o600);
@@ -236,6 +260,21 @@ impl PanelConfig {
         res?;
         Ok(())
     }
+}
+
+/// An ASCII DNS name, without a port or trailing dot.
+pub fn valid_bind_domain(domain: &str) -> bool {
+    !domain.is_empty()
+        && domain.len() <= 253
+        && domain.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+        })
 }
 
 /// Keeps only `[A-Za-z0-9_-]`, falling back to `armilore` when nothing is left.
@@ -260,47 +299,6 @@ pub fn random_alnum(len: usize) -> String {
     (0..len)
         .map(|_| CHARSET[rng.random_range(0..CHARSET.len())] as char)
         .collect()
-}
-
-/// Catalog directory discovery order:
-/// 1. Explicit `--catalog` CLI argument
-/// 2. Synced store under `<root>/panel/appstore/apps` (or `<root>/panel/appstore` if flat)
-/// 3. Sibling `../armilore-appstore/apps` checkout during local development
-/// 4. Legacy `<root>/appstore/apps` or `<root>/apps/catalog` if already populated
-/// 5. Default target `<root>/panel/appstore/apps`
-pub fn discover_catalog_dir(layout: &Layout, explicit: Option<&Path>) -> PathBuf {
-    if let Some(p) = explicit {
-        return p.to_path_buf();
-    }
-    let synced_apps = layout.appstore_dir.join("apps");
-    if synced_apps.is_dir() {
-        return synced_apps;
-    }
-    if layout.appstore_dir.is_dir()
-        && fs::read_dir(&layout.appstore_dir)
-            .ok()
-            .is_some_and(|mut rd| rd.next().is_some())
-    {
-        return layout.appstore_dir.clone();
-    }
-    let sibling = std::env::current_dir().ok().and_then(|cwd| {
-        cwd.parent()
-            .map(|p| p.join("armilore-appstore").join("apps"))
-    });
-    if let Some(dir) = sibling
-        && dir.is_dir()
-    {
-        return dir;
-    }
-    for legacy in [
-        layout.root.join("appstore").join("apps"),
-        layout.root.join("apps").join("catalog"),
-    ] {
-        if legacy.is_dir() {
-            return legacy;
-        }
-    }
-    synced_apps
 }
 
 #[cfg(test)]

@@ -1,36 +1,27 @@
 import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 
-import {
-  ACCENTS,
-  DEFAULT_ACCENT,
-  DEFAULT_LAYOUT,
-  LAYOUTS,
-  ThemeContext,
-  type Accent,
-  type LayoutMode,
-} from '@/contexts/theme-context';
+import { ACCENTS, LAYOUTS, type Accent, type LayoutMode } from '@/config/appearance';
+import { ThemeContext } from '@/hooks/use-theme';
 
 const THEME_KEY = 'armilore_theme';
 const ACCENT_KEY = 'armilore_accent_v4';
 const LAYOUT_KEY = 'armilore_layout_v1';
 
-function readStoredAccent(): Accent {
-  const saved = localStorage.getItem(ACCENT_KEY);
-  return (ACCENTS as readonly string[]).includes(saved ?? '') ? (saved as Accent) : DEFAULT_ACCENT;
+function readPreference<T extends string>(
+  key: string,
+  options: readonly { id: T }[],
+  fallback: T,
+): T {
+  const saved = localStorage.getItem(key);
+  return options.find(({ id }) => id === saved)?.id ?? fallback;
 }
 
-function readStoredLayout(): LayoutMode {
-  const saved = localStorage.getItem(LAYOUT_KEY);
-  return (LAYOUTS as readonly string[]).includes(saved ?? '')
-    ? (saved as LayoutMode)
-    : DEFAULT_LAYOUT;
-}
-
-/** Applies `.dark`, `data-accent`, and `data-layout` to `<html>`. */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [dark, setDark] = useState(() => localStorage.getItem(THEME_KEY) === 'dark');
-  const [accent, setAccent] = useState<Accent>(readStoredAccent);
-  const [layout, setLayout] = useState<LayoutMode>(readStoredLayout);
+  const [accent, setAccent] = useState<Accent>(() => readPreference(ACCENT_KEY, ACCENTS, 'ink'));
+  const [layout, setLayout] = useState<LayoutMode>(() =>
+    readPreference(LAYOUT_KEY, LAYOUTS, 'inset'),
+  );
 
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -55,7 +46,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useLayoutEffect(() => {
     const root = document.documentElement;
-    if (accent === DEFAULT_ACCENT) root.removeAttribute('data-accent');
+    if (accent === 'ink') root.removeAttribute('data-accent');
     else root.setAttribute('data-accent', accent);
     localStorage.setItem(ACCENT_KEY, accent);
   }, [accent]);

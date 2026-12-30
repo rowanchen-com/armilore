@@ -1,10 +1,7 @@
 import { useId, useState } from 'react';
-import { Trash as Trash2 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
-import { AsyncButton } from '@/components/async-button';
-import { StatusBadge } from '@/components/status-badge';
-import { Badge } from '@/components/ui/badge';
+import { AsyncButton } from '@/components/common/async-button';
 import { Button } from '@/components/ui/button';
 import { CardContent } from '@/components/ui/card';
 import {
@@ -16,24 +13,16 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Textarea } from '@/components/ui/textarea';
+import { CertificatePemFields } from '@/components/common/certificate-pem-fields';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
-import { formatTimestamp } from '@/lib/format';
-import { certValidity, type CertItem, type CertSource } from './types';
+import type { CertItem, CertSource } from './types';
+import { CertificateList } from './certificate-list';
 
 interface CertificatesTabProps {
   certs: CertItem[];
-  certsLoadedAt: number;
+  elapsed: number | null;
   isAdmin: boolean;
   certModalOpen: boolean;
   onCertModalChange: (open: boolean) => void;
@@ -42,7 +31,7 @@ interface CertificatesTabProps {
 
 export function CertificatesTab({
   certs,
-  certsLoadedAt,
+  elapsed,
   isAdmin,
   certModalOpen,
   onCertModalChange,
@@ -56,18 +45,21 @@ export function CertificatesTab({
   const [certPem, setCertPem] = useState('');
   const [keyPem, setKeyPem] = useState('');
 
-  async function handleDeleteCert(cert: CertItem) {
-    if (!isAdmin) return;
-    try {
-      await api.delete(`/certificates/${cert.id}`);
-      await onReload();
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
+  const [saving, setSaving] = useState(false);
+  const manual = certSource === 'manual';
+  const ready = !!certName.trim() && (!manual || (!!certPem.trim() && !!keyPem.trim()));
+  function close() {
+    onCertModalChange(false);
+    setCertName('');
+    setCertDomains('');
+    setCertPem('');
+    setKeyPem('');
+    setCertSource('self_signed');
   }
 
   async function handleCreateCert() {
-    if (!isAdmin || !certName.trim()) return;
+    if (!isAdmin || !ready || saving) return;
+    setSaving(true);
     try {
       await api.post('/certificates', {
         name: certName.trim(),
@@ -76,111 +68,60 @@ export function CertificatesTab({
           .split(/[,\s]+/)
           .map((s) => s.trim())
           .filter(Boolean),
-        cert_pem: certPem,
-        key_pem: keyPem,
+        cert_pem: manual ? certPem : undefined,
+        key_pem: manual ? keyPem : undefined,
       });
-      toast.success(t('common.create'));
-      onCertModalChange(false);
-      setCertName('');
-      setCertDomains('');
-      setCertPem('');
-      setKeyPem('');
+      toast.success(t('common.success'));
+      close();
       await onReload();
     } catch (err) {
       toast.error(errorMessage(err));
+    } finally {
+      setSaving(false);
     }
   }
 
   return (
     <>
       <CardContent className="space-y-4">
-        <div className="rounded-md border bg-muted px-3.5 py-2.5 text-xs text-subtle-foreground">
-          {t('web.certNote')}
-        </div>
-        <div className="overflow-hidden rounded-md border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('common.name')}</TableHead>
-                <TableHead>{t('web.certSource')}</TableHead>
-                <TableHead>{t('web.certSan')}</TableHead>
-                <TableHead>{t('web.certExpires')}</TableHead>
-                <TableHead className="text-right">{t('common.actions')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {certs.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
-                    {t('common.empty')}
-                  </TableCell>
-                </TableRow>
-              ) : (
-                certs.map((c) => (
-                  <TableRow key={c.id}>
-                    <TableCell className="font-medium">{c.name}</TableCell>
-                    <TableCell>
-                      <Badge variant={c.source === 'self_signed' ? 'default' : 'secondary'}>
-                        {c.issuer}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="font-mono text-xs tabular-nums">
-                      {(c.domains || []).join(', ') || '—'}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono tabular-nums">
-                          {formatTimestamp(c.not_after)}
-                        </span>
-                        {c.not_after > 0 && certsLoadedAt > 0 && (
-                          <StatusBadge status={certValidity(c.not_after, certsLoadedAt)} />
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {isAdmin && (
-                        <AsyncButton
-                          variant="ghost"
-                          size="icon-sm"
-                          disabled={c.bound_panel}
-                          aria-label={t('common.delete')}
-                          title={t('common.delete')}
-                          confirm={{
-                            title: t('web.certDeleteTitle', { name: c.name }),
-                            description: t('web.certDeleteDesc'),
-                            confirmText: t('common.delete'),
-                            destructive: true,
-                          }}
-                          onClick={() => handleDeleteCert(c)}
-                        >
-                          <Trash2 className="text-destructive" />
-                        </AsyncButton>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
+        <CertificateList certs={certs} elapsed={elapsed} isAdmin={isAdmin} reload={onReload} />
       </CardContent>
 
       {isAdmin && (
-        <Dialog open={certModalOpen} onOpenChange={onCertModalChange}>
-          <DialogContent>
+        <Dialog
+          open={certModalOpen}
+          onOpenChange={(open) => {
+            if (!open && !saving) close();
+          }}
+        >
+          <DialogContent showCloseButton={!saving}>
             <DialogHeader>
               <DialogTitle>{t('web.addCert')}</DialogTitle>
             </DialogHeader>
-            <div className="space-y-3">
+            <fieldset className="min-w-0 space-y-3" disabled={saving}>
               <Tabs
                 value={certSource}
-                onValueChange={(value) => setCertSource(value as CertSource)}
+                onValueChange={(value) => {
+                  if (value !== certSource) {
+                    setCertSource(value as CertSource);
+                    setCertPem('');
+                    setKeyPem('');
+                  }
+                }}
               >
-                <TabsList className="w-full">
-                  <TabsTrigger value="self_signed">{t('web.certSelfSigned')}</TabsTrigger>
-                  <TabsTrigger value="manual">{t('web.certManual')}</TabsTrigger>
+                <TabsList className="h-auto w-full items-stretch">
+                  <TabsTrigger
+                    className="h-auto min-h-8 py-1 whitespace-normal"
+                    value="self_signed"
+                  >
+                    {t('web.certSelfSigned')}
+                  </TabsTrigger>
+                  <TabsTrigger className="h-auto min-h-8 py-1 whitespace-normal" value="manual">
+                    {t('web.certManual')}
+                  </TabsTrigger>
                 </TabsList>
               </Tabs>
+              <p className="text-xs text-muted-foreground">{t('web.certNote')}</p>
               <div>
                 <Label
                   htmlFor={`${fieldId}-cert-name`}
@@ -192,7 +133,7 @@ export function CertificatesTab({
                   id={`${fieldId}-cert-name`}
                   value={certName}
                   onChange={(e) => setCertName(e.target.value)}
-                  placeholder="panel-self-signed"
+                  placeholder={manual ? 'example.com' : 'panel-self-signed'}
                 />
               </div>
               <div>
@@ -209,46 +150,22 @@ export function CertificatesTab({
                   placeholder="127.0.0.1, panel.local"
                 />
               </div>
-              {certSource === 'manual' && (
-                <>
-                  <div>
-                    <Label
-                      htmlFor={`${fieldId}-cert-pem`}
-                      className="mb-1 text-xs font-normal text-muted-foreground"
-                    >
-                      {t('web.certPem')}
-                    </Label>
-                    <Textarea
-                      id={`${fieldId}-cert-pem`}
-                      value={certPem}
-                      onChange={(e) => setCertPem(e.target.value)}
-                      placeholder="-----BEGIN CERTIFICATE-----"
-                      className="font-mono text-xs tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <Label
-                      htmlFor={`${fieldId}-key-pem`}
-                      className="mb-1 text-xs font-normal text-muted-foreground"
-                    >
-                      {t('web.keyPem')}
-                    </Label>
-                    <Textarea
-                      id={`${fieldId}-key-pem`}
-                      value={keyPem}
-                      onChange={(e) => setKeyPem(e.target.value)}
-                      placeholder="-----BEGIN PRIVATE KEY-----"
-                      className="font-mono text-xs tabular-nums"
-                    />
-                  </div>
-                </>
+              {manual && (
+                <CertificatePemFields
+                  cert={certPem}
+                  privateKey={keyPem}
+                  onCert={setCertPem}
+                  onKey={setKeyPem}
+                />
               )}
-            </div>
+            </fieldset>
             <DialogFooter>
-              <Button variant="outline" onClick={() => onCertModalChange(false)}>
+              <Button variant="outline" disabled={saving} onClick={close}>
                 {t('common.cancel')}
               </Button>
-              <AsyncButton onClick={handleCreateCert}>{t('common.create')}</AsyncButton>
+              <AsyncButton disabled={saving || !ready} onClick={handleCreateCert}>
+                {t('common.create')}
+              </AsyncButton>
             </DialogFooter>
           </DialogContent>
         </Dialog>

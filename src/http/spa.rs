@@ -14,7 +14,7 @@ use std::io::Read;
 struct WebAssets;
 
 pub async fn root(State(state): State<AppState>, headers: HeaderMap) -> Response<Body> {
-    serve_spa(&state.entrance(), "", accepts_gzip(&headers))
+    serve_spa(&state, "", accepts_gzip(&headers))
 }
 
 pub async fn catchall(
@@ -22,7 +22,7 @@ pub async fn catchall(
     Path((_entrance, path)): Path<(String, String)>,
     headers: HeaderMap,
 ) -> Response<Body> {
-    serve_spa(&state.entrance(), &path, accepts_gzip(&headers))
+    serve_spa(&state, &path, accepts_gzip(&headers))
 }
 
 fn accepts_gzip(headers: &HeaderMap) -> bool {
@@ -56,7 +56,7 @@ fn lookup_asset(path: &str, client_gzip: bool) -> Option<(Vec<u8>, bool)> {
     WebAssets::get(path).map(|f| (f.data.into_owned(), false))
 }
 
-fn serve_spa(entrance: &str, rel_path: &str, client_gzip: bool) -> Response<Body> {
+fn serve_spa(state: &AppState, rel_path: &str, client_gzip: bool) -> Response<Body> {
     let trimmed = rel_path.trim_start_matches('/');
 
     // Strict 404 for missing static assets so the browser never parses HTML as JS or CSS.
@@ -74,7 +74,7 @@ fn serve_spa(entrance: &str, rel_path: &str, client_gzip: bool) -> Response<Body
         };
     }
 
-    if !trimmed.is_empty()
+    if !matches!(trimmed, "" | "index.html")
         && let Some((bytes, is_gzip)) = lookup_asset(trimmed, client_gzip)
     {
         return asset_response(trimmed, bytes, is_gzip);
@@ -82,12 +82,28 @@ fn serve_spa(entrance: &str, rel_path: &str, client_gzip: bool) -> Response<Body
 
     match WebAssets::get("index.html") {
         Some(file) => {
-            let html = String::from_utf8_lossy(file.data.as_ref());
+            let entrance = state.entrance();
+            let locale = state
+                .config
+                .read()
+                .ok()
+                .map(|cfg| cfg.locale.clone())
+                .filter(|tag| {
+                    !tag.is_empty()
+                        && tag.len() <= 35
+                        && tag.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                })
+                .unwrap_or_else(|| "zh-CN".to_string());
+            let html = String::from_utf8_lossy(file.data.as_ref()).replacen(
+                r#"<html lang="zh-CN">"#,
+                &format!(r#"<html lang="{locale}">"#),
+                1,
+            );
             let base_tag = format!("<base href=\"/{entrance}/\" />");
             let injected = if html.contains("<head>") {
                 html.replacen("<head>", &format!("<head>\n    {base_tag}"), 1)
             } else {
-                html.into_owned()
+                html
             };
             Response::builder()
                 .status(StatusCode::OK)

@@ -10,6 +10,7 @@ import {
 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
+import { StoreSyncBadge } from './store-sync-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,27 +22,17 @@ import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
-import type { StoreSettings } from '@/lib/app-catalog';
+import type { StoreSettings } from '@/lib/apps/types';
 import { formatTimestamp } from '@/lib/format';
 
 interface AppStoreSettingsProps {
   settings: StoreSettings;
   onChange: (next: StoreSettings) => void;
-  onSync: (mode: 'remote' | 'local', repoUrl?: string, branch?: string) => Promise<void>;
-  syncing?: boolean;
+  onSync: (mode: 'remote' | 'local') => Promise<void>;
+  syncing: boolean;
 }
 
-/**
- * App Store Settings Panel:
- * - Catalog Repository & Smart Auto-Sync (configurable cadence + exponential backoff + 3-failure circuit breaker)
- * - Default toggles pre-applied in Install, Upgrade, and Uninstall modals
- */
-export function AppStoreSettings({
-  settings,
-  onChange,
-  onSync,
-  syncing = false,
-}: AppStoreSettingsProps) {
+export function AppStoreSettings({ settings, onChange, onSync, syncing }: AppStoreSettingsProps) {
   const { t } = useI18n();
   const { isAdmin } = useAuth();
   const idPrefix = useId();
@@ -56,85 +47,37 @@ export function AppStoreSettings({
     (draftRepo !== null && draftRepo.trim() !== settings.sync_repo_url) ||
     (draftBranch !== null && draftBranch.trim() !== (settings.sync_branch || 'main'));
 
-  async function toggle<K extends keyof StoreSettings>(key: K, value: boolean) {
-    if (!isAdmin || savingKey) return;
-    const next = { ...settings, [key]: value };
+  async function save(key: string, changes: Partial<StoreSettings>) {
+    if (!isAdmin || savingKey) return false;
     setSavingKey(key);
     try {
-      const saved = await api.put<StoreSettings>('/apps/settings', next);
+      const saved = await api.put<StoreSettings>('/apps/settings', changes);
       onChange(saved);
-      toast.success(t('common.save'));
+      toast.success(t('apps.storeSettings.saved'));
+      return true;
     } catch (err) {
       toast.error(errorMessage(err));
+      return false;
     } finally {
       setSavingKey(null);
     }
   }
 
-  async function updateAutoSyncInterval(hours: number) {
-    if (!isAdmin || savingKey) return;
-    setSavingKey('auto_sync_interval_hours');
-    try {
-      const saved = await api.put<StoreSettings>('/apps/settings', {
-        ...settings,
-        auto_sync_interval_hours: hours,
-      });
-      onChange(saved);
-      toast.success(t('common.save'));
-    } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
-      setSavingKey(null);
-    }
+  function toggle(key: keyof StoreSettings, value: boolean) {
+    return save(key, { [key]: value });
   }
 
   async function saveRepoConfig() {
-    if (!isAdmin || savingKey) return;
-    setSavingKey('repo');
-    try {
-      const saved = await api.put<StoreSettings>('/apps/settings', {
-        ...settings,
-        sync_repo_url: repoUrl.trim(),
-        sync_branch: branch.trim() || 'main',
-      });
-      onChange(saved);
+    const saved = await save('repo', {
+      sync_repo_url: repoUrl.trim(),
+      sync_branch: branch.trim() || 'main',
+    });
+    if (saved) {
       setDraftRepo(null);
       setDraftBranch(null);
-      toast.success(t('common.save'));
-    } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
-      setSavingKey(null);
     }
+    return saved;
   }
-
-  const circuitPaused = settings.auto_sync_interval_hours > 0 && settings.consecutive_failures >= 3;
-
-  const syncStatusBadge =
-    settings.last_sync_status === 'syncing' || syncing ? (
-      <Badge variant="secondary" className="gap-1 text-primary">
-        <Spinner className="size-3" />
-        {t('apps.storeSettings.statusSyncing')}
-      </Badge>
-    ) : settings.last_sync_status === 'success' ? (
-      <Badge variant="success" dot>
-        {t('apps.storeSettings.statusSuccess')}
-      </Badge>
-    ) : settings.last_sync_status === 'degraded' ? (
-      <Badge variant="warning" dot>
-        {circuitPaused
-          ? t('apps.storeSettings.statusPaused')
-          : t('apps.storeSettings.statusDegraded')}
-      </Badge>
-    ) : settings.last_sync_status === 'failed' ? (
-      <Badge variant="destructive" dot>
-        {t('apps.storeSettings.statusFailed')}
-      </Badge>
-    ) : (
-      <Badge variant="secondary" dot>
-        {t('apps.storeSettings.statusIdle')}
-      </Badge>
-    );
 
   return (
     <div className="space-y-4">
@@ -143,7 +86,6 @@ export function AppStoreSettings({
         <p className="mt-1 text-xs text-muted-foreground">{t('apps.storeSettings.desc')}</p>
       </div>
 
-      {/* Catalog Repository & Smart Auto-Sync Card */}
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
           <div className="space-y-0.5">
@@ -154,7 +96,10 @@ export function AppStoreSettings({
             <p className="text-xs text-muted-foreground">{t('apps.storeSettings.repoDesc')}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {syncStatusBadge}
+            <StoreSyncBadge
+              details={settings}
+              status={syncing ? 'syncing' : settings.last_sync_status}
+            />
             {settings.last_sync_commit && (
               <Badge variant="outline" className="font-mono">
                 {settings.last_sync_commit}
@@ -171,7 +116,7 @@ export function AppStoreSettings({
               <Input
                 id={`${idPrefix}-repo`}
                 value={repoUrl}
-                disabled={!isAdmin || savingKey === 'repo'}
+                disabled={!isAdmin || syncing || savingKey === 'repo'}
                 placeholder={t('apps.storeSettings.repoUrlPlaceholder')}
                 className="font-mono text-xs"
                 onChange={(e) => setDraftRepo(e.target.value)}
@@ -184,7 +129,7 @@ export function AppStoreSettings({
               <Input
                 id={`${idPrefix}-branch`}
                 value={branch}
-                disabled={!isAdmin || savingKey === 'repo'}
+                disabled={!isAdmin || syncing || savingKey === 'repo'}
                 placeholder="main"
                 className="font-mono text-xs"
                 onChange={(e) => setDraftBranch(e.target.value)}
@@ -201,7 +146,11 @@ export function AppStoreSettings({
                 id={`${idPrefix}-cadence`}
                 value={String(settings.auto_sync_interval_hours ?? 6)}
                 disabled={!isAdmin || savingKey !== null}
-                onChange={(e) => void updateAutoSyncInterval(Number(e.target.value))}
+                onChange={(e) =>
+                  void save('auto_sync_interval_hours', {
+                    auto_sync_interval_hours: Number(e.target.value),
+                  })
+                }
               >
                 <NativeSelectOption value="0">
                   {t('apps.storeSettings.autoSyncManual')}
@@ -247,8 +196,10 @@ export function AppStoreSettings({
                     </span>
                   </>
                 )}
-                {settings.last_sync_message && (
-                  <span className="text-subtle-foreground">· {settings.last_sync_message}</span>
+                {!syncing && settings.last_sync_message && (
+                  <span className="break-words [overflow-wrap:anywhere] text-muted-foreground">
+                    · {settings.last_sync_message}
+                  </span>
                 )}
               </div>
             </div>
@@ -259,7 +210,7 @@ export function AppStoreSettings({
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={!isAdmin || savingKey !== null}
+                  disabled={!isAdmin || syncing || savingKey !== null}
                   onClick={() => void saveRepoConfig()}
                 >
                   {savingKey === 'repo' ? <Spinner /> : <Save className="size-3.5" />}
@@ -270,7 +221,7 @@ export function AppStoreSettings({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={!isAdmin || syncing}
+                disabled={!isAdmin || syncing || savingKey !== null}
                 onClick={() => void onSync('local')}
               >
                 <FolderSync weight="regular" className="size-3.5" />
@@ -279,10 +230,10 @@ export function AppStoreSettings({
               <Button
                 type="button"
                 size="sm"
-                disabled={!isAdmin || syncing}
+                disabled={!isAdmin || syncing || savingKey !== null}
                 onClick={async () => {
-                  if (repoDirty) await saveRepoConfig();
-                  await onSync('remote', repoUrl.trim(), branch.trim() || 'main');
+                  if (repoDirty && !(await saveRepoConfig())) return;
+                  await onSync('remote');
                 }}
               >
                 {syncing ? <Spinner /> : <CloudDownload className="size-3.5" />}
@@ -294,7 +245,6 @@ export function AppStoreSettings({
       </Card>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Install Defaults */}
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm">
@@ -321,7 +271,6 @@ export function AppStoreSettings({
           </CardContent>
         </Card>
 
-        {/* Upgrade Defaults */}
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm">
@@ -363,7 +312,6 @@ export function AppStoreSettings({
           </CardContent>
         </Card>
 
-        {/* Uninstall Defaults */}
         <Card className="lg:col-span-2">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm">

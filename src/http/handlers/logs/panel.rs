@@ -1,232 +1,18 @@
-//! Panel audit logs: operation audit, panel sign-in access logs, daily system logs, and task logs.
+//! Panel daily system logs.
 
 use super::common::{
-    default_page, default_page_size, default_tail, escape_like, read_log_tail,
-    truncate_regular_file, validate_log_filename,
+    default_tail, download_log, read_log_tail, tail_response, truncate_regular_file,
+    validate_log_filename,
 };
-use crate::db::classify_ip_location;
-use crate::http::error::{ApiResult, ok_value};
+use crate::http::download::Download;
+use crate::http::error::{ApiError, ApiResult, ok_value};
 use crate::http::extract::{AdminUser, client_ip};
 use crate::state::AppState;
 use axum::extract::{Query, State};
-use axum::http::{HeaderMap, HeaderValue};
-use jiff::ZonedDateTime;
-use rusqlite::params;
+use axum::http::{HeaderMap, Method};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 use std::path::Path;
-
-// ---------------------------------------------------------------------------
-// 1A. Operation Audit Logs
-// ---------------------------------------------------------------------------
-
-#[derive(Deserialize)]
-pub struct OperationLogsQuery {
-    #[serde(default)]
-    resource: String,
-    #[serde(default)]
-    status: String,
-    #[serde(default)]
-    search: String,
-    #[serde(default = "default_page")]
-    page: i64,
-    #[serde(default = "default_page_size")]
-    page_size: i64,
-}
-
-pub async fn list_operation_logs(
-    State(state): State<AppState>,
-    Query(q): Query<OperationLogsQuery>,
-    _: AdminUser,
-) -> ApiResult {
-    let page = q.page.max(1);
-    let page_size = q.page_size.clamp(10, 200);
-    let offset = (page - 1).saturating_mul(page_size);
-    let resource = q.resource.trim().to_string();
-    let status = q.status.trim().to_string();
-    let search = q.search.trim().to_lowercase();
-    let like = escape_like(&search);
-
-    let (items, total, resources) = state.db.with_conn(|c| {
-        let mut r_stmt =
-            c.prepare("SELECT DISTINCT resource FROM operation_logs ORDER BY resource ASC")?;
-        let resources: Vec<String> = r_stmt
-            .query_map([], |r| r.get(0))?
-            .flatten()
-            .filter(|s: &String| !s.is_empty())
-            .collect();
-
-        let total: i64 = c.query_row(
-            "SELECT COUNT(*) FROM operation_logs
-             WHERE (?1 = '' OR resource = ?1)
-               AND (?2 = '' OR status = ?2)
-               AND (?3 = '' OR LOWER(resource) LIKE ?4 ESCAPE '!' OR LOWER(action) LIKE ?4 ESCAPE '!'
-                    OR LOWER(target) LIKE ?4 ESCAPE '!' OR LOWER(actor) LIKE ?4 ESCAPE '!' OR LOWER(client_ip) LIKE ?4 ESCAPE '!')",
-            params![resource, status, search, like],
-            |r| r.get(0),
-        )?;
-
-        let mut stmt = c.prepare(
-            "SELECT id, resource, action, target, actor, auth_type, client_ip, status, created_at
-             FROM operation_logs
-             WHERE (?1 = '' OR resource = ?1)
-               AND (?2 = '' OR status = ?2)
-               AND (?3 = '' OR LOWER(resource) LIKE ?4 ESCAPE '!' OR LOWER(action) LIKE ?4 ESCAPE '!'
-                    OR LOWER(target) LIKE ?4 ESCAPE '!' OR LOWER(actor) LIKE ?4 ESCAPE '!' OR LOWER(client_ip) LIKE ?4 ESCAPE '!')
-             ORDER BY id DESC
-             LIMIT ?5 OFFSET ?6",
-        )?;
-        let rows: Vec<Value> = stmt
-            .query_map(
-                params![resource, status, search, like, page_size, offset],
-                |r| {
-                    Ok(json!({
-                        "id": r.get::<_, i64>(0)?,
-                        "resource": r.get::<_, String>(1)?,
-                        "action": r.get::<_, String>(2)?,
-                        "target": r.get::<_, String>(3)?,
-                        "actor": r.get::<_, String>(4)?,
-                        "auth_type": r.get::<_, String>(5)?,
-                        "client_ip": r.get::<_, String>(6)?,
-                        "status": r.get::<_, String>(7)?,
-                        "created_at": r.get::<_, i64>(8)?
-                    }))
-                },
-            )?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok((rows, total, resources))
-    })?;
-
-    ok_value(json!({
-        "items": items,
-        "total": total,
-        "page": page,
-        "page_size": page_size,
-        "resources": resources
-    }))
-}
-
-pub async fn clear_operation_logs(
-    State(state): State<AppState>,
-    AdminUser(user): AdminUser,
-    headers: HeaderMap,
-) -> ApiResult {
-    state.db.with_conn(|c| {
-        c.execute("DELETE FROM operation_logs", [])?;
-        Ok(())
-    })?;
-    state.db.log_operation(
-        "logs",
-        "clear_operations",
-        "operation_logs",
-        &user.username,
-        &client_ip(&headers),
-        "success",
-    );
-    ok_value(json!({ "cleared": true }))
-}
-
-// ---------------------------------------------------------------------------
-// 1B. Panel Access (Sign-In) Logs
-// ---------------------------------------------------------------------------
-
-#[derive(Deserialize)]
-pub struct AccessLogsQuery {
-    #[serde(default)]
-    status: String,
-    #[serde(default)]
-    search: String,
-    #[serde(default = "default_page")]
-    page: i64,
-    #[serde(default = "default_page_size")]
-    page_size: i64,
-}
-
-pub async fn list_access_logs(
-    State(state): State<AppState>,
-    Query(q): Query<AccessLogsQuery>,
-    _: AdminUser,
-) -> ApiResult {
-    let page = q.page.max(1);
-    let page_size = q.page_size.clamp(10, 200);
-    let offset = (page - 1).saturating_mul(page_size);
-    let status = q.status.trim().to_string();
-    let search = q.search.trim().to_lowercase();
-    let like = escape_like(&search);
-
-    let (items, total) = state.db.with_conn(|c| {
-        let total: i64 = c.query_row(
-            "SELECT COUNT(*) FROM panel_login_logs
-             WHERE (?1 = '' OR status = ?1)
-               AND (?2 = '' OR LOWER(username) LIKE ?3 ESCAPE '!' OR LOWER(client_ip) LIKE ?3 ESCAPE '!'
-                    OR LOWER(location) LIKE ?3 ESCAPE '!' OR LOWER(user_agent) LIKE ?3 ESCAPE '!')",
-            params![status, search, like],
-            |r| r.get(0),
-        )?;
-        let mut stmt = c.prepare(
-            "SELECT id, username, client_ip, location, user_agent, status, reason, created_at
-             FROM panel_login_logs
-             WHERE (?1 = '' OR status = ?1)
-               AND (?2 = '' OR LOWER(username) LIKE ?3 ESCAPE '!' OR LOWER(client_ip) LIKE ?3 ESCAPE '!'
-                    OR LOWER(location) LIKE ?3 ESCAPE '!' OR LOWER(user_agent) LIKE ?3 ESCAPE '!')
-             ORDER BY id DESC
-             LIMIT ?4 OFFSET ?5",
-        )?;
-        let rows: Vec<Value> = stmt
-            .query_map(params![status, search, like, page_size, offset], |r| {
-                let ip: String = r.get(2)?;
-                let loc: String = r.get(3)?;
-                let resolved_loc = if loc.is_empty() {
-                    classify_ip_location(&ip)
-                } else {
-                    loc
-                };
-                Ok(json!({
-                    "id": r.get::<_, i64>(0)?,
-                    "username": r.get::<_, String>(1)?,
-                    "client_ip": ip,
-                    "location": resolved_loc,
-                    "user_agent": r.get::<_, String>(4)?,
-                    "status": r.get::<_, String>(5)?,
-                    "reason": r.get::<_, String>(6)?,
-                    "created_at": r.get::<_, i64>(7)?
-                }))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok((rows, total))
-    })?;
-
-    ok_value(json!({
-        "items": items,
-        "total": total,
-        "page": page,
-        "page_size": page_size
-    }))
-}
-
-pub async fn clear_access_logs(
-    State(state): State<AppState>,
-    AdminUser(user): AdminUser,
-    headers: HeaderMap,
-) -> ApiResult {
-    state.db.with_conn(|c| {
-        c.execute("DELETE FROM panel_login_logs", [])?;
-        Ok(())
-    })?;
-    state.db.log_operation(
-        "logs",
-        "clear_access",
-        "panel_login_logs",
-        &user.username,
-        &client_ip(&headers),
-        "success",
-    );
-    ok_value(json!({ "cleared": true }))
-}
-
-// ---------------------------------------------------------------------------
-// 1C. Panel System Logs (`panel/logs/*.log`)
-// ---------------------------------------------------------------------------
 
 #[derive(Deserialize)]
 pub struct SystemLogQuery {
@@ -236,6 +22,8 @@ pub struct SystemLogQuery {
     search: String,
     #[serde(default = "default_tail")]
     tail: usize,
+    revision: Option<String>,
+    current: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -293,37 +81,56 @@ pub async fn get_system_logs(
     Query(q): Query<SystemLogQuery>,
     _: AdminUser,
 ) -> ApiResult {
-    let dir = state.layout.logs_dir().to_path_buf();
-    let files = list_panel_log_files(&dir);
-    let selected = if !q.file.trim().is_empty() {
-        validate_log_filename(&q.file)?.to_string()
-    } else {
+    let dir = state.layout.logs_dir();
+    let pinned = (!q.file.trim().is_empty())
+        .then(|| validate_log_filename(&q.file))
+        .transpose()?;
+    let today = crate::logging::daily_log_name();
+    // A live viewer already has its file list. Refresh it on rotation,
+    // disappearance, or a manual request, not on every poll.
+    if let Some(revision) = q.revision.as_deref()
+        && let Some(name) = pinned.or_else(|| q.current.as_deref().filter(|s| *s == today))
+    {
+        let tail = read_log_tail(&dir.join(name), q.tail, &q.search, Some(revision)).await?;
+        if tail.as_ref().is_none_or(|page| page.revision.is_some()) {
+            return tail_response(tail, json!({"file": name}));
+        }
+    }
+    let directory = dir.to_path_buf();
+    let files = tokio::task::spawn_blocking(move || list_panel_log_files(&directory))
+        .await
+        .map_err(|e| ApiError::internal(e.to_string()))?;
+    let selected = pinned.unwrap_or_else(|| {
         files
-            .first()
-            .map(|f| f.name.clone())
-            .unwrap_or_else(|| format!("armilore-{}.log", ZonedDateTime::now().date()))
-    };
-    let path = dir.join(&selected);
-    let (lines, size) = read_log_tail(&path, q.tail, &q.search).await?;
-    let mut resp = ok_value(json!({
-        "file": selected,
-        "files": files,
-        "lines": lines,
-        "size": size
-    }))?;
-    resp.headers_mut()
-        .insert("cache-control", HeaderValue::from_static("no-store"));
-    Ok(resp)
+            .iter()
+            .find(|f| f.name == today)
+            .or_else(|| files.first())
+            .map_or(today.as_str(), |f| f.name.as_str())
+    });
+    let tail = read_log_tail(&dir.join(selected), q.tail, &q.search, None).await?;
+    tail_response(tail, json!({"file": selected, "files": files}))
 }
 
 #[derive(Deserialize)]
-pub struct ClearSystemLogQuery {
+pub struct SystemLogFile {
     file: String,
+}
+
+pub async fn download_system_log(
+    State(state): State<AppState>,
+    Query(q): Query<SystemLogFile>,
+    AdminUser(user): AdminUser,
+    method: Method,
+    headers: HeaderMap,
+) -> ApiResult {
+    let name = validate_log_filename(&q.file)?;
+    let download = Download::new(&state.db, "logs", name, user.username, method, headers);
+    download_log(download, &state.layout.logs_dir().join(name), name).await
 }
 
 pub async fn clear_system_log(
     State(state): State<AppState>,
-    Query(q): Query<ClearSystemLogQuery>,
+    Query(q): Query<SystemLogFile>,
     AdminUser(user): AdminUser,
     headers: HeaderMap,
 ) -> ApiResult {
@@ -339,92 +146,4 @@ pub async fn clear_system_log(
         "success",
     );
     ok_value(json!({ "cleared": true, "file": name }))
-}
-
-// ---------------------------------------------------------------------------
-// 1D. Task Logs (Paginated view over `tasks`)
-// ---------------------------------------------------------------------------
-
-#[derive(Deserialize)]
-pub struct TaskLogsQuery {
-    #[serde(default)]
-    status: String,
-    #[serde(default)]
-    search: String,
-    #[serde(default = "default_page")]
-    page: i64,
-    #[serde(default = "default_page_size")]
-    page_size: i64,
-}
-
-pub async fn list_task_logs(
-    State(state): State<AppState>,
-    Query(q): Query<TaskLogsQuery>,
-    _: AdminUser,
-) -> ApiResult {
-    let page = q.page.max(1);
-    let page_size = q.page_size.clamp(10, 200);
-    let offset = (page - 1).saturating_mul(page_size);
-    let status = q.status.trim().to_string();
-    let search = q.search.trim().to_lowercase();
-    let like = escape_like(&search);
-
-    let (items, total) = state.db.with_conn(|c| {
-        let total: i64 = c.query_row(
-            "SELECT COUNT(*) FROM tasks
-             WHERE (?1 = '' OR status = ?1)
-               AND (?2 = '' OR LOWER(package) LIKE ?3 ESCAPE '!' OR LOWER(action) LIKE ?3 ESCAPE '!' OR LOWER(target) LIKE ?3 ESCAPE '!')",
-            params![status, search, like],
-            |r| r.get(0),
-        )?;
-        let mut stmt = c.prepare(
-            "SELECT id, package, action, target, status, created_at, finished_at
-             FROM tasks
-             WHERE (?1 = '' OR status = ?1)
-               AND (?2 = '' OR LOWER(package) LIKE ?3 ESCAPE '!' OR LOWER(action) LIKE ?3 ESCAPE '!' OR LOWER(target) LIKE ?3 ESCAPE '!')
-             ORDER BY id DESC
-             LIMIT ?4 OFFSET ?5",
-        )?;
-        let rows: Vec<Value> = stmt
-            .query_map(params![status, search, like, page_size, offset], |r| {
-                Ok(json!({
-                    "id": r.get::<_, i64>(0)?,
-                    "package": r.get::<_, String>(1)?,
-                    "action": r.get::<_, String>(2)?,
-                    "target": r.get::<_, String>(3)?,
-                    "status": r.get::<_, String>(4)?,
-                    "created_at": r.get::<_, i64>(5)?,
-                    "finished_at": r.get::<_, Option<i64>>(6)?
-                }))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok((rows, total))
-    })?;
-
-    ok_value(json!({
-        "items": items,
-        "total": total,
-        "page": page,
-        "page_size": page_size
-    }))
-}
-
-pub async fn clear_task_logs(
-    State(state): State<AppState>,
-    AdminUser(user): AdminUser,
-    headers: HeaderMap,
-) -> ApiResult {
-    state.db.with_conn(|c| {
-        c.execute("DELETE FROM tasks WHERE status != 'running'", [])?;
-        Ok(())
-    })?;
-    state.db.log_operation(
-        "logs",
-        "clear_tasks",
-        "tasks",
-        &user.username,
-        &client_ip(&headers),
-        "success",
-    );
-    ok_value(json!({ "cleared": true }))
 }

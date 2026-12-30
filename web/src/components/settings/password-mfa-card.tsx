@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
-import { AsyncButton } from '@/components/async-button';
+import { VerificationCodeInput } from '@/components/common/verification-code-input';
+import { AsyncButton } from '@/components/common/async-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useI18n } from '@/hooks/use-i18n';
-import { api, errorMessage, getBasePath } from '@/lib/api';
+import { api, ApiRequestError, errorMessage, getBasePath } from '@/lib/api';
+import { NEW_PASSWORD, validPassword } from '@/lib/auth/credentials';
 
 interface MfaSetup {
   secret: string;
@@ -18,7 +20,9 @@ export function PasswordMfaCard({ isAdmin }: { isAdmin: boolean }) {
   const { t } = useI18n();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [mfaEnabled, setMfaEnabled] = useState(false);
+  const [mfaEnabled, setMfaEnabled] = useState<boolean>();
+  const [readError, setReadError] = useState('');
+  const [refresh, setRefresh] = useState(0);
   const [mfa, setMfa] = useState<MfaSetup | null>(null);
   const [code, setCode] = useState('');
 
@@ -29,13 +33,13 @@ export function PasswordMfaCard({ isAdmin }: { isAdmin: boolean }) {
       .then((res) => {
         if (active) setMfaEnabled(res.enabled);
       })
-      .catch(() => {
-        // initial load fallback
+      .catch((err: unknown) => {
+        if (active) setReadError(errorMessage(err));
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [refresh]);
 
   async function factor() {
     const action = mfaEnabled ? 'disable' : mfa ? 'enable' : 'setup';
@@ -56,13 +60,21 @@ export function PasswordMfaCard({ isAdmin }: { isAdmin: boolean }) {
         toast.success(t('common.success'));
       }
     } catch (err) {
+      if (err instanceof ApiRequestError && err.message === 'MFA enrollment expired') {
+        setMfa(null);
+        setCode('');
+      }
       toast.error(errorMessage(err));
     }
   }
 
   async function changePwd() {
-    if (!currentPassword || newPassword.length < 12) {
+    if (!currentPassword) {
       toast.error(t('set.passwordInvalid'));
+      return;
+    }
+    if (!validPassword(newPassword, NEW_PASSWORD)) {
+      toast.error(t('set.passwordRule', NEW_PASSWORD));
       return;
     }
     try {
@@ -82,19 +94,25 @@ export function PasswordMfaCard({ isAdmin }: { isAdmin: boolean }) {
     <Card>
       <CardHeader>
         <CardTitle>{isAdmin ? t('set.password') : t('set.accountPassword')}</CardTitle>
-        <Badge variant={mfaEnabled ? 'success' : 'secondary'}>
-          {t('set.mfa')}: {mfaEnabled ? t('common.enabled') : t('common.disabled')}
-        </Badge>
+        {mfaEnabled !== undefined && (
+          <Badge variant={mfaEnabled ? 'success' : 'secondary'}>
+            {t('set.mfa')}: {mfaEnabled ? t('common.enabled') : t('common.disabled')}
+          </Badge>
+        )}
       </CardHeader>
       <CardContent className="space-y-3">
         <Input
           type="password"
+          aria-label={t('set.currentPassword')}
+          autoComplete="current-password"
           value={currentPassword}
           onChange={(e) => setCurrentPassword(e.target.value)}
           placeholder={t('set.currentPassword')}
         />
         <Input
           type="password"
+          aria-label={t('set.newPassword')}
+          autoComplete="new-password"
           value={newPassword}
           onChange={(e) => setNewPassword(e.target.value)}
           placeholder={t('set.newPassword')}
@@ -111,35 +129,54 @@ export function PasswordMfaCard({ isAdmin }: { isAdmin: boolean }) {
             </div>
           )}
           {(mfa || mfaEnabled) && (
-            <Input
-              autoComplete="one-time-code"
-              inputMode="numeric"
-              maxLength={6}
+            <VerificationCodeInput
+              aria-label={t('factor.code')}
               placeholder={t('factor.code')}
               value={code}
-              onChange={(event) => setCode(event.target.value)}
+              onValueChange={setCode}
             />
           )}
-          <div className="flex gap-2">
-            <AsyncButton
-              variant="outline"
-              disabled={!currentPassword || ((!!mfa || mfaEnabled) && code.length !== 6)}
-              onClick={factor}
-            >
-              {t(mfaEnabled ? 'factor.off' : mfa ? 'factor.enable' : 'factor.setup')}
-            </AsyncButton>
-            {mfa && (
+          {readError ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span role="alert" className="text-sm text-destructive">
+                {readError}
+              </span>
               <Button
-                variant="ghost"
+                variant="outline"
                 onClick={() => {
-                  setCode('');
-                  setMfa(null);
+                  setReadError('');
+                  setRefresh((n) => n + 1);
                 }}
               >
-                {t('common.cancel')}
+                {t('common.refresh')}
               </Button>
-            )}
-          </div>
+            </div>
+          ) : mfaEnabled === undefined ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t('set.mfa')} · {t('common.loading')}
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <AsyncButton
+                variant="outline"
+                disabled={!currentPassword || ((!!mfa || mfaEnabled) && code.length !== 6)}
+                onClick={factor}
+              >
+                {t(mfaEnabled ? 'factor.off' : mfa ? 'factor.enable' : 'factor.setup')}
+              </AsyncButton>
+              {mfa && (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setCode('');
+                    setMfa(null);
+                  }}
+                >
+                  {t('common.cancel')}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       </CardContent>
     </Card>

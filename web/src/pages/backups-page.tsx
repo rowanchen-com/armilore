@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Archive, DownloadSimple, Trash as Trash2 } from '@phosphor-icons/react';
-import { Link } from 'react-router';
+import { DownloadButton } from '@/components/common/download-button';
+import { Archive, Trash as Trash2 } from '@phosphor-icons/react';
+import { Link, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 
-import { AsyncButton } from '@/components/async-button';
+import { AsyncButton } from '@/components/common/async-button';
+import { ConfigSnapshotsTab } from '@/components/backups/config-snapshots-tab';
 import { CloudStorageTab } from '@/components/backups/cloud-storage-tab';
-import { useSearchParams } from 'react-router';
 import { ObjectBackupsTab } from '@/components/backups/object-backups-tab';
-import { CopyButton } from '@/components/copy-button';
+import { CopyButton } from '@/components/common/copy-button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -23,29 +24,42 @@ import {
 } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useI18n } from '@/hooks/use-i18n';
-import { api, apiUrl, errorMessage } from '@/lib/api';
+import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import { formatBytes, formatTimestamp } from '@/lib/format';
 
 interface BackupFile {
   name: string;
   size: number;
   registered: boolean;
+  revision: string;
   modified: number;
 }
 
 export function BackupsPage() {
   const { t } = useI18n();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const siteId = params.get('site');
-  const [tab, setTab] = useState<'snapshots' | 'objects' | 'cloud'>(
-    siteId ? 'objects' : 'snapshots',
-  );
+  const record = params.get('record');
+  const compose = params.get('compose') || undefined;
+  const directory = params.get('directory') ?? undefined;
+  const requestedTab = params.get('tab');
+  const tab =
+    siteId !== null ||
+    record !== null ||
+    compose !== undefined ||
+    directory !== undefined ||
+    requestedTab === 'objects'
+      ? 'objects'
+      : requestedTab === 'configs'
+        ? 'configs'
+        : requestedTab === 'cloud'
+          ? 'cloud'
+          : 'snapshots';
   const [dir, setDir] = useState('');
   const [keepAgents, setKeepAgents] = useState(false);
   const [working, setWorking] = useState(false);
   const [verified, setVerified] = useState<{ name: string; sha: string; restore: boolean }>();
   const [root, setRoot] = useState('');
-  const [canRestore, setCanRestore] = useState(false);
   const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'";
   const command = verified
     ? 'armilore restore --root ' +
@@ -58,36 +72,46 @@ export function BackupsPage() {
       (keepAgents ? ' --keep-agents' : '')
     : '';
   const [items, setItems] = useState<BackupFile[]>([]);
+  const [loadError, setLoadError] = useState('');
 
   const load = useCallback(
     () =>
       api
-        .get<{ dir: string; items: BackupFile[]; root: string; offline_restore: boolean }>(
-          '/backups',
-        )
+        .get<{ dir: string; items: BackupFile[]; root: string }>('/backups')
         .then((res) => {
           setDir(res.dir);
           setRoot(res.root);
-          setCanRestore(res.offline_restore);
           setItems(res.items || []);
+          setLoadError('');
         })
         .catch((err: unknown) => {
-          toast.error(errorMessage(err));
+          const message = errorMessage(err);
+          setLoadError(message);
+          toast.error(message);
         }),
     [],
   );
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (tab === 'snapshots') void load();
+  }, [load, tab]);
 
-  /** Verifies one archive when `name` is given; otherwise creates a new backup. */
-  async function check(name?: string, restore = false) {
+  async function reportError(err: unknown) {
+    if (err instanceof ApiRequestError && [404, 409].includes(err.status)) {
+      toast.error(t('fs.outputChanged'));
+      await load();
+    } else {
+      toast.error(errorMessage(err));
+    }
+  }
+
+  async function check(item?: BackupFile, restore = false) {
     setWorking(true);
     try {
-      if (name) {
+      if (item) {
+        const { name, revision } = item;
         const { sha256 } = await api.post<{ sha256: string }>(
-          '/backups/' + encodeURIComponent(name) + '/verify',
+          '/backups/' + encodeURIComponent(name) + '/verify?' + new URLSearchParams({ revision }),
           {},
         );
         setKeepAgents(false);
@@ -99,20 +123,22 @@ export function BackupsPage() {
         toast.success(t('common.success'));
       }
     } catch (e) {
-      toast.error(errorMessage(e));
+      await reportError(e);
     } finally {
       setWorking(false);
     }
   }
 
-  async function removeBackup(name: string) {
+  async function removeBackup({ name, revision }: BackupFile) {
     setWorking(true);
     try {
-      await api.delete('/backups/' + encodeURIComponent(name));
+      await api.delete(
+        '/backups/' + encodeURIComponent(name) + '?' + new URLSearchParams({ revision }),
+      );
       toast.success(t('backups.deleted'));
       await load();
     } catch (e) {
-      toast.error(errorMessage(e));
+      await reportError(e);
     } finally {
       setWorking(false);
     }
@@ -121,11 +147,16 @@ export function BackupsPage() {
   return (
     <Card>
       <CardHeader className="flex-wrap gap-3">
-        <div className="space-y-2">
-          <Tabs value={tab} onValueChange={(v) => setTab(v as 'snapshots' | 'objects' | 'cloud')}>
+        <div className="min-w-0 max-w-full space-y-2">
+          <Tabs
+            value={tab}
+            className="min-w-0 max-w-full overflow-x-auto"
+            onValueChange={(v) => setParams(v === 'snapshots' ? {} : { tab: v })}
+          >
             <TabsList>
               <TabsTrigger value="snapshots">{t('bk.tabSnapshots')}</TabsTrigger>
               <TabsTrigger value="objects">{t('bk.tabObjects')}</TabsTrigger>
+              <TabsTrigger value="configs">{t('apps.snap.tab')}</TabsTrigger>
               <TabsTrigger value="cloud">{t('bk.tabCloud')}</TabsTrigger>
             </TabsList>
           </Tabs>
@@ -134,7 +165,7 @@ export function BackupsPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <CardTitle className="text-sm">{t('backups.scope')}</CardTitle>
                 {dir && (
-                  <span className="rounded-md border border-border bg-muted/50 px-2 py-0.5 font-mono text-[11px] text-muted-foreground tabular-nums">
+                  <span className="rounded-md border border-border bg-muted/50 px-2 py-0.5 text-xs text-muted-foreground tabular-nums">
                     {dir}
                   </span>
                 )}
@@ -156,99 +187,115 @@ export function BackupsPage() {
         )}
       </CardHeader>
       {tab === 'objects' ? (
-        <ObjectBackupsTab siteId={siteId} key={siteId} />
+        <ObjectBackupsTab
+          siteId={siteId}
+          record={record}
+          directory={directory}
+          compose={compose}
+          key={JSON.stringify([record, siteId, directory, compose])}
+          siteScope={params.get('scope') === 'website' ? 'website' : 'database'}
+        />
+      ) : tab === 'configs' ? (
+        <ConfigSnapshotsTab />
       ) : tab === 'cloud' ? (
         <CloudStorageTab />
       ) : (
         <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('backups.fileName')}</TableHead>
-                <TableHead>{t('backups.size')}</TableHead>
-                <TableHead>{t('backups.time')}</TableHead>
-                <TableHead className="text-right">{t('common.actions')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.length === 0 ? (
+          {loadError ? (
+            <Alert variant="destructive" className="m-4">
+              <AlertDescription className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 break-words">{loadError}</span>
+                <Button size="sm" variant="outline" onClick={() => void load()}>
+                  {t('common.refresh')}
+                </Button>
+              </AlertDescription>
+            </Alert>
+          ) : (
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={4} className="py-10 text-center text-muted-foreground">
-                    {t('common.empty')}
-                  </TableCell>
+                  <TableHead>{t('backups.fileName')}</TableHead>
+                  <TableHead>{t('backups.size')}</TableHead>
+                  <TableHead>{t('backups.time')}</TableHead>
+                  <TableHead className="text-right">{t('common.actions')}</TableHead>
                 </TableRow>
-              ) : (
-                items.map((item) => (
-                  <TableRow key={item.name}>
-                    <TableCell className="font-mono font-medium tabular-nums">
-                      {item.name}
-                    </TableCell>
-                    <TableCell className="font-mono tabular-nums">
-                      {formatBytes(item.size)}
-                    </TableCell>
-                    <TableCell className="font-mono tabular-nums">
-                      {formatTimestamp(item.modified)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        {item.registered ? (
-                          <>
-                            <AsyncButton
-                              size="sm"
-                              variant="outline"
-                              disabled={working}
-                              onClick={() => check(item.name)}
-                            >
-                              {t('jobs.check')}
-                            </AsyncButton>
-                            <AsyncButton
-                              size="sm"
-                              variant="outline"
-                              disabled={working}
-                              onClick={() => check(item.name, true)}
-                            >
-                              {t('backups.restore')}
-                            </AsyncButton>
-                          </>
-                        ) : (
-                          <Badge variant="warning" className="mr-1">
-                            {t('backups.unregistered')}
-                          </Badge>
-                        )}
-                        <Button
-                          asChild
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={t('backups.download')}
-                          title={t('backups.download')}
-                        >
-                          <a href={apiUrl(`/backups/${encodeURIComponent(item.name)}/download`)}>
-                            <DownloadSimple className="size-4" />
-                          </a>
-                        </Button>
-                        <AsyncButton
-                          size="icon-sm"
-                          variant="ghost"
-                          disabled={working}
-                          aria-label={t('common.delete')}
-                          title={t('common.delete')}
-                          confirm={{
-                            title: t('backups.deleteTitle', { name: item.name }),
-                            description: t('backups.deleteDesc'),
-                            confirmText: t('common.delete'),
-                            destructive: true,
-                          }}
-                          onClick={() => removeBackup(item.name)}
-                        >
-                          <Trash2 className="text-destructive" />
-                        </AsyncButton>
-                      </div>
+              </TableHeader>
+              <TableBody>
+                {items.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={4} className="py-10 text-center text-muted-foreground">
+                      {t('common.empty')}
                     </TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
+                ) : (
+                  items.map((item) => (
+                    <TableRow key={item.name + ':' + item.revision}>
+                      <TableCell className="font-medium tabular-nums">{item.name}</TableCell>
+                      <TableCell className="tabular-nums">{formatBytes(item.size)}</TableCell>
+                      <TableCell className="tabular-nums">
+                        {formatTimestamp(item.modified)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          {item.registered ? (
+                            <>
+                              <AsyncButton
+                                size="sm"
+                                variant="outline"
+                                disabled={working}
+                                onClick={() => check(item)}
+                              >
+                                {t('jobs.check')}
+                              </AsyncButton>
+                              <AsyncButton
+                                size="sm"
+                                variant="outline"
+                                disabled={working}
+                                onClick={() => check(item, true)}
+                              >
+                                {t('backups.restore')}
+                              </AsyncButton>
+                            </>
+                          ) : (
+                            <Badge variant="warning" className="mr-1">
+                              {t('backups.unregistered')}
+                            </Badge>
+                          )}
+                          <DownloadButton
+                            variant="ghost"
+                            size="icon-sm"
+                            label={t('backups.download')}
+                            source={{
+                              endpoint: '/backups/' + encodeURIComponent(item.name) + '/download',
+                              name: item.name,
+                              revision: item.revision,
+                              size: item.size,
+                            }}
+                          />
+                          <AsyncButton
+                            size="icon-sm"
+                            variant="ghost"
+                            disabled={working}
+                            aria-label={t('common.delete')}
+                            title={t('common.delete')}
+                            confirm={{
+                              title: t('backups.deleteTitle', { name: item.name }),
+                              description: t('backups.deleteDesc'),
+                              confirmText: t('common.delete'),
+                              destructive: true,
+                            }}
+                            onClick={() => removeBackup(item)}
+                          >
+                            <Trash2 className="text-destructive" />
+                          </AsyncButton>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       )}
       <Dialog
@@ -265,53 +312,50 @@ export function BackupsPage() {
             <div className="font-medium text-foreground">{verified?.name}</div>
             <div className="text-muted-foreground">SHA-256 {verified?.sha}</div>
           </div>
-          {verified?.restore &&
-            (canRestore ? (
-              <div className="space-y-3 text-sm">
-                <Alert variant="warning">
-                  <AlertDescription className="text-xs leading-relaxed">
-                    {t('backups.warning')}
-                  </AlertDescription>
-                </Alert>
-                <label className="flex items-start gap-2 rounded-md border p-3">
-                  <input
-                    className="mt-1 accent-primary"
-                    type="checkbox"
-                    checked={keepAgents}
-                    onChange={(e) => setKeepAgents(e.target.checked)}
-                  />
-                  <span className="space-y-1">
-                    <span className="block font-medium">{t('bk.keepAgents')}</span>
-                    <span className="block text-xs leading-relaxed text-muted-foreground">
-                      {t('bk.keepHint')}
-                    </span>
+          {verified?.restore && (
+            <div className="space-y-3 text-sm">
+              <Alert variant="warning">
+                <AlertDescription className="text-xs leading-relaxed">
+                  {t('backups.warning')}
+                </AlertDescription>
+              </Alert>
+              <label className="flex items-start gap-2 rounded-md border p-3">
+                <input
+                  className="mt-1 accent-primary"
+                  type="checkbox"
+                  checked={keepAgents}
+                  onChange={(e) => setKeepAgents(e.target.checked)}
+                />
+                <span className="space-y-1">
+                  <span className="block font-medium">{t('bk.keepAgents')}</span>
+                  <span className="block text-xs leading-relaxed text-muted-foreground">
+                    {t('bk.keepHint')}
                   </span>
-                </label>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {t('backups.procedure')}
-                </p>
-                <div className="space-y-2">
-                  {[
-                    'systemctl stop armilore.service',
-                    command,
-                    'systemctl start armilore.service',
-                  ].map((line, index) => (
-                    <div
-                      key={line}
-                      className="flex items-center gap-3 rounded-md border border-border bg-muted/25 px-3 py-2.5"
-                    >
-                      <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted font-mono text-[11px] font-semibold text-muted-foreground">
-                        {index + 1}
-                      </span>
-                      <code className="flex-1 text-xs break-all text-foreground">{line}</code>
-                      <CopyButton text={line} size="icon-sm" variant="outline" />
-                    </div>
-                  ))}
-                </div>
+                </span>
+              </label>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {t('backups.procedure')}
+              </p>
+              <div className="min-w-0 max-w-full space-y-2">
+                {[
+                  'systemctl stop armilore.service',
+                  command,
+                  'systemctl start armilore.service',
+                ].map((line, index) => (
+                  <div
+                    key={line}
+                    className="flex items-center gap-3 rounded-md border border-border bg-muted/25 px-3 py-2.5"
+                  >
+                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted font-mono text-xs font-semibold text-muted-foreground">
+                      {index + 1}
+                    </span>
+                    <code className="flex-1 text-xs break-all text-foreground">{line}</code>
+                    <CopyButton text={line} size="icon-sm" variant="outline" />
+                  </div>
+                ))}
               </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">{t('backups.manual')}</p>
-            ))}
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </Card>

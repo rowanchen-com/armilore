@@ -1,25 +1,14 @@
 //! Bounded background observations. Never infer a running service from an install row.
+use crate::ops::bounded_output;
 use crate::{catalog::ContainerAdvancedConfig, state::AppState};
 use anyhow::{Context, Result, ensure};
 use futures_util::{StreamExt, stream};
 use jiff::Timestamp;
 use rusqlite::params;
-use std::{
-    path::Path,
-    sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
-};
-use tokio::{io::AsyncReadExt, process::Command};
+use std::path::Path;
+use tokio::process::Command;
 
-static PROBING: AtomicBool = AtomicBool::new(false);
-struct Lease;
-impl Drop for Lease {
-    fn drop(&mut self) {
-        PROBING.store(false, Ordering::Release);
-    }
-}
-
-pub(super) fn visible_status(raw: &str, checked: i64) -> String {
+pub(crate) fn visible_status(raw: &str, checked: i64) -> String {
     if raw == "installed" && checked > 0 {
         return "installed".into();
     }
@@ -45,31 +34,6 @@ struct Instance {
     updated: i64,
 }
 
-async fn output(cmd: &mut Command, limit: u64) -> Result<String> {
-    use std::process::Stdio;
-    let mut child = cmd
-        .kill_on_drop(true)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()?;
-    let mut pipe = child
-        .stdout
-        .take()
-        .context("missing probe output")?
-        .take(8193);
-    let mut buf = Vec::new();
-    tokio::time::timeout(Duration::from_secs(limit), async {
-        pipe.read_to_end(&mut buf).await?;
-        ensure!(buf.len() <= 8192, "probe output too large");
-        ensure!(child.wait().await?.success(), "probe command failed");
-        Ok::<_, anyhow::Error>(())
-    })
-    .await
-    .context("probe timeout")??;
-    Ok(String::from_utf8(buf)?.trim().to_owned())
-}
-
 fn valid_name(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 255
@@ -78,7 +42,15 @@ fn valid_name(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || b"-_.@".contains(&c))
 }
 
-async fn container_status(name: &str) -> Option<&'static str> {
+pub(super) async fn has_image(id: &str) -> bool {
+    let mut cmd = Command::new("docker");
+    cmd.args(["image", "inspect", "--format", "{{.Id}}", id]);
+    bounded_output(&mut cmd, 4)
+        .await
+        .is_ok_and(|found| found == id)
+}
+
+async fn container_status(name: &str, instance: &str) -> Option<&'static str> {
     if !valid_name(name) {
         return None;
     }
@@ -87,10 +59,15 @@ async fn container_status(name: &str) -> Option<&'static str> {
         "container",
         "inspect",
         "--format",
-        "{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}",
+        r#"{{index .Config.Labels "com.docker.compose.project"}}|{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}"#,
         name,
     ]);
-    match output(&mut cmd, 3).await.ok()?.as_str() {
+    let value = bounded_output(&mut cmd, 3).await.ok()?;
+    let (project, status) = value.split_once('|')?;
+    if project != format!("armilore-{instance}") {
+        return Some("unknown");
+    }
+    match status {
         "running unhealthy" | "dead" => Some("error"),
         "running" | "running healthy" => Some("running"),
         "running starting" | "restarting" => Some("starting"),
@@ -100,27 +77,38 @@ async fn container_status(name: &str) -> Option<&'static str> {
     }
 }
 
+// Return the live state rather than the panel's cached status for operations that
+// require a stopped service. Missing aliases are distinct from a failed query.
+pub(crate) async fn unit_state(unit: &str) -> Result<Option<String>> {
+    ensure!(valid_name(unit), "invalid service unit");
+    let mut cmd = Command::new("systemctl");
+    cmd.args([
+        "show",
+        "--no-pager",
+        "-p",
+        "LoadState",
+        "-p",
+        "ActiveState",
+        "--",
+        unit,
+    ]);
+    let result = bounded_output(&mut cmd, 3)
+        .await
+        .with_context(|| format!("cannot inspect {unit}"))?;
+    if result.lines().any(|s| s == "LoadState=not-found") {
+        return Ok(None);
+    }
+    let state = result
+        .lines()
+        .find_map(|s| s.strip_prefix("ActiveState="))
+        .filter(|s| !s.is_empty())
+        .context("missing service state")?;
+    Ok(Some(state.to_owned()))
+}
+
 async fn system_status(units: Vec<String>) -> Option<&'static str> {
     for unit in units {
-        if !valid_name(&unit) {
-            continue;
-        }
-        let mut cmd = Command::new("systemctl");
-        cmd.args([
-            "show",
-            "--no-pager",
-            "-p",
-            "LoadState",
-            "-p",
-            "ActiveState",
-            "--",
-            &unit,
-        ]);
-        let result = output(&mut cmd, 3).await.ok()?;
-        if result.lines().any(|s| s == "LoadState=not-found") {
-            continue;
-        }
-        match result.lines().find_map(|s| s.strip_prefix("ActiveState=")) {
+        match unit_state(&unit).await.ok()?.as_deref() {
             Some("active" | "reloading") => return Some("running"),
             Some("activating") => return Some("starting"),
             Some("failed") => return Some("error"),
@@ -131,11 +119,15 @@ async fn system_status(units: Vec<String>) -> Option<&'static str> {
     None
 }
 
-async fn observe(state: &AppState, inst: Instance) -> Result<()> {
-    let _lock = crate::ops::lock_resource(&format!("app:{}", inst.package)).await;
+async fn observe(state: &AppState, inst: Instance) -> Result<Option<(String, bool)>> {
+    let Some(_lock) = crate::ops::try_lock_resource(&format!("app:{}", inst.package)) else {
+        return Ok(None);
+    };
     let answer = if inst.deployment == "container" {
-        let _docker = crate::ops::lock_resource("docker").await;
-        container_status(&inst.container).await
+        let Some(_docker) = crate::ops::try_lock_resource("docker") else {
+            return Ok(None);
+        };
+        container_status(&inst.container, &inst.name).await
     } else {
         let catalog = state.catalog.clone();
         let (package, id, deployment, version) = (
@@ -149,13 +141,13 @@ async fn observe(state: &AppState, inst: Instance) -> Result<()> {
         })
         .await??;
         if units.is_empty() {
-            return Ok(());
+            return Ok(None);
         }
         system_status(units).await
     };
     let now = Timestamp::now().as_second();
     state.db.with_conn(|c| {
-        c.execute(
+        let stored = c.execute(
             "UPDATE app_installs SET service_status=?1,last_probed_at=?2
             WHERE id=?3 AND updated_at=?4 AND name=?5 AND version=?6
               AND NOT EXISTS(SELECT 1 FROM tasks WHERE package=?7 AND status='running')",
@@ -169,15 +161,21 @@ async fn observe(state: &AppState, inst: Instance) -> Result<()> {
                 inst.package
             ],
         )?;
-        Ok(())
+        if stored != 1 {
+            return Ok(None);
+        }
+        let healthy = match answer {
+            Some("running") => true,
+            Some("stopped" | "error" | "paused") => false,
+            _ => return Ok(None),
+        };
+        Ok(Some((inst.name, healthy)))
     })
 }
 
-pub async fn probe_all_installed(state: &AppState) {
-    if !state.full_host_access || PROBING.swap(true, Ordering::AcqRel) {
-        return;
-    }
-    let _lease = Lease;
+/// One periodic worker owns the batch. Only actual observations accepted
+/// by the instance record count towards a health rule's consecutive hits.
+pub(crate) async fn probe_all_installed(state: &AppState) -> Result<Vec<(String, bool)>> {
     let rows=state.db.with_conn(|c|{
         let mut stmt=c.prepare("SELECT id,package,name,deployment,version,advanced_json,updated_at FROM app_installs
             WHERE NOT EXISTS(SELECT 1 FROM tasks WHERE package=app_installs.package AND status='running')
@@ -190,28 +188,25 @@ pub async fn probe_all_installed(state: &AppState) {
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     });
-    let rows = match rows {
-        Ok(v) => v,
-        Err(e) => {
-            tracing::warn!("load probe targets: {e}");
-            return;
+    let mut checks = stream::iter(rows?)
+        .map(|row| observe(state, row))
+        .buffer_unordered(4);
+    let mut observed = Vec::new();
+    while let Some(outcome) = checks.next().await {
+        match outcome {
+            Ok(Some(item)) => observed.push(item),
+            Ok(None) => {}
+            Err(err) => tracing::warn!("service probe: {err}"),
         }
-    };
-    stream::iter(rows)
-        .for_each_concurrent(4, |row| async move {
-            if let Err(err) = observe(state, row).await {
-                tracing::warn!("service probe: {err}");
-            }
-        })
-        .await;
+    }
+    Ok(observed)
 }
 
-/// The package's detect contract prints status, version and optionally latest version as TSV.
+/// The detect contract returns local status and version as TSV. Upgrade choices come from the catalog.
 /// This runs only as part of an authorized action, using the very same package and instance.
 pub(super) async fn detect(
     root: &Path,
     dir: &Path,
-    deployment: &str,
     version: &str,
     instance: &str,
     container: &str,
@@ -221,23 +216,23 @@ pub(super) async fn detect(
         .arg("detect")
         .current_dir(dir)
         .env("ARMILORE_ROOT", root)
-        .env("ARMILORE_DEPLOYMENT", deployment)
-        .env("ARMILORE_VERIFY_VERSION", version)
         .env("ARMILORE_APP_VERSION", version)
-        .env("ARG_VERSION", version)
         .env("ARMILORE_INSTANCE_NAME", instance)
-        .env("ARMILORE_CONTAINER_NAME", container)
-        .env("CHECK_UPDATES", "0");
-    if version.is_empty() {
-        cmd.env_remove("ARG_VERSION");
-    }
-    let response = output(&mut cmd, 8).await?;
+        .env("ARMILORE_CONTAINER_NAME", container);
+    let response = bounded_output(&mut cmd, 8).await?;
     let mut fields = response.lines().next().unwrap_or_default().split('\t');
     let status = fields.next().unwrap_or_default().trim();
     ensure!(
         matches!(
             status,
-            "running" | "stopped" | "installed" | "absent" | "error" | "unknown"
+            "running"
+                | "stopped"
+                | "installed"
+                | "absent"
+                | "error"
+                | "unknown"
+                | "paused"
+                | "starting"
         ),
         "unrecognized package detection result"
     );

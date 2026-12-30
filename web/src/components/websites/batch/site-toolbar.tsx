@@ -1,0 +1,232 @@
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import {
+  ManualBackupDialog,
+  type WebsiteSelection,
+} from '@/components/backups/manual-backup-dialog';
+import { useTaskJobs } from '@/components/tasks/use-task-jobs';
+import { ScheduleEditor } from '@/components/schedules/schedule-editor';
+import type { StorageTarget } from '@/lib/backups/storage';
+import { AsyncButton } from '@/components/common/async-button';
+import { api } from '@/lib/api';
+import { siteBackupJob, type ScheduleItem } from '@/lib/schedules/jobs';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { useI18n } from '@/hooks/use-i18n';
+import { GroupSelect } from '../site-groups';
+import type { SiteGroup } from '../types';
+import type { useSiteBatches } from './use-site-batches';
+
+interface Props {
+  groups: SiteGroup[];
+  groupFilter: number;
+  setGroupFilter: (id: number) => void;
+  manageGroups: () => void;
+  reload: () => Promise<void>;
+  batches: ReturnType<typeof useSiteBatches>;
+  filter: string;
+  setFilter: (value: string) => void;
+  category: string;
+  setCategory: (value: string) => void;
+  isAdmin: boolean;
+  locked: boolean;
+}
+
+export function SiteToolbar({
+  groups,
+  groupFilter,
+  setGroupFilter,
+  manageGroups,
+  reload,
+  batches,
+  filter,
+  setFilter,
+  category,
+  setCategory,
+  isAdmin,
+  locked,
+}: Props) {
+  const { t } = useI18n();
+  const [plan, setPlan] = useState<{ initial: ScheduleItem; targets: StorageTarget[] }>();
+  const [backup, setBackup] = useState<WebsiteSelection>();
+  const jobs = useTaskJobs();
+  useEffect(() => {
+    if (jobs.version > 0 && jobs.active.length === 0) void reload();
+  }, [jobs.version, jobs.active.length, reload]);
+  const selected = batches.selected.length;
+  const directories = batches.selected.filter((s) => s.site_type !== 'proxy');
+  const group = selected === 0 ? groups.find((g) => g.id === groupFilter) : undefined;
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-3 border-b px-3.5 py-2">
+        <Input
+          className="min-w-44 max-w-xs flex-1"
+          type="search"
+          placeholder={t('web.filter')}
+          value={filter}
+          onChange={(e) => {
+            batches.selectAll(false);
+            setFilter(e.target.value);
+          }}
+        />
+        <NativeSelect
+          wrapperClassName="w-auto max-w-full"
+          size="sm"
+          aria-label={t('siteBatch.filter')}
+          value={category}
+          onChange={(e) => {
+            batches.selectAll(false);
+            setCategory(e.target.value);
+          }}
+        >
+          <NativeSelectOption value="all">{t('siteBatch.filter')}</NativeSelectOption>
+          <NativeSelectOption value="php">PHP-FPM</NativeSelectOption>
+          <NativeSelectOption value="static">{t('web.typeStatic')}</NativeSelectOption>
+          <NativeSelectOption value="proxy">{t('web.typeProxy')}</NativeSelectOption>
+          <NativeSelectOption value="enabled">{t('common.enabled')}</NativeSelectOption>
+          <NativeSelectOption value="disabled">{t('common.disabled')}</NativeSelectOption>
+          <NativeSelectOption value="maintenance">{t('maint.title')}</NativeSelectOption>
+          <NativeSelectOption value="error">{t('web.applyError')}</NativeSelectOption>
+          <NativeSelectOption value="nocert">{t('web.noCert')}</NativeSelectOption>
+        </NativeSelect>
+        {groups.length > 0 && (
+          <GroupSelect
+            groups={groups}
+            filter
+            value={groupFilter}
+            onChange={(id) => {
+              batches.selectAll(false);
+              setGroupFilter(id);
+            }}
+          />
+        )}
+        {isAdmin && (
+          <>
+            <Button size="sm" variant="outline" disabled={locked} onClick={manageGroups}>
+              {t('siteGroup.manage')}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={locked}
+              onClick={() => batches.setDraft([])}
+            >
+              {t('siteBatch.create')}
+            </Button>
+            {directories.length > 0 && (
+              <AsyncButton
+                variant="outline"
+                size="sm"
+                disabled={locked}
+                onClick={async () => {
+                  const targets = await api.get<StorageTarget[]>('/backup-targets');
+                  setBackup({
+                    sites: directories,
+                    targets,
+                    skipped: selected - directories.length,
+                  });
+                }}
+              >
+                {t('jobs.backUpNow')} ({directories.length})
+              </AsyncButton>
+            )}
+            {backup && (
+              <ManualBackupDialog
+                {...backup}
+                close={() => setBackup(undefined)}
+                onSubmitted={(id) => {
+                  setBackup(undefined);
+                  batches.selectAll(false);
+                  jobs.submitted({ task_id: id });
+                }}
+              />
+            )}
+            {jobs.dialog}
+            {(directories.length > 0 || group) && (
+              <AsyncButton
+                variant="outline"
+                size="sm"
+                disabled={locked}
+                onClick={async () => {
+                  const initial = siteBackupJob(
+                    directories.map((s) => s.id),
+                    group?.id,
+                  );
+                  initial.name = [t('bk.schedule'), group?.name ?? directories[0]?.primary_domain]
+                    .join(' · ')
+                    .slice(0, 100);
+                  const targets = await api.get<StorageTarget[]>('/backup-targets');
+                  setPlan({ initial, targets });
+                }}
+              >
+                {t('bk.schedule')}
+                {group ? (
+                  <span className="max-w-32 truncate" title={group.name}>
+                    {' '}
+                    · {group.name}
+                  </span>
+                ) : (
+                  ' (' + directories.length + ')'
+                )}
+              </AsyncButton>
+            )}
+            {plan && (
+              <ScheduleEditor
+                initial={plan.initial}
+                targets={plan.targets}
+                close={() => setPlan(undefined)}
+                onSaved={() => {
+                  batches.selectAll(false);
+                  void reload();
+                  toast.success(t('bk.scheduleSaved'));
+                }}
+              />
+            )}
+            {selected > 0 && (
+              <>
+                <Button
+                  size="sm"
+                  disabled={locked}
+                  onClick={() => batches.setDraft(batches.selected)}
+                >
+                  {t('siteBatch.title')} ({selected})
+                </Button>
+                {selected === 100 && (
+                  <span className="text-xs text-muted-foreground">{t('siteBatch.limit')}</span>
+                )}
+                <Button size="sm" variant="ghost" onClick={() => batches.selectAll(false)}>
+                  {t('common.cancel')}
+                </Button>
+              </>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => batches.openReport(batches.running?.id)}
+            >
+              {batches.running && <Spinner className="size-3.5" />}
+              {t('siteBatch.history')}
+              {batches.running &&
+                ' #' + batches.running.id + ' · ' + (batches.running.progress ?? 0) + '%'}
+            </Button>
+            {batches.loadError && (
+              <Button size="sm" variant="link" onClick={batches.refresh}>
+                {t('common.refresh')}
+              </Button>
+            )}
+          </>
+        )}
+        {isAdmin && !selected && (
+          <span className="text-xs text-muted-foreground">{t('web.applyHint')}</span>
+        )}
+      </div>
+      {isAdmin && batches.loadError && (
+        <p role="alert" className="px-3.5 py-2 text-xs text-destructive">
+          {batches.loadError}
+        </p>
+      )}
+    </>
+  );
+}

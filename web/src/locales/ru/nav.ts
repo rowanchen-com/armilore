@@ -1,4 +1,5 @@
 export default {
+  'nav.modules': 'Основная навигация',
   'nav.group.workspace': 'Рабочая область',
   'nav.group.services': 'Веб и службы',
   'nav.group.ops': 'Управление хостом',

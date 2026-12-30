@@ -1,4 +1,5 @@
 export default {
+  'nav.modules': 'Điều hướng chính',
   'nav.group.workspace': 'Không gian làm việc',
   'nav.group.services': 'Web và dịch vụ',
   'nav.group.ops': 'Vận hành máy chủ',

@@ -7,26 +7,12 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ACCENTS, LAYOUTS, type Accent, type LayoutMode } from '@/contexts/theme-context';
-import { useI18n } from '@/hooks/use-i18n';
+import { ACCENTS, LAYOUTS, type LayoutMode } from '@/config/appearance';
 import { useTheme } from '@/hooks/use-theme';
-import { isLocale, LOCALE_OPTIONS, type MessageKey } from '@/lib/i18n';
+import { useI18n } from '@/hooks/use-i18n';
+
+import { LanguageMenu } from '@/components/layout/language-menu';
 import { cn } from '@/lib/utils';
-
-const ACCENT_SWATCHES: Record<Accent, { color: string; darkColor?: string; labelKey: MessageKey }> =
-  {
-    ink: { color: '#14161b', darkColor: '#f3f4f6', labelKey: 'set.accentInk' },
-    cobalt: { color: '#2563eb', labelKey: 'set.accentCobalt' },
-    gold: { color: '#d4a853', labelKey: 'set.accentGold' },
-    indigo: { color: '#4f46e5', labelKey: 'set.accentIndigo' },
-    emerald: { color: '#059669', labelKey: 'set.accentEmerald' },
-    rose: { color: '#e11d48', labelKey: 'set.accentRose' },
-  };
-
-const LAYOUT_META: Record<LayoutMode, { labelKey: MessageKey; descKey: MessageKey }> = {
-  inset: { labelKey: 'set.layoutInset', descKey: 'set.layoutInsetDesc' },
-  top: { labelKey: 'set.layoutTop', descKey: 'set.layoutTopDesc' },
-};
 
 function LayoutPreviewThumb({ mode }: { mode: LayoutMode }) {
   if (mode === 'top') {
@@ -180,7 +166,7 @@ function PanelIdentity() {
 
 export function GeneralSettingsTab() {
   const { isAdmin, branding } = useAuth();
-  const { locale, setLocale, t } = useI18n();
+  const { t } = useI18n();
   const { dark, setDark, accent, setAccent, layout, setLayout } = useTheme();
 
   return (
@@ -191,18 +177,15 @@ export function GeneralSettingsTab() {
       <CardContent className="max-w-[780px] space-y-6">
         {isAdmin && <PanelIdentity key={branding.name + branding.logo.length} />}
         <div className="space-y-3">
-          <div>
-            <div className="font-medium">{t('set.layout')}</div>
-            <div className="text-xs text-muted-foreground">{t('set.layoutDesc')}</div>
-          </div>
+          <div className="font-medium">{t('set.layout')}</div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {LAYOUTS.map((id) => {
+            {LAYOUTS.map(({ id, labelKey }) => {
               const active = layout === id;
-              const meta = LAYOUT_META[id];
               return (
                 <button
                   key={id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setLayout(id)}
                   className={cn(
                     'flex cursor-pointer flex-col gap-2.5 rounded-[12px] border p-3 text-left transition-colors',
@@ -212,16 +195,11 @@ export function GeneralSettingsTab() {
                   )}
                 >
                   <LayoutPreviewThumb mode={id} />
-                  <div className="space-y-0.5">
-                    <div className="flex items-center justify-between text-sm font-semibold text-foreground">
-                      <span>{t(meta.labelKey)}</span>
-                      {active && (
-                        <span className="size-2 rounded-full bg-primary" aria-hidden="true" />
-                      )}
-                    </div>
-                    <div className="text-xs leading-snug text-muted-foreground">
-                      {t(meta.descKey)}
-                    </div>
+                  <div className="flex items-center justify-between text-sm font-semibold text-foreground">
+                    <span>{t(labelKey)}</span>
+                    {active && (
+                      <span className="size-2 rounded-full bg-primary" aria-hidden="true" />
+                    )}
                   </div>
                 </button>
               );
@@ -229,11 +207,8 @@ export function GeneralSettingsTab() {
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-4 border-t pt-5">
-          <div>
-            <div className="font-medium">{t('set.theme')}</div>
-            <div className="text-xs text-muted-foreground">{t('set.themeDesc')}</div>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5">
+          <div className="font-medium">{t('set.theme')}</div>
           <Tabs
             value={dark ? 'dark' : 'light'}
             onValueChange={(value) => setDark(value === 'dark')}
@@ -245,49 +220,34 @@ export function GeneralSettingsTab() {
           </Tabs>
         </div>
 
-        <div className="flex items-center justify-between gap-4 border-t pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5">
           <div>
             <div className="font-medium">{t('set.accent')}</div>
           </div>
-          <div className="flex items-center gap-2.5">
-            {ACCENTS.map((id) => {
-              const sw = ACCENT_SWATCHES[id];
-              const fill = dark && sw.darkColor ? sw.darkColor : sw.color;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setAccent(id)}
-                  title={t(sw.labelKey)}
-                  className={cn(
-                    'size-6 cursor-pointer rounded-full border border-border/60 transition-opacity',
-                    accent === id
-                      ? 'ring-2 ring-foreground ring-offset-2 ring-offset-card'
-                      : 'opacity-80 hover:opacity-100',
-                  )}
-                  style={{ backgroundColor: fill }}
-                />
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {ACCENTS.map(({ id, labelKey }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setAccent(id)}
+                title={t(labelKey)}
+                aria-label={t(labelKey)}
+                aria-pressed={accent === id}
+                className={cn(
+                  'size-6 cursor-pointer rounded-full border border-border/60 transition-opacity',
+                  accent === id
+                    ? 'ring-2 ring-foreground ring-offset-2 ring-offset-card'
+                    : 'hover:ring-2 hover:ring-border',
+                )}
+                style={{ backgroundColor: `var(--swatch-${id})` }}
+              />
+            ))}
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-4 border-t pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5">
           <div className="font-medium">{t('set.language')}</div>
-          <Tabs
-            value={locale}
-            onValueChange={(value) => {
-              if (isLocale(value)) setLocale(value);
-            }}
-          >
-            <TabsList>
-              {LOCALE_OPTIONS.map((opt) => (
-                <TabsTrigger key={opt.value} value={opt.value}>
-                  {opt.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+          <LanguageMenu bordered />
         </div>
       </CardContent>
     </Card>

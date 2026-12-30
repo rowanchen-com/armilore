@@ -1,81 +1,100 @@
 import { useEffect, useState } from 'react';
 import { CaretDown } from '@phosphor-icons/react';
-import { DockerIcon } from '@/components/docker-icon';
+import { DockerIcon } from '@/components/containers/docker-icon';
 import { Card } from '@/components/ui/card';
 import { useI18n } from '@/hooks/use-i18n';
-import { api, errorMessage } from '@/lib/api';
+import { dockerSystem } from '@/lib/docker/api';
+import type { AgentTarget } from '@/lib/agent-target';
+import type { containerCounts, DockerResource, PruneAction } from '@/lib/docker/resources';
+import { DockerDiskUsage } from './docker-disk-usage';
 
 interface Overview {
   available: boolean;
   server_version: string;
+  compose_version?: string | null;
   docker_root_dir: string;
   storage_driver: string;
   cgroup_driver: string;
   cgroup_version: string;
-  containers: number;
-  containers_running: number;
-  containers_paused: number;
-  containers_stopped: number;
-  images: number;
+  containers: number | null;
+  containers_running: number | null;
+  containers_paused: number | null;
+  containers_stopped: number | null;
+  images: number | null;
 }
 
-interface Usage {
-  items: { Type: string; Size: string; Reclaimable: string }[];
-}
+type Props = {
+  node?: AgentTarget;
+  revision: number;
+  counts?: ReturnType<typeof containerCounts>;
+  active?: string;
+  onFilter: (resource: DockerResource, state?: string) => void;
+  onPrune?: (action: PruneAction) => void;
+  pending: boolean;
+};
 
 export function DockerOverview({
+  node,
   revision,
+  counts,
+  active,
   onFilter,
-}: {
-  revision: number;
-  onFilter: (resource: 'containers' | 'images', state: string) => void;
-}) {
+  onPrune,
+  pending,
+}: Props) {
   const { t } = useI18n();
   const [data, setData] = useState<Overview>();
   const [expanded, setExpanded] = useState(false);
   useEffect(() => {
-    let active = true;
-    api
-      .get<Overview>('/containers/overview?disk=false', true)
+    const controller = new AbortController();
+    const { signal } = controller;
+    dockerSystem<Overview>('overview', node, signal)
       .then((v) => {
-        if (active) setData(v);
+        if (!signal.aborted) setData(v);
       })
       .catch(() => {
-        if (active) setData(undefined);
+        if (!signal.aborted) setData(undefined);
       });
-    return () => {
-      active = false;
-    };
-  }, [revision]);
+    return () => controller.abort();
+  }, [node, revision]);
   if (!data?.available) return null;
-  const counts = [
-    [t('dk.overviewContainers'), data.containers_running + ' / ' + data.containers, ''],
-    [t('common.running'), data.containers_running, 'running'],
-    [t('dk.paused'), data.containers_paused, 'paused'],
-    [t('common.stopped'), data.containers_stopped, 'stopped'],
+  const totals = counts ?? data;
+  const metrics = [
+    [t('dk.overviewContainers'), totals.containers, ''],
+    [t('common.running'), totals.containers_running, 'running'],
+    [t('dk.paused'), totals.containers_paused, 'paused'],
+    [t('common.stopped'), totals.containers_stopped, 'stopped'],
+    [t('containers.problems'), counts?.issues, 'issues'],
     [t('dk.overviewImages'), data.images, 'images'],
   ] as const;
   return (
-    <Card className="overflow-hidden">
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
-        <div className="flex items-center gap-3 px-card py-4">
-          <DockerIcon className="size-9 shrink-0 text-[#1d72d8]" />
-          <div className="min-w-0">
+    <Card className="@container overflow-hidden">
+      <div className="grid grid-cols-3 @min-[40rem]:grid-cols-6 @min-[60rem]:grid-cols-[1.25fr_repeat(6,minmax(0,1fr))]">
+        <div className="col-span-full flex min-w-0 items-center gap-2.5 px-card py-3 @min-[60rem]:col-span-1">
+          <DockerIcon className="size-8 shrink-0 text-[#1d72d8] dark:text-sky-400" />
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 @min-[60rem]:block">
             <h2 className="font-semibold">Docker</h2>
             <p className="truncate text-sm text-muted-foreground">{data.server_version}</p>
           </div>
         </div>
-        {counts.map(([label, count, key]) => (
+        {metrics.map(([label, count, key]) => (
           <button
             type="button"
             key={key}
-            className="cursor-pointer px-card py-4 text-left transition-colors hover:bg-muted/60"
-            onClick={() =>
-              key === 'images' ? onFilter('images', '') : onFilter('containers', key)
-            }
+            aria-pressed={active === key}
+            className="min-w-0 cursor-pointer border-b-2 border-transparent px-3 py-3 text-left transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-muted/60 @min-[72rem]:px-card"
+            onClick={() => (key === 'images' ? onFilter('images') : onFilter('containers', key))}
           >
-            <span className="block text-sm text-muted-foreground">{label}</span>
-            <span className="text-xl font-semibold tabular-nums">{count}</span>
+            <span className="block text-sm break-words text-muted-foreground">{label}</span>
+            <span
+              className={
+                key === 'issues' && count
+                  ? 'text-xl font-semibold text-destructive tabular-nums'
+                  : 'text-xl font-semibold tabular-nums'
+              }
+            >
+              {count ?? '—'}
+            </span>
           </button>
         ))}
       </div>
@@ -84,61 +103,39 @@ export function DockerOverview({
         open={expanded}
         onToggle={(event) => setExpanded(event.currentTarget.open)}
       >
-        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 px-card py-2 text-muted-foreground">
-          <span>
-            {t('dk.overviewDriver')} {data.storage_driver}
+        <summary className="flex cursor-pointer list-none items-center gap-3 px-card py-2 text-muted-foreground transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+          <span className="flex min-w-0 flex-1 flex-col gap-x-3 @min-[32rem]:flex-row @min-[32rem]:items-center">
+            {data.compose_version && (
+              <span className="truncate @min-[32rem]:shrink-0">Compose {data.compose_version}</span>
+            )}
+            <span className="truncate @min-[32rem]:shrink-0">
+              {t('dk.overviewDriver')} {data.storage_driver}
+            </span>
+            <span className="truncate" title={data.docker_root_dir}>
+              {data.docker_root_dir}
+            </span>
           </span>
-          <span className="truncate">{data.docker_root_dir}</span>
-          <span className="ml-auto">{t('dk.diskUsage')}</span>
-          <CaretDown className="group-open:rotate-180" />
+          <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-foreground">
+            {t('dk.diskUsage')}
+            <CaretDown
+              aria-hidden="true"
+              className="size-4 shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+            />
+          </span>
         </summary>
-        <div className="grid gap-3 border-t bg-muted/30 px-card py-4 sm:grid-cols-2 xl:grid-cols-4">
-          {expanded && <DiskUsage key={revision} />}
-          <div className="col-span-full text-muted-foreground">
-            cgroup v{data.cgroup_version} / {data.cgroup_driver}
-          </div>
-        </div>
+        {expanded && (
+          <DockerDiskUsage
+            key={revision}
+            node={node}
+            pending={pending}
+            onFilter={onFilter}
+            onPrune={onPrune}
+            cgroup={[data.cgroup_version && 'v' + data.cgroup_version, data.cgroup_driver]
+              .filter(Boolean)
+              .join(' / ')}
+          />
+        )}
       </details>
     </Card>
-  );
-}
-
-function DiskUsage() {
-  const { t } = useI18n();
-  const [usage, setUsage] = useState<Usage>();
-  const [error, setError] = useState('');
-  useEffect(() => {
-    let active = true;
-    api
-      .get<Usage>('/containers/disk-usage', true)
-      .then((result) => {
-        if (active) setUsage(result);
-      })
-      .catch((err) => {
-        if (active) setError(errorMessage(err));
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-  return (
-    <>
-      {error && (
-        <div className="col-span-full text-destructive" role="alert">
-          {error}
-        </div>
-      )}
-      {!error && !usage && <div role="status">{t('common.loading')}</div>}
-      {usage?.items.map((row) => (
-        <div key={row.Type}>
-          <div className="font-medium">
-            {row.Type} {row.Size}
-          </div>
-          <span className="text-muted-foreground">
-            {t('dk.reclaim')} {row.Reclaimable}
-          </span>
-        </div>
-      ))}
-    </>
   );
 }

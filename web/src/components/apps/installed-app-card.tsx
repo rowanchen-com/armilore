@@ -21,16 +21,18 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useI18n } from '@/hooks/use-i18n';
 import { apiUrl } from '@/lib/api';
 import {
+  canManageRecipe,
   installationLabel,
+  instanceVersionLabel,
   isContainerApp,
-  type HostLimits,
-  type InstalledAppInstance,
-} from '@/lib/app-catalog';
+  instanceVersionAction,
+} from '@/lib/apps/instances';
+import { type HostLimits, type InstalledAppInstance } from '@/lib/apps/types';
 import { formatTimestamp } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 const PILL_BTN_BASE =
-  'inline-flex h-control cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-border-strong hover:bg-muted/60 disabled:pointer-events-none disabled:border-border/60 disabled:bg-muted/70 disabled:text-muted-foreground/60';
+  'inline-flex h-control cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-border-strong hover:bg-muted/60 disabled:pointer-events-none disabled:border-border/60 disabled:bg-muted/70 disabled:text-muted-foreground';
 
 const PILL_BTN_PRIMARY =
   'inline-flex h-control cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border-strong bg-card px-3.5 text-sm font-semibold text-foreground shadow-[0_1px_1px_rgba(16,18,24,0.04)] transition-colors hover:border-foreground/40 hover:bg-muted/70 disabled:pointer-events-none disabled:opacity-50 dark:shadow-none';
@@ -53,22 +55,13 @@ interface InstalledAppCardProps {
   onMove: (delta: number) => void;
   onOpenDetail: () => void;
   onOpenParams: () => void;
-  onOpenWorkbench: (
-    initialTab?: 'status' | 'tune' | 'config' | 'extensions' | 'tools' | 'logs',
-  ) => void;
-  onOpenManage: (initialTab?: 'status' | 'tools' | 'logs' | 'readme') => void;
+  onOpenInstance: (view: 'status' | 'logs') => void;
   onOpenUpgrade: () => void;
   onOpenUninstall: () => void;
   onOpenTaskLog: (taskId: number) => void;
   onQuickOperate: (action: 'start' | 'stop' | 'restart' | 'reload' | 'rebuild') => void;
 }
 
-/**
- * Multi-Instance Installed Application Card:
- * - Spacious 13px–16px typography (zero cramped 11px micro-text).
- * - Uniform rounded-full 32px pill action buttons inspired by 1Panel's clean rhythm
- *   with Armilore Cobalt Blue accents and zero layout shift between Start/Stop states.
- */
 export function InstalledAppCard({
   instance,
   hostLimits,
@@ -84,8 +77,7 @@ export function InstalledAppCard({
   onMove,
   onOpenDetail,
   onOpenParams,
-  onOpenWorkbench,
-  onOpenManage,
+  onOpenInstance,
   onOpenUpgrade,
   onOpenUninstall,
   onOpenTaskLog,
@@ -99,12 +91,12 @@ export function InstalledAppCard({
   const running = instance.service_status === 'running' && !installing;
 
   const hasAction = (id: string) =>
-    instance.runner_available !== false && instance.actions.some((a) => a.id === id);
+    instance.runner_available && instance.actions.some((a) => a.id === id);
   const hasStart = hasAction('start');
   const hasStop = hasAction('stop');
   const hasRestart = hasAction('restart');
   const hasReload = hasAction('reload');
-  const hasUpgrade = !instance.catalog_missing && hasAction('upgrade');
+  const versionAction = instanceVersionAction(instance);
   const hasUninstall = hasAction('uninstall');
   const hasLogs = hasAction('logs') || instance.deep_manage;
   const hasParams =
@@ -145,7 +137,6 @@ export function InstalledAppCard({
       )}
     >
       <div className="space-y-3.5">
-        {/* Header Row */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3.5">
             <button
@@ -171,10 +162,10 @@ export function InstalledAppCard({
                 <button
                   type="button"
                   onClick={() => {
-                    if (instance.deep_manage) onOpenWorkbench('status');
+                    if (isAdmin && !sortMode) onOpenInstance('status');
                     else onOpenDetail();
                   }}
-                  className="cursor-pointer truncate text-[16px] font-semibold tracking-tight text-foreground hover:text-primary"
+                  className="cursor-pointer truncate text-title font-semibold tracking-tight text-foreground hover:text-primary"
                 >
                   {instance.app_name}
                 </button>
@@ -183,7 +174,7 @@ export function InstalledAppCard({
                     {instance.name}
                   </span>
                 )}
-                {installing && instance.running_task_id ? (
+                {isAdmin && installing && instance.running_task_id ? (
                   <button
                     type="button"
                     onClick={() => onOpenTaskLog(instance.running_task_id!)}
@@ -197,15 +188,10 @@ export function InstalledAppCard({
                 ) : (
                   <InstanceStatus instance={instance} dot />
                 )}
-                {instance.adopted && (
-                  <Badge variant="outline" title={instance.service_unit}>
-                    {t('sysx.adopted')}
-                  </Badge>
-                )}
-                {!instance.adopted && instance.catalog_missing && (
+                {(!instance.runner_available || instance.catalog_missing) && (
                   <Badge variant="warning" className="text-sm">
                     {t(
-                      instance.runner_available === false
+                      !instance.runner_available
                         ? 'apps.status.offlineReadOnly'
                         : 'apps.status.offlineManaged',
                     )}
@@ -213,68 +199,64 @@ export function InstalledAppCard({
                 )}
               </div>
 
-              {/* Quick Icon Strip */}
-              <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                {instance.install_dir && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigate(`/files?path=${encodeURIComponent(instance.install_dir)}`)
-                        }
-                        className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
-                        aria-label={t('apps.openFolder')}
-                      >
-                        <FolderOpen className="size-4" />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent>{t('apps.openFolder')}</TooltipContent>
-                  </Tooltip>
-                )}
-
-                {(hasLogs || installing) && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (installing && instance.running_task_id) {
-                            onOpenTaskLog(instance.running_task_id);
-                          } else if (instance.deep_manage) {
-                            onOpenWorkbench('logs');
-                          } else {
-                            onOpenManage('logs');
+              {isAdmin && !sortMode && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                  {instance.install_dir && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate(`/files?path=${encodeURIComponent(instance.install_dir)}`)
                           }
-                        }}
+                          className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
+                          aria-label={t('apps.openFolder')}
+                        >
+                          <FolderOpen className="size-4" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t('apps.openFolder')}</TooltipContent>
+                    </Tooltip>
+                  )}
+
+                  {(hasLogs || installing) && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (installing && instance.running_task_id) {
+                              onOpenTaskLog(instance.running_task_id);
+                            } else onOpenInstance('logs');
+                          }}
+                          className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
+                          aria-label={t('apps.openLogs')}
+                        >
+                          <FileText className="size-4" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t('apps.openLogs')}</TooltipContent>
+                    </Tooltip>
+                  )}
+
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        onClick={() => navigate('/terminal')}
                         className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
-                        aria-label={t('apps.openLogs')}
+                        aria-label={t('apps.openTerminal')}
                       >
-                        <FileText className="size-4" />
+                        <Terminal className="size-4" />
                       </button>
                     </TooltipTrigger>
-                    <TooltipContent>{t('apps.openLogs')}</TooltipContent>
+                    <TooltipContent>{t('apps.openTerminal')}</TooltipContent>
                   </Tooltip>
-                )}
-
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      onClick={() => navigate('/terminal')}
-                      className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
-                      aria-label={t('apps.openTerminal')}
-                    >
-                      <Terminal className="size-4" />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent>{t('apps.openTerminal')}</TooltipContent>
-                </Tooltip>
-              </div>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Right corner: Sort Handle (only in Sort Mode) */}
           {sortMode && (
             <div className="flex shrink-0 items-center gap-1">
               <GripVertical weight="regular" className="mr-1 size-4 text-muted-foreground" />
@@ -283,7 +265,8 @@ export function InstalledAppCard({
                 size="icon-sm"
                 onClick={() => onMove(-1)}
                 disabled={index <= 0}
-                aria-label="Move left"
+                aria-label={t('common.moveLeft')}
+                title={t('common.moveLeft')}
               >
                 <ArrowLeft weight="regular" className="size-3.5" />
               </Button>
@@ -292,7 +275,8 @@ export function InstalledAppCard({
                 size="icon-sm"
                 onClick={() => onMove(1)}
                 disabled={index >= total - 1}
-                aria-label="Move right"
+                aria-label={t('common.moveRight')}
+                title={t('common.moveRight')}
               >
                 <ArrowRight weight="regular" className="size-3.5" />
               </Button>
@@ -300,11 +284,9 @@ export function InstalledAppCard({
           )}
         </div>
 
-        {/* Info Pills Strip */}
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="inline-flex items-center rounded-md border border-border bg-muted/50 px-2.5 py-0.5 text-sm text-foreground tabular-nums">
-            {t('apps.version')}:{' '}
-            {instance.version ? `v${instance.version}` : t('apps.unknownVersion')}
+            {t('apps.version')}: {instanceVersionLabel(instance, t)}
           </span>
           {deployLabel && (
             <span className="inline-flex items-center rounded-md border border-border bg-muted/50 px-2.5 py-0.5 text-sm text-subtle-foreground">
@@ -335,43 +317,47 @@ export function InstalledAppCard({
         </div>
       </div>
 
-      {/* Bottom Action Bar — Crisp 32px rounded-full pill buttons (zero layout shift) */}
       {!sortMode && (
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border/80 pt-3.5">
-          {instance.deep_manage ? (
-            <button
-              type="button"
-              disabled={disabledAll}
-              className={PILL_BTN_PRIMARY}
-              onClick={() => onOpenWorkbench('status')}
-            >
-              <Settings2 className="size-3.5" />
-              {t('apps.settings')}
-            </button>
-          ) : (
-            <>
-              {containerMode && (
-                <button
-                  type="button"
-                  disabled={disabledAll}
-                  className={PILL_BTN_BASE}
-                  onClick={() => onQuickOperate('rebuild')}
-                >
-                  {t('apps.rebuild')}
-                </button>
-              )}
-              {!containerMode && (
-                <button
-                  type="button"
-                  disabled={disabledAll}
-                  className={PILL_BTN_PRIMARY}
-                  onClick={() => onOpenManage('status')}
-                >
-                  {t('apps.manage')}
-                </button>
-              )}
-            </>
-          )}
+          {isAdmin &&
+            (instance.deep_manage ? (
+              <button
+                type="button"
+                disabled={disabledAll}
+                className={PILL_BTN_PRIMARY}
+                onClick={() => onOpenInstance('status')}
+              >
+                <Settings2 className="size-3.5" />
+                {t('apps.settings')}
+              </button>
+            ) : (
+              <>
+                {containerMode && hasAction('rebuild') && (
+                  <button
+                    type="button"
+                    disabled={disabledAll}
+                    className={PILL_BTN_BASE}
+                    onClick={() => onQuickOperate('rebuild')}
+                  >
+                    {t('apps.rebuild')}
+                  </button>
+                )}
+                {(!containerMode || !instance.runner_available) && (
+                  <button
+                    type="button"
+                    disabled={disabledAll}
+                    className={PILL_BTN_PRIMARY}
+                    onClick={() => onOpenInstance('status')}
+                  >
+                    {t(
+                      canManageRecipe(instance) && !instance.runner_available
+                        ? 'apps.recipe'
+                        : 'apps.manage',
+                    )}
+                  </button>
+                )}
+              </>
+            ))}
 
           {hasRestart && (
             <button
@@ -417,18 +403,23 @@ export function InstalledAppCard({
             </button>
           )}
 
-          {hasUpgrade && (
+          {isAdmin && versionAction && (
             <button
               type="button"
               disabled={disabledAll}
               className={PILL_BTN_BASE}
               onClick={onOpenUpgrade}
             >
-              {t('apps.upgrade')}
+              {t(versionAction)}
+              {versionAction === 'apps.upgrade' && instance.update && !instance.update.ignored && (
+                <span className="font-mono tabular-nums text-primary">
+                  {instance.update.version}
+                </span>
+              )}
             </button>
           )}
 
-          {hasUninstall && (
+          {isAdmin && hasUninstall && (
             <button
               type="button"
               disabled={disabledAll}
@@ -439,7 +430,7 @@ export function InstalledAppCard({
             </button>
           )}
 
-          {hasParams && (
+          {isAdmin && hasParams && (
             <button
               type="button"
               disabled={disabledAll}

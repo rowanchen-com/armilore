@@ -2,6 +2,7 @@ export default {
   'status.running': 'Работает',
   'status.pending': 'Ожидание',
   'status.queued': 'В очереди',
+  'status.partial': 'Частично',
   'status.success': 'Успешно',
   'status.failed': 'Тест не пройден',
   'status.timeout': 'Время истекло',

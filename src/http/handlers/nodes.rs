@@ -1,5 +1,8 @@
 //! Host node inventory: list, add, edit, remove, single-node and bounded batch TCP probing.
 
+pub mod agent;
+pub mod terminal;
+
 use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
 use crate::http::extract::{AdminUser, client_ip};
 use crate::state::AppState;
@@ -15,15 +18,33 @@ use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use tokio::net::TcpStream;
 
+pub(super) fn routes() -> axum::Router<crate::state::AppState> {
+    use axum::extract::DefaultBodyLimit;
+    use axum::routing::{get, post, put};
+
+    axum::Router::new()
+        .route("/ws/nodes/{id}/terminal", get(terminal::open))
+        .route("/nodes", get(list_nodes).post(create_node))
+        .route("/nodes/probe-all", post(probe_all_nodes))
+        .route("/nodes/{id}/probe", post(probe_node))
+        .route("/nodes/{id}/enroll", post(agent::enroll_node))
+        .route("/nodes/{id}/agent", get(agent::agent_status))
+        .route(
+            "/nodes/{id}/rpc",
+            post(agent::node_rpc).layer(DefaultBodyLimit::max(4 * 1024 * 1024)),
+        )
+        .route("/nodes/{id}", put(update_node).delete(delete_node))
+}
+
 pub async fn list_nodes(State(state): State<AppState>, _: AdminUser) -> ApiResult {
     let items = state.db.with_conn(|c| {
         let mut stmt = c.prepare(
             "SELECT id, name, group_name, host, port, ssh_user, endpoint,
                     CASE WHEN status='online' AND last_seen_at<unixepoch()-180 THEN 'unknown' ELSE status END,
                     latency_ms, last_seen_at, created_at,
-                    (SELECT a.server_cert_pem FROM node_agent_tokens a WHERE a.node_id=host_nodes.id AND length(a.token_plain)>0),
+                    (SELECT a.server_cert_pem FROM node_agent_tokens a WHERE a.node_id=host_nodes.id AND length(a.sealed_token)>0 AND length(host_nodes.agent_endpoint)>0),
                     CASE WHEN ssh_status='online' AND ssh_last_seen<unixepoch()-180 THEN 'unknown' ELSE ssh_status END,ssh_latency_ms,ssh_last_seen,
-                    EXISTS(SELECT 1 FROM node_agent_tokens a WHERE a.node_id=host_nodes.id)
+                    EXISTS(SELECT 1 FROM node_agent_tokens a WHERE a.node_id=host_nodes.id AND length(a.sealed_token)>0 AND length(a.server_cert_pem)>0 AND length(host_nodes.agent_endpoint)>0)
              FROM host_nodes ORDER BY id DESC",
         )?;
         let rows = stmt.query_map([], |r| {
@@ -96,6 +117,7 @@ fn validate_node(req: &SaveNodeRequest) -> Result<ValidatedNode> {
     ensure!(
         !host.is_empty()
             && host.len() <= 253
+            && (!host.contains(':') || host.parse::<std::net::Ipv6Addr>().is_ok())
             && host
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '-' | '_')),
@@ -123,8 +145,14 @@ fn validate_node(req: &SaveNodeRequest) -> Result<ValidatedNode> {
                 && !endpoint
                     .chars()
                     .any(|c| c.is_whitespace() || c.is_control())
-                && (endpoint.starts_with("http://") || endpoint.starts_with("https://")),
-            "endpoint must start with http:// or https://"
+                && (endpoint.starts_with("http://") || endpoint.starts_with("https://"))
+                && url::Url::parse(endpoint).is_ok_and(|u| {
+                    u.host().is_some()
+                        && u.username().is_empty()
+                        && u.password().is_none()
+                        && u.port() != Some(0)
+                }),
+            "invalid panel URL, expected an HTTP or HTTPS address without credentials"
         );
     }
 
@@ -148,13 +176,9 @@ pub async fn create_node(
     let now = Timestamp::now().as_second();
     let ip = client_ip(&headers);
     let id = crate::ops::run_audited(
-        &state.db,
-        "nodes",
-        "node",
-        "create",
-        &node.name,
-        &user.username,
-        &ip,
+&state.db,
+"nodes",
+crate::ops::Audit { scope: "node", action: "create", target: &node.name, actor: &user.username, ip: &ip },
         || async {
             state.db.with_conn(|c| {
                 c.execute(
@@ -188,55 +212,43 @@ pub async fn update_node(
     let node = validate_node(&req).map_err(|e| ApiError::bad_request(e.to_string()))?;
     let ip = client_ip(&headers);
     crate::ops::run_audited(
-        &state.db,
-        "nodes",
-        "node",
-        "update",
-        &node.name,
-        &user.username,
-        &ip,
+&state.db,
+"nodes",
+crate::ops::Audit { scope: "node", action: "update", target: &node.name, actor: &user.username, ip: &ip },
         || async {
             let _guard = crate::ops::lock_resource(&format!("agent-rpc:{id}")).await;
             state.db.with_conn(|conn| {
                 let c = conn.unchecked_transaction()?;
-                let prev: Option<(String, i64, String)> = c
+                let prev: Option<(String, i64)> = c
                     .query_row(
-                        "SELECT host, port, endpoint FROM host_nodes WHERE id = ?1",
+                        "SELECT host, port FROM host_nodes WHERE id = ?1",
                         [id],
-                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                        |r| Ok((r.get(0)?, r.get(1)?)),
                     )
                     .optional()?;
-                let Some((old_host, old_port, old_endpoint)) = prev else {
+                let Some((old_host, old_port)) = prev else {
                     anyhow::bail!("node not found");
                 };
-                let binding_changed = old_host != node.host || old_endpoint != node.endpoint;
+                let binding_changed = old_host != node.host;
                 if binding_changed {
                     c.execute("DELETE FROM node_agent_tokens WHERE node_id=?1", [id])?;
                 }
-                let target_changed = binding_changed || old_port != node.port;
-                if target_changed {
+                c.execute(
+                    "UPDATE host_nodes SET name=?2,group_name=?3,host=?4,port=?5,ssh_user=?6,endpoint=?7
+                     WHERE id=?1",
+                    params![id,node.name,node.group,node.host,node.port,node.ssh_user,node.endpoint],
+                )?;
+                if binding_changed || old_port != node.port {
                     c.execute(
-                        "UPDATE host_nodes
-                         SET name = ?2, group_name = ?3, host = ?4, port = ?5, ssh_user = ?6,
-                             endpoint = ?7, status = 'unknown', latency_ms = 0, last_seen_at = 0,
-                             agent_status='unknown',agent_latency_ms=0,ssh_status='unknown',ssh_latency_ms=0,ssh_last_seen=0
-                         WHERE id = ?1",
-                        params![
-                            id,
-                            node.name,
-                            node.group,
-                            node.host,
-                            node.port,
-                            node.ssh_user,
-                            node.endpoint
-                        ],
+                        "UPDATE host_nodes SET ssh_status='unknown',ssh_latency_ms=0,ssh_last_seen=0 WHERE id=?1",
+                        [id],
                     )?;
-                } else {
+                    // With a bound agent the primary health result is its mTLS probe, not SSH.
                     c.execute(
-                        "UPDATE host_nodes
-                         SET name = ?2, group_name = ?3, ssh_user = ?4, endpoint = ?5
-                         WHERE id = ?1",
-                        params![id, node.name, node.group, node.ssh_user, node.endpoint],
+                        "UPDATE host_nodes SET status='unknown',latency_ms=0,last_seen_at=0,
+                             agent_endpoint='',agent_status='unknown',agent_latency_ms=0
+                         WHERE id=?1 AND NOT EXISTS(SELECT 1 FROM node_agent_tokens WHERE node_id=?1)",
+                        [id],
                     )?;
                 }
                 c.commit()?;
@@ -257,7 +269,7 @@ async fn probe_single(state: &AppState, id: i64, host: &str, port: i64) -> Resul
     };
 
     let identity:Option<(String,String,String,String,String,String)>=state.db.with_conn(|c|Ok(c.query_row(
-        "SELECT n.endpoint,a.server_cert_pem,a.ca_pem,a.client_cert_pem,a.client_key_pem,a.token_plain
+        "SELECT n.agent_endpoint,a.server_cert_pem,a.ca_pem,a.client_cert_pem,a.sealed_client_key,a.sealed_token
          FROM host_nodes n JOIN node_agent_tokens a ON a.node_id=n.id WHERE n.id=?1 AND n.host=?2 AND n.port=?3",
         params![id,host,port],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))
     ).optional()?))?;
@@ -425,11 +437,13 @@ pub async fn delete_node(
     crate::ops::run_audited(
         &state.db,
         "nodes",
-        "node",
-        "delete",
-        &target,
-        &user.username,
-        &ip,
+        crate::ops::Audit {
+            scope: "node",
+            action: "delete",
+            target: &target,
+            actor: &user.username,
+            ip: &ip,
+        },
         || async {
             let _guard = crate::ops::lock_resource(&format!("agent-rpc:{id}")).await;
             state.db.with_conn(|conn| {

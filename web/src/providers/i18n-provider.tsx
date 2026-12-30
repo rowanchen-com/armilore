@@ -1,38 +1,172 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
 
-import { I18nContext } from '@/contexts/i18n-context';
+import { I18nContext } from '@/hooks/use-i18n';
 import { setRequestLocale } from '@/lib/api';
-import { DEFAULT_LOCALE, isLocale, translate, type Locale, type Translate } from '@/lib/i18n';
+import {
+  DEFAULT_LOCALE,
+  LANGUAGES,
+  LOCALE_OPTIONS,
+  loadLocale,
+  matchLocale,
+  translate,
+  type LanguagePreference,
+  type Locale,
+  type Translate,
+} from '@/lib/i18n';
 
 const STORAGE_KEY = 'armilore_locale';
 
-function readStoredLocale(): Locale {
-  const saved = localStorage.getItem(STORAGE_KEY);
-  if (isLocale(saved)) return saved;
-  for (const code of navigator.languages || [navigator.language]) {
-    const base = code.toLowerCase().split('-')[0];
-    if (base === 'zh') return /-(tw|hk|mo|hant)\b/i.test(code) ? 'zh-TW' : 'zh-CN';
-    if (isLocale(base)) return base;
+function readPreference(): LanguagePreference {
+  try {
+    return matchLocale(localStorage.getItem(STORAGE_KEY)) ?? 'auto';
+  } catch {
+    return 'auto';
   }
-  return DEFAULT_LOCALE;
+}
+
+function browserLanguage(fallback: Locale): Locale {
+  for (const code of navigator.languages?.length ? navigator.languages : [navigator.language]) {
+    const language = matchLocale(code);
+    if (language) return language;
+  }
+  return fallback;
+}
+
+function savePreference(preference: LanguagePreference) {
+  try {
+    if (preference === 'auto') localStorage.removeItem(STORAGE_KEY);
+    else localStorage.setItem(STORAGE_KEY, preference);
+  } catch {
+    // A browser that blocks storage can still use the selected language in this tab.
+  }
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocale] = useState<Locale>(readStoredLocale);
-
-  // A layout effect runs before any passive effect, so even the first request (the session
-  // check in AuthProvider) carries the right `Accept-Language`.
-  useLayoutEffect(() => {
-    setRequestLocale(locale);
-  }, [locale]);
+  // Capture the installer's default before this provider updates <html lang>.
+  const [fallback] = useState(() => matchLocale(document.documentElement.lang) ?? DEFAULT_LOCALE);
+  const choose = useCallback(
+    (preference: LanguagePreference, persist = false) => ({
+      preference,
+      locale: preference === 'auto' ? browserLanguage(fallback) : preference,
+      persist,
+    }),
+    [fallback],
+  );
+  const [requested, setRequested] = useState(() => choose(readPreference()));
+  const [active, setActive] = useState<typeof requested | null>(null);
+  const [failed, setFailed] = useState(false);
+  const setLocale = useCallback(
+    (preference: LanguagePreference) => {
+      setFailed(false);
+      setRequested(choose(preference, true));
+    },
+    [choose],
+  );
 
   useEffect(() => {
+    const followBrowser = () => {
+      setRequested((prev) => (prev.preference === 'auto' ? choose('auto', prev.persist) : prev));
+    };
+    const followPreference = (event: StorageEvent) => {
+      if (event.key !== STORAGE_KEY && event.key !== null) return;
+      setRequested(choose(matchLocale(event.newValue) ?? 'auto'));
+    };
+    window.addEventListener('languagechange', followBrowser);
+    window.addEventListener('storage', followPreference);
+    return () => {
+      window.removeEventListener('languagechange', followBrowser);
+      window.removeEventListener('storage', followPreference);
+    };
+  }, [choose]);
+
+  // Keep forms, transfers and terminals mounted. A slower previous selection cannot win.
+  useEffect(() => {
+    if (requested === active) return;
+    let current = true;
+    void loadLocale(requested.locale).then(
+      () => {
+        if (!current) return;
+        if (requested.persist) savePreference(requested.preference);
+        setActive(requested);
+      },
+      () => {
+        if (!current) return;
+        if (!active) {
+          setFailed(true);
+          return;
+        }
+        setRequested(active);
+        toast.error(translate(active.locale, 'common.languageUnavailable'));
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [requested, active]);
+
+  const locale = active?.locale;
+  useLayoutEffect(() => {
+    if (!locale) return;
+    setRequestLocale(locale);
     document.documentElement.lang = locale;
-    localStorage.setItem(STORAGE_KEY, locale);
   }, [locale]);
 
-  const t = useCallback<Translate>((key, params) => translate(locale, key, params), [locale]);
-  const value = useMemo(() => ({ locale, setLocale, t }), [locale, t]);
+  const t = useMemo<Translate>(
+    () => (key, params) => translate(locale ?? DEFAULT_LOCALE, key, params),
+    [locale],
+  );
+  const value = useMemo(
+    () =>
+      active && {
+        locale: active.locale,
+        preference: active.preference,
+        setLocale,
+        t,
+        switching: requested !== active,
+      },
+    [active, requested, setLocale, t],
+  );
 
+  if (!value) {
+    const { common } = LANGUAGES[requested.locale];
+    return (
+      <div
+        lang={requested.locale}
+        className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-background p-5 text-center text-sm text-muted-foreground"
+        role="status"
+      >
+        {failed ? (
+          <>
+            {common['common.languageUnavailable']}
+            <div className="flex max-w-sm flex-wrap justify-center gap-2">
+              {LOCALE_OPTIONS.filter((option) => option.value !== requested.locale).map(
+                ({ value, label }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    lang={value}
+                    className="cursor-pointer rounded-md border bg-card px-3 py-2 text-foreground hover:bg-accent"
+                    onClick={() => setLocale(value)}
+                  >
+                    {label}
+                  </button>
+                ),
+              )}
+            </div>
+            <button
+              type="button"
+              className="cursor-pointer text-primary underline"
+              onClick={() => location.reload()}
+            >
+              {common['common.refresh']}
+            </button>
+          </>
+        ) : (
+          common['common.loading']
+        )}
+      </div>
+    );
+  }
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

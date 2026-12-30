@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowsClockwise, Trash } from '@phosphor-icons/react';
-import { CopyButton } from '@/components/copy-button';
+import { CopyButton } from '@/components/common/copy-button';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';

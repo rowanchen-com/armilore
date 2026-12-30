@@ -4,7 +4,7 @@ use crate::auth::{
     SESSION_COOKIE, create_session, delete_session, extract_cookie, hash_password, sha256_hex,
     verify_password,
 };
-use crate::config::VERSION;
+use crate::config::{BUILD_ID, VERSION};
 use crate::http::error::{ApiError, ApiResult, ok_value};
 use crate::http::extract::{AuthUser, client_ip};
 use crate::state::AppState;
@@ -15,8 +15,18 @@ use jiff::Timestamp;
 use rusqlite::params;
 use serde::Deserialize;
 use serde_json::json;
-use std::fs;
 use totp_rs::{Algorithm, Builder, Secret, Totp};
+
+pub(super) fn routes() -> axum::Router<crate::state::AppState> {
+    use axum::routing::{get, post};
+
+    axum::Router::new()
+        .route("/auth/login", post(login))
+        .route("/auth/logout", post(logout))
+        .route("/auth/session", get(session_info))
+        .route("/auth/password", post(change_password))
+        .route("/auth/mfa", get(mfa_status).post(mfa_action))
+}
 
 #[derive(Deserialize)]
 pub struct LoginRequest {
@@ -40,7 +50,10 @@ pub async fn login(
         .unwrap_or("")
         .to_string();
     let now = Timestamp::now().as_second();
-    if req.password.len() > 1024 || username.len() > 100 || req.code.len() > 128 {
+    if req.password.len() > crate::auth::LOGIN_PASSWORD_BYTES
+        || username.len() > crate::auth::LOGIN_NAME_BYTES
+        || req.code.len() > 128
+    {
         return Err(ApiError::unauthorized("invalid credentials"));
     }
     let attempt = state.db.with_conn(|c| {
@@ -143,7 +156,11 @@ pub async fn login(
         .db
         .log_operation("auth", "login", &uname, &uname, &client, "success");
 
-    let secure_flag = if state.tls_active { "; Secure" } else { "" };
+    let secure_flag = if state.panel_tls.is_some() {
+        "; Secure"
+    } else {
+        ""
+    };
     let cookie = format!(
         "{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=604800{secure_flag}"
     );
@@ -176,17 +193,22 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> ApiRes
     Ok(resp)
 }
 
-pub async fn session_info(State(state): State<AppState>, AuthUser(user): AuthUser) -> ApiResult {
+pub async fn session_info(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    headers: HeaderMap,
+) -> ApiResult {
     let cfg = state
         .config
         .read()
         .map_err(|_| ApiError::internal("config lock"))?;
     ok_value(json!({
         "user": user,
+        "client_ip": client_ip(&headers),
         "version": VERSION,
+        "build_id": BUILD_ID,
         "entrance": cfg.entrance,
         "tls_enabled": cfg.tls_enabled,
-        "dev_mode": state.dev_mode,
         "locale": cfg.locale
     }))
 }
@@ -208,14 +230,8 @@ pub async fn change_password(
     if user.id == 0 {
         return Err(ApiError::forbidden("session required"));
     }
-    if req.new_password.chars().count() < 12
-        || req.new_password.len() > 256
-        || req.new_password.trim().is_empty()
-    {
-        return Err(ApiError::bad_request(
-            "password must be at least 12 characters and at most 256 bytes",
-        ));
-    }
+    crate::auth::validate_new_password(&req.new_password)
+        .map_err(|err| ApiError::bad_request(err.to_string()))?;
     let current_hash: String = state.db.with_conn(|c| {
         let mut stmt = c.prepare("SELECT password_hash FROM users WHERE id = ?1")?;
         Ok(stmt.query_row(params![user.id], |r| r.get(0))?)
@@ -232,16 +248,11 @@ pub async fn change_password(
             params![new_hash, now, user.id, current_hash],
         )?;
         anyhow::ensure!(updated == 1, "Account changed");
-        tx.execute("DELETE FROM sessions WHERE user_id=?1", [user.id])?;
-        tx.execute("DELETE FROM mcp_keys WHERE member_id=?1", [user.id])?;
-        tx.execute("DELETE FROM api_tokens WHERE member_id=?1", [user.id])?;
-        tx.execute("DELETE FROM pending_mfa WHERE user_id=?1", [user.id])?;
+        crate::auth::revoke_credentials(&tx, user.id)?;
         tx.commit()?;
         Ok(())
     })?;
-    if user.is_admin() {
-        let _ = fs::remove_file(state.layout.initial_login_path());
-    }
+    crate::auth::bootstrap::forget(&state.layout, &user.username);
     state.db.log_operation(
         "auth",
         "password",

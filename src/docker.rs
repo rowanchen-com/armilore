@@ -1,170 +1,49 @@
 //! Docker CLI adapter. Only fixed subcommands with separate arguments are accepted.
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
-use serde_json::{Value, json};
-use std::{path::Path, process::Stdio, time::Duration};
-use tokio::{
-    io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
-    process::Command,
-};
+use serde_json::Value;
+use tokio::process::Command;
 
+mod cli;
+mod engine;
+pub(crate) mod files;
+mod storage;
+use cli::{execute_cli, run, run_input};
+pub(crate) use storage::docker_root;
+mod images;
+pub(crate) use images::check::jobs as image_checks;
+pub(crate) use images::commit::status as commit_status;
+pub(crate) use images::{image_paths, load_verified};
+
+mod batch;
+pub(crate) use batch::{batch_results, replacement_batch};
 mod compose;
-pub use compose::app_logs;
-pub(crate) use compose::project_name;
+mod container;
+mod inventory;
+pub use inventory::{Detail, StatsRequest, detail, list, sample};
+pub(crate) use inventory::{container_health, container_tools, protect};
+mod logs;
+mod mounts;
+mod network;
+mod ports;
+mod prune;
+pub(crate) mod replacement;
+mod transfer;
+pub(crate) use transfer::record_progress;
+mod volume;
+pub(crate) use compose::{backup as compose_backup, members::active_app_members, project_name};
+pub use logs::app_logs;
+pub(crate) use logs::{export_status as log_export_status, log_tools};
+pub(crate) use volume::project as project_storage;
 pub mod daemon;
 pub mod registry;
 
-async fn drain(
-    mut stream: impl AsyncRead + Unpin,
-    limit: usize,
-) -> std::io::Result<(String, bool)> {
-    let mut data = Vec::new();
-    let mut chunk = [0; 8192];
-    let mut truncated = false;
-    loop {
-        let n = stream.read(&mut chunk).await?;
-        if n == 0 {
-            break;
-        }
-        let keep = (limit - data.len()).min(n);
-        data.extend_from_slice(&chunk[..keep]);
-        truncated |= keep < n;
-    }
-    Ok((String::from_utf8_lossy(&data).into_owned(), truncated))
-}
+// Let the daemon finish the full configured stop period before the client times out.
+const MAX_STOP_SECONDS: u16 = 120;
+const STOP_REQUEST_SECONDS: u64 = MAX_STOP_SECONDS as u64 + 15;
 
-async fn run(args: &[&str], seconds: u64, limit: usize) -> Result<String> {
-    run_input(args, seconds, limit, "").await
-}
-
-async fn run_input(args: &[&str], seconds: u64, limit: usize, env_file: &str) -> Result<String> {
-    execute_cli(Command::new("docker"), args, seconds, limit, env_file).await
-}
-
-async fn execute_cli(
-    mut cmd: Command,
-    args: &[&str],
-    seconds: u64,
-    limit: usize,
-    env_file: &str,
-) -> Result<String> {
-    cmd.args(args)
-        .kill_on_drop(true)
-        .stdin(if env_file.is_empty() {
-            Stdio::null()
-        } else {
-            Stdio::piped()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    // Project interpolation must not pick up panel environment settings.
-    if args.first() == Some(&"compose") {
-        cmd.env_clear();
-        for key in [
-            "PATH",
-            "HOME",
-            "LANG",
-            "DOCKER_CONFIG",
-            "DOCKER_HOST",
-            "DOCKER_CONTEXT",
-            "DOCKER_TLS_VERIFY",
-            "DOCKER_CERT_PATH",
-            "SystemRoot",
-        ] {
-            if let Some(value) = std::env::var_os(key) {
-                cmd.env(key, value);
-            }
-        }
-    }
-    #[cfg(target_os = "linux")]
-    cmd.process_group(0);
-    let mut child = cmd.spawn().context("cannot start Docker CLI")?;
-    let mut stop = crate::task_recovery::DOCKER_TASK
-        .try_with(|id| crate::task_recovery::Control::register(*id))
-        .ok();
-    let stdout = child.stdout.take().context("Docker stdout unavailable")?;
-    let stderr = child.stderr.take().context("Docker stderr unavailable")?;
-    let stdin = child.stdin.take();
-    let result = tokio::select! {
-        biased;
-        outcome=tokio::time::timeout(Duration::from_secs(seconds), async {
-            tokio::try_join!(
-                child.wait(),
-                drain(stdout, limit),
-                drain(stderr, limit.min(256 * 1024)),
-                async move {
-                    if let Some(mut input) = stdin {
-                        input.write_all(env_file.as_bytes()).await?;
-                    }
-                    Ok::<(), std::io::Error>(())
-                }
-            )
-        })=>Some(outcome),
-        _=async{
-            match stop.as_mut(){
-                Some(control)=>control.requested().await,
-                None=>std::future::pending::<()>().await,
-            }
-        }=>None,
-    };
-    drop(stop);
-    let (status, (out, cut), (err, err_cut), ()) = match result {
-        Some(Ok(Ok(out))) => out,
-        other => {
-            let stopped = crate::task_recovery::stop_owned(&mut child).await;
-            match other {
-                None => {
-                    stopped?;
-                    return Err(crate::task_recovery::Cancelled.into());
-                }
-                Some(Ok(Err(e))) => return Err(e.into()),
-                _ => bail!("Docker timeout; refresh the resource before retrying"),
-            }
-        }
-    };
-    if !status.success() {
-        ensure!(
-            env_file.is_empty(),
-            "docker run failed ({status}); check image, ports, environment and container name"
-        );
-        bail!(
-            "Docker {status}: {}",
-            if err.trim().is_empty() {
-                out.trim()
-            } else {
-                err.trim()
-            }
-        );
-    }
-    if args.first() == Some(&"logs") {
-        // Docker logs splits stdout and stderr. Merge by the CLI timestamp.
-        let mut lines: Vec<_> = out.lines().chain(err.lines()).collect();
-        lines.sort_by(|a, b| {
-            a.split_whitespace()
-                .next()
-                .cmp(&b.split_whitespace().next())
-        });
-        let mut text = lines.join("\n");
-        if cut || err_cut {
-            text.push_str("\n[truncated]");
-        }
-        return Ok(text);
-    }
-    if args.first() == Some(&"compose") && args.contains(&"logs") {
-        let mut text = out;
-        if !err.trim().is_empty() {
-            text.push('\n');
-            text.push_str(&err);
-        }
-        if cut || err_cut {
-            text.push_str("\n[truncated]");
-        }
-        return Ok(text);
-    }
-    if seconds <= 30 {
-        ensure!(!cut, "Docker response too large");
-    }
-    Ok(out.trim().to_owned())
+pub(crate) fn hex_id(id: &str) -> bool {
+    id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 fn rows(s: &str) -> Result<Vec<Value>> {
@@ -190,189 +69,24 @@ fn image(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"._-/:@".contains(&b))
 }
 
-pub async fn list(kind: &str, base: &Path) -> Result<Vec<Value>> {
-    let fmt = "{{json .}}";
-    let args: &[&str] = match kind {
-        "containers" => &["ps", "-a", "--no-trunc", "--format", fmt],
-        "images" => &["image", "ls", "--no-trunc", "--format", fmt],
-        "networks" => &["network", "ls", "--no-trunc", "--format", fmt],
-        "volumes" => &["volume", "ls", "--format", fmt],
-        "compose" => return compose::projects(base).await,
-        _ => bail!("unknown resource"),
-    };
-    let mut items = rows(&run(args, 20, 8 * 1024 * 1024).await?)?;
-    for item in &mut items {
-        if let Some(map) = item.as_object_mut() {
-            // Docker ps --no-trunc also includes full commands and labels.
-            map.retain(|k, _| {
-                matches!(
-                    k.as_str(),
-                    "ID" | "Names"
-                        | "Name"
-                        | "Image"
-                        | "Ports"
-                        | "State"
-                        | "Status"
-                        | "Networks"
-                        | "Repository"
-                        | "Tag"
-                        | "Size"
-                        | "CreatedAt"
-                        | "Driver"
-                        | "Scope"
-                        | "Mountpoint"
-                        | "RunningFor"
-                )
-            });
-        }
-    }
-    Ok(items)
-}
-
-pub async fn detail(kind: &str, target: &str, base: &Path, tail: u16) -> Result<Value> {
-    if kind == "image" {
-        ensure!(image(target), "invalid image reference");
-        let mut list = rows(&run(&["image", "inspect", target], 20, 4 * 1024 * 1024).await?)?;
-        let item = list.pop().context("image not found")?;
-        return Ok(
-            json!({"ID":item["Id"],"Tags":item["RepoTags"],"Digests":item["RepoDigests"],
-           "Created":item["Created"],"Architecture":item["Architecture"],"OS":item["Os"],
-           "Size":item["Size"],"Ports":item["Config"]["ExposedPorts"],"Volumes":item["Config"]["Volumes"]}),
+fn append_pairs(args: &mut Vec<String>, flag: &str, pairs: &[String]) -> Result<()> {
+    ensure!(pairs.len() <= 64, "too many {flag} entries");
+    let mut keys = std::collections::HashSet::new();
+    for pair in pairs {
+        let (key, value) = pair.split_once('=').context("expected key=value")?;
+        ensure!(
+            pair.len() <= 4096
+                && !pair.chars().any(char::is_control)
+                && valid_name(key)
+                && keys.insert(key)
+                && (flag == "--label" || !value.is_empty())
+                && !(flag == "--label" && key.starts_with("com.docker.compose."))
+                && !(flag == "--opt" && key == "parent"),
+            "invalid, reserved or duplicate {flag} key"
         );
+        args.extend([flag.into(), pair.clone()]);
     }
-    ensure!(valid_name(target), "invalid resource name");
-    if kind == "compose" {
-        return compose::read(base, target).await;
-    }
-    if kind == "compose_logs" {
-        return compose::logs(base, target, tail).await;
-    }
-    if kind == "logs" {
-        let n = tail.clamp(1, 2000).to_string();
-        let text = run(
-            &["logs", "--timestamps", "--tail", &n, target],
-            15,
-            512 * 1024,
-        )
-        .await?;
-        return Ok(json!({"text":text}));
-    }
-    let args: &[&str] = match kind {
-        "stats" => &["stats", "--no-stream", "--format", "{{json .}}", target],
-        "inspect" => &["container", "inspect", target],
-        "network" => &["network", "inspect", target],
-        "volume" => &["volume", "inspect", target],
-        _ => bail!("unknown detail"),
-    };
-    let mut list = rows(&run(args, 20, 4 * 1024 * 1024).await?)?;
-    let item = list.pop().context("Docker returned no result")?;
-    Ok(match kind {
-        "inspect" => json!({
-            "ID":item["Id"],"Name":item["Name"],"Created":item["Created"],"Image":item["Config"]["Image"],
-            "State":item["State"]["Status"],"StartedAt":item["State"]["StartedAt"],"ExitCode":item["State"]["ExitCode"],
-            "Health":item["State"]["Health"]["Status"],"RestartCount":item["RestartCount"],
-            "RestartPolicy":item["HostConfig"]["RestartPolicy"],"CPUs":item["HostConfig"]["NanoCpus"].as_f64().unwrap_or_default()/1e9,
-            "MemoryMiB":item["HostConfig"]["Memory"].as_u64().unwrap_or_default()/1048576,
-            "Ports":item["NetworkSettings"]["Ports"],"Networks":item["NetworkSettings"]["Networks"],"Mounts":item["Mounts"]
-        }),
-        "network" => {
-            json!({"Name":item["Name"],"Driver":item["Driver"],"IPAM":item["IPAM"]["Config"],"Containers":item["Containers"]})
-        }
-        "volume" => {
-            json!({"Name":item["Name"],"Driver":item["Driver"],"Mountpoint":item["Mountpoint"],"CreatedAt":item["CreatedAt"]})
-        }
-        _ => item,
-    })
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PortMapping {
-    host: u16,
-    container: u16,
-    protocol: String,
-    public: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct VolumeMount {
-    volume: String,
-    mount: String,
-    #[serde(default)]
-    readonly: bool,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-struct NetworkOptions {
-    driver: String,
-    parent: String,
-    internal: bool,
-    ipv6: bool,
-    subnet: String,
-    gateway: String,
-    subnet6: String,
-    gateway6: String,
-}
-
-impl NetworkOptions {
-    fn create(&self, name: &str) -> Result<Vec<String>> {
-        use std::net::IpAddr;
-        let driver = match self.driver.as_str() {
-            "" => "bridge",
-            d @ ("bridge" | "overlay" | "macvlan" | "ipvlan") => d,
-            _ => bail!("unsupported network driver"),
-        };
-        let mut args = vec![
-            "network".into(),
-            "create".into(),
-            "--driver".into(),
-            driver.into(),
-        ];
-        if matches!(driver, "macvlan" | "ipvlan") {
-            ensure!(
-                valid_name(&self.parent) && self.parent.len() <= 15,
-                "invalid parent interface"
-            );
-            args.extend(["--opt".into(), format!("parent={}", self.parent)]);
-        }
-        if driver == "overlay" {
-            args.push("--attachable".into());
-        }
-        if self.internal {
-            args.push("--internal".into());
-        }
-        if self.ipv6 {
-            args.push("--ipv6".into());
-        }
-        for (subnet, gateway, v6) in [
-            (&self.subnet, &self.gateway, false),
-            (&self.subnet6, &self.gateway6, true),
-        ] {
-            if subnet.is_empty() && gateway.is_empty() {
-                continue;
-            }
-            ensure!(!v6 || self.ipv6, "enable IPv6 for IPv6 addressing");
-            let (network, prefix) = subnet
-                .split_once('/')
-                .context("subnet must be in CIDR notation")?;
-            let network = network.parse::<IpAddr>()?;
-            let bits = prefix.parse::<u8>()?;
-            ensure!(
-                network.is_ipv6() == v6 && bits <= if v6 { 128 } else { 32 },
-                "invalid subnet"
-            );
-            args.extend(["--subnet".into(), format!("{network}/{bits}")]);
-            if !gateway.is_empty() {
-                let address = gateway.parse::<IpAddr>()?;
-                ensure!(address.is_ipv6() == v6, "wrong gateway address family");
-                args.extend(["--gateway".into(), address.to_string()]);
-            }
-        }
-        args.push(name.to_owned());
-        Ok(args)
-    }
+    Ok(())
 }
 
 #[derive(Default, Deserialize)]
@@ -380,78 +94,219 @@ impl NetworkOptions {
 pub struct Action {
     pub action: String,
     pub target: String,
+    platform: String,
+    image_options: images::ImageOptions,
     value: String,
     network: String,
-    network_options: NetworkOptions,
+    network_options: network::NetworkOptions,
+    volume_options: volume::VolumeOptions,
+    volume_swap: Option<volume::Swap>,
+    endpoint: network::Endpoint,
     restart: String,
+    options: container::CreateOptions,
+    pids: Option<u32>,
+    cpu_shares: Option<u32>,
+    memory_reservation: Option<u32>,
+    restart_retries: Option<u16>,
     cpus: Option<f64>,
     memory: Option<u32>,
-    ports: Vec<PortMapping>,
+    ports: Vec<ports::PortMapping>,
+    publish_all: bool,
     environment: String,
     volume: String,
     mount: String,
-    mounts: Vec<VolumeMount>,
+    mounts: Vec<mounts::Mount>,
     targets: Vec<String>,
+    updates: std::collections::BTreeMap<String, batch::Update>,
+    batch_member: Option<batch::Member>,
+    replica_only: bool,
     pub(crate) yaml: String,
     revision: String,
+    dotenv: Option<String>,
+    env_revision: Option<String>,
+    remove_dotenv: bool,
+    pull_always: bool,
+    start_after_replace: bool,
+    reconfigure: Option<replacement::Edits>,
     confirm: String,
 }
 
+fn validate_ids(ids: &[String]) -> Result<()> {
+    ensure!((1..=100).contains(&ids.len()), "select 1 to 100 resources");
+    let mut seen = std::collections::HashSet::new();
+    ensure!(
+        ids.iter().all(|id| hex_id(id) && seen.insert(id)),
+        "invalid or duplicate resource ID"
+    );
+    Ok(())
+}
+
 impl Action {
-    fn limits(&self, args: &mut Vec<String>) -> Result<()> {
-        if !self.restart.is_empty() {
-            ensure!(
-                matches!(
-                    self.restart.as_str(),
-                    "no" | "always" | "unless-stopped" | "on-failure"
-                ),
-                "invalid restart policy"
-            );
-            args.extend(["--restart".into(), self.restart.clone()]);
+    pub(crate) fn completed_status(&self, output: &str) -> &'static str {
+        if replacement_batch(&self.action)
+            && output.lines().any(|line| line.starts_with("[failed] "))
+        {
+            return if output.lines().any(|line| line.starts_with("[ok] ")) {
+                "partial"
+            } else {
+                "failed"
+            };
         }
-        if let Some(n) = self.cpus {
-            ensure!((0.01..=4096.0).contains(&n), "invalid CPU limit");
-            args.extend(["--cpus".into(), n.to_string()]);
+        if self.action == "container.commit" {
+            return images::commit::status(output);
         }
-        if let Some(n) = self.memory {
-            ensure!((6..=16777216).contains(&n), "invalid memory limit");
-            args.extend(["--memory".into(), format!("{n}m")]);
+        "success"
+    }
+
+    fn validate_targets(&self) -> Result<()> {
+        validate_ids(&self.targets)
+    }
+
+    pub(crate) fn is_rollout(&self) -> bool {
+        matches!(
+            self.action.as_str(),
+            "compose.rollout" | "compose.recover" | "compose.dismiss"
+        )
+    }
+    pub(crate) fn task_target(&self) -> String {
+        if self.action == "container.commit" {
+            format!("{} → {}", self.confirm, self.value)
+        } else if self.action == "image.tag" {
+            format!("{} → {}", self.target, self.value)
+        } else if let Some(swap) = &self.volume_swap {
+            format!("{} / {} → {}", self.confirm, swap.source, swap.destination)
+        } else if self.replaces_container() {
+            self.confirm.clone()
+        } else if self.is_rollout() || self.action.starts_with("compose.service.") {
+            let mut target = format!("{} / {}", self.target, self.value);
+            if self.replica_only
+                && let Some(id) = self.confirm.get(..12)
+            {
+                target.push_str(" / ");
+                target.push_str(id);
+            }
+            target
+        } else {
+            self.target.clone()
         }
-        Ok(())
+    }
+    /// The controller expands batches. Agents only run one typed operation per request.
+    pub(crate) fn validate_remote(&self, method: &str, controller: bool) -> Result<Vec<String>> {
+        let op = self.action.as_str();
+        let supported = match method {
+            "docker.compose" => op.starts_with("compose."),
+            "docker.manage" => {
+                (controller && op.starts_with("batch."))
+                    || matches!(
+                        op,
+                        "start"
+                            | "stop"
+                            | "restart"
+                            | "pause"
+                            | "unpause"
+                            | "kill"
+                            | "rename"
+                            | "update"
+                            | "container.create"
+                            | "container.commit"
+                            | "container.replace"
+                            | "container.rollback"
+                            | "container.finish"
+                            | "container.remove"
+                            | "image.pull"
+                            | "image.push"
+                            | "image.build"
+                            | "image.load"
+                            | "image.save"
+                            | "image.prune"
+                            | "container.prune"
+                            | "network.prune"
+                            | "volume.prune"
+                            | "builder.prune"
+                            | "image.tag"
+                            | "image.remove"
+                            | "volume.switch"
+                            | "volume.backup"
+                            | "volume.verify"
+                            | "volume.restore"
+                            | "volume.discard"
+                            | "volume.create"
+                            | "volume.remove"
+                            | "network.create"
+                            | "network.remove"
+                            | "network.connect"
+                            | "network.disconnect"
+                    )
+            }
+            _ => false,
+        };
+        ensure!(supported, "unsupported remote Docker operation");
+        if controller {
+            self.validate()
+        } else {
+            self.validate_member()
+        }
     }
 
     pub fn validate(&self) -> Result<Vec<String>> {
+        ensure!(
+            self.batch_member.is_none(),
+            "unexpected replacement receipt request"
+        );
+        self.validate_member()
+    }
+
+    fn validate_member(&self) -> Result<Vec<String>> {
         let t = self.target.as_str();
         let v = self.value.as_str();
         let a = self.action.as_str();
+        ensure!(
+            self.updates.is_empty() || replacement_batch(a),
+            "unexpected replacement plan"
+        );
+        ensure!(
+            (a == "volume.switch") == self.volume_swap.is_some(),
+            "unexpected volume switch parameters"
+        );
+        if let Some(swap) = &self.volume_swap {
+            swap.validate()?;
+            ensure!(
+                self.batch_member.is_none() && !self.pull_always && self.targets.is_empty(),
+                "volume switch must retain the container image"
+            );
+        }
+        if let Some(member) = &self.batch_member {
+            ensure!(
+                self.reconfigure.is_none() && !self.start_after_replace && member.valid(self),
+                "unexpected replacement batch member"
+            );
+        }
+        ensure!(
+            self.reconfigure.is_none() || a == "container.replace",
+            "unexpected container edits"
+        );
+        ensure!(
+            !self.replica_only || a.starts_with("compose.service."),
+            "unexpected replica operation"
+        );
         if matches!(
             a,
-            "image.prune" | "container.prune" | "volume.prune" | "network.prune"
+            "image.prune" | "image.load" | "image.save" | "image.build" | "container.commit"
         ) {
-            ensure!(self.confirm == a, "confirm exact prune action name");
-            return Ok(match a {
-                "image.prune" => vec!["image".into(), "prune".into(), "-f".into()],
-                "container.prune" => vec!["container".into(), "prune".into(), "-f".into()],
-                "volume.prune" => vec!["volume".into(), "prune".into(), "-f".into()],
-                _ => vec!["network".into(), "prune".into(), "-f".into()],
-            });
+            return self.validate_image();
         }
-        if matches!(a, "batch.start" | "batch.stop" | "batch.restart") {
-            ensure!(
-                t == "containers" && self.confirm == a && (1..=100).contains(&self.targets.len()),
-                "invalid batch"
-            );
-            let mut ids = std::collections::HashSet::new();
-            ensure!(
-                self.targets.iter().all(|id| id.len() == 64
-                    && id.bytes().all(|b| b.is_ascii_hexdigit())
-                    && ids.insert(id)),
-                "invalid or duplicate container ID"
-            );
+        if a.ends_with(".prune") {
+            return prune::validate(self);
+        }
+        if a.starts_with("batch.") {
+            self.validate_batch()?;
             return Ok(Vec::new());
         }
         if a == "docker.setup" {
             ensure!(t == "docker" && self.confirm == t, "confirm Docker setup");
+            if !v.is_empty() {
+                daemon::registry_origin(v)?;
+            }
             return Ok(Vec::new());
         }
         if a.starts_with("image.") {
@@ -459,17 +314,22 @@ impl Action {
         } else {
             ensure!(valid_name(t), "invalid Docker name or ID");
         }
-        if a.ends_with(".remove") || a == "compose.down" {
-            ensure!(self.confirm == t, "confirm the exact target before removal");
+        if a.ends_with(".remove") || matches!(a, "compose.down" | "kill") {
+            ensure!(self.confirm == t, "confirm the exact target");
         }
         let fixed: &[&str] = match a {
-            "start" | "stop" | "restart" | "pause" | "unpause" => &["container", a, t],
+            "start" | "stop" | "restart" | "pause" | "unpause" | "kill" => &["container", a, t],
             "container.remove" => &["container", "rm", t],
             "rename" => {
                 ensure!(valid_name(v), "invalid name");
                 &["rename", t, v]
             }
-            "image.pull" => &["pull", t],
+            "image.pull" => {
+                let mut args = vec!["pull".to_owned()];
+                self.append_platform(&mut args)?;
+                args.push(t.to_owned());
+                return Ok(args);
+            }
             "image.push" => {
                 ensure!(
                     self.confirm == t && t.contains('/') && !t.contains('@'),
@@ -478,29 +338,41 @@ impl Action {
                 &["push", t]
             }
             "image.tag" => {
-                ensure!(image(v), "invalid image tag");
-                &["tag", t, v]
+                images::tag_reference(v)?;
+                return Ok(Vec::new());
             }
             "image.remove" => &["image", "rm", t],
-            "volume.create" => &["volume", "create", t],
-            "volume.remove" => &["volume", "rm", t],
+            "volume.backup" | "volume.restore" | "volume.verify" | "volume.discard" => {
+                volume::validate(self)?;
+                return Ok(Vec::new());
+            }
+            "volume.create" => return self.volume_options.create(t),
+            "volume.remove" => {
+                ensure!(
+                    hex_id(&self.revision),
+                    "review volume metadata before deletion"
+                );
+                &["volume", "rm", t]
+            }
             "network.create" => return self.network_options.create(t),
             "network.remove" => {
                 ensure!(!matches!(t, "bridge" | "none" | "host"), "built-in network");
                 &["network", "rm", t]
             }
             "network.connect" | "network.disconnect" => {
-                ensure!(valid_name(v), "invalid container");
-                &[
-                    "network",
-                    if a == "network.connect" {
-                        "connect"
-                    } else {
-                        "disconnect"
-                    },
-                    t,
-                    v,
-                ]
+                ensure!(
+                    valid_name(v) && !matches!(t, "host" | "none"),
+                    "invalid container or network"
+                );
+                let mut args = vec!["network".into()];
+                if a == "network.connect" {
+                    args.push("connect".into());
+                    self.endpoint.append(&mut args, t, false)?;
+                } else {
+                    args.push("disconnect".into());
+                }
+                args.extend([t.to_owned(), v.to_owned()]);
+                return Ok(args);
             }
             "update" => {
                 let mut args = vec!["update".into()];
@@ -509,86 +381,25 @@ impl Action {
                 args.push(t.into());
                 return Ok(args);
             }
-            "container.create" => {
-                ensure!(image(v), "invalid image");
-                let mut args = vec!["run".into(), "-d".into(), "--name".into(), t.into()];
-                self.limits(&mut args)?;
-                if !self.network.is_empty() {
-                    ensure!(
-                        valid_name(&self.network) && self.network != "host",
-                        "invalid network"
-                    );
-                    args.extend(["--network".into(), self.network.clone()]);
-                }
-                ensure!(self.ports.len() <= 64, "too many port mappings");
-                let mut bindings = std::collections::HashSet::new();
-                for port in &self.ports {
-                    ensure!(
-                        port.host != 0
-                            && port.container != 0
-                            && matches!(port.protocol.as_str(), "tcp" | "udp"),
-                        "invalid port or protocol"
-                    );
-                    ensure!(
-                        bindings.insert((port.host, &port.protocol)),
-                        "duplicate host port"
-                    );
-                    let ip = if port.public { "0.0.0.0" } else { "127.0.0.1" };
-                    args.extend([
-                        "--publish".into(),
-                        format!("{ip}:{}:{}/{}", port.host, port.container, port.protocol),
-                    ]);
-                }
-                if !self.environment.is_empty() {
-                    ensure!(
-                        self.environment.len() <= 32 * 1024 && !self.environment.contains('\0'),
-                        "invalid environment"
-                    );
-                    let mut names = std::collections::HashSet::new();
-                    for line in self.environment.lines().filter(|l| !l.is_empty()) {
-                        let (key, _) = line.split_once('=').context("expected KEY=value")?;
-                        ensure!(
-                            !key.is_empty()
-                                && key.bytes().enumerate().all(|(i, c)| c == b'_'
-                                    || c.is_ascii_alphabetic()
-                                    || (i > 0 && c.is_ascii_digit())),
-                            "invalid environment variable name"
-                        );
-                        ensure!(names.insert(key), "duplicate environment variable");
-                    }
-                    // Feed Docker directly, keeping values out of process arguments and disk.
-                    args.extend(["--env-file".into(), "/dev/stdin".into()]);
-                }
-                let mut mounts = self
-                    .mounts
-                    .iter()
-                    .map(|m| (m.volume.as_str(), m.mount.as_str(), m.readonly))
-                    .collect::<Vec<_>>();
-                if !self.volume.is_empty() || !self.mount.is_empty() {
-                    mounts.push((&self.volume, &self.mount, false));
-                }
-                ensure!(mounts.len() <= 64, "too many volume mounts");
-                let mut destinations = std::collections::HashSet::new();
-                for (volume, mount, readonly) in mounts {
-                    ensure!(
-                        valid_name(volume)
-                            && mount.starts_with('/')
-                            && mount.len() > 1
-                            && mount[1..].split('/').all(valid_name)
-                            && destinations.insert(mount),
-                        "invalid volume or duplicate mount destination"
-                    );
-                    let mode = if readonly { ",readonly" } else { "" };
-                    args.extend([
-                        "--mount".into(),
-                        format!("type=volume,src={volume},dst={mount}{mode}"),
-                    ]);
-                }
-                args.push(v.into());
-                return Ok(args);
+            "container.create" => return self.create_container(),
+            "container.replace" | "container.rollback" | "container.finish" | "volume.switch" => {
+                return replacement::validate(self);
             }
-            "compose.save" | "compose.up" | "compose.down" | "compose.stop" | "compose.restart"
-            | "compose.pull" | "compose.remove" => {
+            "compose.save"
+            | "compose.rollout"
+            | "compose.recover"
+            | "compose.dismiss"
+            | "compose.apply"
+            | "compose.start"
+            | "compose.up"
+            | "compose.down"
+            | "compose.stop"
+            | "compose.restart"
+            | "compose.pull"
+            | "compose.remove"
+            | "compose.service.start"
+            | "compose.service.stop"
+            | "compose.service.restart" => {
                 compose::validate(self)?;
                 return Ok(Vec::new());
             }
@@ -597,40 +408,151 @@ impl Action {
         Ok(fixed.iter().map(|s| s.to_string()).collect())
     }
 
-    pub async fn execute(&self, base: &Path, args: &[String]) -> Result<String> {
-        if let Some(op) = self.action.strip_prefix("batch.") {
-            let mut report = String::new();
-            let mut failed = false;
-            for id in &self.targets {
-                match run(&["container", op, id], 90, 4096).await {
-                    Ok(_) => report.push_str(&format!("{} OK\n", &id[..12])),
-                    Err(e) if e.is::<crate::task_recovery::Cancelled>() => return Err(e),
-                    Err(e) => {
-                        failed = true;
-                        report.push_str(&format!("{} {e}\n", &id[..12]));
-                    }
-                }
+    fn append_platform(&self, args: &mut Vec<String>) -> Result<()> {
+        if !self.platform.is_empty() {
+            ensure!(
+                matches!(
+                    self.platform.as_str(),
+                    "linux/amd64"
+                        | "linux/arm64"
+                        | "linux/arm/v7"
+                        | "linux/386"
+                        | "linux/ppc64le"
+                        | "linux/s390x"
+                        | "linux/riscv64"
+                ),
+                "invalid image platform"
+            );
+            args.extend(["--platform".into(), self.platform.clone()]);
+        }
+        Ok(())
+    }
+
+    fn replaces_container(&self) -> bool {
+        matches!(
+            self.action.as_str(),
+            "container.replace" | "container.rollback" | "container.finish" | "volume.switch"
+        )
+    }
+
+    pub(crate) fn progress_kind(&self) -> Option<&'static str> {
+        if self.tracks_image()
+            || self.replaces_container()
+            || matches!(self.action.as_str(), "volume.backup" | "volume.restore")
+        {
+            Some("image_progress")
+        } else if self.is_rollout()
+            || self.action == "compose.apply"
+            || self.action.starts_with("compose.service.")
+        {
+            Some("compose_progress")
+        } else {
+            None
+        }
+    }
+
+    fn tracks_image(&self) -> bool {
+        matches!(
+            self.action.as_str(),
+            "image.pull"
+                | "image.push"
+                | "image.build"
+                | "image.load"
+                | "image.save"
+                | "container.commit"
+        )
+    }
+
+    pub async fn execute(
+        &self,
+        layout: &crate::config::Layout,
+        args: &[String],
+        remote: bool,
+        publish: impl Fn(String) + Sync + Send,
+    ) -> Result<String> {
+        if self.replaces_container() {
+            if self.reconfigure.is_some() {
+                self.check_mount_sources(layout, remote)?;
             }
-            ensure!(!failed, "{report}");
-            return Ok(report);
+            return replacement::execute(layout, self, &publish).await;
+        }
+        match self.action.as_str() {
+            "container.remove" | "start" | "restart" | "stop" | "pause" | "unpause" | "kill"
+            | "rename" | "update" => replacement::guard(layout, &self.target).await?,
+            "image.remove" | "image.pull" => {
+                compose::rollout::protection::image(layout, &self.target).await?
+            }
+            "volume.backup" | "volume.restore" | "volume.verify" | "volume.discard" => {
+                return volume::execute(layout, self, &publish).await;
+            }
+            "volume.remove" => volume::verify_remove(&self.target, &self.revision).await?,
+            "network.connect" | "network.disconnect" => {
+                replacement::guard(layout, &self.value).await?
+            }
+            _ => {}
+        }
+        if self.action == "image.tag" {
+            return images::tag_image(&self.target, &self.value).await;
+        }
+        if self.tracks_image() || self.action == "image.prune" {
+            return self.execute_image(layout, args, remote, &publish).await;
+        }
+        ensure!(
+            !self.action.starts_with("batch."),
+            "batch operations require a local task"
+        );
+        if self.action.ends_with(".prune") && self.action != "builder.prune" {
+            prune::recheck(self, layout).await?;
         }
         if self.action == "docker.setup" {
-            // Run only the built-in installer branch. No downloaded scripts or caller-supplied shell arguments.
+            // A multilingual installer can exceed Linux's per-argument limit.
+            // Feed the embedded source to bash, keeping the action fixed.
             let script = include_str!("../install.sh").replace("\r\n", "\n");
-            return execute_cli(
-                Command::new("bash"),
-                &["-c", &script, "armilore", "--docker-only"],
+            let mut bash = Command::new("bash");
+            bash.env_clear()
+                .env(
+                    "PATH",
+                    "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                )
+                .env("HOME", "/root")
+                .env("LANG", "C.UTF-8")
+                .env("LC_ALL", "C.UTF-8");
+            let installed = cli::execute(
+                bash,
+                &["--noprofile", "--norc", "-s", "--", "--docker-only"],
                 1200,
                 128 * 1024,
-                "",
+                cli::Streams::Script(&script),
+                None,
             )
-            .await;
+            .await?;
+            if !self.value.is_empty() {
+                daemon::configure_registry_mirror(&self.value)
+                    .await
+                    .context(
+                        "Docker is installed, but the registry mirror could not be configured",
+                    )?;
+            }
+            return Ok(installed.out.trim().to_owned());
         }
         if self.action.starts_with("compose.") {
-            return compose::execute(base, self).await;
+            return compose::execute(layout, self, &publish).await;
         }
         let args: Vec<_> = args.iter().map(String::as_str).collect();
+        if self.action == "volume.create" {
+            let names = run(
+                &["volume", "ls", "--format", "{{.Name}}"],
+                20,
+                4 * 1024 * 1024,
+            )
+            .await?;
+            ensure!(
+                !names.lines().any(|s| s == self.target),
+                "a volume with this name already exists"
+            );
+        }
         if self.action == "container.create" {
+            self.check_mount_sources(layout, remote)?;
             run_input(&args, 900, 32 * 1024, &self.environment).await
         } else {
             run(&args, 900, 32 * 1024).await

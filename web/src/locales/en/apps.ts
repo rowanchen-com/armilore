@@ -2,8 +2,169 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
-  'apps.extraPhp': 'Additional extensions (optional)',
-  'apps.addSupport': 'Enable extra features',
+  'apps.runtimeOptions': 'Manage versions',
+  'apps.runtimeChanged': 'Cannot identify a unique installation. Refresh the installed list.',
+  'apps.rebuildScope':
+    'Rebuilding replaces this version and interrupts service. Switching sites keeps this installation.',
+  'apps.chooseRuntime': 'Choose a target version',
+  'apps.noRuntime': 'No other versions available. Sync the app store first.',
+  'apps.switchScope':
+    'Sites using this version: {count}. Choose another version to compare extensions and select sites.',
+  'apps.runtimeStopped': 'The target FPM socket is unavailable. Start this version and refresh.',
+  'apps.moduleReportEmpty': 'No loaded extensions were reported.',
+  'apps.moduleReportFailed': 'Could not verify extensions.',
+  'apps.missingModules': 'Extensions missing on the target: {modules}',
+  'apps.modulesMatch': 'All {count} loaded extensions are present on the target.',
+  'apps.reviewModules':
+    'I checked site requirements and understand that missing extensions can break sites.',
+  'apps.parallelInstall':
+    'Install alongside the current version. Supported build options and extensions are preselected. Configuration files stay separate. Return here to review and switch sites.',
+  'apps.noBoundSites': 'No sites use this version.',
+  'apps.confirmSwitch':
+    'Switch {count} sites from {from} to {to}. Each site is validated and reloaded individually. Both versions remain available so you can switch back.',
+  'apps.templates': 'Templates',
+  'apps.templateScope':
+    'Share these choices across versions of {app} on this host. Applying a template only changes your selection.',
+  'apps.saveChoices': 'Save as a new template',
+  'apps.chooseFirst': 'Select items before saving a template.',
+  'apps.useCurrentChoices': 'Replace contents with the current selection',
+  'apps.templateConflict':
+    'Check the updated list. The template changed, the name is in use or the 64-template limit was reached.',
+  'apps.templateUnavailable': 'Some choices are unavailable in this list.',
+  'apps.applySelection': 'Apply',
+  'apps.deleteTemplateHint': 'Installed applications and modules are unaffected.',
+  'apps.allModules': 'All extensions',
+  'apps.skippedExtensions': 'Kept the current versions of {count} loaded extensions.',
+  'apps.addBuildModules': 'Modules to add: {items}',
+  'apps.removeBuildModules':
+    'Removing {items} from this build may prevent dependent services from starting.',
+  'apps.buildModulesChanged':
+    'Build modules changed. Refresh the instance and review your selection.',
+  'apps.checkExtension': 'Check compatibility with {version} before installing.',
+  'apps.notPreselected': 'Review these extensions manually. They were left unselected: {items}',
+  'apps.installMissing': 'Install missing extensions for {version}',
+  'apps.extensionScope':
+    'Only {version} changes. Extensions are rechecked afterwards. Sites stay on their current version.',
+  'apps.snap.title': 'Config history',
+  'apps.snap.create': 'Snapshot current config',
+  'apps.snap.scope':
+    'Configuration only. Site files and database data are excluded. The latest 20 automatic snapshots before edits or reconfigurations are kept.',
+  'apps.snap.unavailable': '{count} records could not be read or belong to another installation.',
+  'apps.snap.manual': 'Manual',
+  'apps.snap.upgrade': 'Before upgrade',
+  'apps.snap.reconfigure': 'Before reconfiguration',
+  'apps.snap.restore': 'Before restore',
+  'apps.snap.edit': 'Before edit',
+  'apps.snap.compare': 'Compare',
+  'apps.snap.apply': 'Restore config',
+  'apps.snap.confirm':
+    'The current config will be saved first. The selected files will be restored using the application’s usual save rules. Application data stays unchanged.',
+  'apps.snap.useDraft': 'Load as draft',
+  'apps.snap.draftConfirm':
+    'Replace the unsaved draft. Review it and save to rebuild the application.',
+  'apps.snap.draftNote':
+    'Loads saved parameters and Compose YAML. Rebuilding regenerates .env and overrides from the parameters. Manual edits to those files and volume data are not restored.',
+  'apps.snap.list': 'Back to history',
+  'apps.snap.layout': 'File paths or parameters have changed. Comparison only.',
+  'apps.snap.version': 'Version compatibility cannot be verified. Comparison only.',
+  'apps.snap.stale': 'Configuration changed. Reopen the application settings and compare again.',
+  'apps.snap.noRevision': 'Cannot rebuild until the current config can be read.',
+  'apps.snap.delete': 'Delete this configuration snapshot?',
+  'apps.snap.direction': 'Current → snapshot. May contain passwords.',
+  'apps.snap.reveal': 'Show contents',
+  'apps.snap.hide': 'Hide contents',
+  'apps.snap.same': 'The current configuration matches this snapshot.',
+  'apps.storeSettings.uninstallDeleteBackup': 'Preselect config snapshot cleanup at uninstall',
+  'apps.storeSettings.uninstallDeleteBackupDesc':
+    'You can uncheck this at uninstall. Site, database and volume backups are kept.',
+  'apps.snap.purge': 'Delete {count} configuration snapshots ({size})',
+  'apps.snap.purgeHint':
+    'Permanently removes manual and pre-upgrade snapshots too. Other backups are kept.',
+  'apps.snap.keepHint': 'Snapshots remain available under Backups → App configs.',
+  'apps.snap.tab': 'App configs',
+  'apps.snap.filter': 'Search by instance, ID or version',
+  'apps.snap.library':
+    'Includes snapshots kept after uninstall. Compare and restore from the settings of an installed application.',
+  'apps.snap.secrets':
+    'The compressed JSON contains raw settings, which may include passwords and keys. Store it privately.',
+  'apps.initialFields':
+    'These fields apply only at initialization and keep their existing values on rebuild. {fields}',
+  'apps.composeChanged':
+    'The Compose file changed outside the panel. The editor shows the live file. Turning custom editing off restores the installed template.',
+  'apps.beforeUpgrade': 'Backup before upgrade',
+  'apps.skipArchive': 'Skip backup',
+  'apps.backupConfigOnly': 'Settings only',
+  'apps.backupProject': 'Stop and back up app and mounted data',
+  'apps.checkDirectory': 'Checking mounts and free space…',
+  'apps.archiveRunning':
+    'The container will stop for backup and upgrade. If backup fails, the upgrade is cancelled and Armilore tries to restart the original container.',
+  'apps.archiveStopped':
+    'The container is stopped. It stays stopped if backup fails and starts on upgrade.',
+  'apps.stoppingForBackup': 'Stopping the container and waiting for writes to finish',
+  'apps.archivingProject': 'Compressing the project directory and settings',
+  'apps.projectBackupReady': 'Pre-upgrade backup complete',
+  'apps.archiveSpace':
+    'Pause other writes. The space check includes staging files and the final archive.',
+  'apps.archiveScope':
+    'Includes project files, settings and listed mounts. The writable layer is excluded. The original image stays local. Roll back without starting the container, then restore the archive from backup history.',
+  'apps.keepStopped': 'Keep the container stopped after rollback',
+  'apps.stoppedRollbackHint':
+    'Only the image and settings roll back. Restore data from backup history if needed, then start the container manually.',
+  'apps.startRollbackHint':
+    'Service will briefly stop. The previous image will start with the current data. Check compatibility first, as data will not roll back.',
+  'apps.upgradeBackupHint':
+    'Save the current configuration for comparison after the upgrade. Back up databases and site files separately.',
+  'apps.storeSettings.upgradeBackupDesc':
+    'Save a configuration snapshot before upgrading. Compare versions in app settings and restore compatible configurations.',
+  'apps.snap.files': 'Files · {count}',
+  'apps.snap.onlySaved': 'In the snapshot only. May contain passwords.',
+  'apps.snap.onlyLive': 'In the current config only. May contain passwords.',
+  'apps.storeSettings.upgradeDeleteImageDesc':
+    'Remove the old tag only if the registry digest was recorded. Rollback may require a download.',
+  'apps.recoveryInProgress': 'Restoring the previous deployment. Wait for recovery to finish.',
+  'apps.recoveryStopped':
+    'The original image and settings are back. The container is stopped because the upgrade may have changed data. Check the linked backup, restore if needed, then start manually.',
+  'apps.recoveryRestored': 'The change was not applied. The previous deployment was restored.',
+  'apps.recoveryUnconfirmed':
+    'Recovery could not be confirmed. Check the service, configuration and data before retrying.',
+  'apps.rollbackAction': 'Previous deployment',
+  'apps.rollbackTarget': 'Container {name} · Template {version} · Image {tag} ({image})',
+  'apps.rollbackNone': 'No verified previous deployment is available.',
+  'apps.rollbackLocal': 'Original image found locally.',
+  'apps.rollbackPull': 'The original image will be pulled by digest and its ID checked.',
+  'apps.rollbackMissing': 'The original image is missing and no registry digest is available.',
+  'apps.rollbackScope':
+    'The container will be recreated with the previous image and configuration, briefly interrupting service. Back up mounted data and databases first. They will not be rolled back.',
+  'apps.managedImage': 'Current image version is {tag}. Use Upgrade to change it.',
+  'apps.rollbackMigration':
+    'The previous version is outside the supported range. Migrate or restore the data before changing versions.',
+  'apps.rebuildImage': 'Image tag',
+  'apps.rebuildExternal':
+    'Compose was edited outside the panel. Review and save it in Settings first.',
+  'apps.rebuildUnavailable':
+    'Cannot rebuild while the container is {state}. Refresh when it is ready.',
+  'apps.rebuildMissing':
+    'The container is missing. Recreate and start it from the saved Compose files. Deleted data cannot be recovered this way.',
+  'apps.rebuildStopped':
+    'The stopped container will start after rebuilding. Mounted directories are kept. Changes outside them will be lost.',
+  'apps.rebuildRunning':
+    'Service will be interrupted briefly. Mounted directories are kept. Changes outside them will be lost.',
+  'apps.rebuildPinned':
+    'The local image pinned during rollback will be reused. Use Upgrade to change it.',
+  'apps.rebuildPull':
+    'Pull the same tag from the registry. Its contents may have changed. Back up application data first.',
+  'apps.rebuildLocalTag':
+    'Use the image currently tagged on this host. Enable pulling if it is missing.',
+  'apps.rebuildLocal': 'Reuse the current image by ID without downloading.',
+  'apps.selectionCount': '{count} selected',
+  'apps.clearSelection': 'Clear',
+  'apps.editPackages': 'Edit packages and versions',
+  'apps.packageHelp': 'Separate package names with commas.',
+  'apps.fixedModules':
+    'Quick install uses the standard modules. Choose a source build to customize them.',
+  'apps.recommended': 'Recommended',
+  'apps.versionInUse':
+    'This version is installed. Pick another version or rebuild it from Installed.',
   'apps.trySource': 'Compile from source if no package is available',
   'apps.quickHelp': 'Download a matching package for this system and version.',
   'apps.compileHelp': 'Build on this server. Takes longer.',
@@ -36,13 +197,11 @@ export default {
   'apps.stop': 'Stop',
   'apps.restart': 'Restart',
   'apps.reload': 'Reload',
-  'apps.logs': 'Logs',
   'apps.refresh': 'Refresh',
   'apps.syncStore': 'Sync Store',
   'apps.syncLocal': 'Rescan Local',
   'apps.syncTaskTitle': 'Sync App Store',
   'apps.searchPlaceholder': 'Search applications...',
-  'apps.actionParams': 'Action Parameters',
   'apps.actionRun': 'Run',
   'apps.actionRunning': 'Running...',
   'apps.actionQueued': 'Task queued in background',
@@ -52,8 +211,6 @@ export default {
   'apps.requiredFields': 'Please fill in the required parameters: {fields}',
   'apps.confirmTitle': '{action} {app}?',
   'apps.confirmDestructive': 'This action may disrupt running services.',
-  'apps.installTitle': 'Install {app}?',
-  'apps.installDesc': '{app} v{version} will be installed in the background.',
   'apps.group.cert': 'Certificates',
   'apps.group.container': 'Containers',
   'apps.group.database': 'Databases',
@@ -61,7 +218,6 @@ export default {
   'apps.group.system': 'System',
   'apps.group.web': 'Web',
   'apps.installModalTitle': 'Install · {app}',
-  'apps.manageModalTitle': 'Manage · {app}',
   'apps.paramsModalTitle': 'Parameters · {app}',
   'apps.detailModalTitle': 'Details · {app}',
   'apps.upgradeModalTitle': 'Upgrade · {app}',
@@ -69,13 +225,12 @@ export default {
   'apps.startInstall': 'Confirm Install',
   'apps.installing': 'Installing...',
   'apps.deploy.standalone': 'Native',
-  'apps.deploy.system': 'System Managed',
   'apps.deploy.container': 'Container',
   'apps.instanceName': 'Name',
   'apps.instanceNamePlaceholder': 'Instance identifier (letters, digits, hyphens)',
+  'apps.multipleVersions': 'Multiple versions',
   'apps.unknownVersion': 'Unknown version',
   'apps.version': 'Version',
-  'apps.systemDefaultVersion': 'Distribution Default',
   'apps.generatePassword': 'Generate',
   'apps.mounts': 'Data & Config Paths',
   'apps.requires': 'Requires: {items}',
@@ -86,7 +241,6 @@ export default {
     'Native {items} is already installed and shares host paths/ports. Uninstall it or deploy via Docker container on a separate port to run both side-by-side.',
   'apps.switchToContainer': 'Use Docker Container',
   'apps.serviceControl': 'Service Control',
-  'apps.maintenance': 'Operations & Tools',
   'apps.output': 'Task Log',
   'apps.back': 'Back',
   'apps.advanced': 'Advanced Settings',
@@ -114,11 +268,32 @@ export default {
   'apps.resetCompose': 'Reset Template',
   'apps.showDiff': 'View Diff',
   'apps.composeDiffTitle': 'Docker Compose Diff',
-  'apps.composeNoDiff': 'No differences compared to the catalog template.',
+  'apps.catalogBusy': 'The app store is busy. Try again shortly.',
+  'apps.releaseUnavailable': 'This app or version is no longer available. Refresh the app list.',
+  'apps.updates': 'App updates',
+  'apps.updateChanged': 'The instance or release has changed. Refresh and select it again.',
+  'apps.submitUpdates': 'Upgrade selected ({count})',
+  'apps.skipBackup': 'No configuration snapshot will be saved.',
+  'apps.updateAvailable': 'Available updates ({count})',
+  'apps.selectUpdates': 'Select eligible instances',
+  'apps.oneUpdatePerPackage': 'Only one instance of each app can be upgraded at a time.',
+  'apps.ignoredUpdate': 'Ignored',
+  'apps.showUpdate': 'Restore alert',
+  'apps.ignoreUpdate': 'Ignore this version',
+  'apps.manualUpdate': 'Upgrade separately',
+  'apps.updateOptions': 'Upgrade options',
+  'apps.updateSubmitted': 'Tasks submitted ({count})',
+  'apps.batchUpdateHint':
+    'Build options are preserved. Containers pull the new image and keep the old one. Configuration snapshots exclude application data. Upgrade separately for an offline backup.',
+  'apps.templateChanged':
+    'The Compose template changed. Compare the changes, then keep your draft or reset to the latest template.',
+  'apps.keepComposeDraft': 'Keep draft',
+  'apps.updateHistoryGone': 'Task record unavailable',
+  'apps.composeUnavailable':
+    'The Compose template for this version has changed or is unavailable. Refresh and try again.',
   'apps.composeEmpty': 'docker-compose.yml cannot be empty',
   'apps.status.running': 'Running',
   'apps.status.stopped': 'Stopped',
-  'apps.status.installing': 'Installing',
   'apps.status.error': 'Error',
   'apps.openFolder': 'Open Directory',
   'apps.openLogs': 'View Logs',
@@ -127,14 +302,19 @@ export default {
   'apps.webUI': 'Web UI URL',
   'apps.webUICustom': 'Customize',
   'apps.webUIPlaceholder': 'e.g. example.com:4224 or 192.168.1.10:4224',
-  'apps.webUINotSet': 'Not configured',
   'apps.editParams': 'Edit',
-  'apps.viewParams': 'View',
   'apps.saveAndRebuild': 'Save & Rebuild',
+  'apps.resetComposeWarn':
+    'Saving will replace your custom Compose file with the default template for the installed version and recreate the container.',
   'apps.reconfigureWarn': 'Saving parameter changes will rebuild and restart the application.',
+  'apps.portRange': 'Enter a port from 1 to 65535.',
+  'apps.portConflict': 'Choose a different host port for each service.',
   'apps.port': 'Port',
   'apps.installedAt': 'Installed',
   'apps.homepage': 'Homepage',
+  'apps.requirements': 'Requirements',
+  'apps.panelMismatch': 'This release requires a different panel version.',
+  'apps.platformMismatch': 'This app has no package for your OS version and architecture.',
   'apps.architectures': 'Architectures',
   'apps.readme': 'Documentation',
   'apps.noReadme': 'No documentation provided.',
@@ -142,6 +322,34 @@ export default {
   'apps.tab.tune': 'Tuning',
   'apps.tab.config': 'Config File',
   'apps.tab.extensions': 'Extensions',
+  'apps.recipe': 'Management scripts',
+  'apps.recipeCheck': 'Check local store',
+  'apps.recipeOriginal': 'Restore original scripts',
+  'apps.recipeUpdate': 'Update scripts',
+  'apps.recipeHint':
+    'Future actions may run scripts from the local store with administrator privileges. Check that you trust this source. Switching scripts leaves the software version and running services unchanged.',
+  'apps.recipeRevertHint':
+    'Future actions will use the scripts saved at installation or the last upgrade. Software and data stay unchanged.',
+  'apps.recipeSaved': 'Management scripts switched',
+  'apps.recipeUnavailable': 'No compatible recipe for this version in the store',
+  'apps.recipeCurrent': 'Matches local store',
+  'apps.recipeAvailable': 'Compatible update available',
+  'apps.recipeStoreOriginal': 'The local store matches the original scripts',
+  'apps.recipeMissing': 'This package is missing from the local store',
+  'apps.recipeUnreadable': 'Could not read the local recipe. Sync the store and check again.',
+  'apps.recipeDamaged':
+    'The active scripts failed verification. File comparison is unavailable. The original scripts have been verified and can be restored.',
+  'apps.recipeLost':
+    'Original recipe unavailable. Restore a backup matching the installation record.',
+  'apps.recipeRepairable': 'Original recipe missing. An identical local copy is available.',
+  'apps.recipeRepair': 'Recover original recipe',
+  'apps.recipeRepairHint':
+    'Only the missing copy will be restored. Its SHA-256 must match the installation record. The selected scripts and running service will stay unchanged.',
+  'apps.recipeRepaired': 'Original recipe recovered',
+  'apps.recipeFiles': 'File changes',
+  'apps.recipeAdded': 'Added',
+  'apps.recipeModified': 'Modified',
+  'apps.recipeRemoved': 'Removed',
   'apps.tab.tools': 'Operations',
   'apps.tab.logs': 'Logs',
   'apps.tab.readme': 'Docs',
@@ -149,42 +357,50 @@ export default {
   'apps.clearLogs': 'Clear Log',
   'apps.upgradeTarget': 'Target Version',
   'apps.upgradeBackup': 'Backup config before upgrade',
-  'apps.upgradeBackupHint': 'Keep a snapshot of previous settings for safe rollback.',
   'apps.upgradeWarn': 'The service will restart briefly during upgrade.',
   'apps.confirmUpgrade': 'Confirm Upgrade',
-  'apps.rollbackAction': 'Rollback to Previous Version',
   'apps.uninstallForce': 'Force Uninstall',
   'apps.uninstallForceHint': 'Ignore container stop/cleanup errors and force remove.',
   'apps.uninstallDeleteImage': 'Remove Docker Image',
   'apps.uninstallDeleteImageHint': 'Also remove the local container image.',
   'apps.uninstallDeleteData': 'Delete Persistent Data Directory',
   'apps.uninstallDeleteDataHint': 'Off by default to protect data. Permanently deletes {dir}!',
-  'apps.uninstallRefsWarn': 'Referenced by active resources: {items}. Uninstalling may break them.',
+  'apps.uninstallRefsWarn':
+    'Remove these dependencies or pause the listed backups before uninstalling.',
+  'apps.pauseBackupHint':
+    'Automatic backups will stop. The schedule stays paused even if you cancel the uninstall. Resume it in Scheduled tasks.',
+  'apps.backupPaused': 'Paused the backup schedule “{name}”',
   'apps.uninstallConfirmLabel': 'Type "{name}" to confirm uninstallation',
   'apps.autoFill': 'Auto Fill',
   'apps.confirmUninstall': 'Confirm Uninstall',
   'apps.taskLogTitle': 'Task Execution Log',
   'apps.runInBackground': 'Run in Background',
   'apps.taskRunning': 'Running task...',
-  'apps.taskSuccess': 'Task completed',
-  'apps.taskFailed': 'Task failed',
   'apps.emptyInstalled': 'No applications installed yet. Browse Native & Runtimes or Docker Apps.',
-  'apps.native.loadStatus': 'Host totals for matching service processes',
   'apps.native.processCount': 'Processes',
   'apps.native.readOnlyConfig':
     'Read only. Check that the instance and its configuration files exist on a production Linux host.',
   'apps.native.configWarning':
     'Editing the primary configuration file. Verify syntax before saving and reload or restart the service as needed.',
-  'apps.native.configWarningNginx':
-    'Editing nginx.conf. Saving automatically validates syntax with nginx -t and rolls back on error.',
+  'apps.native.configChecked':
+    'Saving checks the configuration and restores the original files if the check fails.',
   'apps.native.reloadConfig': 'Reload',
+  'apps.native.saveBoth': 'Save both files',
+  'apps.native.savedStopped':
+    'Configuration checked and saved. The service is stopped. Changes take effect on the next start.',
+  'apps.native.settingSource': 'Saved in',
+  'apps.native.recipeChanged':
+    'The management recipe changed while you were editing. Load the latest configuration and review the settings again.',
+  'apps.native.overrides': 'These files override some settings. Edit those settings in Tuning.',
+  'apps.native.sourceChanged':
+    'A setting now comes from another file. Load the latest configuration and edit it again.',
   'apps.native.saveConfig': 'Save Config',
   'apps.native.saveTune': 'Save Tuning',
   'apps.native.generatePreset': 'Generate Recommended Preset',
   'apps.native.presetApplied':
     'Recommended preset generated for {cpu} cores / {mem} MB RAM. Review and save.',
   'apps.native.scenario': 'Workload Profile',
-  'apps.native.extSearch': 'Search PHP extensions...',
+  'apps.native.extSearch': 'Search extensions by name or description…',
   'apps.native.extCore': 'Built-in Core',
   'apps.native.extInstalled': 'Installed',
   'apps.native.extNotInstalled': 'Available',
@@ -194,8 +410,6 @@ export default {
   'apps.composeNameHint':
     'Start with a lowercase letter or digit. Use lowercase letters, digits, hyphens and underscores.',
   'apps.native.runtimeLog': 'Runtime Log',
-  'apps.native.phpIni': 'Main Config (php.ini)',
-  'apps.native.phpFpm': 'FPM Config (www.conf)',
   'apps.storeSettings.title': 'App Store Settings',
   'apps.storeSettings.desc':
     'Configure the GitHub/Git catalog sync repository and default switches for install, upgrade, and uninstall flows.',
@@ -217,8 +431,10 @@ export default {
   'apps.storeSettings.autoSyncHoursRecommended': 'Every {hours} hours (Recommended)',
   'apps.storeSettings.autoSyncHint':
     'Background auto-sync refreshes the in-memory index only when remote commits change. If unreachable, it backs off exponentially and quietly pauses after 3 failures while keeping the local catalog usable; manual sync resets immediately.',
+  'apps.storeSettings.saved': 'Store settings saved.',
   'apps.storeSettings.statusIdle': 'Ready',
   'apps.storeSettings.statusSyncing': 'Syncing',
+  'apps.storeSettings.statusLocal': 'Local catalog refreshed',
   'apps.storeSettings.statusSuccess': 'Synced',
   'apps.storeSettings.statusDegraded': 'Backoff Active',
   'apps.storeSettings.statusPaused': 'Auto-Sync Paused',
@@ -239,12 +455,7 @@ export default {
   'apps.storeSettings.installAllowPortDesc':
     'Keep off to bind 127.0.0.1 only behind Nginx reverse proxy.',
   'apps.storeSettings.upgradeBackup': 'Backup configuration before upgrades',
-  'apps.storeSettings.upgradeBackupDesc': 'Keep a config snapshot for safe rollback.',
   'apps.storeSettings.upgradeDeleteImage': 'Remove old Docker image after upgrades',
-  'apps.storeSettings.upgradeDeleteImageDesc': 'Free disk space automatically after upgrading.',
-  'apps.storeSettings.uninstallDeleteBackup': 'Delete backups during uninstall by default',
-  'apps.storeSettings.uninstallDeleteBackupDesc':
-    'Recommended off to prevent accidental data loss.',
   'apps.storeSettings.uninstallDeleteImage': 'Delete Docker image during uninstall by default',
   'apps.storeSettings.uninstallDeleteImageDesc':
     'Clean up unused container images when uninstalling.',

@@ -7,9 +7,43 @@ use crate::state::AppState;
 use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
-use rusqlite::params;
-use serde::{Deserialize, Serialize};
+pub(crate) mod alerts;
+pub(crate) mod evidence;
+pub(crate) mod retention;
+pub(crate) mod silence;
+use serde::Deserialize;
 use serde_json::json;
+
+pub(super) fn routes() -> axum::Router<crate::state::AppState> {
+    use axum::routing::{delete, get, post, put};
+
+    axum::Router::new()
+        .route("/overview", get(overview))
+        .route("/monitor/targets", get(alerts::targets))
+        .route(
+            "/monitor/thresholds",
+            get(alerts::thresholds)
+                .post(alerts::create)
+                .put(alerts::update),
+        )
+        .route("/monitor/thresholds/{id}", delete(alerts::remove))
+        .route("/monitor/thresholds/{id}/silence", post(silence::set))
+        .route("/monitor/alerts", get(alerts::events))
+        .route(
+            "/monitor/alerts/history",
+            get(retention::preview).put(retention::configure),
+        )
+        .route("/monitor/alerts/history/clear", post(retention::clear))
+        .route("/monitor/alerts/{id}/close", post(alerts::close_missing))
+        .route("/monitor/alerts/{id}/evidence", get(evidence::read))
+        .route("/monitor/alerts/{id}/ack", post(alerts::acknowledge))
+        .route("/monitor/alerts/{id}/deliveries", get(alerts::deliveries))
+        .route("/monitor/history", get(metric_history))
+        .route("/dashboard/memo", put(save_memo))
+        .route("/dashboard/quick-apps", put(save_quick_apps))
+        .route("/system/info", get(system_info))
+        .route("/system/processes/kill", post(kill_process))
+}
 
 #[derive(Deserialize)]
 pub struct RangeQuery {
@@ -17,6 +51,7 @@ pub struct RangeQuery {
     range: String,
     #[serde(default)]
     metrics_only: bool,
+    since: Option<i64>,
 }
 
 fn default_range() -> String {
@@ -26,68 +61,56 @@ fn default_range() -> String {
 pub async fn overview(
     State(state): State<AppState>,
     Query(q): Query<RangeQuery>,
-    _: AuthUser,
+    AuthUser(user): AuthUser,
 ) -> ApiResult {
-    let snap = state.telemetry.snapshot();
-    let telemetry = state.telemetry.clone();
-    let range = q.range.clone();
-    let history = tokio::task::spawn_blocking(move || telemetry.samples_for_range(&range))
-        .await
-        .map_err(|e| ApiError::internal(e.to_string()))?;
+    if !matches!(q.range.as_str(), "15m" | "1h" | "6h" | "24h" | "7d" | "30d") {
+        return Err(ApiError::bad_request("invalid metric range"));
+    }
+    let delta = q
+        .since
+        .filter(|_| q.metrics_only)
+        .and_then(|since| state.telemetry.samples_after(since));
+    let incremental = delta.is_some();
+    let (snap, history) = if let Some(samples) = delta {
+        samples
+    } else {
+        let range = q.range.clone();
+        let telemetry = state.telemetry.clone();
+        tokio::task::spawn_blocking(move || telemetry.samples_for_range(&range))
+            .await
+            .map_err(|e| ApiError::internal(e.to_string()))?
+    };
+    let open_alerts = state.db.with_conn(|c| {
+        Ok(c.query_row(
+            "SELECT count(*) FROM alert_events WHERE resolved_at IS NULL",
+            [],
+            |r| r.get::<_, i64>(0),
+        )?)
+    })?;
+    let is_admin = user.is_admin();
+    // Keep the catalog indicator cheap and non-sensitive. The repository URL
+    // and local catalog path remain confined to the app-store settings page.
+    let catalog_sync = is_admin
+        .then(|| state.catalog.dashboard_sync_status().ok())
+        .flatten();
     if q.metrics_only {
-        return ok_value(json!({"snapshot":snap,"history":history,"range":q.range}));
+        return ok_value(
+            json!({"open_alerts":open_alerts,"snapshot":snap.as_ref(),"history":history,"range":q.range,"incremental":incremental,"catalog_sync":catalog_sync}),
+        );
     }
     let catalog = state.catalog.clone();
-    let (catalog_count, installed_instances) = tokio::task::spawn_blocking(move || {
-        (
-            catalog.package_count().unwrap_or_default(),
-            catalog.list_installed_instances().unwrap_or_default(),
-        )
-    })
-    .await
-    .map_err(|e| ApiError::internal(e.to_string()))?;
-
-    // Quick apps follow the user-curated Dashboard order (`dashboard_quick_apps`) when set,
-    // falling back to instances marked `home = true` in their installed order.
-    let ordered_quick: Vec<_> = state
-        .catalog
-        .load_dashboard_quick_app_ids()?
-        .into_iter()
-        .filter_map(|id| {
-            installed_instances
-                .iter()
-                .find(|inst| inst.install_id == id)
-        })
-        .collect();
-    let quick_apps: Vec<serde_json::Value> = ordered_quick
-        .into_iter()
-        .map(|inst| {
-            json!({
-                "install_id": inst.install_id,
-                "id": inst.package,
-                "name": inst.app_name,
-                "instance_name": inst.name,
-                "version": inst.version,
-                "has_logo": inst.has_logo,
-                "service_status": inst.service_status,
-                "deployment": inst.deployment,
-                "web_ui": inst.web_ui,
-                "port": inst.port
-            })
-        })
-        .collect();
+    let apps =
+        super::apps::read_catalog(move || catalog.dashboard_apps().map_err(ApiError::from)).await?;
 
     let (website_count, schedule_count, recent_tasks, db_profile_count) =
         state.db.with_conn(|c| {
-            let sites: i64 = c
-                .query_row("SELECT COUNT(*) FROM websites", [], |r| r.get(0))
-                .unwrap_or(0);
-            let scheds: i64 = c
-                .query_row("SELECT COUNT(*) FROM schedules", [], |r| r.get(0))
-                .unwrap_or(0);
-            let dbs: i64 = c
-                .query_row("SELECT COUNT(*) FROM database_profiles", [], |r| r.get(0))
-                .unwrap_or(0);
+            let sites: i64 = c.query_row("SELECT COUNT(*) FROM websites", [], |r| r.get(0))?;
+            if !is_admin {
+                return Ok((sites, None, Vec::new(), None));
+            }
+            let scheds: i64 = c.query_row("SELECT COUNT(*) FROM schedules", [], |r| r.get(0))?;
+            let dbs: i64 =
+                c.query_row("SELECT COUNT(*) FROM database_profiles", [], |r| r.get(0))?;
             let mut stmt = c.prepare(
                 "SELECT id, package, action, target, status, created_at, finished_at
              FROM tasks ORDER BY id DESC LIMIT 6",
@@ -104,110 +127,45 @@ pub async fn overview(
                         "finished_at": r.get::<_, Option<i64>>(6)?
                     }))
                 })?
-                .flatten()
-                .collect();
-            Ok((sites, scheds, tasks, dbs))
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok((sites, Some(scheds), tasks, Some(dbs)))
         })?;
 
     let memo = state.db.get_setting("dashboard_memo")?.unwrap_or_default();
 
     ok_value(json!({
-        "snapshot": snap,
+        "snapshot": snap.as_ref(),
+        "open_alerts":open_alerts,
         "history": history,
         "range": q.range,
         "summary": {
-            "installed_apps": installed_instances.len(),
-            "catalog_apps": catalog_count,
+            "installed_apps": apps.installed_count,
+            "catalog_apps": apps.catalog_count,
             "websites": website_count,
             "databases": db_profile_count,
-            "containers": state.telemetry.container_count(),
+            "containers": is_admin.then(|| state.telemetry.container_count()).flatten(),
             "schedules": schedule_count
         },
-        "quick_apps": quick_apps,
+        "quick_apps": apps.quick_apps,
         "recent_tasks": recent_tasks,
-        "memo": memo
+        "memo": memo,
+        "catalog_sync": catalog_sync
     }))
 }
 
-#[derive(Serialize, Deserialize)]
-pub struct AlertRule {
-    metric: String,
-    threshold: f64,
-    enabled: bool,
-}
-
-pub async fn get_thresholds(State(state): State<AppState>, _: AuthUser) -> ApiResult {
-    let rules = state.db.with_conn(|c| {
-        let mut stmt =
-            c.prepare("SELECT metric, threshold, enabled FROM alert_rules ORDER BY metric")?;
-        let rows = stmt.query_map([], |r| {
-            Ok(AlertRule {
-                metric: r.get(0)?,
-                threshold: r.get(1)?,
-                enabled: r.get::<_, i64>(2)? != 0,
-            })
-        })?;
-        Ok(rows.flatten().collect::<Vec<_>>())
-    })?;
-    ok_json(rules)
-}
-
-#[derive(Deserialize)]
-pub struct UpdateThresholdsRequest {
-    rules: Vec<AlertRule>,
-}
-
-/// Unknown metrics are skipped; thresholds are clamped to 10–99 %.
-pub async fn update_thresholds(
+pub async fn metric_history(
     State(state): State<AppState>,
-    AdminUser(user): AdminUser,
-    headers: HeaderMap,
-    Json(req): Json<UpdateThresholdsRequest>,
+    Query(q): Query<crate::telemetry::HistoryQuery>,
+    _: AuthUser,
 ) -> ApiResult {
-    state.db.with_conn(|c| {
-        for r in &req.rules {
-            if !matches!(r.metric.as_str(), "cpu" | "memory" | "disk") {
-                continue;
-            }
-            let threshold = r.threshold.clamp(10.0, 99.0);
-            c.execute(
-                "INSERT INTO alert_rules (metric, threshold, enabled) VALUES (?1, ?2, ?3)
-                 ON CONFLICT(metric) DO UPDATE SET threshold = excluded.threshold, enabled = excluded.enabled",
-                params![r.metric, threshold, if r.enabled { 1i64 } else { 0i64 }],
-            )?;
-        }
-        Ok(())
-    })?;
-    state.db.log_operation(
-        "monitor",
-        "thresholds",
-        "alert_rules",
-        &user.username,
-        &client_ip(&headers),
-        "success",
-    );
-    ok_value(json!({ "saved": true }))
-}
-
-pub async fn list_alerts(State(state): State<AppState>, _: AuthUser) -> ApiResult {
-    let events = state.db.with_conn(|c| {
-        let mut stmt = c.prepare(
-            "SELECT id, metric, value, threshold, raised_at, resolved_at
-             FROM alert_events ORDER BY id DESC LIMIT 50",
-        )?;
-        let rows = stmt.query_map([], |r| {
-            Ok(json!({
-                "id": r.get::<_, i64>(0)?,
-                "metric": r.get::<_, String>(1)?,
-                "value": r.get::<_, f64>(2)?,
-                "threshold": r.get::<_, f64>(3)?,
-                "raised_at": r.get::<_, i64>(4)?,
-                "resolved_at": r.get::<_, Option<i64>>(5)?
-            }))
-        })?;
-        Ok(rows.flatten().collect::<Vec<_>>())
-    })?;
-    ok_json(events)
+    let window = q
+        .window()
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let report =
+        tokio::task::spawn_blocking(move || state.db.with_conn(|conn| window.archive(conn)))
+            .await
+            .map_err(|e| ApiError::internal(e.to_string()))??;
+    ok_value(report)
 }
 
 #[derive(Deserialize)]
@@ -258,7 +216,7 @@ pub async fn save_quick_apps(
 
 pub async fn system_info(State(state): State<AppState>, _: AuthUser) -> ApiResult {
     let snap = state.telemetry.snapshot();
-    ok_json(snap)
+    ok_json(snap.as_ref())
 }
 
 #[derive(Deserialize)]
@@ -273,7 +231,7 @@ pub async fn kill_process(
     headers: HeaderMap,
     Json(req): Json<KillProcessRequest>,
 ) -> ApiResult {
-    if !state.full_host_access || req.pid == std::process::id() || req.pid <= 1 {
+    if req.pid == std::process::id() || req.pid <= 1 {
         return Err(ApiError::bad_request(
             "refusing to terminate system process",
         ));

@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ArrowsClockwise, MagnifyingGlass } from '@phosphor-icons/react';
-import { toast } from 'sonner';
 
-import { TaskActions, type TaskSummary } from '@/components/task-actions';
-import { CopyButton } from '@/components/copy-button';
-import { StatusBadge } from '@/components/status-badge';
+import { TaskActions, type TaskSummary } from '@/components/tasks/task-actions';
+import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
+import { formatDuration } from '@/components/logs/log-utils';
+import { usePolling, type PollFetcher } from '@/hooks/use-polling';
+import { StatusBadge } from '@/components/common/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import {
   Table,
@@ -19,110 +20,118 @@ import {
 } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useI18n } from '@/hooks/use-i18n';
-import { api, errorMessage } from '@/lib/api';
+import {
+  matchingTaskActions,
+  taskAction,
+  taskTarget,
+  taskStatusLabels as statusLabels,
+} from '@/lib/tasks/actions';
 import { formatTimestamp } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
-interface TaskRow extends TaskSummary {
-  output: string;
+type StatusFilter = keyof typeof statusLabels;
+interface Page {
+  path: string;
+  items: TaskSummary[];
+  next?: string;
 }
-
-type StatusFilter = 'all' | 'running' | 'success' | 'failed' | 'interrupted' | 'cancelled';
-
-function formatDuration(start: number, end?: number | null): string {
-  if (!end || end < start) return '—';
-  const secs = end - start;
-  if (secs < 60) return `${secs}s`;
-  const mins = Math.floor(secs / 60);
-  const rem = secs % 60;
-  return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
-}
+const statuses = Object.keys(statusLabels) as StatusFilter[];
 
 export function TasksPage() {
   const { t } = useI18n();
-  const [tasks, setTasks] = useState<TaskRow[]>([]);
-  const [detail, setDetail] = useState<TaskRow | null>(null);
+  const [page, setPage] = useState<Page>();
+  const [cursors, setCursors] = useState<string[]>([]);
+  const [detail, setDetail] = useState<TaskSummary | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [query, setQuery] = useState('');
-  const [refreshing, setRefreshing] = useState(false);
-
+  const cursor = cursors.at(-1) ?? '';
+  const term = query.trim().toLowerCase();
+  const path =
+    '/tasks?view=history' +
+    (statusFilter === 'all' ? '' : '&status=' + statusFilter) +
+    cursor +
+    (term ? '&search=' + encodeURIComponent(term) : '');
   const fetchTasks = useCallback(
-    (quiet = true) =>
-      api
-        .get<TaskRow[]>('/tasks', quiet)
-        .then((r) => {
-          const list = r || [];
-          setTasks(list);
-          setDetail((current) =>
-            current ? list.find((row) => row.id === current.id) || current : null,
-          );
-        })
-        .catch((e: unknown) => {
-          toast.error(errorMessage(e));
-        }),
-    [],
+    async (read: PollFetcher) => {
+      // Match the translated action before the database applies its history limit.
+      let url = path;
+      if (term) {
+        const names = await read<string[]>('/tasks?view=actions');
+        const matching = matchingTaskActions(term, t, names);
+        if (matching.length) url += '&actions=' + encodeURIComponent(JSON.stringify(matching));
+      }
+      const items = await read<TaskSummary[]>(url);
+      const finished = items.filter((item) => item.status !== 'running');
+      const last = finished[99];
+      const next =
+        finished.length > 100 && last
+          ? '&before_id=' + last.id + '&before_time=' + (last.finished_at ?? 0)
+          : undefined;
+      setPage({ path, items: next ? items.slice(0, -1) : items, next });
+    },
+    [path, term, t],
   );
-
-  useEffect(() => {
-    void fetchTasks(true);
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void fetchTasks(true);
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [fetchTasks]);
-
-  async function handleRefresh() {
-    if (refreshing) return;
-    setRefreshing(true);
-    try {
-      await fetchTasks(false);
-    } finally {
-      setRefreshing(false);
-    }
+  const {
+    loading: refreshing,
+    refresh,
+    loadError,
+  } = usePolling(fetchTasks, { pollMs: cursor || term ? 0 : 5000, delayMs: term ? 250 : 0 });
+  const current = page?.path === path ? page : undefined;
+  function filterStatus(value: StatusFilter) {
+    setStatusFilter(value);
+    setCursors([]);
   }
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return tasks.filter((tk) => {
-      if (statusFilter !== 'all' && tk.status !== statusFilter) return false;
-      if (!q) return true;
-      return `${tk.id} ${tk.package} ${tk.target} ${tk.action}`.toLowerCase().includes(q);
-    });
-  }, [tasks, statusFilter, query]);
+  const filtered = current?.items ?? [];
 
   return (
     <>
-      <Card>
+      <Card className="@container min-w-0">
         <CardHeader className="flex-wrap gap-3">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
             <CardTitle>{t('nav.tasks')}</CardTitle>
-            <Tabs value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
-              <TabsList>
-                <TabsTrigger value="all">{t('tasks.all')}</TabsTrigger>
-                <TabsTrigger value="running">{t('tasks.running')}</TabsTrigger>
-                <TabsTrigger value="success">{t('tasks.success')}</TabsTrigger>
-                <TabsTrigger value="failed">{t('tasks.failed')}</TabsTrigger>
-                <TabsTrigger value="interrupted">{t('tasks.interrupted')}</TabsTrigger>
-                <TabsTrigger value="cancelled">{t('status.cancelled')}</TabsTrigger>
+            <NativeSelect
+              wrapperClassName="w-fit max-w-full @min-[62rem]:hidden"
+              aria-label={t('common.status')}
+              value={statusFilter}
+              onChange={(event) => filterStatus(event.target.value as StatusFilter)}
+            >
+              {statuses.map((status) => (
+                <option key={status} value={status}>
+                  {t(statusLabels[status])}
+                </option>
+              ))}
+            </NativeSelect>
+            <Tabs
+              className="hidden min-w-0 max-w-full overflow-x-auto @min-[62rem]:flex"
+              value={statusFilter}
+              onValueChange={(value) => filterStatus(value as StatusFilter)}
+            >
+              <TabsList aria-label={t('common.status')}>
+                {statuses.map((status) => (
+                  <TabsTrigger key={status} value={status}>
+                    {t(statusLabels[status])}
+                  </TabsTrigger>
+                ))}
               </TabsList>
             </Tabs>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-[200px]">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            <div className="relative w-[200px] max-w-full">
               <MagnifyingGlass className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                maxLength={128}
+                onChange={(e) => {
+                  setCursors([]);
+                  setQuery(e.target.value);
+                }}
+                aria-label={t('tasks.searchPlaceholder')}
                 placeholder={t('tasks.searchPlaceholder')}
                 className="pl-8"
               />
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={refreshing}
-              onClick={() => void handleRefresh()}
-            >
+            <Button variant="outline" size="sm" disabled={refreshing} onClick={refresh}>
               <ArrowsClockwise
                 weight="regular"
                 className={cn('size-3.5', refreshing && 'animate-spin')}
@@ -132,6 +141,9 @@ export function TasksPage() {
           </div>
         </CardHeader>
         <CardContent className="p-0">
+          <div role="alert" className="empty:hidden px-4 py-2 text-destructive">
+            {loadError}
+          </div>
           <Table>
             <TableHeader>
               <TableRow>
@@ -148,31 +160,43 @@ export function TasksPage() {
               {filtered.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
-                    {t('common.empty')}
+                    {loadError
+                      ? t('logs.taskUnknown')
+                      : t(current ? 'common.empty' : 'common.loading')}
                   </TableCell>
                 </TableRow>
               ) : (
                 filtered.map((tk) => (
                   <TableRow key={tk.id}>
-                    <TableCell className="font-mono tabular-nums">#{tk.id}</TableCell>
-                    <TableCell className="font-medium">
+                    <TableCell className="tabular-nums">#{tk.id}</TableCell>
+                    <TableCell className="max-w-[24rem] min-w-36 font-medium break-all whitespace-normal">
                       {tk.package && tk.target && tk.target !== tk.package
                         ? `${tk.package} · ${tk.target}`
-                        : tk.package || tk.target || '—'}
+                        : taskTarget(tk, t) || '—'}
                     </TableCell>
-                    <TableCell className="font-mono tabular-nums">{tk.action}</TableCell>
+                    <TableCell title={tk.action}>{taskAction(tk.action, t)}</TableCell>
                     <TableCell>
                       <StatusBadge status={tk.cancelling ? 'cancelling' : tk.status} />
+                      {tk.status === 'running' && tk.progress != null && (
+                        <span className="ml-2 text-xs tabular-nums">{tk.progress}%</span>
+                      )}
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
-                      {formatDuration(tk.created_at, tk.finished_at)}
+                    <TableCell className="text-xs text-muted-foreground tabular-nums">
+                      {formatDuration(
+                        tk.created_at,
+                        tk.status === 'running' ? tk.server_time : tk.finished_at,
+                      )}
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
+                    <TableCell className="text-xs text-muted-foreground tabular-nums">
                       {formatTimestamp(tk.created_at)}
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="inline-flex items-center gap-1.5">
-                        <TaskActions task={tk} onChange={() => fetchTasks(false)} />
+                        <TaskActions
+                          task={tk}
+                          onChange={refresh}
+                          onViewRetry={(id) => setDetail({ ...tk, id })}
+                        />
                         <Button variant="outline" size="sm" onClick={() => setDetail(tk)}>
                           {t('tasks.log')}
                         </Button>
@@ -183,29 +207,45 @@ export function TasksPage() {
               )}
             </TableBody>
           </Table>
+          {(cursor || current?.next) && (
+            <div className="flex items-center justify-end gap-2 border-t px-4 py-3">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!cursor || refreshing}
+                onClick={() => setCursors((old) => old.slice(0, -1))}
+              >
+                {t('common.previousPage')}
+              </Button>
+              <span className="text-sm tabular-nums" aria-live="polite">
+                {cursors.length + 1}
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!current?.next || refreshing}
+                onClick={() => {
+                  const next = current?.next;
+                  if (next) setCursors((old) => [...old, next]);
+                }}
+              >
+                {t('common.nextPage')}
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      <Dialog open={!!detail} onOpenChange={(o) => !o && setDetail(null)}>
-        <DialogContent className="max-w-[720px]">
-          <DialogHeader>
-            <div className="flex items-center justify-between gap-3 pr-8">
-              <DialogTitle>
-                {t('tasks.detailTitle', {
-                  id: detail?.id ?? '',
-                  name: detail?.package || detail?.action || '',
-                })}
-              </DialogTitle>
-              {detail?.output && (
-                <CopyButton text={detail.output} variant="outline" size="sm" showLabel />
-              )}
-            </div>
-          </DialogHeader>
-          <pre className="max-h-[420px] overflow-auto rounded-md border border-border bg-muted/50 p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap tabular-nums">
-            {detail?.output || t('tasks.noOutput')}
-          </pre>
-        </DialogContent>
-      </Dialog>
+      <TaskLogDialog
+        taskId={detail?.id ?? null}
+        title={
+          detail
+            ? [taskAction(detail.action, t), taskTarget(detail, t)].filter(Boolean).join(' · ')
+            : undefined
+        }
+        onClose={() => setDetail(null)}
+        onCompleted={refresh}
+      />
     </>
   );
 }

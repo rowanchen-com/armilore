@@ -1,29 +1,58 @@
-import type { MessageKey } from '@/lib/i18n';
+import type { PendingUpload } from '@/lib/files/upload-chunks';
 
 export interface FileEntry {
   name: string;
   path: string;
   is_dir: boolean;
+  revision?: string | null;
   size: number;
   mode?: string;
+  uid?: number | null;
+  gid?: number | null;
   modified: number;
 }
 
 export interface FileListResponse {
+  located?: string;
+  start?: number;
+  total?: number;
+  more?: boolean;
   path: string;
   parent: string;
   supports_chmod?: boolean;
+  archive_formats?: string[];
+  upload_chunk_bytes?: number;
+  pending_uploads?: PendingUpload[];
   entries: FileEntry[];
 }
+
+export type RecoveryKind = 'deleted' | 'replaced' | 'history';
 
 export interface FileVersion {
   id: string;
   path: string;
   time: number;
-  history: boolean;
+  kind: RecoveryKind;
+  is_dir: boolean;
+  size: number | null;
+}
+
+export interface FileMatch {
+  from: number;
+  to: number;
+  revision: string;
+}
+
+export interface PreviewPosition {
+  at: number;
+  revision: string;
+  highlight?: Pick<FileMatch, 'from' | 'to'>;
 }
 
 export interface EditingFile {
+  match?: FileMatch;
+  edit_limit: number;
+  cursor: number;
   path: string;
   content: string;
   revision: string;
@@ -31,45 +60,3 @@ export interface EditingFile {
 
 export type NameAction = 'mkdir' | 'create' | 'rename';
 export type TransferAction = 'copy' | 'move';
-
-export const NAME_ACTION_LABELS: Record<NameAction, MessageKey> = {
-  mkdir: 'fs.mkdir',
-  create: 'fs.create',
-  rename: 'fs.rename',
-};
-
-export function isArchiveName(name: string): boolean {
-  const lower = name.toLowerCase();
-  return (
-    lower.endsWith('.tar.gz') ||
-    lower.endsWith('.tgz') ||
-    lower.endsWith('.tar') ||
-    lower.endsWith('.zip')
-  );
-}
-
-export function buildBreadcrumbs(fullPath: string): { label: string; path: string }[] {
-  if (!fullPath) return [];
-  const isWindows = /^[A-Za-z]:/.test(fullPath);
-  if (isWindows) {
-    const normalized = fullPath.replace(/\//g, '\\').replace(/\\+$/, '');
-    const parts = normalized.split('\\').filter(Boolean);
-    const crumbs: { label: string; path: string }[] = [];
-    parts.forEach((seg, idx) => {
-      const joined = idx === 0 ? `${seg}\\` : parts.slice(0, idx + 1).join('\\');
-      crumbs.push({ label: seg, path: joined });
-    });
-    return crumbs;
-  }
-  const parts = fullPath.split('/').filter(Boolean);
-  const crumbs: { label: string; path: string }[] = [{ label: '/', path: '/' }];
-  parts.forEach((seg, idx) => {
-    crumbs.push({ label: seg, path: '/' + parts.slice(0, idx + 1).join('/') });
-  });
-  return crumbs;
-}
-
-export function parseModeBits(octalStr: string): number {
-  const parsed = Number.parseInt(octalStr.replace(/^0+/, '') || '644', 8);
-  return Number.isNaN(parsed) ? 0o644 : parsed & 0o777;
-}

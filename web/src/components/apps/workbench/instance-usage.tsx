@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
 import { apiRequest, errorMessage } from '@/lib/api';
-import type { InstalledAppInstance } from '@/lib/app-catalog';
+import type { InstalledAppInstance } from '@/lib/apps/types';
 import { formatBytes } from '@/lib/format';
 import { Spinner } from '@/components/ui/spinner';
 
@@ -20,7 +20,6 @@ export function InstanceUsage({ instance }: { instance: InstalledAppInstance }) 
   const [samples, setSamples] = useState<Sample[]>([]);
   const [failure, setFailure] = useState('');
   const id = instance.install_id;
-  const pkg = instance.package;
   useEffect(() => {
     const controller = new AbortController();
     let timer: number | undefined;
@@ -28,10 +27,11 @@ export function InstanceUsage({ instance }: { instance: InstalledAppInstance }) 
       if (controller.signal.aborted || document.hidden) return;
       timer = undefined;
       try {
-        const sample = await apiRequest<Sample>(
-          `/apps/${encodeURIComponent(pkg)}/native/usage?install_id=${id}`,
-          { method: 'GET', signal: controller.signal, silent: true },
-        );
+        const sample = await apiRequest<Sample>(`/apps/installed/${id}/usage`, {
+          method: 'GET',
+          signal: controller.signal,
+          silent: true,
+        });
         if (controller.signal.aborted) return;
         setSamples((rows) => [
           ...rows.slice(-29).map((r) => (r.processes.length ? { ...r, processes: [] } : r)),
@@ -60,7 +60,7 @@ export function InstanceUsage({ instance }: { instance: InstalledAppInstance }) 
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [id, pkg]);
+  }, [id]);
   const latest = samples.at(-1);
   const labels = {
     cpu: 'CPU',
@@ -89,7 +89,7 @@ export function InstanceUsage({ instance }: { instance: InstalledAppInstance }) 
               return (
                 <div key={key} className="min-w-0 rounded-lg border bg-card px-3 py-2">
                   <div className="text-sm text-muted-foreground">{labels[key]}</div>
-                  <div className="mt-1 font-mono text-sm font-semibold tabular-nums">
+                  <div className="mt-1 text-sm font-semibold tabular-nums">
                     {display(key, latest[key])}
                   </div>
                   <svg

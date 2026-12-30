@@ -19,7 +19,7 @@ import {
   type Icon,
 } from '@phosphor-icons/react';
 
-import { DockerIcon } from '@/components/docker-icon';
+import { DockerIcon } from '@/components/containers/docker-icon';
 import type { MessageKey } from '@/lib/i18n';
 
 export interface NavItem {
@@ -30,7 +30,7 @@ export interface NavItem {
   adminOnly?: boolean;
 }
 
-export interface NavGroup {
+interface NavGroup {
   labelKey: MessageKey;
   items: NavItem[];
 }

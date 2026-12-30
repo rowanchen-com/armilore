@@ -1,17 +1,38 @@
 //! Panel health and version, access settings (listen address, entrance, TLS, bind domain)
 //! and the panel certificate.
 
-use crate::config::{BUILD_CHANNEL, BUILD_ID, BUILD_SHA, BUILD_TIME, VERSION, sanitize_entrance};
+pub(crate) mod certificate;
+
+use crate::config::{
+    BUILD_CHANNEL, BUILD_ID, BUILD_SHA, BUILD_TIME, VERSION, sanitize_entrance, valid_bind_domain,
+};
 use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
-use crate::http::extract::{AdminUser, AuthUser, client_ip};
-use crate::net_http::{self, HttpRequest};
+use crate::http::extract::{AdminSession, AdminUser, AuthUser, client_ip};
 use crate::state::AppState;
-use crate::tls::{generate_self_signed_20y, write_pem_pair};
 use axum::Json;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use serde::Deserialize;
 use serde_json::json;
+
+pub(super) fn routes() -> axum::Router<crate::state::AppState> {
+    use axum::routing::get;
+
+    axum::Router::new()
+        .route("/health", get(health))
+        .route("/panel/branding", get(branding).put(update_branding))
+        .route("/version", get(version_info))
+        .route("/version/check", get(check_version))
+        .route("/version/upgrade", get(upgrade_status).post(upgrade_panel))
+        .route(
+            "/panel/access",
+            get(get_panel_access).put(update_panel_access),
+        )
+        .route(
+            "/panel/cert",
+            get(certificate::current).post(certificate::manage),
+        )
+}
 
 #[derive(Deserialize)]
 pub struct Branding {
@@ -69,9 +90,7 @@ pub async fn update_branding(
         let mut next = config.clone();
         next.panel_name = name.to_owned();
         next.panel_logo = input.logo;
-        if !state.dev_mode {
-            next.save(&state.layout.config_path())?;
-        }
+        next.save(&state.layout.config_path())?;
         *config = next;
     }
     state.db.log_operation(
@@ -93,6 +112,10 @@ pub async fn health() -> ApiResult {
     }))
 }
 
+fn can_upgrade() -> bool {
+    BUILD_CHANNEL == "stable"
+}
+
 pub async fn version_info(State(state): State<AppState>) -> ApiResult {
     let cfg = state
         .config
@@ -101,112 +124,88 @@ pub async fn version_info(State(state): State<AppState>) -> ApiResult {
     ok_value(json!({
         "version": VERSION,
         "channel": BUILD_CHANNEL,
+        "can_upgrade": can_upgrade(),
         "build_id": BUILD_ID,
         "commit": BUILD_SHA,
         "built_at": BUILD_TIME,
         "runtime": format!("Rust ({})", std::env::consts::ARCH),
         "os": std::env::consts::OS,
-        "dev_mode": state.dev_mode,
-        "locale": cfg.locale,
-        "release_notes": format!("Armilore v{VERSION} — Rust + React 19 + Tailwind CSS v4 + shadcn/ui.")
+        "locale": cfg.locale
     }))
 }
 
-// Only an explicit, authenticated check contacts GitHub. A failed request never
-// implies the binary is current, and the server never executes a downloaded file.
-pub async fn check_version(_: AuthUser) -> ApiResult {
-    let endpoint = match BUILD_CHANNEL {
-        "stable" => "latest",
-        _ => return Err(ApiError::bad_request("No release channel for local builds")),
-    };
-    let mut request = HttpRequest::new(
-        "GET",
-        format!("https://api.github.com/repos/rowanchen-com/armilore/releases/{endpoint}"),
-    );
-    request.block_private_ips = true;
-    request.max_response_bytes = 256 * 1024;
-    request.timeout_secs = 5;
-    let response =
-        tokio::time::timeout(std::time::Duration::from_secs(8), net_http::send(&request))
-            .await
-            .map_err(|_| ApiError::internal("Release check timed out"))??;
-    let invalid = || ApiError::internal("Release metadata is unavailable");
-    if response.status != 200 {
-        return Err(invalid());
+pub async fn check_version(State(state): State<AppState>, AuthUser(user): AuthUser) -> ApiResult {
+    if BUILD_CHANNEL != "stable" {
+        return Err(ApiError::bad_request("No release channel for local builds"));
     }
-    let release: serde_json::Value =
-        serde_json::from_slice(&response.body).map_err(|_| invalid())?;
-    let tag = release["tag_name"].as_str().ok_or_else(invalid)?;
-    if release["draft"].as_bool() != Some(false) || release["prerelease"].as_bool() != Some(false) {
-        return Err(invalid());
+    let release = crate::update::release::latest().await?;
+    let mut result = json!(release);
+    if user.is_admin()
+        && let Some(target) = release.target
+        && crate::host::distro::detect().supported
+    {
+        let space = state
+            .db
+            .with_conn(|db| crate::update::space::estimate(&state.layout, db, Some(target.size)))?;
+        result["space"] = json!(space);
     }
-    let latest = tag.strip_prefix('v').ok_or_else(invalid)?;
-    let parts = |version: &str| -> Option<[u64; 3]> {
-        let mut iter = version.split('.');
-        let numbers = [
-            iter.next()?.parse().ok()?,
-            iter.next()?.parse().ok()?,
-            iter.next()?.parse().ok()?,
-        ];
-        iter.next().is_none().then_some(numbers)
-    };
-    let available = parts(latest).ok_or_else(invalid)?;
-    let installed = parts(VERSION).ok_or_else(invalid)?;
-    let body = release["body"].as_str().unwrap_or_default();
-    let build = body.lines().find_map(|line| {
-        let fields = line
-            .trim()
-            .strip_prefix("<!-- armilore-build ")?
-            .strip_suffix(" -->")?
-            .split_whitespace()
-            .collect::<Vec<_>>();
-        let [version, run, sha] = fields.as_slice() else {
-            return None;
-        };
-        if *version != latest || sha.len() != 40 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return None;
+    ok_value(result)
+}
+
+pub async fn upgrade_status(State(state): State<AppState>, _: AdminUser) -> ApiResult {
+    let mut status = crate::update::status(&state)?;
+    if status["running"] != true {
+        status["host_supported"] = json!(crate::host::distro::detect().supported);
+        status["running_tasks"] = json!(state.db.with_conn(crate::tasks::running_count)?);
+        let cfg = state
+            .config
+            .read()
+            .map_err(|_| ApiError::internal("config lock"))?;
+        status["restart_required"] = json!(state.restart_required(&cfg));
+    }
+    ok_value(status)
+}
+
+pub async fn upgrade_panel(
+    State(state): State<AppState>,
+    AdminSession(user): AdminSession,
+    headers: HeaderMap,
+    Json(target): Json<crate::update::release::Target>,
+) -> ApiResult {
+    if !can_upgrade() {
+        return Err(ApiError::forbidden(
+            "A stable Linux installation and administrator session are required",
+        ));
+    }
+    crate::host::distro::ensure_supported().map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let ip = client_ip(&headers);
+    super::finish_change(async move {
+        let guard = lock_access_change(&state)?;
+        let current = crate::update::release::latest().await?;
+        if current.target.as_ref() != Some(&target) {
+            return Err(ApiError::conflict("panel update has changed"));
         }
-        Some((run.parse::<u64>().ok()?, *sha))
-    });
-    let newer_build = build
-        .zip(BUILD_ID.and_then(|id| id.parse::<u64>().ok()))
-        .is_some_and(|((run, _), current)| run > current);
-    let notes = body
-        .lines()
-        .take_while(|line| line.trim() != "<!-- armilore-downloads -->")
-        .filter(|line| {
-            !line.trim().starts_with("<!-- armilore-build ")
-                && !line.starts_with("Linux amd64 / arm64 · [Build #")
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    let downloads = release["assets"].as_array().into_iter().flatten();
-    // A refreshed build keeps the original GitHub release date.
-    let published_at = downloads
-        .clone()
-        .find(|asset| asset["name"] == "SHA256SUMS.txt")
-        .and_then(|asset| asset["updated_at"].as_str())
-        .filter(|_| build.is_some())
-        .or_else(|| release["published_at"].as_str());
-    let assets = downloads
-        .filter_map(|asset| {
-            let name = asset["name"].as_str()?;
-            matches!(
-                name,
-                "armilore-linux-amd64" | "armilore-linux-arm64" | "install.sh" | "SHA256SUMS.txt"
-            )
-            .then(|| json!({"name":name,"size":asset["size"],"digest":asset["digest"]}))
-        })
-        .collect::<Vec<_>>();
-    ok_value(json!({
-        "latest": latest,
-        "build_id": build.map(|(run,_)|run.to_string()),
-        "commit":build.map(|(_,sha)|sha),
-        "has_update": available>installed || (available==installed && newer_build),
-        "published_at":published_at,
-        "notes":notes.trim(),
-        "assets":assets
-    }))
+        {
+            let cfg = state
+                .config
+                .read()
+                .map_err(|_| ApiError::internal("config lock"))?;
+            if state.restart_required(&cfg) {
+                return Err(ApiError::conflict("panel listener change pending"));
+            }
+        }
+        let id = crate::update::start(&state, target, &user.username, &ip, guard)
+            .await
+            .map_err(|e| ApiError::conflict(e.to_string()))?;
+        ok_value(json!({"id":id}))
+    })
+    .await
+}
+
+// Cover both the request's release check and the detached installer. A port,
+// entrance or TLS edit during either phase can strand the reconnecting browser.
+fn lock_access_change(state: &AppState) -> Result<crate::update::AccessGuard, ApiError> {
+    crate::update::lock_access_change(state).map_err(|e| ApiError::conflict(e.to_string()))
 }
 
 pub async fn get_panel_access(State(state): State<AppState>, _: AdminUser) -> ApiResult {
@@ -214,7 +213,8 @@ pub async fn get_panel_access(State(state): State<AppState>, _: AdminUser) -> Ap
         .config
         .read()
         .map_err(|_| ApiError::internal("config lock"))?;
-    let cert_exists = state.layout.panel_cert_path().exists();
+    let cert_exists =
+        state.layout.panel_cert_path().is_file() && state.layout.panel_key_path().is_file();
     ok_json(json!({
         "listen": cfg.listen,
         "entrance": cfg.entrance,
@@ -223,7 +223,7 @@ pub async fn get_panel_access(State(state): State<AppState>, _: AdminUser) -> Ap
         "bind_domain": cfg.bind_domain,
         "cert_mode": cfg.cert_mode,
         "cert_ready": cert_exists,
-        "dev_mode": state.dev_mode
+        "restart_required": state.restart_required(&cfg)
     }))
 }
 
@@ -240,11 +240,11 @@ pub struct UpdatePanelAccessRequest {
 /// once; a new listen address or TLS setting needs a restart.
 pub async fn update_panel_access(
     State(state): State<AppState>,
-    AdminUser(user): AdminUser,
+    AdminSession(user): AdminSession,
     headers: HeaderMap,
     Json(req): Json<UpdatePanelAccessRequest>,
 ) -> ApiResult {
-    let mut restart_required = false;
+    let _guard = lock_access_change(&state)?;
     let updated = {
         let mut guard = state
             .config
@@ -253,15 +253,14 @@ pub async fn update_panel_access(
         let mut cfg = guard.clone();
         if let Some(listen) = req.listen {
             let trimmed = listen.trim();
-            if !trimmed.is_empty() && trimmed != cfg.listen {
+            if trimmed != cfg.listen {
                 let addr = trimmed
                     .parse::<std::net::SocketAddr>()
                     .map_err(|_| ApiError::bad_request("invalid listen address"))?;
-                if addr.port() == 0 || (state.dev_mode && !addr.ip().is_loopback()) {
+                if addr.port() == 0 {
                     return Err(ApiError::bad_request("invalid listen address"));
                 }
                 cfg.listen = trimmed.to_string();
-                restart_required = true;
             }
         }
         if let Some(ent) = req.entrance {
@@ -273,11 +272,8 @@ pub async fn update_panel_access(
                 cfg.entrance = clean;
             }
         }
-        if let Some(tls) = req.tls_enabled
-            && tls != cfg.tls_enabled
-        {
+        if let Some(tls) = req.tls_enabled {
             cfg.tls_enabled = tls;
-            restart_required = true;
         }
         if let Some(b_en) = req.bind_domain_enabled {
             cfg.bind_domain_enabled = b_en;
@@ -288,9 +284,21 @@ pub async fn update_panel_access(
         if cfg.bind_domain_enabled && !valid_bind_domain(&cfg.bind_domain) {
             return Err(ApiError::bad_request("invalid domain"));
         }
-        if !state.dev_mode {
-            cfg.save(&state.layout.config_path())?;
+        if cfg.cert_mode == "custom"
+            && cfg.tls_enabled
+            && (!guard.tls_enabled
+                || (cfg.bind_domain_enabled
+                    && (!guard.bind_domain_enabled || cfg.bind_domain != guard.bind_domain)))
+        {
+            let names = if cfg.bind_domain_enabled {
+                std::slice::from_ref(&cfg.bind_domain)
+            } else {
+                &[]
+            };
+            crate::tls::panel::current_pair(&state.layout, names)
+                .map_err(|e| ApiError::bad_request(format!("panel certificate: {e}")))?;
         }
+        cfg.save(&state.layout.config_path())?;
         *guard = cfg.clone();
         cfg
     };
@@ -298,105 +306,13 @@ pub async fn update_panel_access(
     state.db.log_operation(
         "panel",
         "access_update",
-        &updated.entrance,
+        &updated.listen,
         &user.username,
         &client_ip(&headers),
         "success",
     );
     ok_value(json!({
         "config": updated,
-        "restart_required": restart_required
+        "restart_required": state.restart_required(&updated)
     }))
-}
-
-/// A DNS name of at most 253 bytes whose labels are 1–63 ASCII letters, digits or inner
-/// hyphens.
-fn valid_bind_domain(domain: &str) -> bool {
-    !domain.is_empty()
-        && domain.len() <= 253
-        && !domain.split('.').any(|s| {
-            s.is_empty()
-                || s.len() > 63
-                || s.starts_with('-')
-                || s.ends_with('-')
-                || !s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
-        })
-}
-
-#[derive(Deserialize)]
-pub struct PanelCertAction {
-    action: String,
-    #[serde(default)]
-    hosts: Vec<String>,
-    #[serde(default)]
-    cert_pem: String,
-    #[serde(default)]
-    key_pem: String,
-}
-
-/// `regenerate_self_signed` or `upload`. The listener keeps its certificate until restart.
-pub async fn manage_panel_cert(
-    State(state): State<AppState>,
-    AdminUser(user): AdminUser,
-    headers: HeaderMap,
-    Json(req): Json<PanelCertAction>,
-) -> ApiResult {
-    let cert_path = state.layout.panel_cert_path();
-    let key_path = state.layout.panel_key_path();
-    match req.action.as_str() {
-        "regenerate_self_signed" => {
-            let snap = state.telemetry.snapshot();
-            let mut hosts = snap.host.ips;
-            hosts.extend(req.hosts);
-            let cert = generate_self_signed_20y(&hosts)?;
-            write_pem_pair(&cert_path, &key_path, &cert.cert_pem, &cert.key_pem)
-                .map_err(|e| ApiError::internal(e.to_string()))?;
-            if let Ok(mut cfg) = state.config.write() {
-                cfg.cert_mode = "self_signed".to_string();
-                let _ = cfg.save(&state.layout.config_path());
-            }
-            state.db.log_operation(
-                "panel",
-                "cert_regenerate",
-                "self_signed_20y",
-                &user.username,
-                &client_ip(&headers),
-                "success",
-            );
-            ok_value(json!({
-                "fingerprint": cert.fingerprint,
-                "not_after": cert.not_after,
-                "sans": cert.sans,
-                "restart_required": true
-            }))
-        }
-        "upload" => {
-            if !req.cert_pem.contains("BEGIN CERTIFICATE") || !req.key_pem.contains("PRIVATE KEY") {
-                return Err(ApiError::bad_request(
-                    "valid PEM certificate and private key are required",
-                ));
-            }
-            write_pem_pair(
-                &cert_path,
-                &key_path,
-                req.cert_pem.trim(),
-                req.key_pem.trim(),
-            )
-            .map_err(|e| ApiError::internal(e.to_string()))?;
-            if let Ok(mut cfg) = state.config.write() {
-                cfg.cert_mode = "custom".to_string();
-                let _ = cfg.save(&state.layout.config_path());
-            }
-            state.db.log_operation(
-                "panel",
-                "cert_upload",
-                "custom",
-                &user.username,
-                &client_ip(&headers),
-                "success",
-            );
-            ok_value(json!({ "uploaded": true, "restart_required": true }))
-        }
-        _ => Err(ApiError::bad_request("unsupported cert action")),
-    }
 }

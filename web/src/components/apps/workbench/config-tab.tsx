@@ -1,17 +1,18 @@
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { ArrowCounterClockwise as RotateCcw, FloppyDisk as Save } from '@phosphor-icons/react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Textarea } from '@/components/ui/textarea';
+import { TextDiff } from '@/components/common/text-diff';
 import { useI18n } from '@/hooks/use-i18n';
-import type { NativeAppProfile } from '@/lib/app-catalog';
+import type { WorkbenchProfile } from '@/lib/apps/types';
+
+const ConfigEditor = lazy(() => import('@/components/common/config-editor'));
 
 interface WorkbenchConfigTabProps {
-  appId: string;
-  isPhp: boolean;
-  profile: NativeAppProfile | null;
+  profile: WorkbenchProfile | null;
   configTarget: 'primary' | 'secondary';
   rawPrimary: string;
   rawSecondary: string;
@@ -21,11 +22,10 @@ interface WorkbenchConfigTabProps {
   onChangeContent: (next: string) => void;
   onReload: () => void;
   onSave: () => void;
+  history?: ReactNode;
 }
 
 export function WorkbenchConfigTab({
-  appId,
-  isPhp,
   profile,
   configTarget,
   rawPrimary,
@@ -36,26 +36,56 @@ export function WorkbenchConfigTab({
   onChangeContent,
   onReload,
   onSave,
+  history,
 }: WorkbenchConfigTabProps) {
   const { t } = useI18n();
+  const [compare, setCompare] = useState(false);
+  const primaryChanged = !!profile && rawPrimary !== profile.config_content;
+  const secondaryChanged = !!profile && rawSecondary !== profile.secondary_config_content;
+  const count = Number(primaryChanged) + Number(secondaryChanged);
+  const overrides = [...new Set(Object.values(profile?.tune_sources ?? {}))];
+  const secondary = configTarget === 'secondary';
+  const fields =
+    profile?.tune_fields?.filter((item) => (item.target === 'secondary') === secondary) ?? [];
+  const syntax = fields.some((item) => item.format === 'terminated')
+    ? 'nginx'
+    : fields.some(
+          (item) =>
+            item.format === 'ini' || item.format === 'section_ini' || item.format === 'quoted',
+        )
+      ? 'ini'
+      : 'plain';
+  const draft = secondary ? rawSecondary : rawPrimary;
+  const original = secondary ? profile?.secondary_config_content : profile?.config_content;
 
   return (
     <div className="space-y-3.5">
       <Alert variant="warning">
         <AlertDescription className="text-sm">
-          {appId === 'nginx' ? t('apps.native.configWarningNginx') : t('apps.native.configWarning')}
+          {profile?.check_on_save ? t('apps.native.configChecked') : t('apps.native.configWarning')}
         </AlertDescription>
+        {overrides.length > 0 && (
+          <AlertDescription className="break-all">
+            {t('apps.native.overrides')} <code>{overrides.join(', ')}</code>
+          </AlertDescription>
+        )}
       </Alert>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {isPhp && profile?.secondary_config_path ? (
+        {profile?.secondary_config_path ? (
           <Tabs
             value={configTarget}
             onValueChange={(v) => onTargetChange(v === 'secondary' ? 'secondary' : 'primary')}
           >
             <TabsList>
-              <TabsTrigger value="primary">{t('apps.native.phpIni')}</TabsTrigger>
-              <TabsTrigger value="secondary">{t('apps.native.phpFpm')}</TabsTrigger>
+              <TabsTrigger value="primary">
+                {profile.config_path.split('/').at(-1)}
+                {primaryChanged && ' •'}
+              </TabsTrigger>
+              <TabsTrigger value="secondary">
+                {profile.secondary_label || profile.secondary_config_path.split('/').at(-1)}
+                {secondaryChanged && ' •'}
+              </TabsTrigger>
             </TabsList>
           </Tabs>
         ) : (
@@ -64,7 +94,16 @@ export function WorkbenchConfigTab({
           </span>
         )}
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {history}
+          <Button
+            variant={compare ? 'secondary' : 'outline'}
+            aria-pressed={compare}
+            disabled={!count || savingConfig}
+            onClick={() => setCompare(!compare)}
+          >
+            {t('web.compareDraft')}
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -78,23 +117,31 @@ export function WorkbenchConfigTab({
           <Button
             type="button"
             size="default"
-            disabled={!isAdmin || !profile?.editable || savingConfig}
+            disabled={!isAdmin || !profile?.editable || savingConfig || !count}
             onClick={onSave}
           >
             {savingConfig ? <Spinner /> : <Save className="size-3.5" />}
-            {t('apps.native.saveConfig')}
+            {count > 1 ? t('apps.native.saveBoth') : t('apps.native.saveConfig')}
           </Button>
         </div>
       </div>
 
-      <Textarea
-        value={configTarget === 'secondary' ? rawSecondary : rawPrimary}
-        disabled={!isAdmin || !profile?.editable || savingConfig}
-        rows={20}
-        spellCheck={false}
-        onChange={(e) => onChangeContent(e.target.value)}
-        className="font-mono text-sm leading-relaxed"
-      />
+      {profile && (
+        <>
+          {compare && count > 0 && <TextDiff original={original ?? ''} modified={draft} />}
+          <div hidden={compare && count > 0}>
+            <Suspense fallback={<Spinner />}>
+              <ConfigEditor
+                key={configTarget + profile.config_revision}
+                syntax={syntax}
+                initial={draft}
+                onChange={onChangeContent}
+                readOnly={!isAdmin || !profile.editable || savingConfig}
+              />
+            </Suspense>
+          </div>
+        </>
+      )}
     </div>
   );
 }

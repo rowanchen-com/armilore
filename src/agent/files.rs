@@ -7,18 +7,9 @@ use serde_json::Value;
 const LIMIT: usize = 512 * 1024;
 
 pub(super) fn handle(layout: &Layout, method: &str, params: &Value) -> Result<Value> {
-    #[cfg(target_os = "linux")]
-    {
-        linux::handle(layout, method, params)
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = (layout, method, params, LIMIT);
-        anyhow::bail!("managed site files require a Linux agent")
-    }
+    { linux::handle(layout, method, params) }
 }
 
-#[cfg(target_os = "linux")]
 mod linux {
     use super::*;
     use crate::auth::sha256_hex;

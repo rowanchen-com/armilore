@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Plus, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
-import { AsyncButton } from '@/components/async-button';
+import { AsyncButton } from '@/components/common/async-button';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -27,6 +28,7 @@ import {
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
+import { validMemberName, validPassword, MEMBER_PASSWORD } from '@/lib/auth/credentials';
 
 interface Member {
   install_ids: number[];
@@ -47,6 +49,8 @@ interface ServiceChoice {
 export function MembersSettingsTab() {
   const { t } = useI18n();
   const [members, setMembers] = useState<Member[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   const [newMemberOpen, setNewMemberOpen] = useState(false);
   const [mUser, setMUser] = useState('');
@@ -61,25 +65,53 @@ export function MembersSettingsTab() {
   const [editPassword, setEditPassword] = useState('');
   const [editResetMfa, setEditResetMfa] = useState(false);
 
-  const loadMembers = useCallback(
-    () =>
-      api
-        .get<Member[]>('/members')
-        .then((res) => setMembers(res || []))
-        .catch((err: unknown) => toast.error(errorMessage(err))),
-    [],
-  );
+  const loadMembers = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await api.get<Member[]>('/members');
+      setMembers(res || []);
+      setLoadError('');
+    } catch (err: unknown) {
+      const message = errorMessage(err);
+      setLoadError(message);
+      toast.error(message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    void loadMembers();
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void loadMembers();
+    });
+    return () => {
+      active = false;
+    };
   }, [loadMembers]);
 
-  async function createMember() {
-    try {
-      await api.post('/members', { username: mUser, password: mPass, role: mRole });
-      setNewMemberOpen(false);
+  function toggleCreate(open: boolean) {
+    setNewMemberOpen(open);
+    if (!open) {
       setMUser('');
       setMPass('');
+      setMRole('operator');
+    }
+  }
+
+  async function createMember() {
+    const username = mUser.trim();
+    if (!validMemberName(username)) {
+      toast.error(t('set.memberNameRule'));
+      return;
+    }
+    if (!validPassword(mPass, MEMBER_PASSWORD)) {
+      toast.error(t('set.passwordRule', MEMBER_PASSWORD));
+      return;
+    }
+    try {
+      await api.post('/members', { username, password: mPass, role: mRole });
+      toggleCreate(false);
       await loadMembers();
     } catch (err) {
       toast.error(errorMessage(err));
@@ -108,12 +140,16 @@ export function MembersSettingsTab() {
 
   async function saveEditMember() {
     if (!editMember) return;
+    if (editPassword && !validPassword(editPassword, MEMBER_PASSWORD)) {
+      toast.error(t('set.passwordRule', MEMBER_PASSWORD));
+      return;
+    }
     try {
       await api.put(`/members/${editMember.id}`, {
         role: editRole,
         install_ids: editRole === 'operator' ? granted : [],
         enabled: editEnabled,
-        password: editPassword.trim() ? editPassword : undefined,
+        password: editPassword || undefined,
         reset_mfa: editResetMfa,
       });
       toast.success(t('set.memberUpdated'));
@@ -136,13 +172,27 @@ export function MembersSettingsTab() {
 
   return (
     <>
+      {loadError && (
+        <Alert variant="destructive" className="mb-4">
+          <AlertDescription className="flex flex-wrap items-center gap-2">
+            <span className="min-w-0 flex-1 break-words">{loadError}</span>
+            <Button size="sm" variant="outline" onClick={() => void loadMembers()}>
+              {t('common.refresh')}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       <Card>
         <CardHeader className="flex-wrap gap-3">
           <div className="space-y-1">
             <CardTitle>{t('set.members')}</CardTitle>
             <p className="text-xs text-muted-foreground">{t('set.rbacHint')}</p>
           </div>
-          <Button size="sm" onClick={() => setNewMemberOpen(true)}>
+          <Button
+            size="sm"
+            disabled={loading || !!loadError}
+            onClick={() => setNewMemberOpen(true)}
+          >
             <Plus weight="bold" />
             {t('set.addMember')}
           </Button>
@@ -159,91 +209,119 @@ export function MembersSettingsTab() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {members.map((m) => (
-                <TableRow key={m.id}>
-                  <TableCell className="font-medium">{m.username}</TableCell>
-                  <TableCell>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge variant={m.role === 'admin' ? 'default' : 'outline'}>
-                        {m.role === 'admin'
-                          ? t('set.roleAdmin')
-                          : m.role === 'operator'
-                            ? t('set.roleOperator')
-                            : t('set.roleViewer')}
-                      </Badge>
-                      {m.role === 'operator' && (m.install_ids?.length ?? 0) > 0 && (
-                        <Badge variant="secondary" className="font-mono text-[11px] tabular-nums">
-                          {m.install_ids.length}
-                        </Badge>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={m.enabled ? 'success' : 'secondary'} dot>
-                      {m.enabled ? t('status.enabled') : t('status.disabled')}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={m.mfa_enabled ? 'success' : 'secondary'}>
-                      {m.mfa_enabled ? t('set.mfaOn') : t('set.mfaOff')}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="inline-flex items-center gap-1.5">
-                      <Button variant="outline" size="sm" onClick={() => openEditMember(m)}>
-                        {t('set.manageMember')}
-                      </Button>
-                      <AsyncButton
-                        variant="ghost"
-                        size="icon-sm"
-                        disabled={m.role === 'admin'}
-                        aria-label={t('common.delete')}
-                        title={t('common.delete')}
-                        confirm={{
-                          title: t('set.memberDeleteTitle', { name: m.username }),
-                          description: t('set.memberDeleteDesc'),
-                          confirmText: t('common.delete'),
-                          destructive: true,
-                          typeToConfirm: m.username,
-                        }}
-                        onClick={() => deleteMember(m)}
-                      >
-                        <Trash className="text-destructive" />
-                      </AsyncButton>
-                    </div>
+              {loadError ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="py-8 text-center text-destructive">
+                    {loadError}
                   </TableCell>
                 </TableRow>
-              ))}
+              ) : loading ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                    {t('common.loading')}
+                  </TableCell>
+                </TableRow>
+              ) : members.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                    {t('common.empty')}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                members.map((m) => (
+                  <TableRow key={m.id}>
+                    <TableCell className="font-medium">{m.username}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant={m.role === 'admin' ? 'default' : 'outline'}>
+                          {m.role === 'admin'
+                            ? t('set.roleAdmin')
+                            : m.role === 'operator'
+                              ? t('set.roleOperator')
+                              : t('set.roleViewer')}
+                        </Badge>
+                        {m.role === 'operator' && (m.install_ids?.length ?? 0) > 0 && (
+                          <Badge variant="secondary" className="font-mono text-xs tabular-nums">
+                            {m.install_ids.length}
+                          </Badge>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={m.enabled ? 'success' : 'secondary'} dot>
+                        {m.enabled ? t('status.enabled') : t('status.disabled')}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={m.mfa_enabled ? 'success' : 'secondary'}>
+                        {m.mfa_enabled ? t('set.mfaOn') : t('set.mfaOff')}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <Button variant="outline" size="sm" onClick={() => openEditMember(m)}>
+                          {t('set.manageMember')}
+                        </Button>
+                        <AsyncButton
+                          variant="ghost"
+                          size="icon-sm"
+                          disabled={m.role === 'admin'}
+                          aria-label={t('common.delete')}
+                          title={t('common.delete')}
+                          confirm={{
+                            title: t('set.memberDeleteTitle', { name: m.username }),
+                            description: t('set.memberDeleteDesc'),
+                            confirmText: t('common.delete'),
+                            destructive: true,
+                            typeToConfirm: m.username,
+                          }}
+                          onClick={() => deleteMember(m)}
+                        >
+                          <Trash className="text-destructive" />
+                        </AsyncButton>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
             </TableBody>
           </Table>
         </CardContent>
       </Card>
 
-      <Dialog open={newMemberOpen} onOpenChange={setNewMemberOpen}>
+      <Dialog open={newMemberOpen} onOpenChange={toggleCreate}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('set.addMember')}</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <Input
+              autoComplete="username"
+              aria-label={t('set.username')}
               value={mUser}
               onChange={(e) => setMUser(e.target.value)}
               placeholder={t('set.username')}
             />
             <Input
               type="password"
+              autoComplete="new-password"
+              aria-label={t('set.initialPassword')}
               value={mPass}
               onChange={(e) => setMPass(e.target.value)}
               placeholder={t('set.initialPassword')}
             />
-            <NativeSelect value={mRole} onChange={(e) => setMRole(e.target.value)}>
+            <NativeSelect
+              aria-label={t('set.role')}
+              value={mRole}
+              onChange={(e) => setMRole(e.target.value)}
+            >
               <NativeSelectOption value="operator">{t('set.roleOperator')}</NativeSelectOption>
               <NativeSelectOption value="viewer">{t('set.roleViewer')}</NativeSelectOption>
               <NativeSelectOption value="admin">{t('set.roleAdmin')}</NativeSelectOption>
             </NativeSelect>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setNewMemberOpen(false)}>
+            <Button variant="outline" onClick={() => toggleCreate(false)}>
               {t('common.cancel')}
             </Button>
             <AsyncButton onClick={createMember}>{t('common.create')}</AsyncButton>
@@ -269,7 +347,11 @@ export function MembersSettingsTab() {
           <div className="space-y-4">
             <div className="space-y-1.5">
               <Label className="text-xs font-medium">{t('set.role')}</Label>
-              <NativeSelect value={editRole} onChange={(e) => setEditRole(e.target.value)}>
+              <NativeSelect
+                aria-label={t('set.role')}
+                value={editRole}
+                onChange={(e) => setEditRole(e.target.value)}
+              >
                 <NativeSelectOption value="admin">{t('set.roleAdmin')}</NativeSelectOption>
                 <NativeSelectOption value="operator">{t('set.roleOperator')}</NativeSelectOption>
                 <NativeSelectOption value="viewer">{t('set.roleViewer')}</NativeSelectOption>
@@ -305,7 +387,7 @@ export function MembersSettingsTab() {
                       />
                       <span className="truncate font-medium text-foreground">{item.app_name}</span>
                       {item.name !== item.app_name && (
-                        <span className="ml-auto shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+                        <span className="ml-auto shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                           {item.name}
                         </span>
                       )}
@@ -319,13 +401,18 @@ export function MembersSettingsTab() {
                 <div className="text-sm font-medium">{t('set.memberActive')}</div>
                 <div className="text-xs text-muted-foreground">{t('set.memberActiveDesc')}</div>
               </div>
-              <Switch checked={editEnabled} onCheckedChange={setEditEnabled} />
+              <Switch
+                aria-label={t('set.memberActive')}
+                checked={editEnabled}
+                onCheckedChange={setEditEnabled}
+              />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs font-medium">{t('set.resetPasswordLabel')}</Label>
               <Input
                 type="password"
                 autoComplete="new-password"
+                aria-label={t('set.resetPasswordLabel')}
                 value={editPassword}
                 onChange={(e) => setEditPassword(e.target.value)}
                 placeholder={t('set.resetPasswordPlaceholder')}
@@ -344,7 +431,13 @@ export function MembersSettingsTab() {
             )}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditMember(null)}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setEditMember(null);
+                setEditPassword('');
+              }}
+            >
               {t('common.cancel')}
             </Button>
             <AsyncButton onClick={saveEditMember}>{t('common.save')}</AsyncButton>

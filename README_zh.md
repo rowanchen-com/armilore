@@ -18,19 +18,27 @@
 
 ## 快速安装
 
-推荐使用 Debian 12 或 Ubuntu 24.04。支持运行 systemd 的 AMD64 和 ARM64 服务器。使用 root 或有 sudo 权限的账户执行以下命令。
+支持使用 systemd 的 AMD64 和 ARM64 服务器。使用 root 或有 sudo 权限的账户执行以下命令。
+
+- Debian 12、13 和 Ubuntu 22.04、24.04、26.04 LTS
+- Rocky Linux 9、10 和 AlmaLinux 9、10
+- OpenCloudOS 9
 
 ```bash
 curl -fsSLo armilore-install.sh https://github.com/rowanchen-com/armilore/releases/latest/download/install.sh && bash armilore-install.sh --channel stable
 ```
 
-按提示设置安装目录、端口和安全入口，并选择是否安装 Docker。安装完成后，终端会显示 HTTPS 登录地址和初始账号密码。使用云服务器时，请在安全组中允许自己的 IP 访问面板端口。
+按提示设置安装目录、端口和安全入口。Docker 和 Compose 插件可以现在安装，也可以在以后安装容器应用时补装。
+
+在命令末尾加上 `--locale zh-CN` 可指定安装界面语言，浏览器没有匹配语言时新面板也会使用它。支持 `zh-CN`、`zh-TW`、`en`、`ja`、`ko`、`de`、`fr`、`ru` 和 `vi`。登录页、顶栏和设置均可切换语言或选择跟随浏览器。
+
+安装完成后，终端会显示 HTTPS 登录地址和初始账号密码。使用云服务器时，请在安全组中允许自己的 IP 访问面板端口。
 
 > 请使用干净的 Linux 服务器安装，避免与已有面板、Web 服务、PHP-FPM 或数据库冲突。
 
 ## 升级面板
 
-已有 Rust 版 Armilore 的服务器可以直接升级到最新正式版。请先备份重要数据，升级时面板服务会短暂重启。
+请先备份重要数据。在面板中点击「检查更新」或运行下方命令。升级时面板会短暂重启，若新版未通过健康检查，安装器会尝试恢复旧版主程序、数据库和配置。
 
 ```bash
 curl -fsSLo armilore-install.sh https://github.com/rowanchen-com/armilore/releases/latest/download/install.sh && bash armilore-install.sh --upgrade --channel stable
@@ -44,5 +52,13 @@ curl -fsSLo armilore-install.sh https://github.com/rowanchen-com/armilore/releas
 - **应用与数据库**　安装应用，管理数据库、账号和备份。
 - **容器**　管理 Docker 容器、镜像和 Compose 项目，查看日志和使用终端。
 - **服务器**　查看资源占用与告警，管理文件、防火墙、计划任务和远程节点。
+
+### Prometheus 监控
+
+如果需要接入 Prometheus，在**设置 → API 令牌**中签发「仅监控指标」令牌，复制采集地址，并将令牌用作 Bearer 凭据。接口复用面板已有采样，单机查看概览无需配置。
+
+```text
+https://<主机>:<端口>/<安全入口>/api/v1/metrics
+```
 
 [软件包](https://github.com/rowanchen-com/armilore-packages) · [MIT 许可证](LICENSE)

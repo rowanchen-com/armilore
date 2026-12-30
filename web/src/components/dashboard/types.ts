@@ -1,15 +1,8 @@
-export interface MetricSample {
-  time: number;
-  cpu: number;
-  memory: number;
-  load: number;
-  download: number;
-  upload: number;
-  read: number;
-  write: number;
-}
+import type { DeviceRates, MetricSample, Range } from '@/lib/monitor/metrics';
+import type { InstalledAppInstance, SyncDetails } from '@/lib/apps/types';
 
 export interface OverviewSnapshot {
+  io: DeviceRates;
   top_cpu: { pid: number; name: string; cpu: number }[];
   top_memory: { pid: number; name: string; rss: number }[];
   host: {
@@ -43,14 +36,20 @@ export interface QuickAppItem {
   name: string;
   instance_name?: string;
   version: string;
+  image_tag?: string | null;
   has_logo: boolean;
   service_status?: string;
-  deployment?: string;
+  deployment: string;
+  build_method: InstalledAppInstance['build_method'];
   web_ui?: string;
   port?: string;
 }
 
-export interface RecentTaskItem {
+export interface CatalogSyncStatus extends SyncDetails {
+  status: string;
+}
+
+interface RecentTaskItem {
   id: number;
   package: string;
   action: string;
@@ -60,26 +59,22 @@ export interface RecentTaskItem {
 }
 
 export interface OverviewData {
+  open_alerts: number;
+  range: Range;
   snapshot: OverviewSnapshot;
   history: MetricSample[];
   summary: {
     installed_apps: number;
-    catalog_apps: number;
+    catalog_apps: number | null;
     websites: number;
-    databases: number;
-    containers: number;
-    schedules: number;
+    databases: number | null;
+    containers: number | null;
+    schedules: number | null;
   };
   quick_apps: QuickAppItem[];
   recent_tasks: RecentTaskItem[];
   memo: string;
+  catalog_sync?: CatalogSyncStatus | null;
 }
 
-export type Range = '15m' | '1h' | '6h' | '24h' | '7d' | '30d';
-export type ChartTab = 'cpuMem' | 'network' | 'disk' | 'load';
 export type InfoTab = 'info' | 'memo';
-
-export const CPU_COLOR_LIGHT = '#2563eb';
-export const CPU_COLOR_DARK = '#3b82f6';
-export const MEMORY_COLOR_LIGHT = '#10b981';
-export const MEMORY_COLOR_DARK = '#34d399';

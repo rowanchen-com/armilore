@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { ConfirmDialog } from '@/components/confirm-dialog';
-import { ConfirmContext, type ConfirmFn, type ConfirmOptions } from '@/contexts/confirm-context';
+import { ConfirmDialog } from '@/components/common/confirm-dialog';
+import { ConfirmContext, type ConfirmFn, type ConfirmOptions } from '@/hooks/use-confirm';
 
 interface ConfirmRequest {
   id: number;

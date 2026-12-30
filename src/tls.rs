@@ -1,14 +1,14 @@
 //! Panel TLS: the rustls crypto provider, self-signed certificate generation and the panel
 //! certificate files.
 
+pub(crate) mod panel;
+
 use crate::auth::sha256_hex;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use jiff::{SignedDuration, Timestamp, civil::DateTime, tz::TimeZone};
 use rcgen::{CertificateParams, DistinguishedName, DnType, KeyPair, SanType};
 use rustls::crypto::{CryptoProvider, aws_lc_rs};
-use std::fs;
 use std::net::IpAddr;
-use std::path::Path;
 
 /// aws-lc-rs, restricted to the key-exchange groups of the deprecated *ring* provider it
 /// replaced (same order), so handshakes are unchanged. The cipher suites already match.
@@ -24,7 +24,6 @@ pub fn crypto_provider() -> CryptoProvider {
     }
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
 pub struct GeneratedCert {
     pub cert_pem: String,
     pub key_pem: String,
@@ -35,6 +34,20 @@ pub struct GeneratedCert {
 
 /// Validate the actual leaf and key, independently of user-supplied metadata.
 pub fn check_site_pair(cert: &str, key: &str, names: &[String]) -> Result<String> {
+    let (fingerprint, missing) = site_pair_coverage(cert, key, names)?;
+    if let Some(name) = missing.first() {
+        anyhow::bail!("certificate does not cover {name}");
+    }
+    Ok(fingerprint)
+}
+
+/// Check all the names against the same parsed leaf. Uploaded domain labels
+/// are optional and never decide whether a certificate can be deployed.
+pub(crate) fn site_pair_coverage(
+    cert: &str,
+    key: &str,
+    names: &[String],
+) -> Result<(String, Vec<String>)> {
     use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, pem::PemObject};
     anyhow::ensure!(
         !cert.contains("PRIVATE KEY"),
@@ -47,11 +60,14 @@ pub fn check_site_pair(cert: &str, key: &str, names: &[String]) -> Result<String
     pair.keys_match()?;
     let leaf = pair.end_entity_cert()?;
     let parsed = rustls::server::ParsedCertificate::try_from(leaf)?;
+    let mut missing = Vec::new();
     for name in names {
-        rustls::client::verify_server_name(&parsed, &ServerName::try_from(name.as_str())?)
-            .map_err(|_| anyhow::anyhow!("certificate does not cover {name}"))?;
+        let server_name = ServerName::try_from(name.as_str())?;
+        if rustls::client::verify_server_name(&parsed, &server_name).is_err() {
+            missing.push(name.clone());
+        }
     }
-    Ok(sha256_hex(leaf.as_ref()))
+    Ok((sha256_hex(leaf.as_ref()), missing))
 }
 
 /// OpenSSL receives only the public certificate on stdin. Never invent a validity period.
@@ -144,29 +160,4 @@ pub fn generate_self_signed_20y(hosts: &[String]) -> Result<GeneratedCert> {
         not_after,
         sans,
     })
-}
-
-/// Loads the panel certificate, generating and writing a self-signed one if either file is
-/// missing.
-pub fn ensure_panel_cert(cert_path: &Path, key_path: &Path, hosts: &[String]) -> Result<()> {
-    if cert_path.exists() && key_path.exists() {
-        return Ok(());
-    }
-    let generated = generate_self_signed_20y(hosts)?;
-    write_pem_pair(cert_path, key_path, &generated.cert_pem, &generated.key_pem)
-        .context("write panel TLS certificate and key")
-}
-
-/// Writes a certificate and its key, creating the certificate's directory first.
-pub fn write_pem_pair(
-    cert_path: &Path,
-    key_path: &Path,
-    cert_pem: &str,
-    key_pem: &str,
-) -> std::io::Result<()> {
-    if let Some(dir) = cert_path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    fs::write(cert_path, cert_pem)?;
-    fs::write(key_path, key_pem)
 }

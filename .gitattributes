@@ -3,3 +3,6 @@
 *.png binary
 *.ico binary
 *.woff2 binary
+
+# Translation bundles are generated content and should not distort the language breakdown.
+web/src/locales/** linguist-generated=true

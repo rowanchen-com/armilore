@@ -1,4 +1,5 @@
 export default {
+  'nav.modules': '主导航',
   'nav.group.workspace': '工作台',
   'nav.group.services': '网站与服务',
   'nav.group.ops': '主机运维',

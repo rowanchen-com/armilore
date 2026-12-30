@@ -1,25 +1,18 @@
 //! Shared host and Docker PTY. Only authenticated WebSocket handlers select targets.
 use crate::docker::valid_name;
-#[cfg(target_os = "linux")]
 use axum::extract::ws::Message;
 use axum::extract::ws::WebSocket;
-#[cfg(target_os = "linux")]
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use std::path::PathBuf;
-#[cfg(target_os = "linux")]
 use std::process::Stdio;
-#[cfg(target_os = "linux")]
 use std::time::Duration;
-#[cfg(target_os = "linux")]
 use std::{
     fs::File,
     io::{self, Read, Write},
     os::fd::AsRawFd,
 };
-#[cfg(target_os = "linux")]
 use tokio::io::unix::AsyncFd;
-#[cfg(target_os = "linux")]
 use tokio::process::Command;
 
 #[derive(Deserialize)]
@@ -83,7 +76,6 @@ impl RemoteQuery {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[derive(Deserialize)]
 struct ResizeFrame {
     #[serde(rename = "type")]
@@ -92,7 +84,6 @@ struct ResizeFrame {
     pub rows: u16,
 }
 
-#[cfg(target_os = "linux")]
 fn resize(master: &File, cols: u16, rows: u16) -> io::Result<()> {
     let size = libc::winsize {
         ws_col: cols.clamp(20, 500),
@@ -107,7 +98,6 @@ fn resize(master: &File, cols: u16, rows: u16) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
 fn spawn_exec(
     target: &Target,
     cols: u16,
@@ -185,7 +175,6 @@ fn spawn_exec(
     Ok((cmd.spawn()?, master))
 }
 
-#[cfg(target_os = "linux")]
 async fn write_input(master: &AsyncFd<File>, mut data: &[u8]) -> io::Result<()> {
     while !data.is_empty() {
         let mut ready = master.writable().await?;
@@ -198,15 +187,11 @@ async fn write_input(master: &AsyncFd<File>, mut data: &[u8]) -> io::Result<()> 
     Ok(())
 }
 
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub enum Target {
     Host(PathBuf),
     Container(String, &'static str),
 }
-#[cfg(not(target_os = "linux"))]
-pub async fn serve(_: WebSocket, _: Target, _: u16, _: u16, _: impl Fn() -> bool + Send) {}
 
-#[cfg(target_os = "linux")]
 pub async fn serve(
     socket: WebSocket,
     target: Target,

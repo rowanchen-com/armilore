@@ -1,18 +1,67 @@
-//! File manager endpoints: list, read text, edit (mkdir/create/save/rename/copy/move/
-//! chmod/compress/extract/delete/restore), binary upload, and streaming download.
-
-use crate::files::{self, EditRequest};
-use crate::http::error::{ApiError, ApiResult, ok_value};
-use crate::http::extract::{AdminUser, client_ip};
+//! File listing, search, text reads and workspace favorites.
+pub mod mutations;
+mod scans;
+pub use scans::{find_text, inspect, stream_search};
+pub mod transfer;
+pub mod uploads;
+use crate::files;
+use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
+use crate::http::extract::AdminUser;
 use crate::state::AppState;
 use axum::Json;
-use axum::body::{Body, Bytes};
-use axum::extract::{Query, State};
-use axum::http::{HeaderMap, HeaderValue, Response, StatusCode, header};
-use futures_util::stream;
+use axum::extract::{Path, Query, State};
+use axum::http::{StatusCode, header};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio::io::AsyncReadExt;
+
+pub(super) fn routes() -> axum::Router<crate::state::AppState> {
+    use axum::extract::DefaultBodyLimit;
+    use axum::routing::{delete, get, post, put};
+
+    axum::Router::new()
+        .route("/files", get(list_files))
+        .route(
+            "/files/recovery",
+            get(recovery).post(mutations::recover_files),
+        )
+        .route("/files/history", get(file_history))
+        .route("/files/read", get(read_file_content))
+        .route("/files/preview", get(preview_text))
+        .route("/files/preview/find", post(find_text))
+        .route("/files/download", get(transfer::download_file))
+        .route("/files/batch", post(mutations::batch_files))
+        .route("/files/search", get(search_files).post(stream_search))
+        .route("/files/size", get(dir_size))
+        .route("/files/properties", get(properties))
+        .route("/files/inspect", post(inspect))
+        .route("/files/archive", get(inspect_archive))
+        .route("/files/compress", post(transfer::compress))
+        .route("/files/extract", post(transfer::extract))
+        .route("/files/fetch-url", post(transfer::fetch_url))
+        .route("/files/fetch-url/info", post(transfer::fetch_info))
+        .route("/files/ownership", post(mutations::set_ownership))
+        .route("/files/favorites", get(list_favorites).post(add_favorite))
+        .route("/files/favorites/{id}", delete(delete_favorite))
+        .route("/files/upload", post(transfer::upload_file))
+        .route("/files/uploads", post(uploads::start))
+        .route("/files/uploads/folders", post(uploads::folders))
+        .route(
+            "/files/uploads/{id}",
+            get(uploads::status)
+                .post(uploads::append)
+                .delete(uploads::discard),
+        )
+        .route("/files/uploads/{id}/finish", post(uploads::finish))
+        .route(
+            "/files/edit",
+            post(mutations::edit_file_entry)
+                .layer(DefaultBodyLimit::max(12 * 1024 * 1024))
+                .merge(
+                    put(mutations::save_text)
+                        .layer(DefaultBodyLimit::max(crate::files::EDIT_LIMIT)),
+                ),
+        )
+}
 
 #[derive(Deserialize)]
 pub struct FileListQuery {
@@ -20,165 +69,232 @@ pub struct FileListQuery {
     path: String,
 }
 
-#[derive(Deserialize)]
-pub struct UploadQuery {
-    #[serde(default)]
-    dir: String,
-    name: String,
-    #[serde(default)]
-    overwrite: bool,
+pub(super) fn file_error(err: anyhow::Error) -> ApiError {
+    let status = if err.is::<files::RevisionConflict>() {
+        StatusCode::CONFLICT
+    } else if err.is::<files::resumable::UploadChanged>() {
+        StatusCode::PRECONDITION_FAILED
+    } else if err.is::<files::ChecksumMismatch>() {
+        StatusCode::UNPROCESSABLE_ENTITY
+    } else {
+        use std::io::ErrorKind;
+        match err
+            .downcast_ref::<std::io::Error>()
+            .map(std::io::Error::kind)
+        {
+            Some(ErrorKind::TimedOut) => StatusCode::REQUEST_TIMEOUT,
+            Some(ErrorKind::StorageFull) => StatusCode::INSUFFICIENT_STORAGE,
+            Some(ErrorKind::FileTooLarge) => StatusCode::PAYLOAD_TOO_LARGE,
+            Some(ErrorKind::NotFound) => StatusCode::NOT_FOUND,
+            _ => StatusCode::BAD_REQUEST,
+        }
+    };
+    ApiError {
+        status,
+        message: err.to_string(),
+    }
 }
 
-async fn blocking<F>(func: F) -> ApiResult
+pub(super) async fn blocking<F>(func: F) -> ApiResult
 where
     F: FnOnce() -> anyhow::Result<Value> + Send + 'static,
 {
     let value = tokio::task::spawn_blocking(func)
         .await
         .map_err(|e| ApiError::internal(e.to_string()))?
-        .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    ok_value(value)
+        .map_err(file_error)?;
+    let mut response = ok_value(value)?;
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        header::HeaderValue::from_static("private, no-store"),
+    );
+    Ok(response)
 }
 
 pub async fn list_files(
     State(state): State<AppState>,
+    Query(q): Query<files::Listing>,
+    AdminUser(user): AdminUser,
+) -> ApiResult {
+    directory_read(&files::DIRECTORY_LISTINGS, move |cancelled| {
+        q.read(&state, &user, cancelled)
+    })
+    .await
+}
+
+// Hold the permit until the blocking work actually exits, even after the
+// client has closed the request or moved to a different directory.
+async fn directory_read(
+    slots: &'static tokio::sync::Semaphore,
+    read: impl FnOnce(&dyn Fn() -> bool) -> anyhow::Result<Value> + Send + 'static,
+) -> ApiResult {
+    let permit = slots
+        .acquire()
+        .await
+        .map_err(|err| ApiError::internal(err.to_string()))?;
+    cancellable(move |cancelled| {
+        let _permit = permit;
+        read(cancelled)
+    })
+    .await
+}
+
+async fn cancellable(
+    work: impl FnOnce(&dyn Fn() -> bool) -> anyhow::Result<Value> + Send + 'static,
+) -> ApiResult {
+    let (sender, receiver) = tokio::sync::oneshot::channel::<()>();
+    let result = blocking(move || work(&|| sender.is_closed())).await;
+    drop(receiver);
+    result
+}
+
+pub async fn inspect_archive(
+    State(state): State<AppState>,
     Query(q): Query<FileListQuery>,
     _: AdminUser,
 ) -> ApiResult {
-    blocking(move || files::list(&state, &q.path)).await
+    directory_read(&files::FILE_PREVIEWS, move |cancelled| {
+        files::inspect_archive(&state, &q.path, cancelled)
+    })
+    .await
+}
+
+pub async fn preview_text(
+    State(state): State<AppState>,
+    Query(window): Query<files::TextWindow>,
+    _: AdminUser,
+) -> ApiResult {
+    blocking(move || window.read(&state)).await
 }
 
 pub async fn read_file_content(
     State(state): State<AppState>,
-    Query(q): Query<FileListQuery>,
+    Query(query): Query<files::ReadText>,
     _: AdminUser,
 ) -> ApiResult {
-    blocking(move || files::read(&state, &q.path)).await
+    blocking(move || query.read(&state)).await
 }
 
-pub async fn recovery(State(state): State<AppState>, _: AdminUser) -> ApiResult {
-    blocking(move || files::recovery_entries(&state)).await
+#[derive(Deserialize)]
+pub struct HistoryQuery {
+    path: String,
+    id: Option<String>,
+    #[serde(default)]
+    before: String,
 }
 
-/// Streams a regular workspace file as an attachment without buffering the whole file in RAM.
-pub async fn download_file(
+pub async fn file_history(
     State(state): State<AppState>,
-    Query(q): Query<FileListQuery>,
-    AdminUser(user): AdminUser,
-    headers: HeaderMap,
-) -> Result<Response<Body>, ApiError> {
-    let state_copy = state.clone();
-    let path_str = q.path.clone();
-    let (resolved, name, size) =
-        tokio::task::spawn_blocking(move || files::resolve_download(&state_copy, &path_str))
-            .await
-            .map_err(|e| ApiError::internal(e.to_string()))?
-            .map_err(|e| ApiError::bad_request(e.to_string()))?;
-
-    let file = tokio::fs::File::open(&resolved)
-        .await
-        .map_err(|e| ApiError::bad_request(e.to_string()))?;
-
-    state.db.log_operation(
-        "files",
-        "download",
-        &q.path,
-        &user.username,
-        &client_ip(&headers),
-        "success",
-    );
-
-    let safe_name: String = name
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let mime = mime_guess::from_path(&resolved).first_or_octet_stream();
-
-    let chunk_stream = stream::try_unfold(file, |mut f| async move {
-        let mut buf = vec![0u8; 64 * 1024];
-        let n = f.read(&mut buf).await?;
-        if n == 0 {
-            Ok::<_, std::io::Error>(None)
-        } else {
-            buf.truncate(n);
-            Ok(Some((Bytes::from(buf), f)))
-        }
-    });
-
-    Ok(Response::builder()
-        .status(StatusCode::OK)
-        .header(
-            header::CONTENT_TYPE,
-            HeaderValue::from_str(mime.as_ref())
-                .unwrap_or(HeaderValue::from_static("application/octet-stream")),
-        )
-        .header(header::CONTENT_LENGTH, size)
-        .header(
-            header::CONTENT_DISPOSITION,
-            format!("attachment; filename=\"{safe_name}\""),
-        )
-        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
-        .body(Body::from_stream(chunk_stream))
-        .unwrap())
-}
-
-/// Binary file upload (`POST /files/upload?dir=...&name=...&overwrite=true`).
-pub async fn upload_file(
-    State(state): State<AppState>,
-    Query(q): Query<UploadQuery>,
-    AdminUser(user): AdminUser,
-    headers: HeaderMap,
-    body: Bytes,
+    Query(query): Query<HistoryQuery>,
+    _: AdminUser,
 ) -> ApiResult {
-    let ip = client_ip(&headers);
-    let target_label = format!("{}/{}", q.dir.trim_end_matches(['/', '\\']), q.name);
-    let result = tokio::task::spawn_blocking(move || {
-        let res = files::upload(&state, &q.dir, &q.name, &body, q.overwrite);
-        state.db.log_operation(
-            "files",
-            "upload",
-            &target_label,
-            &user.username,
-            &ip,
-            if res.is_ok() { "success" } else { "failed" },
-        );
-        res
+    if let Some(id) = query.id {
+        return blocking(move || files::recovery::text_version(&state, &query.path, &id)).await;
+    }
+    let request = files::recovery::Query::history(query.before);
+    directory_read(&files::DIRECTORY_LISTINGS, move |cancelled| {
+        request.page(&state, Some(&query.path), cancelled)
     })
     .await
-    .map_err(|e| ApiError::internal(e.to_string()))?
-    .map_err(|e| ApiError::bad_request(e.to_string()))?;
-
-    ok_value(result)
 }
 
-/// Every change is audited, failed ones included.
-pub async fn edit_file_entry(
+pub async fn recovery(
     State(state): State<AppState>,
-    AdminUser(user): AdminUser,
-    headers: HeaderMap,
-    Json(req): Json<EditRequest>,
+    Query(query): Query<files::recovery::Query>,
+    _: AdminUser,
+) -> ApiResult {
+    directory_read(&files::DIRECTORY_LISTINGS, move |cancelled| {
+        query.page(&state, None, cancelled)
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+pub struct SearchQuery {
+    #[serde(default)]
+    dir: String,
+    query: String,
+    #[serde(default)]
+    content: bool,
+    #[serde(default)]
+    show_hidden: bool,
+    #[serde(default = "default_max")]
+    max_results: usize,
+}
+
+fn default_max() -> usize {
+    100
+}
+
+pub async fn search_files(
+    State(state): State<AppState>,
+    Query(q): Query<SearchQuery>,
+    _: AdminUser,
 ) -> ApiResult {
     blocking(move || {
-        let result = files::edit(&state, &req);
-        state.db.log_operation(
-            "files",
-            &req.action,
-            &req.path,
-            &user.username,
-            &client_ip(&headers),
-            if result.is_ok() { "success" } else { "failed" },
-        );
-        result?;
-        if req.action == "save" {
-            return Ok(json!({"ok":true,"revision":crate::auth::sha256_hex(&req.content)}));
-        }
-        Ok(json!({ "ok": true }))
+        files::search_workspace(
+            &state,
+            &q.dir,
+            &q.query,
+            q.content,
+            q.show_hidden,
+            q.max_results,
+        )
     })
     .await
+}
+
+#[derive(Deserialize)]
+pub struct PathQuery {
+    path: String,
+}
+
+pub async fn dir_size(
+    State(state): State<AppState>,
+    Query(q): Query<PathQuery>,
+    _: AdminUser,
+) -> ApiResult {
+    directory_read(&files::FILE_PREVIEWS, move |cancelled| {
+        files::directory_size(&state, &q.path, cancelled)
+    })
+    .await
+}
+
+pub async fn properties(
+    State(state): State<AppState>,
+    Query(q): Query<PathQuery>,
+    _: AdminUser,
+) -> ApiResult {
+    blocking(move || files::properties(&state, &q.path)).await
+}
+
+pub async fn list_favorites(State(state): State<AppState>, _: AdminUser) -> ApiResult {
+    let items = files::list_favorites(&state).map_err(|e| ApiError::internal(e.to_string()))?;
+    ok_json(items)
+}
+
+#[derive(Deserialize)]
+pub struct FavoriteRequest {
+    #[serde(default)]
+    label: String,
+    path: String,
+}
+
+pub async fn add_favorite(
+    State(state): State<AppState>,
+    _: AdminUser,
+    Json(req): Json<FavoriteRequest>,
+) -> ApiResult {
+    let id = files::add_favorite(&state, &req.label, &req.path)
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    ok_value(json!({ "id": id }))
+}
+
+pub async fn delete_favorite(
+    State(state): State<AppState>,
+    Path((_entrance, id)): Path<(String, i64)>,
+    _: AdminUser,
+) -> ApiResult {
+    files::delete_favorite(&state, id).map_err(|e| ApiError::internal(e.to_string()))?;
+    ok_value(json!({ "deleted": id }))
 }

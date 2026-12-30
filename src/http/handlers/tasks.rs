@@ -1,15 +1,23 @@
-//! Panel tasks: the task list, a lightweight status poll, and starting a catalog action.
+//! Panel task history, status, cancellation and replay.
 
 use super::apps;
 use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
 use crate::http::extract::{AdminUser, AuthUser, client_ip};
 use crate::state::AppState;
-use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use serde::Deserialize;
 use serde_json::json;
-use std::collections::BTreeMap;
+
+pub(super) fn routes() -> axum::Router<crate::state::AppState> {
+    use axum::routing::{get, post};
+
+    axum::Router::new()
+        .route("/tasks", get(list_tasks))
+        .route("/tasks/{id}", get(get_task))
+        .route("/tasks/{id}/cancel", post(cancel_task))
+        .route("/tasks/{id}/retry", post(retry_task))
+}
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -18,12 +26,20 @@ enum TaskView {
     List,
     Count,
     Summary,
+    History,
+    Actions,
 }
 
 #[derive(Deserialize)]
 pub struct TaskQuery {
     #[serde(default)]
     view: TaskView,
+    status: Option<String>,
+    search: Option<String>,
+    actions: Option<String>,
+    watch: Option<String>,
+    before_id: Option<i64>,
+    before_time: Option<i64>,
 }
 
 // Only surface an explicit progress line from the runner. Commands without one
@@ -47,22 +63,59 @@ pub async fn list_tasks(
     Query(query): Query<TaskQuery>,
 ) -> ApiResult {
     if matches!(query.view, TaskView::Count) {
-        let count = state.db.with_conn(|c| {
-            Ok(c.query_row(
-                "SELECT COUNT(*) FROM tasks WHERE status='running'",
-                [],
-                |r| r.get::<_, i64>(0),
-            )?)
-        })?;
+        let count = state.db.with_conn(crate::tasks::running_count)?;
         return ok_value(json!({ "running": count }));
     }
+    if matches!(query.view, TaskView::Actions) {
+        let actions = state.db.with_conn(|c| {
+            let mut stmt = c.prepare("SELECT DISTINCT action FROM tasks")?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+            Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+        })?;
+        return ok_json(actions);
+    }
+    let search = query.search.as_deref().unwrap_or("").trim();
+    let actions = query.actions.as_deref().unwrap_or("[]");
+    if serde_json::from_str::<Vec<String>>(actions).is_err() {
+        return Err(ApiError::bad_request("invalid task actions"));
+    }
     let summary = matches!(query.view, TaskView::Summary);
+    let history = matches!(query.view, TaskView::History);
+    let compact = summary || history;
+    // A watcher needs exactly the tasks it last saw plus any new running
+    // tasks, even when many other jobs finished between polls.
+    let watch = query.watch.as_deref();
+    if let Some(ids) = watch
+        && (!summary
+            || !serde_json::from_str::<Vec<i64>>(ids).is_ok_and(|ids| ids.iter().all(|id| *id > 0)))
+    {
+        return Err(ApiError::bad_request("invalid task watch list"));
+    }
+    let status = query.status.as_deref().unwrap_or("");
+    let before = query.before_id.unwrap_or_default();
+    let time = query.before_time.unwrap_or_default();
+    if (!history && (!status.is_empty() || !search.is_empty() || before != 0 || time != 0))
+        || before < 0
+        || time < 0
+        || query.before_id.is_some() != query.before_time.is_some()
+    {
+        return Err(ApiError::bad_request("invalid task history filter"));
+    }
+    // Without search text, an explicit list of actions is an exact filter.
+    // With search text, it also covers matches against translated action names.
     // Bound finished history independently. A long-running task must stay visible
     // even if many short operations completed after it started.
     let tasks = state.db.with_conn(|c| {
         let mut stmt = c.prepare(
-            "WITH recent AS (
-                 SELECT id FROM tasks WHERE status<>'running'
+            "WITH candidates AS NOT MATERIALIZED (
+                 SELECT id,status,finished_at FROM tasks
+                 WHERE (?6='' AND json_array_length(?7)=0)
+                   OR (?6<>'' AND instr(lower('#'||id||' '||package||' '||target||' '||action),lower(?6))>0)
+                   OR action IN (SELECT value FROM json_each(?7))
+             ), recent AS (
+                 SELECT id FROM candidates WHERE ?8 IS NULL AND status<>'running'
+                   AND (?3='' OR status=?3)
+                   AND (?4=0 OR (COALESCE(finished_at,0),id)<(?5,?4))
                  ORDER BY finished_at DESC, id DESC LIMIT ?2
              )
              SELECT t.id,t.package,t.action,t.target,t.status,
@@ -73,13 +126,17 @@ pub async fn list_tasks(
                  AND json_extract(CASE WHEN json_valid(p.payload_json) THEN p.payload_json ELSE NULL END,'$.instance') IS NOT NULL,0),
                 COALESCE(p.retry_count,0),COALESCE(p.max_retries,0),COALESCE(p.retried_by,0)
              FROM tasks t LEFT JOIN task_checkpoints p ON p.task_id=t.id
-             WHERE t.id IN (SELECT id FROM tasks WHERE status='running' UNION ALL SELECT id FROM recent)
+             WHERE t.id IN (SELECT id FROM candidates WHERE status='running' AND ?4=0 AND (?3='' OR ?3='running')
+                            UNION ALL SELECT id FROM recent
+                            UNION ALL SELECT id FROM candidates
+                              WHERE status<>'running' AND id IN (SELECT value FROM json_each(?8)))
              ORDER BY (t.status='running') DESC, t.finished_at DESC, t.id DESC",
         )?;
-        let limit = if summary { 8 } else { 100 };
-        let rows = stmt.query_map(rusqlite::params![summary, limit], |r| {
+        let limit = if summary { 20 } else if history { 101 } else { 100 };
+        let server_time = jiff::Timestamp::now().as_second();
+        let rows = stmt.query_map(rusqlite::params![compact, limit, status, before, time, search, actions, watch], |r| {
             let id = r.get::<_, i64>(0)?;
-            let (cancellable, cancelling) = crate::task_recovery::flags(id);
+            let (cancellable, cancelling) = crate::tasks::flags(id);
             let output: String = r.get(5)?;
             let mut row = json!({
                 "id": id, "cancellable":cancellable, "cancelling":cancelling,
@@ -92,7 +149,8 @@ pub async fn list_tasks(
                 "created_at": r.get::<_, i64>(6)?,
                 "finished_at": r.get::<_, Option<i64>>(7)?
             });
-            if summary {
+            if compact {
+                row["server_time"] = server_time.into();
                 row["progress"] = json!(reported_progress(&output));
             } else {
                 row["output"] = output.into();
@@ -104,11 +162,18 @@ pub async fn list_tasks(
     ok_json(tasks)
 }
 
-/// Status and bounded output tail for the App Store live action poller.
+#[derive(Deserialize)]
+pub struct TaskOutputQuery {
+    #[serde(default)]
+    full: bool,
+}
+
+/// Live polls return a bounded tail. Administrators can request the retained log once a task finishes.
 pub async fn get_task(
     State(state): State<AppState>,
     Path((_entrance, id)): Path<(String, i64)>,
     AuthUser(user): AuthUser,
+    Query(query): Query<TaskOutputQuery>,
 ) -> ApiResult {
     if !user.is_admin() {
         if user.role != "operator" {
@@ -131,11 +196,38 @@ pub async fn get_task(
         return ok_value(json!({"id":id,"status":status,"output":""}));
     }
     let task = state.db.with_conn(|c| {
-        let mut stmt = c.prepare("SELECT id, status, output FROM tasks WHERE id = ?1")?;
+        let mut stmt = c.prepare(
+            "SELECT id, status, output, package, action, created_at, finished_at,
+                (SELECT record_id FROM backup_task_records WHERE task_id=tasks.id), target, a.install_id, a.revision
+                FROM tasks LEFT JOIN task_archives a ON a.task_id=tasks.id WHERE tasks.id = ?1",
+        )?;
         let mut rows = stmt.query([id])?;
         if let Some(row) = rows.next()? {
             let output: String = row.get(2)?;
-            let tail = if output.len() > 32 * 1024 {
+            let package: String = row.get(3)?;
+            let action: String = row.get(4)?;
+            let status: String = row.get(1)?;
+            let target: String = row.get(8)?;
+            let release = if package.is_empty() && action == "project.release" {
+                crate::host::daemons::release::report(&target, &status, &output).map(|report| json!(report))
+            } else {
+                None
+            };
+            let batch = ((package == "docker"
+                || (package.starts_with("node:") && package.ends_with(":docker")))
+                && (action.starts_with("batch.") || action.starts_with("compose.service.")))
+            .then(|| crate::docker::batch_results(&output,&status));
+            let maintenance = (action.starts_with("sql.") && output.starts_with("[maintenance start] "))
+                .then(|| crate::tasks::maintenance::report(&output, &status))
+                .filter(|items| !items.is_empty())
+                .map(|items| json!(items));
+            let recovery = crate::catalog::runner::reported_recovery(&action, &output, &status);
+            let progress = if recovery.is_none() { reported_progress(&output) } else { None };
+            let (cancellable, cancelling) = crate::tasks::flags(id);
+            let created: i64 = row.get(5)?;
+            let finished: Option<i64> = row.get(6)?;
+            let truncated = output.len() > 32 * 1024 && (!query.full || (status == "running" && maintenance.is_none()));
+            let tail = if truncated {
                 let mut start = output.len() - 32 * 1024;
                 while !output.is_char_boundary(start) {
                     start += 1;
@@ -146,8 +238,31 @@ pub async fn get_task(
             };
             Ok(Some(json!({
                 "id": row.get::<_, i64>(0)?,
-                "status": row.get::<_, String>(1)?,
+                "status": status,
+                "created_at": created,
+                "finished_at": finished,
+                "server_time": jiff::Timestamp::now().as_second(),
+                "action":action,
+                "local_docker":package == "docker",
+                "target": target,
+                "release": release,
+                "remote_batch": crate::docker::replacement_batch(&action) || (package.starts_with("node:") && action.starts_with("batch.")),
+                "website_batch": action=="website.batch",
+                "backup_record": row.get::<_,Option<i64>>(7)?,
+                "native_archive":row.get::<_,Option<i64>>(9)?.zip(row.get::<_,Option<String>>(10)?)
+                    .map(|(instance,revision)| json!({"instance":instance,"revision":revision})),
+                "backup_set": match action.as_str(){
+                    "website.backup"=>Some("website"),
+                    "database.backup"=>Some("database"),
+                    _=>None,
+                },
+                "truncated":truncated,
+                "cancellable":cancellable,"cancelling":cancelling,
                 "output": tail,
+                "batch":batch,
+                "maintenance": maintenance,
+                "progress":progress,
+                "recovery":recovery,
             })))
         } else {
             Ok(None)
@@ -159,86 +274,23 @@ pub async fn get_task(
     }
 }
 
-#[derive(Deserialize)]
-pub struct RunTaskRequest {
-    #[serde(default)]
-    package: String,
-    action: String,
-    #[serde(default)]
-    deployment: Option<String>,
-    #[serde(default)]
-    target: String,
-    #[serde(default)]
-    params: BTreeMap<String, String>,
-}
-
-/// Starts an action the package's manifest declares, with validated parameters, and returns
-/// the task id at once. One task per package runs at a time.
-pub async fn run_task(
-    State(state): State<AppState>,
-    AdminUser(user): AdminUser,
-    headers: HeaderMap,
-    Json(req): Json<RunTaskRequest>,
-) -> ApiResult {
-    let action_id = req.action.trim().to_string();
-    if action_id.is_empty() {
-        return Err(ApiError::bad_request("action is required"));
-    }
-    let package_id = req.package.trim().to_string();
-    if package_id.is_empty() {
-        return Err(ApiError::bad_request("package is required"));
-    }
-
-    if action_id == "install" {
-        return apps::install_app(
-            State(state),
-            Path((String::new(), package_id)),
-            AdminUser(user),
-            headers,
-            Json(apps::InstallAppRequest::from_task(
-                req.target,
-                req.deployment,
-                req.params,
-            )),
-        )
-        .await;
-    }
-    let target = req.target.trim();
-    let iid = state
-        .catalog
-        .instance_id(&package_id, (!target.is_empty()).then_some(target))
-        .map_err(|e| ApiError::bad_request(e.to_string()))?
-        .ok_or_else(|| ApiError::not_found("installed instance not found"))?;
-    if let Some(deployment) = req.deployment.as_deref().filter(|s| !s.is_empty()) {
-        let cfg = state
-            .catalog
-            .load_installed_config(iid)?
-            .ok_or_else(|| ApiError::not_found("installed instance not found"))?;
-        if cfg.deployment != deployment {
-            return Err(ApiError::bad_request(
-                "deployment does not match the selected instance",
-            ));
-        }
-    }
-    let id = apps::enqueue_instance(
-        state,
-        &package_id,
-        Some(iid),
-        user.username,
-        client_ip(&headers),
-        apps::OperateAppRequest::new(action_id, req.params),
-    )?;
-    ok_value(json!({"id":id,"status":"running"}))
-}
-
 pub async fn cancel_task(
     State(state): State<AppState>,
     Path((_entrance, id)): Path<(String, i64)>,
     AdminUser(user): AdminUser,
     headers: HeaderMap,
 ) -> ApiResult {
-    crate::task_recovery::request_cancel(id, &user.username)
+    crate::tasks::request_cancel(id, &user.username)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    // An acknowledged stop must also survive a crash before the writer exits.
+    state.db.with_conn(|c| {
+        c.execute(
+            "DELETE FROM task_checkpoints WHERE task_id=?1 AND EXISTS(
+            SELECT 1 FROM tasks WHERE id=?1 AND action='files.download')",
+            [id],
+        )?;
+        Ok(())
+    })?;
     state.db.log_operation(
         "task",
         "request_cancel",
@@ -256,17 +308,18 @@ pub async fn retry_task(
     AdminUser(user): AdminUser,
     headers: HeaderMap,
 ) -> ApiResult {
-    let plan = crate::task_recovery::replay(&state.db, id).map_err(|_| {
+    let plan = crate::tasks::replay(&state.db, id).map_err(|_| {
         ApiError::bad_request("retry unavailable, already queued, or retry limit reached")
     })?;
     let req = apps::OperateAppRequest::from_replay(id, &plan)?;
-    let new_id = apps::enqueue_instance(
+    let (new_id, _) = apps::enqueue_instance(
         state,
-        &plan.package,
-        Some(plan.instance),
+        Some(plan.package),
+        plan.instance,
         user.username,
         client_ip(&headers),
         req,
-    )?;
+    )
+    .await?;
     ok_value(json!({ "retried_from": id, "id": new_id, "status": "running" }))
 }

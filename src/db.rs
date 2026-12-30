@@ -1,12 +1,38 @@
 //! SQLite handle shared by the whole panel, plus the settings table and the operation log.
 
-mod migrations;
-pub(crate) use migrations::stage_for_restore;
-
-use anyhow::Result;
-use rusqlite::{Connection, params};
+use anyhow::{Result, ensure};
+use rusqlite::{Connection, TransactionBehavior, params};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+
+// SQLite file identifier for the Armilore 0.0.1 data format. Opening an
+// existing file never changes its schema, and pre-release databases use a
+// different identifier so they cannot be mistaken for the first stable format.
+const APPLICATION_ID: i32 = 0x4152_4d31;
+
+pub(crate) fn require_panel_database(conn: &Connection) -> Result<()> {
+    let id: i32 = conn.pragma_query_value(None, "application_id", |row| row.get(0))?;
+    ensure!(
+        id == APPLICATION_ID,
+        "unsupported database format; use a fresh Armilore data directory"
+    );
+    Ok(())
+}
+
+fn initialize(conn: &mut Connection) -> Result<()> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if tx
+        .prepare("SELECT 1 FROM sqlite_schema LIMIT 1")?
+        .exists([])?
+    {
+        require_panel_database(&tx)?;
+    } else {
+        tx.execute_batch(include_str!("db/schema.sql"))?;
+        tx.pragma_update(None, "application_id", APPLICATION_ID)?;
+    }
+    tx.commit()?;
+    Ok(())
+}
 
 /// One connection behind a mutex; clones share it.
 #[derive(Clone)]
@@ -15,17 +41,17 @@ pub struct Database {
 }
 
 impl Database {
-    /// Opens (or creates) the database, applies pending migrations and runs startup upkeep.
+    /// Create the schema once in an empty database and expire old sessions.
     pub fn open(path: &Path) -> Result<Self> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
         let mut conn = Connection::open(path)?;
-        conn.pragma_update(None, "journal_mode", "WAL")?;
-        conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.pragma_update(None, "busy_timeout", 5000)?;
-        migrations::run(&mut conn)?;
-        startup_upkeep(&conn)?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        initialize(&mut conn)?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.execute("DELETE FROM sessions WHERE expires_at <= unixepoch()", [])?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
         })
@@ -76,6 +102,22 @@ impl Database {
         client_ip: &str,
         status: &str,
     ) {
+        if let Err(err) = self.try_log_operation(resource, action, target, actor, client_ip, status)
+        {
+            tracing::error!("failed to write audit record for {resource}/{action}: {err}");
+        }
+    }
+
+    /// A service restart must not race or silently skip the initiating audit.
+    pub(crate) fn try_log_operation(
+        &self,
+        resource: &str,
+        action: &str,
+        target: &str,
+        actor: &str,
+        client_ip: &str,
+        status: &str,
+    ) -> Result<i64> {
         let now = jiff::Timestamp::now().as_second();
         let auth_type = if actor.starts_with("token:") {
             "token"
@@ -84,14 +126,14 @@ impl Database {
         } else {
             "session"
         };
-        if let Err(err)=self.with_conn(|c| {
+        self.with_conn(|c| {
             c.execute(
                 "INSERT INTO operation_logs (resource, action, target, actor, auth_type, client_ip, status, created_at)
                  VALUES (?1, ?2, ?3, ?4, ?8, ?5, ?6, ?7)",
                 params![resource, action, target, actor, client_ip, status, now,auth_type],
             )?;
-            Ok(())
-        }){tracing::error!("failed to write audit record for {resource}/{action}: {err}");}
+            Ok(c.last_insert_rowid())
+        })
     }
 
     pub fn log_panel_login(
@@ -145,17 +187,4 @@ pub fn classify_ip_location(ip_raw: &str) -> String {
             }
         }
     }
-}
-
-/// Runs on every open, after migrations: drops expired sessions and restores the default
-/// alert rules if a row is missing. Neither changes the schema, so neither is a migration.
-fn startup_upkeep(conn: &Connection) -> rusqlite::Result<()> {
-    conn.execute("DELETE FROM sessions WHERE expires_at <= unixepoch()", [])?;
-    for metric in ["cpu", "memory", "disk"] {
-        conn.execute(
-            "INSERT OR IGNORE INTO alert_rules (metric, threshold, enabled) VALUES (?1, 90.0, 0)",
-            params![metric],
-        )?;
-    }
-    Ok(())
 }

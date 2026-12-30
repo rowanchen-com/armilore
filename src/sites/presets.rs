@@ -1,15 +1,14 @@
 //! Validated Nginx website workbench presets and security/proxy/rewrite renderers.
 //! Every user-supplied value is strictly checked before being rendered into Nginx syntax.
 
+use crate::ops::ip::IpRange;
 use anyhow::{Result, ensure};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
-use std::net::IpAddr;
 use std::path::Path;
-use std::str::FromStr;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -47,15 +46,6 @@ pub struct BasicAuthConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
-pub struct RateLimitConfig {
-    pub enabled: bool,
-    pub req_per_sec: u32,
-    pub burst: u32,
-    pub conn_limit: u32,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(default)]
 pub struct IpFilterConfig {
     /// `none`, `allow` (whitelist), or `deny` (blacklist).
     pub mode: String,
@@ -74,6 +64,7 @@ pub struct CustomHeader {
 pub struct SslPolicy {
     pub http2: bool,
     pub hsts: bool,
+    pub hsts_subdomains: bool,
     /// `modern` (TLSv1.3 only) or `intermediate` (TLSv1.2 + TLSv1.3).
     pub tls_profile: String,
 }
@@ -83,6 +74,7 @@ impl Default for SslPolicy {
         Self {
             http2: true,
             hsts: false,
+            hsts_subdomains: false,
             tls_profile: "intermediate".into(),
         }
     }
@@ -210,6 +202,10 @@ pub fn validate_proxy_rule(
     normalize_upstream: fn(&str) -> Result<String>,
 ) -> Result<ProxyRule> {
     let path = validate_location_path(&rule.path)?;
+    ensure!(
+        path != "/" && !path.starts_with("/.well-known/acme-challenge/"),
+        "proxy path conflicts with the site root or certificate challenge"
+    );
     let upstream = normalize_upstream(&rule.upstream)?;
     let host_header = rule.host_header.trim().to_string();
     if !host_header.is_empty() {
@@ -264,7 +260,8 @@ pub fn validate_hotlink(cfg: &HotlinkConfig) -> Result<HotlinkConfig> {
             continue;
         }
         ensure!(
-            d.len() <= 253
+            !matches!(d.as_str(), "none" | "blocked" | "server_names")
+                && d.len() <= 253
                 && d.bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'*')),
             "invalid hotlink domain: {d}"
@@ -299,19 +296,10 @@ pub fn validate_ip_filter(cfg: &IpFilterConfig) -> Result<IpFilterConfig> {
         if item.is_empty() {
             continue;
         }
-        if let Some((ip_s, pfx_s)) = item.split_once('/') {
-            let ip = IpAddr::from_str(ip_s)
-                .map_err(|_| anyhow::anyhow!("invalid IP in CIDR: {item}"))?;
-            let pfx: u8 = pfx_s
-                .parse()
-                .map_err(|_| anyhow::anyhow!("invalid CIDR prefix: {item}"))?;
-            let max = if ip.is_ipv4() { 32 } else { 128 };
-            ensure!(pfx <= max, "CIDR prefix out of range: {item}");
-            normalized.push(format!("{ip}/{pfx}"));
-        } else {
-            let ip = IpAddr::from_str(item).map_err(|_| anyhow::anyhow!("invalid IP: {item}"))?;
-            normalized.push(ip.to_string());
-        }
+        let range = item
+            .parse::<IpRange>()
+            .map_err(|_| anyhow::anyhow!("invalid IP or CIDR: {item}"))?;
+        normalized.push(range.to_string());
     }
     Ok(IpFilterConfig {
         mode,
@@ -516,7 +504,23 @@ pub fn render_server_basic_auth(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+// Keep routing in the normal static, PHP or proxy location. A separate regex
+// location would override PHP handling and would miss ^~ proxy prefixes.
+pub fn render_hotlink_map(out: &mut String, site_id: i64, hotlink: &HotlinkConfig) {
+    if !hotlink.enabled {
+        return;
+    }
+    writeln!(out, "map $uri $armilore_hotlink_s{site_id} {{").unwrap();
+    writeln!(out, "    default 0;").unwrap();
+    writeln!(
+        out,
+        r"    ~*\.(?:{})$ $invalid_referer;",
+        hotlink.extensions
+    )
+    .unwrap();
+    writeln!(out, "}}").unwrap();
+}
+
 pub fn render_workbench_directives(
     out: &mut String,
     site_id: i64,
@@ -548,11 +552,12 @@ pub fn render_workbench_directives(
         for d in &hotlink.domains {
             let _ = write!(referers, " {d}");
         }
-        writeln!(out, "    location ~* \\.({})$ {{", hotlink.extensions).unwrap();
-        writeln!(out, "        valid_referers {referers};").unwrap();
-        writeln!(out, "        if ($invalid_referer) {{ return 403; }}").unwrap();
-        writeln!(out, "        expires 30d;").unwrap();
-        writeln!(out, "    }}").unwrap();
+        writeln!(out, "    valid_referers {referers};").unwrap();
+        writeln!(
+            out,
+            "    if ($armilore_hotlink_s{site_id}) {{ return 403; }}"
+        )
+        .unwrap();
     }
 
     for (idx, rule) in proxy_rules.iter().enumerate() {

@@ -1,25 +1,25 @@
-import { useCallback, useEffect, useId, useState } from 'react';
-import { Plus, Trash as Trash2 } from '@phosphor-icons/react';
+import { Link, useSearchParams } from 'react-router';
+import { useCallback, useState } from 'react';
+import { Plus, Copy, ArrowsClockwise, Trash as Trash2 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
-import { DatabaseTarget } from '@/components/backups/database-target';
-import { AsyncButton } from '@/components/async-button';
-import { StatusBadge } from '@/components/status-badge';
+import type { SiteGroup } from '@/components/websites/types';
+import { ChannelManager } from '@/components/notifications/channel-manager';
+import { ScheduleEditor } from '@/components/schedules/schedule-editor';
+import {
+  saveSchedule,
+  newJob,
+  emptyCall,
+  type HttpCall,
+  siteBackupJob,
+  type ScheduleItem,
+  timingMessage,
+} from '@/lib/schedules/jobs';
+import { AsyncButton } from '@/components/common/async-button';
+import { StatusBadge } from '@/components/common/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import type { StorageTarget } from '@/components/backups/cloud-storage-tab';
-import { Spinner } from '@/components/ui/spinner';
-import { Switch } from '@/components/ui/switch';
+import type { StorageTarget } from '@/lib/backups/storage';
 import {
   Table,
   TableBody,
@@ -28,209 +28,436 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useI18n } from '@/hooks/use-i18n';
-import { api, errorMessage } from '@/lib/api';
-import { formatTimestamp } from '@/lib/format';
-
-interface ScheduleItem {
-  id?: number;
-  name: string;
-  expression: string;
-  action: string;
-  enabled: boolean;
-  retain: number;
-  target?: string;
-  backup_scope?: string;
-  database_name?: string;
-  storage_id?: number;
-  next?: number;
-  last_run?: number;
-  last_status?: string;
-  last_output?: string;
-}
-
-/** Job actions the editor offers; each has a `jobs.<action>` label. */
-const JOB_ACTIONS = ['backup', 'object_backup', 'verify'] as const;
-type JobAction = (typeof JOB_ACTIONS)[number];
-
-function isJobAction(action: string): action is JobAction {
-  return (JOB_ACTIONS as readonly string[]).includes(action);
-}
-
-const newJob = (): ScheduleItem => ({
-  name: '',
-  expression: '0 3 * * *',
-  action: 'backup',
-  retain: 0,
-  enabled: true,
-});
+import { api, ApiRequestError, errorMessage } from '@/lib/api';
+import { useConfirm } from '@/hooks/use-confirm';
+import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
+import { ScheduleHistory } from '@/components/schedules/schedule-history';
+import { usePolling, type PollFetcher } from '@/hooks/use-polling';
+import { Input } from '@/components/ui/input';
+import { ruleLabel } from '@/lib/schedules/rules';
+import { browserZone, formatTimestamp } from '@/lib/format';
 
 export function SchedulesPage() {
-  const { t } = useI18n();
-  const fieldId = useId();
+  const { t, locale } = useI18n();
+  const confirm = useConfirm();
   const [items, setItems] = useState<ScheduleItem[]>([]);
   const [targets, setTargets] = useState<StorageTarget[]>([]);
   const [draft, edit] = useState<ScheduleItem | null>(null);
   const [busy, setBusy] = useState(false);
-  const [savingDraft, setSavingDraft] = useState(false);
-  const [error, setError] = useState('');
-
-  const load = useCallback(
-    () =>
-      api
-        .get<ScheduleItem[]>('/schedules', true)
-        .then((list) => {
-          setItems(list);
-          setError('');
-        })
-        .catch((e: unknown) => setError(errorMessage(e))),
-    [],
+  const [history, setHistory] = useState<{ job: ScheduleItem; errors?: boolean }>();
+  const [log, setLog] = useState<{ id: number; title: string }>();
+  const [search, setSearch] = useState('');
+  const [onlyUndelivered, setOnlyUndelivered] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const group = Number(params.get('group'));
+  const grouped = Number.isSafeInteger(group) && group > 0;
+  const [groups, setGroups] = useState<SiteGroup[]>();
+  const readGroups = useCallback(
+    async (read: PollFetcher) => {
+      if (grouped) setGroups(await read<SiteGroup[]>('/websites/groups'));
+    },
+    [grouped],
   );
+  const { loadError: groupError, refresh: reloadGroups } = usePolling(readGroups, {
+    delayMs: 0,
+    pollMs: 0,
+  });
+  const currentGroup = groups?.find((g) => g.id === group);
+  function retentionLabel(row: ScheduleItem) {
+    if (row.action !== 'object_backup' || !row.storage_id || (row.local_retain ?? -1) < 0)
+      return '';
+    return t('jobs.copyCounts', { cloud: row.retain || '∞', local: row.local_retain ?? 0 });
+  }
+  function missingStorage(row: ScheduleItem) {
+    return (
+      row.action === 'object_backup' &&
+      !!row.storage_id &&
+      !targets.some((item) => item.id === row.storage_id)
+    );
+  }
+  function executionSummary(row: ScheduleItem) {
+    const messages: string[] = [];
+    if (row.include_site_databases) messages.push(t('jobs.siteDbPolicy'));
+    if (row.website_database) {
+      messages.push(
+        [row.target, row.website_database.profile, row.website_database.name].join(' / '),
+        t('bk.pairHint'),
+      );
+    }
+    if (row.project_revision) {
+      if (row.backup_scope === 'compose') messages.push(t('bk.composePause'), t('bk.composeScope'));
+      else messages.push(t('bk.projectSchedule'));
+    } else if (row.action === 'http' && row.target) messages.push(row.target);
+    const copies = retentionLabel(row);
+    if (copies)
+      messages.push(
+        copies,
+        t('jobs.localPolicy'),
+        ...(row.local_retain === 0 ? [t('jobs.cloudOnly')] : []),
+      );
+    return messages.join('\n') || undefined;
+  }
+  const targetLabel = (item: ScheduleItem) =>
+    item.backup_scope === 'databases'
+      ? item.native_database
+        ? item.native_database.source.name +
+          ' / ' +
+          (item.native_database.all ? t('jobs.allDbs') : item.native_database.names.join(', '))
+        : item.database_targets
+            ?.map(
+              (item) =>
+                item.profile + ' / ' + (item.all ? t('jobs.allDbs') : item.names.join(', ')),
+            )
+            .join(' · ')
+      : item.backup_scope !== 'websites'
+        ? item.target
+        : item.target === 'all'
+          ? t('jobs.allSites')
+          : item.selection?.labels?.join(', ');
+  const term = search.trim().toLowerCase();
+  const matching = items.filter(
+    (item) =>
+      (!grouped || item.selection?.website_group_ids.includes(group)) &&
+      [
+        item.name,
+        targetLabel(item),
+        item.database_name,
+        item.website_database?.name,
+        item.website_database?.profile,
+        item.expression,
+        item.timezone,
+        item.notice?.name,
+      ].some((value) => value?.toLowerCase().includes(term)),
+  );
+  const undelivered = matching.reduce((sum, row) => sum + (row.notice_errors ?? 0), 0);
+  const visible = onlyUndelivered ? matching.filter((row) => row.notice_errors) : matching;
+  const readSchedules = useCallback(async (read: PollFetcher) => {
+    setItems(await read<ScheduleItem[]>('/schedules'));
+  }, []);
+  const readStorage = useCallback(async (read: PollFetcher) => {
+    setTargets(await read<StorageTarget[]>('/backup-targets'));
+  }, []);
+  const {
+    loadError: error,
+    refresh,
+    loading,
+  } = usePolling(readSchedules, { delayMs: 0, pollMs: 10000 });
+  const storage = usePolling(readStorage, { delayMs: 0, pollMs: 0 });
 
-  useEffect(() => {
-    void load();
-    void api
-      .get<StorageTarget[]>('/backup-targets', true)
-      .then(setTargets)
-      .catch((e: unknown) => toast.error(errorMessage(e)));
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void load();
-    }, 10000);
-    return () => clearInterval(timer);
-  }, [load]);
+  async function openSchedule(item: ScheduleItem, copy = false) {
+    if (busy) return;
+    let row = item;
+    if (row.action === 'http') {
+      setBusy(true);
+      try {
+        const calls = await api.get<HttpCall[]>(
+          '/schedules/' + row.id + '/requests?revision=' + row.revision,
+          true,
+        );
+        row = { ...row, http_requests: calls };
+      } catch (error) {
+        if (copy || !(error instanceof ApiRequestError) || error.status !== 422) {
+          toast.error(errorMessage(error));
+          refresh();
+          return;
+        }
+        if (
+          !(await confirm({
+            title: t('jobs.httpReset'),
+            description: t('jobs.httpResetHint'),
+            confirmText: t('common.edit'),
+          }))
+        )
+          return;
+        row = { ...row, http_requests: [emptyCall()], enabled: false };
+      } finally {
+        setBusy(false);
+      }
+    }
+    edit(
+      copy
+        ? {
+            ...row,
+            id: undefined,
+            revision: undefined,
+            name: t('jobs.copyName', { name: row.name }).slice(0, 100),
+            enabled: false,
+          }
+        : row,
+    );
+  }
 
   /** One job action at a time. Run and delete are confirmed by their buttons first. */
   async function perform(row: ScheduleItem, op: 'save' | 'remove' | 'run') {
     if (busy) return;
     setBusy(true);
     try {
-      if (op === 'remove') await api.delete('/schedules/' + row.id);
+      if (op === 'remove') await api.delete('/schedules/' + row.id + '?revision=' + row.revision);
       else if (op === 'run') {
-        const task = await api.post<{ id: number }>('/schedules/' + row.id + '/run', {});
-        toast.success(t('jobs.queued') + ' #' + task.id);
-      } else {
-        const { id, name, expression, action, enabled, retain, target, storage_id, backup_scope } =
-          row;
-        await api.post('/schedules', {
-          id,
-          name,
-          expression,
-          action,
-          enabled,
-          retain,
-          ...(action === 'object_backup'
-            ? {
-                target,
-                database_name: backup_scope === 'database' ? row.database_name?.trim() || '' : '',
-                storage_id: storage_id ?? 0,
-                backup_scope: backup_scope || 'panel',
-              }
-            : {}),
+        const task = await api.post<{ id: number }>('/schedules/' + row.id + '/run', {
+          revision: row.revision,
         });
-        edit(null);
+        setLog({ id: task.id, title: row.name });
+        toast.success(t('jobs.queued') + ' #' + task.id);
+      } else if (!row.enabled) {
+        await api.put('/schedules/' + row.id + '/pause', { revision: row.revision });
+      } else {
+        await saveSchedule(row, targets);
       }
-      await load();
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
+      refresh();
       setBusy(false);
     }
   }
-
-  async function saveDraft(item: ScheduleItem) {
-    setSavingDraft(true);
-    try {
-      await perform(item, 'save');
-    } finally {
-      setSavingDraft(false);
-    }
-  }
-
-  const nameId = `${fieldId}-name`;
-  const expressionId = `${fieldId}-expression`;
-  const retainId = `${fieldId}-retain`;
-  const enabledId = `${fieldId}-enabled`;
 
   return (
     <Card>
       <CardHeader className="flex-wrap gap-3">
         <div>
           <CardTitle>{t('nav.schedules')}</CardTitle>
-          <p className="mt-2 text-xs text-muted-foreground">{t('jobs.hint')}</p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {t('jobs.hint')} {t('jobs.localTime', { zone: browserZone() })}
+          </p>
         </div>
-        <Button onClick={() => edit(newJob())}>
-          <Plus weight="bold" />
-          {t('common.create')}
-        </Button>
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          {grouped && (
+            <Button size="sm" variant="secondary" onClick={() => setParams({})}>
+              <span className="max-w-48 truncate">
+                {t('siteGroup.title')} · {currentGroup?.name ?? '#' + group}
+              </span>{' '}
+              ×
+            </Button>
+          )}
+          {(onlyUndelivered || undelivered > 0) && (
+            <Button
+              type="button"
+              size="sm"
+              variant={onlyUndelivered ? 'secondary' : 'outline'}
+              className="text-destructive"
+              aria-pressed={onlyUndelivered}
+              onClick={() => setOnlyUndelivered(!onlyUndelivered)}
+            >
+              {t('notice.failures', { n: undelivered })}
+              {onlyUndelivered && ' ×'}
+            </Button>
+          )}
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-52 max-w-full"
+            placeholder={t('jobs.filter')}
+            aria-label={t('jobs.filter')}
+          />
+          <Button
+            size="icon"
+            title={t('common.refresh')}
+            aria-label={t('common.refresh')}
+            variant="outline"
+            disabled={loading}
+            onClick={() => {
+              refresh();
+              storage.refresh();
+              reloadGroups();
+            }}
+          >
+            <ArrowsClockwise />
+          </Button>
+          <ChannelManager onChanged={() => refresh()} />
+          <Button
+            disabled={busy || (grouped && !currentGroup)}
+            onClick={() => edit(grouped ? siteBackupJob([], group) : newJob())}
+          >
+            <Plus weight="bold" />
+            {t('common.create')}
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="p-0">
-        {error && (
+        {(error || storage.loadError || groupError) && (
           <p role="alert" className="px-5 text-destructive">
-            {error}
+            {error || storage.loadError || groupError}
           </p>
         )}
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>{t('common.name')}</TableHead>
-              <TableHead>{t('jobs.cron')}</TableHead>
+              <TableHead>{t('jobs.frequency')}</TableHead>
               <TableHead>{t('jobs.next')}</TableHead>
               <TableHead>{t('jobs.last')}</TableHead>
               <TableHead className="text-right">{t('common.actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {!items.length && (
+            {!visible.length && !error && (
               <TableRow>
                 <TableCell colSpan={5} className="py-10 text-center">
-                  {t('common.empty')}
+                  {t(loading ? 'common.loading' : 'common.empty')}
                 </TableCell>
               </TableRow>
             )}
-            {items.map((row) => (
+            {visible.map((row) => (
               <TableRow key={row.id}>
                 <TableCell>
                   <strong>{row.name}</strong>
+                  {row.project_revision && (
+                    <div className="mt-1 text-xs font-medium text-foreground">
+                      {t(row.backup_scope === 'compose' ? 'bk.scopeCompose' : 'apps.backupProject')}
+                    </div>
+                  )}
+                  {!!row.selection?.missing && (
+                    <p className="text-xs text-destructive">
+                      {t('jobs.missingSites', { count: row.selection.missing })}
+                    </p>
+                  )}
+                  {row.website_database_changed && !row.website_missing && (
+                    <p className="text-xs text-destructive">{t('bk.bindingChanged')}</p>
+                  )}
+                  {row.native_changed && (
+                    <p className="text-xs text-destructive">{t('jobs.nativeChanged')}</p>
+                  )}
+                  {(row.website_missing || row.app_missing) && (
+                    <p className="text-xs text-destructive">
+                      {t(row.app_missing ? 'bk.appMissing' : 'bk.selectAgain')}
+                    </p>
+                  )}
                   <div className="text-xs text-muted-foreground">
-                    {isJobAction(row.action) ? t(`jobs.${row.action}`) : row.action}
+                    {row.backup_scope === 'directory'
+                      ? t('bk.backupDirectory')
+                      : row.backup_scope === 'databases'
+                        ? t(row.native_database ? 'sql.local' : 'jobs.dbSet')
+                        : row.backup_scope === 'websites'
+                          ? t(row.include_site_databases ? 'jobs.websiteSetWithDb' : 'jobs.siteSet')
+                          : t(`jobs.${row.action}`)}
+                    {row.action === 'http' && (
+                      <div className="max-w-72 truncate font-mono" title={row.target}>
+                        {row.target}
+                      </div>
+                    )}
                     {row.action === 'object_backup' && (
                       <div className="text-xs text-muted-foreground">
-                        {row.target}
-                        {row.database_name ? ' / ' + row.database_name : ''} ·{' '}
+                        <span
+                          className="inline-block max-w-64 truncate align-bottom"
+                          title={targetLabel(row)}
+                        >
+                          {(row.backup_scope === 'directory' || row.backup_scope === 'compose') &&
+                          row.target ? (
+                            <Link
+                              className="hover:underline text-primary"
+                              to={
+                                '/backups?' +
+                                new URLSearchParams({
+                                  tab: 'objects',
+                                  [row.backup_scope]: row.target,
+                                })
+                              }
+                            >
+                              {row.target}
+                            </Link>
+                          ) : (
+                            targetLabel(row)
+                          )}
+                        </span>
+                        {row.website_database &&
+                          ' + ' + row.website_database.profile + ' / ' + row.website_database.name}
+                        {row.whole_instance
+                          ? ' / ' + t('bk.instance')
+                          : row.database_name
+                            ? ' / ' + row.database_name
+                            : ''}{' '}
+                        ·{' '}
                         {row.storage_id
                           ? (targets.find((tg) => tg.id === row.storage_id)?.name ??
                             '#' + row.storage_id)
                           : t('bk.localOnly')}
+                        {retentionLabel(row) && (
+                          <div className="mt-0.5 text-xs tabular-nums">{retentionLabel(row)}</div>
+                        )}
                       </div>
                     )}
                   </div>
                 </TableCell>
                 <TableCell>
-                  <code>{row.expression}</code>
+                  <div className="space-y-1">
+                    {row.expression.split(';').map((rule, index) => (
+                      <div
+                        key={index}
+                        title={rule}
+                        className="max-w-60 break-words whitespace-normal tabular-nums"
+                      >
+                        {ruleLabel(rule, t, locale)}
+                      </div>
+                    ))}
+                    <div className="text-xs text-muted-foreground">{row.timezone}</div>
+                    {row.notice && row.notice.mode !== 'off' && (
+                      <div
+                        className="max-w-52 truncate text-xs text-muted-foreground"
+                        title={row.notice.name}
+                      >
+                        {t(`notice.${row.notice.mode}`)} · {row.notice.name}
+                        {!!row.notice.streak &&
+                          (row.notice.mode === 'failed' || row.notice.mode === 'incident') && (
+                            <span> · {t('notice.streak', { n: row.notice.streak })}</span>
+                          )}
+                      </div>
+                    )}
+                    {!!row.notice_errors && (
+                      <button
+                        type="button"
+                        className="block cursor-pointer text-xs text-destructive hover:underline"
+                        onClick={() => setHistory({ job: row, errors: true })}
+                      >
+                        {t('notice.failures', { n: row.notice_errors })}
+                      </button>
+                    )}
+                    {row.timing_error && (
+                      <div className="max-w-64 text-xs whitespace-normal text-destructive">
+                        {timingMessage(t, row.timing_error)}
+                      </div>
+                    )}
+                  </div>
                 </TableCell>
-                <TableCell>{row.next ? formatTimestamp(row.next) : t('common.disabled')}</TableCell>
+                <TableCell>
+                  {row.next ? formatTimestamp(row.next) : row.enabled ? '—' : t('common.disabled')}
+                </TableCell>
                 <TableCell>
                   {row.last_run && <div className="text-xs">{formatTimestamp(row.last_run)}</div>}
                   {row.last_status ? (
-                    <details>
-                      <summary className="cursor-pointer">
-                        <StatusBadge status={row.last_status} />
-                      </summary>
-                      <div className="max-w-xs break-all whitespace-normal">{row.last_output}</div>
-                    </details>
+                    <button
+                      className="cursor-pointer rounded-md focus-visible:ring-2"
+                      title={t('tasks.log')}
+                      aria-label={t('tasks.log') + ' #' + row.last_id}
+                      onClick={() => row.last_id && setLog({ id: row.last_id, title: row.name })}
+                    >
+                      <StatusBadge status={row.last_status} />
+                    </button>
                   ) : (
                     '—'
                   )}
                 </TableCell>
                 <TableCell>
                   <div className="flex justify-end gap-1">
+                    <Button size="sm" variant="ghost" onClick={() => setHistory({ job: row })}>
+                      {t('jobs.history')}
+                    </Button>
                     <AsyncButton
                       variant="ghost"
                       size="sm"
-                      disabled={busy || row.last_status === 'running'}
+                      disabled={
+                        busy ||
+                        row.native_changed ||
+                        row.website_missing ||
+                        row.website_database_changed ||
+                        row.app_missing ||
+                        missingStorage(row) ||
+                        row.last_status === 'running'
+                      }
                       confirm={{
                         title: t('jobs.runTitle', { name: row.name }),
+                        description: executionSummary(row),
                         confirmText: t('jobs.run'),
                       }}
                       onClick={() => perform(row, 'run')}
@@ -240,30 +467,63 @@ export function SchedulesPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      disabled={busy}
-                      onClick={() =>
-                        edit({ ...row, action: isJobAction(row.action) ? row.action : 'backup' })
-                      }
+                      disabled={busy || row.last_status === 'running'}
+                      onClick={() => void openSchedule(row)}
                     >
                       {t('common.edit')}
                     </Button>
                     <AsyncButton
                       variant="ghost"
                       size="sm"
-                      disabled={busy}
+                      disabled={
+                        busy ||
+                        (!row.enabled && !!row.timing_error) ||
+                        (!row.enabled &&
+                          (row.native_changed ||
+                            row.website_missing ||
+                            row.website_database_changed ||
+                            row.app_missing ||
+                            missingStorage(row) ||
+                            row.last_status === 'running'))
+                      }
+                      confirm={
+                        !row.enabled &&
+                        (row.project_revision ||
+                          row.website_database ||
+                          row.include_site_databases ||
+                          retentionLabel(row))
+                          ? {
+                              title: row.name,
+                              description: executionSummary(row),
+                              confirmText: t('jobs.resume'),
+                            }
+                          : undefined
+                      }
                       onClick={() => perform({ ...row, enabled: !row.enabled }, 'save')}
                     >
                       {t(row.enabled ? 'jobs.pause' : 'jobs.resume')}
                     </AsyncButton>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      title={t('jobs.copy')}
+                      aria-label={t('jobs.copy')}
+                      disabled={busy}
+                      onClick={() => void openSchedule(row, true)}
+                    >
+                      <Copy />
+                    </Button>
                     <AsyncButton
                       variant="ghost"
                       size="icon-sm"
-                      disabled={busy}
+                      disabled={busy || row.last_status === 'running'}
                       aria-label={t('common.delete')}
                       title={t('common.delete')}
                       confirm={{
                         title: t('jobs.removeTitle', { name: row.name }),
-                        description: t('jobs.removeDesc'),
+                        description: row.notice
+                          ? t('jobs.removeDesc') + ' ' + t('notice.deleteRule')
+                          : t('jobs.removeDesc'),
                         confirmText: t('common.delete'),
                         destructive: true,
                       }}
@@ -278,137 +538,33 @@ export function SchedulesPage() {
           </TableBody>
         </Table>
       </CardContent>
-      <Dialog open={!!draft} onOpenChange={(open) => !open && edit(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('nav.schedules')}</DialogTitle>
-          </DialogHeader>
-          {draft && (
-            <form
-              className="space-y-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void saveDraft(draft);
-              }}
-            >
-              <div className="space-y-1.5">
-                <Label htmlFor={nameId}>{t('common.name')}</Label>
-                <Input
-                  id={nameId}
-                  required
-                  value={draft.name}
-                  onChange={(e) => edit({ ...draft, name: e.target.value })}
-                />
-              </div>
-              <Tabs value={draft.action} onValueChange={(action) => edit({ ...draft, action })}>
-                <TabsList>
-                  {JOB_ACTIONS.map((action) => (
-                    <TabsTrigger key={action} value={action}>
-                      {t(`jobs.${action}`)}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </Tabs>
-              <div className="space-y-1.5">
-                <Label htmlFor={expressionId}>{t('jobs.cron')}</Label>
-                <Input
-                  id={expressionId}
-                  value={draft.expression}
-                  required
-                  onChange={(e) => edit({ ...draft, expression: e.target.value })}
-                />
-              </div>
-              {draft.action === 'object_backup' && (
-                <div className="space-y-2">
-                  <Label>{t('bk.scope')}</Label>
-                  <NativeSelect
-                    aria-label={t('bk.scope')}
-                    value={draft.backup_scope || 'panel'}
-                    onChange={(e) =>
-                      edit({
-                        ...draft,
-                        backup_scope: e.target.value,
-                        target: '',
-                        database_name: '',
-                      })
-                    }
-                  >
-                    <NativeSelectOption value="panel">{t('bk.scopePanel')}</NativeSelectOption>
-                    <NativeSelectOption value="website">{t('bk.scopeWebsite')}</NativeSelectOption>
-                    <NativeSelectOption value="database">
-                      {t('bk.scopeDatabase')}
-                    </NativeSelectOption>
-                    <NativeSelectOption value="app">{t('bk.scopeApp')}</NativeSelectOption>
-                  </NativeSelect>
-                  {draft.backup_scope === 'database' ? (
-                    <DatabaseTarget
-                      profile={draft.target ?? ''}
-                      database={draft.database_name ?? ''}
-                      onChange={(profile, db) =>
-                        edit({ ...draft, target: profile, database_name: db })
-                      }
-                    />
-                  ) : (
-                    draft.backup_scope &&
-                    draft.backup_scope !== 'panel' && (
-                      <Input
-                        required
-                        placeholder={t('bk.targetName')}
-                        value={draft.target ?? ''}
-                        onChange={(e) => edit({ ...draft, target: e.target.value })}
-                      />
-                    )
-                  )}
-                  <Label>{t('bk.storage')}</Label>
-                  <NativeSelect
-                    aria-label={t('bk.storage')}
-                    value={String(draft.storage_id ?? 0)}
-                    onChange={(e) => edit({ ...draft, storage_id: Number(e.target.value) })}
-                  >
-                    <NativeSelectOption value="0">{t('bk.localOnly')}</NativeSelectOption>
-                    {targets.map((tg) => (
-                      <NativeSelectOption key={tg.id} value={String(tg.id)}>
-                        {tg.name} ({tg.kind.toUpperCase()})
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                  <p className="text-xs text-muted-foreground">{t('jobs.objectHint')}</p>
-                </div>
-              )}
-              {(draft.action === 'backup' || draft.action === 'object_backup') && (
-                <div className="space-y-1.5">
-                  <Label htmlFor={retainId}>{t('jobs.retain')}</Label>
-                  <Input
-                    id={retainId}
-                    type="number"
-                    min={0}
-                    max={365}
-                    value={draft.retain}
-                    onChange={(e) => edit({ ...draft, retain: Number(e.target.value) })}
-                  />
-                </div>
-              )}
-              <div className="flex items-center justify-between gap-3 rounded-md border bg-muted px-3 py-2.5">
-                <Label htmlFor={enabledId}>{t('common.enabled')}</Label>
-                <Switch
-                  id={enabledId}
-                  checked={draft.enabled}
-                  onCheckedChange={(checked) => edit({ ...draft, enabled: checked })}
-                />
-              </div>
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => edit(null)}>
-                  {t('common.cancel')}
-                </Button>
-                <Button type="submit" disabled={busy} aria-busy={savingDraft || undefined}>
-                  {savingDraft && <Spinner />}
-                  {t('common.save')}
-                </Button>
-              </DialogFooter>
-            </form>
-          )}
-        </DialogContent>
-      </Dialog>
+      {history && (
+        <ScheduleHistory
+          job={history.job}
+          errorsOnly={history.errors}
+          onClose={() => {
+            setHistory(undefined);
+            refresh();
+          }}
+        />
+      )}
+      <TaskLogDialog
+        taskId={log?.id ?? null}
+        title={log?.title}
+        onClose={() => {
+          setLog(undefined);
+          refresh();
+        }}
+        onCompleted={refresh}
+      />
+      {draft && (
+        <ScheduleEditor
+          initial={draft}
+          targets={targets}
+          onSaved={refresh}
+          close={() => edit(null)}
+        />
+      )}
     </Card>
   );
 }

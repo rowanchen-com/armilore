@@ -1,63 +1,31 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowsClockwise, Cpu, PlugsConnected } from '@phosphor-icons/react';
+import { ArrowsClockwise, Cpu } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
-import { AsyncButton } from '@/components/async-button';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
 
-interface DistroProfile {
-  os: string;
-  id: string;
-  family: string;
-  pretty_name: string;
-  version: string;
-  supported: boolean;
-  support_tier: string;
-  support_reason: string;
-  package_manager: string;
-  init_system: string;
-  preferred_firewall: string;
-  nginx_conf_path: string;
-  nginx_sites_dir: string;
-  php_fpm_unit_pattern: string;
-  mysql_unit: string;
-  mariadb_unit: string;
-  postgresql_unit: string;
-  redis_unit: string;
-  selinux: string;
-  apparmor: string;
-}
+import { seriesLabel, type DistroProfile } from '@/lib/distro';
 
-interface Adopted {
-  id: number;
-  package: string;
-  name: string;
-  version: string;
-  unit: string;
-  binary: string;
-  config: string;
-}
 export function DistroTab() {
   const { t } = useI18n();
   const [distro, setDistro] = useState<DistroProfile | null>(null);
-  const [adopted, setAdopted] = useState<Adopted[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.get<{
-        distro: DistroProfile;
-        adopted: Adopted[];
-      }>('/system/registered-services');
-      setAdopted(res.adopted ?? []);
-      setDistro(res.distro);
+      setDistro(await api.get<DistroProfile>('/system/distro'));
+      setLoadError('');
     } catch (e) {
-      toast.error(errorMessage(e));
+      const message = errorMessage(e);
+      setLoadError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -69,26 +37,6 @@ export function DistroTab() {
     });
   }, [load]);
 
-  function detach(row: Adopted) {
-    return (
-      <AsyncButton
-        variant="outline"
-        size="sm"
-        confirm={{
-          title: t('siteLink.detach') + ' · ' + row.name,
-          description: t('siteLink.detachHint'),
-          destructive: true,
-        }}
-        onClick={async () => {
-          await api.post(`/apps/adopt/${row.id}/detach`, { name: row.name });
-          toast.success(t('siteLink.detached'));
-          await load();
-        }}
-      >
-        {t('siteLink.detach')}
-      </AsyncButton>
-    );
-  }
   return (
     <div className="space-y-grid">
       <Card>
@@ -99,25 +47,8 @@ export function DistroTab() {
               {t('sysx.distroTitle')}
             </CardTitle>
             {distro && (
-              <Badge
-                variant={
-                  distro.support_tier === 'recommended'
-                    ? 'success'
-                    : distro.support_tier === 'compatible'
-                      ? 'default'
-                      : distro.support_tier === 'development'
-                        ? 'secondary'
-                        : 'destructive'
-                }
-                dot
-              >
-                {distro.support_tier === 'recommended'
-                  ? t('sysx.tierRecommended')
-                  : distro.support_tier === 'compatible'
-                    ? t('sysx.tierCompatible')
-                    : distro.support_tier === 'development'
-                      ? t('sysx.tierDevelopment')
-                      : t('sysx.tierUnsupported')}
+              <Badge variant={distro.supported ? 'success' : 'destructive'} dot>
+                {t(distro.supported ? 'sysx.hostSupported' : 'sysx.hostUnsupported')}
               </Badge>
             )}
           </div>
@@ -127,61 +58,58 @@ export function DistroTab() {
           </Button>
         </CardHeader>
         <CardContent className="space-y-3">
-          {distro?.support_reason && (
-            <div className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-muted-foreground">
-              {distro.support_reason}
-            </div>
-          )}
-          {distro && (
-            <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 lg:grid-cols-4">
-              {[
-                [t('common.name'), distro.pretty_name || distro.os],
-                [t('sysx.family'), distro.family],
-                [t('sysx.pkgManager'), distro.package_manager],
-                [t('sysx.initSystem'), distro.init_system],
-                [t('sysx.firewall'), distro.preferred_firewall],
-                [t('sysx.selinux'), distro.selinux],
-                [t('sysx.apparmor'), distro.apparmor],
-                ['Nginx', distro.nginx_sites_dir || distro.nginx_conf_path || '—'],
-              ].map(([label, val]) => (
-                <div key={label} className="rounded-md border bg-muted/25 p-2.5">
-                  <div className="text-2xs text-muted-foreground">{label}</div>
-                  <div className="mt-0.5 truncate font-mono font-medium" title={val}>
-                    {val || '—'}
+          {loadError ? (
+            <Alert variant="destructive">
+              <AlertDescription className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 break-words">{loadError}</span>
+                <Button size="sm" variant="outline" onClick={() => void load()}>
+                  {t('common.refresh')}
+                </Button>
+              </AlertDescription>
+            </Alert>
+          ) : loading ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
+          ) : distro ? (
+            <>
+              <dl className="grid gap-x-5 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                {[
+                  [
+                    t('common.name'),
+                    distro.pretty_name || [distro.id, distro.version].join(' ').trim(),
+                  ],
+                  [t('dash.arch'), distro.arch],
+                  [t('sysx.pkgManager'), distro.package_manager],
+                  [t('sysx.initSystem'), distro.init_system],
+                  [t('sysx.selinux'), distro.selinux],
+                  [t('sysx.apparmor'), distro.apparmor],
+                ].map(([label, val]) => (
+                  <div key={label} className="min-w-0">
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                    <dd className="mt-1 font-medium wrap-anywhere">{val || '—'}</dd>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-          <div className="rounded-md border bg-muted/15 px-3 py-2 text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">{t('sysx.matrixLabel')}</span>
-            {t('sysx.matrixSpec')}
-          </div>
+                ))}
+              </dl>
+              <div className="border-t pt-3 text-sm">
+                <h3 className="font-medium">{t('sysx.matrixLabel')}</h3>
+                <p className="mt-1 text-xs text-muted-foreground">systemd · AMD64 / ARM64</p>
+                <ul className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
+                  {distro.supported_systems.map((system) => (
+                    <li
+                      key={system.id}
+                      className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"
+                    >
+                      <span>{system.name}</span>
+                      <span className="tabular-nums text-muted-foreground">
+                        {seriesLabel(system)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </>
+          ) : null}
         </CardContent>
       </Card>
-
-      {adopted.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <PlugsConnected className="size-4" /> {t('sysx.adoptTitle')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="divide-y">
-            {adopted.map((row) => (
-              <div key={row.id} className="flex items-center justify-between gap-3 py-3">
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{row.name}</p>
-                  <p className="truncate font-mono text-xs text-muted-foreground">
-                    {row.unit} · {row.version}
-                  </p>
-                </div>
-                {detach(row)}
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
     </div>
   );
 }

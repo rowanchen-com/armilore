@@ -59,12 +59,14 @@ export function AppSidebar({
             aria-label={label}
             data-active={active}
             onClick={() => go(item.path)}
-            className="group/nav relative flex h-[36px] min-w-0 flex-1 overflow-hidden cursor-pointer items-center rounded-[9px] text-left text-[13.5px] font-medium text-subtle-foreground transition-colors duration-150 hover:bg-black/[0.045] hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary data-[active=true]:bg-card data-[active=true]:font-semibold data-[active=true]:text-foreground data-[active=true]:shadow-[0_1px_3px_rgba(16,18,24,0.07),0_0_0_1px_rgba(16,18,24,0.04)] dark:hover:bg-white/[0.05] dark:data-[active=true]:bg-white/[0.09] dark:data-[active=true]:text-foreground dark:data-[active=true]:shadow-none dark:data-[active=true]:ring-1 dark:data-[active=true]:ring-white/[0.08]"
+            className="group/nav relative flex h-[36px] min-w-0 flex-1 overflow-hidden cursor-pointer items-center rounded-[9px] text-left text-sm font-medium text-subtle-foreground transition-colors duration-150 hover:bg-black/[0.045] hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary data-[active=true]:bg-card data-[active=true]:font-semibold data-[active=true]:text-foreground data-[active=true]:shadow-[0_1px_3px_rgba(16,18,24,0.07),0_0_0_1px_rgba(16,18,24,0.04)] dark:hover:bg-white/[0.05] dark:data-[active=true]:bg-accent dark:data-[active=true]:text-foreground dark:data-[active=true]:shadow-none dark:data-[active=true]:ring-1 dark:data-[active=true]:ring-white/[0.08]"
           >
             <span className={ICON_SLOT}>
               <Icon className="size-[19px] shrink-0 text-muted-foreground transition-colors group-hover/nav:text-foreground group-data-[active=true]/nav:text-primary" />
             </span>
-            <span className={LABEL}>{label}</span>
+            <span className={LABEL} title={collapsed ? undefined : label}>
+              {label}
+            </span>
           </button>
         </TooltipTrigger>
         {collapsed && <TooltipContent side="right">{label}</TooltipContent>}
@@ -111,7 +113,7 @@ export function AppSidebar({
         {navGroups.map((group, index) => (
           <div key={group.labelKey} className={index > 0 ? 'mt-3.5' : undefined}>
             <div className="relative h-[23px] overflow-hidden">
-              <div className="truncate pl-[15px] text-[11px] font-semibold tracking-[0.06em] text-muted-foreground/85 uppercase transition-opacity duration-150 group-data-[collapsed=true]/sidebar:opacity-0 motion-reduce:transition-none">
+              <div className="truncate pl-[15px] text-xs font-semibold tracking-normal text-muted-foreground uppercase transition-opacity duration-150 group-data-[collapsed=true]/sidebar:opacity-0 motion-reduce:transition-none">
                 {t(group.labelKey)}
               </div>
               <div

@@ -14,6 +14,13 @@ pub struct ApiError {
 }
 
 impl ApiError {
+    pub fn conflict(msg: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::CONFLICT,
+            message: msg.into(),
+        }
+    }
+
     pub fn bad_request(msg: impl Into<String>) -> Self {
         Self {
             status: StatusCode::BAD_REQUEST,
@@ -77,7 +84,14 @@ impl IntoResponse for ApiError {
 }
 
 pub fn ok_json<T: serde::Serialize>(data: T) -> ApiResult {
-    Ok((StatusCode::OK, Json(json!({ "ok": true, "data": data }))).into_response())
+    // Serialize directly into the response buffer, including large log pages.
+    // Converting an existing Value back to Value would clone every string.
+    #[derive(serde::Serialize)]
+    struct Success<T> {
+        ok: bool,
+        data: T,
+    }
+    Ok(Json(Success { ok: true, data }).into_response())
 }
 
 pub fn ok_value(data: Value) -> ApiResult {

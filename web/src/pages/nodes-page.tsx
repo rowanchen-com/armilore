@@ -1,5 +1,5 @@
-import { showBatchFailures } from '@/components/batch-failures';
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { showBatchFailures } from '@/components/common/batch-failures';
+import { useId, useMemo, useState } from 'react';
 import {
   ArrowSquareOut,
   ArrowsClockwise,
@@ -11,9 +11,10 @@ import {
 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
-import { AsyncButton } from '@/components/async-button';
-import { useNavigate } from 'react-router';
-import { agentPath } from '@/lib/agent-target';
+import { AsyncButton } from '@/components/common/async-button';
+import { useNavigate, useOutletContext } from 'react-router';
+import type { NodeDirectory } from '@/hooks/use-node-directory';
+import { agentPath, isAgentTarget, type HostNode } from '@/lib/agent-target';
 import { NodeAgentDialog } from '@/components/nodes/node-agent-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -37,26 +38,8 @@ import {
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
-import { formatTimestamp } from '@/lib/format';
+import { formatAddress, formatTimestamp } from '@/lib/format';
 import { cn } from '@/lib/utils';
-
-interface NodeItem {
-  binding: string;
-  agent_ready: boolean;
-  enrolled: boolean;
-  ssh_status: string;
-  ssh_latency_ms: number;
-  id: number;
-  name: string;
-  group: string;
-  host: string;
-  port: number;
-  ssh_user: string;
-  endpoint?: string;
-  status?: string;
-  latency_ms?: number;
-  last_seen_at?: number;
-}
 
 interface ProbeResult {
   id: number;
@@ -70,47 +53,32 @@ export function NodesPage() {
   const navigate = useNavigate();
   const { t } = useI18n();
   const fieldId = useId();
-  const [nodes, setNodes] = useState<NodeItem[]>([]);
-  const [groupFilter, setGroupFilter] = useState('all');
+  const { nodes, loading, error, reload: load } = useOutletContext<NodeDirectory>();
+  const [groupFilter, setGroupFilter] = useState('');
   const [open, setOpen] = useState(false);
-  const [agentNode, setAgentNode] = useState<NodeItem | null>(null);
-  const [editing, setEditing] = useState<NodeItem | null>(null);
+  const [agentNode, setAgentNode] = useState<HostNode | null>(null);
+  const [editing, setEditing] = useState<HostNode | null>(null);
   const [name, setName] = useState('');
   const [group, setGroup] = useState('');
   const [host, setHost] = useState('');
   const [port, setPort] = useState('22');
   const [sshUser, setSshUser] = useState('root');
   const [endpoint, setEndpoint] = useState('');
-
-  const load = useCallback(
-    () =>
-      api
-        .get<NodeItem[]>('/nodes')
-        .then((list) => setNodes(list || []))
-        .catch((err: unknown) => {
-          toast.error(errorMessage(err));
-        }),
-    [],
-  );
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const validPort = /^\d+$/.test(port) && Number(port) >= 1 && Number(port) <= 65535;
+  const changesHost = editing?.enrolled && host.trim() !== editing.host;
 
   const groups = useMemo(() => {
     const set = new Set<string>();
     for (const n of nodes) {
       if (n.group) set.add(n.group);
     }
-    return ['all', ...Array.from(set).sort()];
+    return ['', ...Array.from(set).sort()];
   }, [nodes]);
 
-  const visibleNodes = useMemo(
-    () => (groupFilter === 'all' ? nodes : nodes.filter((n) => n.group === groupFilter)),
-    [nodes, groupFilter],
-  );
+  const activeGroup = groups.includes(groupFilter) ? groupFilter : '';
+  const visibleNodes = activeGroup ? nodes.filter((n) => n.group === activeGroup) : nodes;
 
-  function openModal(node?: NodeItem) {
+  function openModal(node?: HostNode) {
     setEditing(node ?? null);
     setName(node?.name ?? '');
     setGroup(node?.group ?? '');
@@ -122,12 +90,12 @@ export function NodesPage() {
   }
 
   async function handleSave() {
-    if (!name.trim() || !host.trim()) return;
+    if (!name.trim() || !host.trim() || !validPort) return;
     const payload = {
       name: name.trim(),
       group: group.trim(),
       host: host.trim(),
-      port: Number(port) || 22,
+      port: Number(port),
       ssh_user: sshUser.trim() || 'root',
       endpoint: endpoint.trim(),
     };
@@ -147,7 +115,7 @@ export function NodesPage() {
     }
   }
 
-  async function handleProbe(node: NodeItem) {
+  async function handleProbe(node: HostNode) {
     try {
       const res = await api.post<ProbeResult>(`/nodes/${node.id}/probe`, {});
       if (res.reachable) {
@@ -182,7 +150,7 @@ export function NodesPage() {
     }
   }
 
-  async function handleDelete(node: NodeItem) {
+  async function handleDelete(node: HostNode) {
     try {
       await api.delete(`/nodes/${node.id}`);
       await load();
@@ -203,15 +171,16 @@ export function NodesPage() {
                   <button
                     key={g}
                     type="button"
+                    aria-pressed={activeGroup === g}
                     onClick={() => setGroupFilter(g)}
                     className={cn(
                       'cursor-pointer rounded-[6px] px-2.5 py-1 text-xs font-medium transition-colors',
-                      groupFilter === g
+                      activeGroup === g
                         ? 'bg-primary text-primary-foreground'
                         : 'text-subtle-foreground hover:bg-muted hover:text-foreground',
                     )}
                   >
-                    {g === 'all' ? t('apps.all') : g}
+                    {g || t('apps.all')}
                   </button>
                 ))}
               </div>
@@ -246,7 +215,19 @@ export function NodesPage() {
               {visibleNodes.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
-                    {t('common.empty')}
+                    {error ? (
+                      <div
+                        role="alert"
+                        className="flex flex-wrap items-center justify-center gap-2"
+                      >
+                        <span className="text-destructive wrap-anywhere">{error}</span>
+                        <Button size="sm" variant="outline" onClick={load}>
+                          {t('common.refresh')}
+                        </Button>
+                      </div>
+                    ) : (
+                      t(loading ? 'common.loading' : 'common.empty')
+                    )}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -256,17 +237,15 @@ export function NodesPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span>{n.name}</span>
                         {n.group && (
-                          <Badge variant="secondary" className="text-[11px] font-normal">
+                          <Badge variant="secondary" className="text-xs font-normal">
                             {n.group}
                           </Badge>
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className="font-mono tabular-nums">
+                    <TableCell className="tabular-nums">
                       <div className="flex items-center gap-1.5">
-                        <span>
-                          {n.host}:{n.port}
-                        </span>
+                        <span>{formatAddress(n.host, n.port)}</span>
                         {n.endpoint && (
                           <a
                             href={n.endpoint}
@@ -281,7 +260,7 @@ export function NodesPage() {
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className="font-mono tabular-nums">{n.ssh_user}</TableCell>
+                    <TableCell className="tabular-nums">{n.ssh_user}</TableCell>
                     <TableCell>
                       <span className="mr-1.5 text-xs text-muted-foreground">
                         {n.enrolled ? 'Agent' : 'SSH'}
@@ -311,12 +290,12 @@ export function NodesPage() {
                         </div>
                       )}
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
+                    <TableCell className="text-xs text-muted-foreground tabular-nums">
                       {n.last_seen_at ? formatTimestamp(n.last_seen_at) : '—'}
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="inline-flex items-center gap-1.5">
-                        {n.agent_ready && n.binding && (
+                        {isAgentTarget(n) && (
                           <Button
                             size="sm"
                             variant="ghost"
@@ -431,6 +410,7 @@ export function NodesPage() {
                   type="number"
                   min={1}
                   max={65535}
+                  aria-invalid={!validPort}
                   value={port}
                   onChange={(e) => setPort(e.target.value)}
                   placeholder="22"
@@ -462,6 +442,7 @@ export function NodesPage() {
               </Label>
               <Input
                 id={`${fieldId}-endpoint`}
+                type="url"
                 value={endpoint}
                 onChange={(e) => setEndpoint(e.target.value)}
                 placeholder={t('nodes.endpointPlaceholder')}
@@ -473,7 +454,20 @@ export function NodesPage() {
             <Button variant="outline" onClick={() => setOpen(false)}>
               {t('common.cancel')}
             </Button>
-            <AsyncButton onClick={handleSave}>
+            <AsyncButton
+              onClick={handleSave}
+              disabled={!name.trim() || !host.trim() || !validPort}
+              confirm={
+                changesHost
+                  ? {
+                      title: t('nodes.edit') + ' · ' + editing.name,
+                      description: t('agx.hostChange') + '\n' + editing.host + ' → ' + host.trim(),
+                      destructive: true,
+                      confirmText: t('common.save'),
+                    }
+                  : undefined
+              }
+            >
               {editing ? t('common.save') : t('common.create')}
             </AsyncButton>
           </DialogFooter>

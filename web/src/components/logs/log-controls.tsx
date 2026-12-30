@@ -1,34 +1,21 @@
-import { ArrowsClockwise } from '@phosphor-icons/react';
-
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
+import type { LogPriority } from './log-utils';
 
-export function HostPriorityBadge({ priority }: { priority: string }) {
+export function HostPriorityBadge({ priority }: { priority: LogPriority }) {
   const { t } = useI18n();
-  switch (priority) {
-    case 'emerg':
-    case 'alert':
-    case 'crit':
-    case 'error':
-      return <Badge variant="destructive">{t('logs.prio.error')}</Badge>;
-    case 'warning':
-      return <Badge variant="warning">{t('logs.prio.warning')}</Badge>;
-    case 'debug':
-      return (
-        <Badge variant="secondary" dot>
-          {t('logs.prio.debug')}
-        </Badge>
-      );
-    default:
-      return (
-        <Badge variant="default" dot>
-          {t('logs.prio.info')}
-        </Badge>
-      );
-  }
+  const variant = {
+    emerg: 'destructive',
+    alert: 'destructive',
+    crit: 'destructive',
+    error: 'destructive',
+    warning: 'warning',
+    notice: 'outline',
+    info: 'default',
+    debug: 'secondary',
+  } as const;
+  return <Badge variant={variant[priority]}>{t(`logs.prio.${priority}`)}</Badge>;
 }
 
 export function AutoRefreshSelect({
@@ -52,26 +39,5 @@ export function AutoRefreshSelect({
       <NativeSelectOption value="15">15s</NativeSelectOption>
       <NativeSelectOption value="30">30s</NativeSelectOption>
     </NativeSelect>
-  );
-}
-
-export function LogRefreshButton({ loading, onClick }: { loading: boolean; onClick: () => void }) {
-  const { t } = useI18n();
-  return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      disabled={loading}
-      onClick={onClick}
-      aria-busy={loading}
-    >
-      {loading ? (
-        <Spinner className="size-3.5" />
-      ) : (
-        <ArrowsClockwise weight="regular" className="size-3.5" />
-      )}
-      {t('common.refresh')}
-    </Button>
   );
 }

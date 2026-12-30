@@ -1,21 +1,14 @@
 //! App catalog data structures shared across manifest decoding, L1/L2 caching,
 //! multi-instance projections, and HTTP handlers.
 
-use super::sync;
+use super::{
+    compatibility::{Platform, Unavailable},
+    sync,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
-
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct AppPreference {
-    pub package: String,
-    pub home: bool,
-    pub position: i64,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub ignored_update: String,
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct MountSpec {
@@ -28,17 +21,14 @@ pub struct MountSpec {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct CompatibilitySpec {
-    #[serde(default)]
     pub min_panel: String,
     #[serde(default)]
     pub max_panel: String,
-    #[serde(default)]
-    pub os: Vec<String>,
-    #[serde(default)]
     pub architectures: Vec<String>,
-    #[serde(default)]
-    pub distributions: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub platforms: Vec<Platform>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -60,42 +50,14 @@ impl LifecycleSpec {
             "series" => 2,
             _ => return false,
         };
-        let numeric = |version: &str| {
-            version.split('.').count() >= depth
-                && version
-                    .split('.')
-                    .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
-        };
-        numeric(current)
-            && numeric(target)
+        super::versions::numeric_release(current)
+            && super::versions::numeric_release(target)
             && current
                 .split('.')
                 .take(depth)
                 .eq(target.split('.').take(depth))
             && !super::compare_version(current, target).is_gt()
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct AlternativeSpec {
-    #[serde(default)]
-    pub requires: Vec<String>,
-    #[serde(default)]
-    pub conflicts: Vec<String>,
-    #[serde(default)]
-    pub workbench: Option<WorkbenchSpec>,
-    #[serde(default)]
-    pub deployment: String,
-    #[serde(default)]
-    pub description: HashMap<String, String>,
-    #[serde(default)]
-    pub compatibility: CompatibilitySpec,
-    #[serde(default)]
-    pub lifecycle: LifecycleSpec,
-    #[serde(default)]
-    pub mounts: Vec<MountSpec>,
-    #[serde(default)]
-    pub actions: Vec<ActionSpec>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -122,6 +84,8 @@ pub struct ActionField {
     pub kind: String,
     #[serde(default)]
     pub required: bool,
+    #[serde(default)]
+    pub advanced: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -129,11 +93,21 @@ pub struct ActionField {
     #[serde(default)]
     pub options: Vec<String>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub option_platforms: HashMap<String, Vec<Platform>>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub display: HashMap<String, HashMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choices: Option<String>,
     #[serde(default)]
     pub version_default: bool,
+    /// Passed to the recipe at install, preserved on later Compose rebuilds.
+    #[serde(default)]
+    pub install_only: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub suggest: String,
+    /// Package choices requiring manual review on a particular major.minor line.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub manual_on: HashMap<String, Vec<String>>,
 }
 
 fn default_field_type() -> String {
@@ -152,7 +126,6 @@ fn default_true() -> bool {
     true
 }
 
-/// 1Panel-compatible container deployment options applied to Docker Compose apps.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ContainerAdvancedConfig {
     #[serde(default)]
@@ -191,7 +164,17 @@ impl Default for ContainerAdvancedConfig {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SettingFormat {
+    Directive,
+    Terminated,
+    Ini,
+    SectionIni,
+    Quoted,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkbenchTuneField {
     pub key: String,
     #[serde(default)]
@@ -200,8 +183,7 @@ pub struct WorkbenchTuneField {
     pub section: String,
     #[serde(default)]
     pub directive: String,
-    #[serde(default)]
-    pub format: String,
+    pub format: SettingFormat,
     #[serde(default)]
     pub unit: String,
     #[serde(default)]
@@ -212,50 +194,70 @@ pub struct WorkbenchTuneField {
     pub target: String,
 }
 
-pub fn supports_deep_management(app_id: &str) -> bool {
-    matches!(
-        app_id,
-        "nginx" | "php" | "mysql" | "mariadb" | "postgresql" | "redis"
-    )
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExtensionSpec {
+    pub slug: String,
+    pub name: String,
+    pub package: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub manual_on: Vec<String>,
+    pub description: HashMap<String, String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ConfigCheck {
+    Test,
+    TestReload,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TuneOverride {
+    pub path: String,
+    #[serde(default)]
+    pub section: String,
+    pub fields: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct WorkbenchSpec {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tune_overrides: Vec<TuneOverride>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fastcgi_socket: String,
+    /// Derived from the selected package's actions, never from the live store overlay.
+    #[serde(skip)]
+    pub(super) has_extension_inventory: bool,
+    #[serde(default)]
+    pub config_check: Option<ConfigCheck>,
+    #[serde(default)]
+    pub tuning: String,
+    #[serde(default)]
+    pub extensions: Vec<ExtensionSpec>,
     #[serde(default)]
     pub service_units: Vec<String>,
     #[serde(default)]
-    pub process_names: Vec<String>,
-    #[serde(default)]
     pub config_path: String,
     #[serde(default)]
-    pub config_fallbacks: Vec<String>,
-    #[serde(default)]
     pub secondary_config_path: String,
-    #[serde(default)]
-    pub secondary_config_fallbacks: Vec<String>,
     #[serde(default)]
     pub secondary_label: String,
     #[serde(default)]
     pub log_path: String,
     #[serde(default)]
-    pub log_fallbacks: Vec<String>,
-    #[serde(default)]
     pub tune_fields: Vec<WorkbenchTuneField>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct RawManifest {
-    #[serde(default)]
     pub(super) schema_version: u32,
     pub(super) id: String,
     pub(super) name: String,
-    #[serde(default)]
     pub(super) version: String,
-    #[serde(default)]
     pub(super) group: String,
-    #[serde(default)]
     pub(super) kind: String,
-    #[serde(default)]
     pub(super) deployment: String,
     #[serde(default)]
     pub(super) homepage: String,
@@ -264,6 +266,7 @@ pub(super) struct RawManifest {
     #[serde(default)]
     pub(super) capabilities: Vec<String>,
     #[serde(default)]
+    pub(super) inventory: Option<SqlInventory>,
     pub(super) compatibility: CompatibilitySpec,
     #[serde(default)]
     pub(super) lifecycle: LifecycleSpec,
@@ -276,13 +279,39 @@ pub(super) struct RawManifest {
     #[serde(default)]
     pub(super) actions: Vec<ActionSpec>,
     #[serde(default)]
-    pub(super) alternatives: Vec<AlternativeSpec>,
-    #[serde(default)]
     pub(super) workbench: Option<WorkbenchSpec>,
+}
+
+/// Ordered fields correspond to the tab-separated output of the recipe.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct InventoryColumn {
+    pub key: String,
+    #[serde(default)]
+    pub label: HashMap<String, String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SqlInventory {
+    #[serde(default)]
+    pub diagnostics: String,
+    #[serde(default)]
+    pub sql_import: bool,
+    #[serde(default)]
+    pub sql_copy: bool,
+    pub columns: Vec<InventoryColumn>,
+    pub account_columns: Vec<InventoryColumn>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct AppPackage {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) unavailable: Option<Unavailable>,
+    #[serde(skip)]
+    pub(crate) fastcgi_socket: String,
+    #[serde(skip)]
+    pub(crate) inventory: Option<SqlInventory>,
     pub id: String,
     pub name: String,
     pub version: String,
@@ -299,13 +328,11 @@ pub struct AppPackage {
     pub conflicts: Vec<String>,
     pub mounts: Vec<MountSpec>,
     pub actions: Vec<ActionSpec>,
-    pub alternatives: Vec<AlternativeSpec>,
     pub installed: bool,
     pub state: String,
     pub service_status: String,
     pub instance_name: String,
     pub actual: String,
-    pub update: String,
     pub port: String,
     pub web_ui: String,
     pub install_dir: String,
@@ -314,18 +341,67 @@ pub struct AppPackage {
     pub installed_count: usize,
     pub deep_manage: bool,
     pub has_logo: bool,
-    pub preference: AppPreference,
+}
+
+impl AppPackage {
+    pub(crate) fn check_compatibility(&self) -> anyhow::Result<()> {
+        match self.unavailable {
+            Some(Unavailable::Host) => anyhow::bail!("unsupported host for {}", self.id),
+            Some(Unavailable::Platform) => {
+                anyhow::bail!("no package for this platform: {}", self.id)
+            }
+            Some(Unavailable::Panel) => {
+                anyhow::bail!("incompatible Armilore version for {}", self.id)
+            }
+            None => Ok(()),
+        }
+    }
+
+    pub(crate) fn needs_docker(&self) -> bool {
+        self.is_container() || self.requires.iter().any(|dep| dep == "docker")
+    }
+
+    pub(crate) fn is_container(&self) -> bool {
+        self.deployment == "container"
+    }
+
+    pub(crate) fn recommended_upgrade(&self, cfg: &InstalledAppConfig) -> Option<&str> {
+        if self.is_container() && cfg.params.get("tag").is_some_and(|tag| tag != &cfg.version) {
+            return None;
+        }
+        super::versions::recommended_release(
+            &cfg.version,
+            &self.version,
+            &self.actions,
+            &self.versions,
+            &self.lifecycle,
+        )
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AvailableUpdate {
+    pub current: String,
+    pub version: String,
+    pub ignored: bool,
+    pub batch: bool,
 }
 
 /// One installed application instance stored in `app_installs` (supports multi-instance
 /// Docker Compose apps and multi-version native runtimes like PHP 8.3 + PHP 8.4).
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Default, Clone, Serialize)]
 pub struct InstalledAppInstance {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) unavailable: Option<Unavailable>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sql_copy_engine: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sql_backup_engine: Option<String>,
+    pub supports_upgrade_backup: bool,
     pub build_method: Option<String>,
     pub build_profile: Option<String>,
+    pub image_tag: Option<String>,
     pub capabilities: Vec<String>,
-    pub adopted: bool,
-    pub service_unit: String,
     pub install_id: i64,
     pub package: String,
     pub name: String,
@@ -335,6 +411,8 @@ pub struct InstalledAppInstance {
     pub deployment: String,
     pub version: String,
     pub latest_version: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update: Option<AvailableUpdate>,
     pub versions: Vec<String>,
     pub description: HashMap<String, String>,
     pub service_status: String,
@@ -358,6 +436,8 @@ pub struct InstalledAppInstance {
 /// Saved per-instance configuration returned to the Params & Compose Diff drawer.
 #[derive(Debug, Clone, Serialize)]
 pub struct InstalledAppConfig {
+    #[serde(skip)]
+    pub(crate) fastcgi_socket: String,
     pub install_id: i64,
     pub id: String,
     pub name: String,
@@ -414,6 +494,8 @@ pub struct StoreSettings {
     #[serde(default)]
     pub last_sync_trigger: String,
     #[serde(default)]
+    pub last_sync_mode: String,
+    #[serde(default)]
     pub consecutive_failures: u32,
     #[serde(default)]
     pub next_auto_sync_at: i64,
@@ -438,6 +520,7 @@ impl Default for StoreSettings {
             last_sync_commit: String::new(),
             last_sync_message: String::new(),
             last_sync_trigger: String::new(),
+            last_sync_mode: String::new(),
             consecutive_failures: 0,
             next_auto_sync_at: 0,
             catalog_path: String::new(),
@@ -445,42 +528,12 @@ impl Default for StoreSettings {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
-pub struct AppDetail {
-    pub id: String,
-    pub version: String,
-    pub readme: String,
-    pub docker_compose: String,
-    pub default_port: Option<u16>,
-    pub default_bind: String,
-    pub image: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct AppSavedConfig {
-    pub id: String,
-    pub name: String,
-    pub instance_name: String,
-    pub kind: String,
-    pub deployment: String,
-    pub version: String,
-    pub service_status: String,
-    pub installed_at: i64,
-    pub install_dir: String,
-    pub web_ui: String,
-    pub params: BTreeMap<String, String>,
-    pub advanced: ContainerAdvancedConfig,
-    pub docker_compose: String,
-    pub raw_compose: String,
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct StoredAppState {
-    pub installed: bool,
+#[derive(Debug, Default)]
+pub(super) struct StoredAppState {
     pub count: usize,
     pub actual: String,
     pub instance_name: String,
-    pub params_json: String,
+    pub port: String,
     pub web_ui: String,
     pub service_status: String,
     pub installed_at: i64,
@@ -491,19 +544,16 @@ pub(super) struct CachedManifest {
     pub(super) raw: RawManifest,
     pub(super) versions: Vec<String>,
     pub(super) has_logo: bool,
-    pub(super) has_runner: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct PersistedCatalogIndex {
-    pub(super) dir: String,
     pub(super) fingerprint: String,
     pub(super) entries: Vec<CachedManifest>,
 }
 
 #[derive(Debug, Clone)]
 pub(super) struct ManifestCache {
-    pub(super) dir: PathBuf,
     pub(super) fingerprint: String,
     pub(super) checked_at: Instant,
     pub(super) entries: Arc<Vec<CachedManifest>>,

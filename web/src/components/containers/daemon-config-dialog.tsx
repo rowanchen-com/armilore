@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Broom } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
-import { AsyncButton } from '@/components/async-button';
+import { AsyncButton } from '@/components/common/async-button';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -15,9 +15,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { useConfirm } from '@/hooks/use-confirm';
+import { taskAction } from '@/lib/tasks/actions';
 import { useI18n } from '@/hooks/use-i18n';
-import { api, errorMessage } from '@/lib/api';
-import type { Operation } from '@/lib/docker';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { api, apiRequest, errorMessage } from '@/lib/api';
+import { pruneActions, type PruneAction } from '@/lib/docker/resources';
 
 interface DaemonCfg {
   registry_mirrors: string[];
@@ -31,184 +34,249 @@ interface DaemonCfg {
 }
 
 interface DaemonResp {
-  editable: boolean;
+  revision: string;
   config: DaemonCfg;
 }
 
 interface Props {
-  open: boolean;
+  onSaved: () => void;
   onClose: () => void;
-  submitDockerOp: (op: Operation) => Promise<boolean>;
+  onPrune: (action: PruneAction) => void;
+  pending: boolean;
 }
 
-export function DaemonConfigDialog({ open, onClose, submitDockerOp }: Props) {
+const drivers = ['json-file', 'local', 'journald', 'none'];
+export function DaemonConfigDialog({ onClose, onPrune, pending, onSaved }: Props) {
   const { t } = useI18n();
-  const [editable, setEditable] = useState(false);
-  const [mirrors, setMirrors] = useState('');
-  const [insecure, setInsecure] = useState('');
-  const [logDriver, setLogDriver] = useState('json-file');
-  const [logMaxSize, setLogMaxSize] = useState('50m');
-  const [logMaxFile, setLogMaxFile] = useState('3');
-  const [dataRoot, setDataRoot] = useState('');
-  const [liveRestore, setLiveRestore] = useState(true);
-  const [ipv6, setIpv6] = useState(false);
+  const confirm = useConfirm();
+  const [loaded, setLoaded] = useState<DaemonResp>();
+  const [draft, setDraft] = useState<DaemonCfg>();
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [restart, setRestart] = useState(false);
-
   useEffect(() => {
-    if (!open) return;
-    void api
-      .get<DaemonResp>('/containers/daemon')
+    const controller = new AbortController();
+    const { signal } = controller;
+    void apiRequest<DaemonResp>('/containers/daemon', { signal, silent: true })
       .then((res) => {
-        setEditable(Boolean(res.editable));
-        const c = res.config;
-        setMirrors((c.registry_mirrors || []).join('\n'));
-        setInsecure((c.insecure_registries || []).join('\n'));
-        setLogDriver(c.log_driver || 'json-file');
-        setLogMaxSize(c.log_max_size || '50m');
-        setLogMaxFile(c.log_max_file || '3');
-        setDataRoot(c.data_root || '');
-        setLiveRestore(Boolean(c.live_restore));
-        setIpv6(Boolean(c.ipv6));
+        if (signal.aborted) return;
+        setLoaded(res);
+        setDraft(res.config);
       })
-      .catch((e: unknown) => toast.error(errorMessage(e)));
-  }, [open]);
-
-  async function save() {
-    try {
-      await api.put('/containers/daemon', {
-        config: {
-          registry_mirrors: mirrors
-            .split(/\r?\n/)
-            .map((s) => s.trim())
-            .filter(Boolean),
-          insecure_registries: insecure
-            .split(/\r?\n/)
-            .map((s) => s.trim())
-            .filter(Boolean),
-          log_driver: logDriver.trim(),
-          log_max_size: logMaxSize.trim(),
-          log_max_file: logMaxFile.trim(),
-          data_root: dataRoot.trim(),
-          live_restore: liveRestore,
-          ipv6,
-        },
-        restart,
+      .catch((e: unknown) => {
+        if (!signal.aborted) setError(errorMessage(e));
       });
+    return () => controller.abort();
+  }, []);
+  const canEdit = !!loaded && !pending && !saving;
+  const rotating = draft && ['json-file', 'local'].includes(draft.log_driver);
+  const originalDriver = loaded?.config.log_driver;
+  function change(patch: Partial<DaemonCfg>) {
+    setDraft((prev) => prev && { ...prev, ...patch });
+  }
+  async function save() {
+    if (!canEdit || !draft || !loaded) return;
+    const root = draft.data_root.trim();
+    const changed = root !== loaded.config.data_root;
+    const destination = root || '/var/lib/docker';
+    if (
+      (changed || restart) &&
+      !(await confirm({
+        title: changed ? t('dk.dataRoot') : t('dk.restartDocker'),
+        description: [
+          changed ? t('containers.rootChange', { path: destination }) : '',
+          restart ? t('containers.restartWarning') : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+        typeToConfirm: changed ? destination : undefined,
+        destructive: true,
+        confirmText: t('common.save'),
+      }))
+    )
+      return;
+    setSaving(true);
+    setError('');
+    try {
+      await api.put(
+        '/containers/daemon',
+        {
+          config: { ...draft, data_root: root },
+          revision: loaded.revision,
+          confirm_root: changed ? root : undefined,
+          restart,
+        },
+        true,
+      );
       toast.success(t('dk.daemonSaved'));
-      onClose();
+      onSaved();
     } catch (e) {
-      toast.error(errorMessage(e));
+      setError(errorMessage(e));
+    } finally {
+      setSaving(false);
     }
   }
 
-  async function runPrune(action: string) {
-    const ok = await submitDockerOp({ action, target: 'system' });
-    if (ok) toast.success(t('dk.pruneDone'));
-  }
-
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[86vh] max-w-2xl overflow-y-auto">
-        <DialogHeader>
+    <Dialog
+      open
+      onOpenChange={(show) => {
+        if (!show && !saving) onClose();
+      }}
+    >
+      <DialogContent
+        className="flex max-w-2xl flex-col p-0"
+        scrollable={false}
+        showCloseButton={!saving}
+      >
+        <DialogHeader className="m-0 border-b px-5 py-4">
           <DialogTitle>{t('dk.daemonConfig')}</DialogTitle>
         </DialogHeader>
-        <div className="space-y-4">
-          <div className="space-y-1.5">
-            <Label className="text-xs font-medium">{t('dk.mirrors')}</Label>
-            <Textarea
-              rows={3}
-              className="font-mono text-xs"
-              value={mirrors}
-              onChange={(e) => setMirrors(e.target.value)}
-              placeholder="https://mirror.example.com"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs font-medium">{t('dk.insecureRegistries')}</Label>
-            <Textarea
-              rows={2}
-              className="font-mono text-xs"
-              value={insecure}
-              onChange={(e) => setInsecure(e.target.value)}
-              placeholder="10.0.0.5:5000"
-            />
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="space-y-1">
-              <Label className="text-xs">{t('dk.logDriver')}</Label>
-              <Input
-                className="font-mono"
-                value={logDriver}
-                onChange={(e) => setLogDriver(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">{t('dk.logMaxSize')}</Label>
-              <Input
-                className="font-mono"
-                value={logMaxSize}
-                onChange={(e) => setLogMaxSize(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">{t('dk.logMaxFile')}</Label>
-              <Input
-                className="font-mono"
-                value={logMaxFile}
-                onChange={(e) => setLogMaxFile(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">{t('dk.dataRoot')}</Label>
-            <Input
-              className="font-mono"
-              value={dataRoot}
-              onChange={(e) => setDataRoot(e.target.value)}
-              placeholder="/var/lib/docker"
-            />
-          </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <label className="flex items-center justify-between rounded-md border px-3 py-2 text-xs">
-              {t('dk.liveRestore')}
-              <Switch checked={liveRestore} onCheckedChange={setLiveRestore} />
-            </label>
-            <label className="flex items-center justify-between rounded-md border px-3 py-2 text-xs">
-              {t('dk.ipv6')}
-              <Switch checked={ipv6} onCheckedChange={setIpv6} />
-            </label>
-          </div>
-          <label className="flex items-center justify-between rounded-md border px-3 py-2 text-xs">
-            {t('dk.restartDocker')}
-            <Switch checked={restart} onCheckedChange={setRestart} />
-          </label>
-
-          <div className="space-y-2 rounded-md border bg-muted/20 p-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold">
-              <Broom className="size-3.5 text-primary" />
-              {t('dk.prune')}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <AsyncButton size="sm" variant="outline" onClick={() => runPrune('image.prune')}>
-                {t('dk.pruneImages')}
-              </AsyncButton>
-              <AsyncButton size="sm" variant="outline" onClick={() => runPrune('container.prune')}>
-                {t('dk.pruneContainers')}
-              </AsyncButton>
-              <AsyncButton size="sm" variant="outline" onClick={() => runPrune('volume.prune')}>
-                {t('dk.pruneVolumes')}
-              </AsyncButton>
-              <AsyncButton size="sm" variant="outline" onClick={() => runPrune('network.prune')}>
-                {t('dk.pruneNetworks')}
-              </AsyncButton>
-            </div>
-          </div>
+        <div className="min-h-0 space-y-4 overflow-y-auto px-5 py-4">
+          {!draft && !error && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t('common.loading')}
+            </p>
+          )}
+          {draft && (
+            <fieldset className="grid min-w-0 gap-4 text-sm" disabled={!canEdit}>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Label className="grid gap-1.5">
+                  {t('dk.mirrors')}
+                  <Textarea
+                    rows={3}
+                    className="font-mono"
+                    placeholder="https://mirror.example.com"
+                    value={draft.registry_mirrors.join('\n')}
+                    onChange={(e) => change({ registry_mirrors: e.target.value.split('\n') })}
+                  />
+                </Label>
+                <Label className="grid gap-1.5">
+                  {t('dk.insecureRegistries')}
+                  <Textarea
+                    rows={3}
+                    className="font-mono"
+                    placeholder="10.0.0.5:5000"
+                    value={draft.insecure_registries.join('\n')}
+                    onChange={(e) => change({ insecure_registries: e.target.value.split('\n') })}
+                  />
+                </Label>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="grid gap-1.5">
+                  {t('dk.logDriver')}
+                  <NativeSelect
+                    value={draft.log_driver}
+                    onChange={(e) => change({ log_driver: e.target.value })}
+                  >
+                    {originalDriver && !drivers.includes(originalDriver) && (
+                      <NativeSelectOption value={originalDriver}>
+                        {originalDriver}
+                      </NativeSelectOption>
+                    )}
+                    {drivers.map((name) => (
+                      <NativeSelectOption key={name} value={name}>
+                        {name}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </label>
+                {rotating && (
+                  <>
+                    <Label className="grid gap-1.5">
+                      {t('dk.logMaxSize')}
+                      <Input
+                        className="font-mono"
+                        placeholder="100m"
+                        value={draft.log_max_size}
+                        onChange={(e) => change({ log_max_size: e.target.value })}
+                      />
+                    </Label>
+                    <Label className="grid gap-1.5">
+                      {t('dk.logMaxFile')}
+                      <Input
+                        type="number"
+                        min={1}
+                        className="font-mono"
+                        placeholder="3"
+                        value={draft.log_max_file}
+                        onChange={(e) => change({ log_max_file: e.target.value })}
+                      />
+                    </Label>
+                  </>
+                )}
+              </div>
+              <Label className="grid gap-1.5">
+                {t('dk.dataRoot')}
+                <Input
+                  className="font-mono"
+                  placeholder="/var/lib/docker"
+                  value={draft.data_root}
+                  onChange={(e) => change({ data_root: e.target.value })}
+                />
+              </Label>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label className="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
+                  {t('dk.liveRestore')}
+                  <Switch
+                    disabled={!canEdit}
+                    checked={draft.live_restore}
+                    onCheckedChange={(live_restore) => change({ live_restore })}
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
+                  {t('dk.ipv6')}
+                  <Switch
+                    disabled={!canEdit}
+                    checked={draft.ipv6}
+                    onCheckedChange={(ipv6) => change({ ipv6 })}
+                  />
+                </label>
+              </div>
+              <label className="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
+                {t('dk.restartDocker')}
+                <Switch disabled={!canEdit} checked={restart} onCheckedChange={setRestart} />
+              </label>
+            </fieldset>
+          )}
+          {loaded && (
+            <fieldset disabled={saving}>
+              {' '}
+              <div className="space-y-2 rounded-md border bg-muted/20 p-3">
+                <div className="flex items-center gap-1.5 text-xs font-semibold">
+                  <Broom className="size-3.5 text-primary" />
+                  {t('dk.prune')}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {Object.values(pruneActions).map((action) => (
+                    <Button
+                      key={action}
+                      disabled={pending}
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onPrune(action)}
+                    >
+                      {taskAction(action, t)}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </fieldset>
+          )}
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+        {error && (
+          <p
+            role="alert"
+            className="mx-5 max-h-24 overflow-auto rounded-md bg-destructive/10 p-3 text-sm break-words text-destructive"
+          >
+            {error}
+          </p>
+        )}
+        <DialogFooter className="m-0 border-t px-5 py-3">
+          <Button variant="outline" disabled={saving} onClick={onClose}>
             {t('common.close')}
           </Button>
-          <AsyncButton disabled={!editable} onClick={save}>
+          <AsyncButton disabled={!canEdit} onClick={save}>
             {t('common.save')}
           </AsyncButton>
         </DialogFooter>

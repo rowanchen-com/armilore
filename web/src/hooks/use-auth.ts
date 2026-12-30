@@ -1,6 +1,38 @@
-import { useContext } from 'react';
+import { createContext, useContext } from 'react';
 
-import { AuthContext } from '@/contexts/auth-context';
+type Role = 'admin' | 'operator' | 'viewer';
+
+interface AuthUser {
+  id: number;
+  username: string;
+  role: Role;
+  mfa_enabled: boolean;
+}
+
+/** Payload of `GET /auth/session`. */
+export interface SessionState {
+  user: AuthUser;
+  client_ip: string;
+  version: string;
+  build_id: string | null;
+  entrance: string;
+  tls_enabled: boolean;
+  locale: string;
+}
+
+export type Branding = { name: string; logo: string };
+interface AuthContextValue {
+  branding: Branding;
+  saveBranding: (value: Branding) => Promise<void>;
+  session: SessionState | null;
+  loading: boolean;
+  /** True when the signed-in user has the `admin` role. */
+  isAdmin: boolean;
+  refreshSession: () => Promise<boolean>;
+  logout: () => Promise<void>;
+}
+
+export const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function useAuth() {
   const context = useContext(AuthContext);

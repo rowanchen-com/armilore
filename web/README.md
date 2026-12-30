@@ -11,46 +11,36 @@ Radix UI), Phosphor icons, Sonner toasts, ECharts and xterm.js. Use the pnpm ver
 
 ## Scripts
 
-| Command             | What it does                                                                                     |
-| ------------------- | ------------------------------------------------------------------------------------------------ |
-| `pnpm dev`          | Vite dev server on `:5173`, proxying `/armilore/api` to the `--dev` backend on `127.0.0.1:18080` |
-| `pnpm build`        | Type-check (`tsc -b`) and build `dist/`                                                          |
-| `pnpm lint`         | oxlint                                                                                           |
-| `pnpm format`       | oxfmt formats the files in `src/`                                                                |
-| `pnpm format:check` | oxfmt in check mode                                                                              |
+| Command             | What it does                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------- |
+| `pnpm dev`          | Local UI on `127.0.0.1:5173` with `/armilore/api` proxied to a panel running on `127.0.0.1:18080` |
+| `pnpm build`        | Type-check (`tsc -b`) and build `dist/`                                                           |
+| `pnpm lint`         | oxlint                                                                                            |
+| `pnpm format`       | oxfmt formats the files in `src/`                                                                 |
+| `pnpm format:check` | oxfmt in check mode                                                                               |
 
 ## Layout
 
-```text
-src/
-├── main.tsx              # entry point
-├── app.tsx               # providers and routes (pages are lazy-loaded)
-├── assets/               # images imported by components
-├── components/
-│   ├── ui/               # shadcn/ui primitives, adapted to the Armilore tokens
-│   ├── layout/           # app shell: layout, sidebar, header, version dialog
-│   └── *.tsx             # shared app components (command palette, route guards, ...)
-├── config/               # static configuration (navigation)
-├── contexts/             # React context objects and their types
-├── hooks/                # use-auth, use-i18n, use-theme, use-mobile, ...
-├── lib/                  # api client, formatting, i18n runtime, echarts, utils
-├── locales/<locale>/     # translations, one file per namespace
-├── pages/                # one route per file: <name>-page.tsx exports <Name>Page
-├── providers/            # context providers
-└── styles/globals.css    # Tailwind entry and design tokens
-```
+- `src/main.tsx` mounts the app. `src/app.tsx` composes the providers and lazy-loaded routes.
+- `src/pages/<name>-page.tsx` exports `<Name>Page` and coordinates the route.
+- `src/components/<feature>/` holds feature dialogs, tables, workspaces and their hooks.
+  Local and remote views use the same container and terminal workspaces.
+- `src/components/layout/` contains the app shell. Shared panel controls live in
+  `src/components/common/` and generic UI primitives in `src/components/ui/`.
+- `src/hooks/` contains shared hooks and their context objects. Keep React provider components
+  in `src/providers/` for Fast Refresh.
+- `src/lib/` contains the API client and shared logic. App contracts, form fields, instances
+  and tuning live in `src/lib/apps/`. Shared task helpers live in `src/lib/tasks.ts`.
+- `src/config/` holds navigation, `src/locales/<locale>/` holds messages by namespace,
+  and `src/styles/globals.css` defines Tailwind styles and design tokens.
 
 ## Conventions
 
-- **Files and folders** use kebab-case (`app-sidebar.tsx`, `use-auth.ts`). Components are
-  PascalCase named exports; no default exports except locale files.
-- **Imports** use the `@/` alias for anything outside the current folder. Import `cn` from
-  `@/lib/utils`, never from the `cn` package: the local instance knows the custom theme tokens.
-- **Pages** live in `src/pages/<name>-page.tsx` and export `<Name>Page`. Page-specific
-  sub-components stay in the page file until a second page needs them; shared pieces move to
-  `src/components/`.
-- **Context** is split three ways so Fast Refresh keeps working: the context object in
-  `contexts/`, the provider component in `providers/`, the hook in `hooks/`.
+- Use kebab-case for files and folders, PascalCase for components and named exports for pages.
+- Use relative imports within a folder and `@/` across folders. Import `cn` from
+  `@/lib/utils` so it recognizes the custom theme tokens.
+- Keep single-use helpers with their consumers. Share feature logic through its module.
+  Importing a page from another page pulls route-specific dependencies into both views.
 
 ### Styling
 
@@ -93,7 +83,11 @@ Armilore density and palette. When adding one with `pnpm dlx shadcn@latest add <
 
 ### Internationalization
 
-TypeScript checks that zh-TW, en, ru and vi provide all message keys defined by zh-CN.
+TypeScript checks that zh-TW, en, ja, ko, de, fr, ru and vi match the zh-CN source keys.
+The login page, toolbar and settings share one menu. Register each language in
+`src/lib/i18n.ts`. The full dictionary loads on demand. The default setting follows the first
+matching browser language, then the installer locale. Manual choices sync between tabs on the
+same origin. Selecting the browser setting clears the saved override.
 
 - Messages live in `src/locales/<locale>/<namespace>.ts`, and keys keep the namespace prefix
   (`'dash.memo'`, `'web.apply'`).

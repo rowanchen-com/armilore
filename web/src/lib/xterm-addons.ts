@@ -4,7 +4,7 @@ import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { WebglAddon } from '@xterm/addon-webgl';
 import type { Terminal } from '@xterm/xterm';
-import { observeSize } from '@/lib/resize';
+import { observeSize } from '@/lib/viewport/resize';
 
 /**
  * Attaches the standard interactive xterm.js 6 addon stack (fit, clipboard OSC-52,

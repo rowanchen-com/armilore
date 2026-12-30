@@ -265,7 +265,7 @@ export function AgentFirewall({
                 />
               </label>
               <label className="grid gap-1">
-                {t('fw.protocolLabel')}
+                {t('common.protocol')}
                 <NativeSelect
                   value={draft.protocol}
                   onChange={(e) => setDraft({ ...draft, protocol: e.target.value })}

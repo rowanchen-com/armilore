@@ -10,6 +10,10 @@ use tracing_subscriber::fmt::MakeWriter;
 
 static LOGS_DIR: OnceLock<RwLock<Option<PathBuf>>> = OnceLock::new();
 
+pub(crate) fn daily_log_name() -> String {
+    format!("armilore-{}.log", ZonedDateTime::now().date())
+}
+
 fn slot() -> &'static RwLock<Option<PathBuf>> {
     LOGS_DIR.get_or_init(|| RwLock::new(None))
 }
@@ -63,8 +67,7 @@ impl Drop for PanelLogWriter {
 
         let dir = slot().read().ok().and_then(|g| g.clone());
         if let Some(dir) = dir {
-            let today = ZonedDateTime::now().date();
-            let path = dir.join(format!("armilore-{today}.log"));
+            let path = dir.join(daily_log_name());
             if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path) {
                 let _ = file.write_all(&self.buf);
             }

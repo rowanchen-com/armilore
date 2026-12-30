@@ -1,41 +1,65 @@
-import ru from '@/locales/ru';
-import vi from '@/locales/vi';
-import en from '@/locales/en';
-import zhCN from '@/locales/zh-CN';
-import zhTW from '@/locales/zh-TW';
+import type source from '@/locales/zh-CN';
+import zhCN from '@/locales/zh-CN/common';
+import zhTW from '@/locales/zh-TW/common';
+import en from '@/locales/en/common';
+import ja from '@/locales/ja/common';
+import ko from '@/locales/ko/common';
+import de from '@/locales/de/common';
+import fr from '@/locales/fr/common';
+import ru from '@/locales/ru/common';
+import vi from '@/locales/vi/common';
 
-export const LOCALES = ['zh-CN', 'zh-TW', 'en', 'ru', 'vi'] as const;
-export type Locale = (typeof LOCALES)[number];
-export const DEFAULT_LOCALE: Locale = 'zh-CN';
-
-/** Every translation key. zh-CN is the source locale; the other locales must match it exactly. */
-export type MessageKey = keyof typeof zhCN;
-export type MessageParams = Record<string, string | number>;
-export type Translate = (key: MessageKey, params?: MessageParams) => string;
-
-const MESSAGES: Record<Locale, Record<MessageKey, string>> = {
-  'zh-CN': zhCN,
-  'zh-TW': zhTW,
-  en,
-  ru,
-  vi,
+// Only native names and the small common namespace are needed before startup.
+export const LANGUAGES = {
+  'zh-CN': { common: zhCN, load: () => import('@/locales/zh-CN') },
+  'zh-TW': { common: zhTW, load: () => import('@/locales/zh-TW') },
+  en: { common: en, load: () => import('@/locales/en') },
+  ja: { common: ja, load: () => import('@/locales/ja') },
+  ko: { common: ko, load: () => import('@/locales/ko') },
+  de: { common: de, load: () => import('@/locales/de') },
+  fr: { common: fr, load: () => import('@/locales/fr') },
+  ru: { common: ru, load: () => import('@/locales/ru') },
+  vi: { common: vi, load: () => import('@/locales/vi') },
 };
 
-/** Language choices. Each label is the language's own name, so it reads the same in every locale. */
-export const LOCALE_OPTIONS: { value: Locale; label: string }[] = LOCALES.map((value) => ({
+export type Locale = keyof typeof LANGUAGES;
+export type LanguagePreference = Locale | 'auto';
+export const DEFAULT_LOCALE: Locale = 'zh-CN';
+export type MessageKey = keyof typeof source;
+type MessageParams = Record<string, string | number>;
+export type Translate = (key: MessageKey, params?: MessageParams) => string;
+
+export const LOCALE_OPTIONS = (Object.keys(LANGUAGES) as Locale[]).map((value) => ({
   value,
-  label: MESSAGES[value]['common.localeName'],
+  label: LANGUAGES[value].common['common.localeName'],
 }));
 
-export function isLocale(value: unknown): value is Locale {
-  return typeof value === 'string' && (LOCALES as readonly string[]).includes(value);
+function isLocale(value: string): value is Locale {
+  return Object.hasOwn(LANGUAGES, value);
 }
 
-/** Looks up `key` for `locale` and fills `{name}` placeholders from `params`. */
+/** Browser preferences and CLI defaults may include script, country and encoding. */
+export function matchLocale(code: string | null): Locale | undefined {
+  if (!code) return;
+  const tag = code.trim().toLowerCase().split(/[.@]/)[0].replaceAll('_', '-');
+  const [base, scriptOrRegion] = tag.split('-');
+  if (base === 'zh') return ['tw', 'hk', 'mo', 'hant'].includes(scriptOrRegion) ? 'zh-TW' : 'zh-CN';
+  if (isLocale(base)) return base;
+}
+
+const messages = new Map<Locale, Record<MessageKey, string>>();
+
+export async function loadLocale(locale: Locale) {
+  if (!messages.has(locale)) {
+    const bundle = await LANGUAGES[locale].load();
+    messages.set(locale, bundle.default);
+  }
+}
+
 export function translate(locale: Locale, key: MessageKey, params?: MessageParams): string {
-  const template = MESSAGES[locale][key] ?? MESSAGES[DEFAULT_LOCALE][key] ?? key;
+  const template = messages.get(locale)?.[key] ?? key;
   if (!params) return template;
   return template.replace(/\{(\w+)\}/g, (match, name: string) =>
-    name in params ? String(params[name]) : match,
+    Object.hasOwn(params, name) ? String(params[name]) : match,
   );
 }

@@ -1,20 +1,106 @@
-//! Panel database backups: list snapshots, create, verify, stream download, and delete
-//! — all serialized under `ops::lock_resource("backup")` with guaranteed audit logging.
+//! Panel SQLite snapshots, integrity checks and version-pinned downloads.
 
+pub mod import;
+pub mod records;
+pub mod targets;
+
+use crate::backups::snapshots;
 use crate::http::error::{ApiError, ApiResult, ok_value};
 use crate::http::extract::{AdminUser, client_ip};
-use crate::jobs;
 use crate::state::AppState;
-use axum::body::{Body, Bytes};
-use axum::extract::{Path, State};
-use axum::http::{HeaderMap, Response, StatusCode, header};
-use futures_util::stream;
+use axum::extract::{Path, Query, State};
+use axum::http::HeaderMap;
 use serde_json::json;
 use std::fs;
-use tokio::io::AsyncReadExt;
+
+pub(super) fn routes() -> axum::Router<crate::state::AppState> {
+    use axum::routing::{delete, get, post};
+
+    axum::Router::new()
+        .route("/backups/{name}/verify", post(verify_backup))
+        .route("/backups/{name}/download", get(download_backup))
+        .route("/backups/{name}", delete(delete_backup))
+        .route("/backups", get(list_backups).post(create_backup))
+        .route(
+            "/backup-targets",
+            get(targets::list_targets).post(targets::save_target),
+        )
+        .route("/backup-targets/{id}", delete(targets::delete_target))
+        .route("/backup-targets/{id}/test", post(targets::test_target))
+        .route("/backup-records/batch", post(records::backup_set))
+        .route(
+            "/backup-records/compose-plan",
+            get(records::compose_names).post(records::compose_plan),
+        )
+        .route(
+            "/backup-records/directory-plan",
+            post(records::directory_plan),
+        )
+        .route(
+            "/backup-records",
+            get(records::list_records).post(records::create_record),
+        )
+        .route("/backup-records/{id}/upload", post(records::retry_upload))
+        .route(
+            "/backup-records/{id}/verify-local",
+            post(records::verify_local),
+        )
+        .route(
+            "/backup-records/{id}/verify-remote",
+            post(records::verify_remote),
+        )
+        .route(
+            "/backup-records/{id}/release-local",
+            post(records::release_local),
+        )
+        .route(
+            "/backup-records/{id}/retrieve",
+            post(records::retrieve_record),
+        )
+        .route("/backup-records/{id}/app-plan", get(records::app_plan))
+        .route(
+            "/backup-records/{id}/database-plan",
+            get(records::database_plan),
+        )
+        .route(
+            "/backup-records/{id}/native-plan",
+            post(records::native_plan),
+        )
+        .route(
+            "/backup-records/{id}/native-restore",
+            post(records::restore_native),
+        )
+        .route(
+            "/backup-records/{id}/restore",
+            post(records::restore_record),
+        )
+        .route(
+            "/backup-records/{id}/download",
+            get(records::download_record),
+        )
+        .route("/backup-records/{id}", delete(records::delete_record))
+        .route("/databases/ops/copy/plan", post(import::copy_plan))
+        .route("/databases/ops/copy", post(import::copy_database))
+        .route("/databases/ops/import/plan", post(import::plan))
+        .route("/databases/ops/import", post(import::server))
+        .route("/databases/ops/import/upload", post(import::upload))
+        .route(
+            "/databases/ops/import/upload/{id}/finish",
+            post(import::finish),
+        )
+        .route(
+            "/databases/ops/drop-db/review",
+            post(records::review_database_removal),
+        )
+        .route("/databases/ops/drop-db", post(records::remove_database))
+}
 
 /// Snapshot files in the backup directory, newest first. Other files are not listed.
 pub async fn list_backups(State(state): State<AppState>, _: AdminUser) -> ApiResult {
+    super::files::blocking(move || snapshot_list(&state)).await
+}
+
+fn snapshot_list(state: &AppState) -> anyhow::Result<serde_json::Value> {
     let mut items = Vec::new();
     let registered = state.db.with_conn(|c| {
         let mut stmt = c.prepare("SELECT name FROM backup_artifacts")?;
@@ -22,11 +108,10 @@ pub async fn list_backups(State(state): State<AppState>, _: AdminUser) -> ApiRes
         Ok(rows.collect::<rusqlite::Result<std::collections::HashSet<_>>>()?)
     })?;
     {
-        let rd = fs::read_dir(&state.layout.backup_dir)
-            .map_err(|err| ApiError::internal(err.to_string()))?;
+        let rd = fs::read_dir(&state.layout.backup_dir)?;
         for entry in rd.flatten() {
             if let Ok(meta) = entry.metadata() {
-                if !meta.is_file() || !jobs::valid_name(&entry.file_name().to_string_lossy()) {
+                if !meta.is_file() || !snapshots::valid_name(&entry.file_name().to_string_lossy()) {
                     continue;
                 }
                 let modified = meta
@@ -39,16 +124,16 @@ pub async fn list_backups(State(state): State<AppState>, _: AdminUser) -> ApiRes
                     "name": entry.file_name().to_string_lossy(),
                     "registered": registered.contains(entry.file_name().to_string_lossy().as_ref()),
                     "size": meta.len(),
+                    "revision": crate::ops::file_revision(&meta)?,
                     "modified": modified
                 }));
             }
         }
     }
     items.sort_by_key(|v| std::cmp::Reverse(v["modified"].as_i64()));
-    ok_value(json!({
+    Ok(json!({
         "dir": state.layout.backup_dir.to_string_lossy(),
         "root": state.layout.root.to_string_lossy(),
-        "offline_restore": state.full_host_access,
         "items": items
     }))
 }
@@ -63,15 +148,22 @@ pub async fn create_backup(
     let name = crate::ops::run_audited(
         &state.db,
         "backup",
-        "backup",
-        "create",
-        "panel",
-        &user.username,
-        &ip,
-        || async move { jobs::backup(state_for_job, 0, 0).await },
+        crate::ops::Audit {
+            scope: "backup",
+            action: "create",
+            target: "panel",
+            actor: &user.username,
+            ip: &ip,
+        },
+        || async move { snapshots::backup(state_for_job, 0, 0).await },
     )
     .await?;
     ok_value(json!({ "name": name }))
+}
+
+#[derive(serde::Deserialize)]
+pub struct SelectedFile {
+    revision: String,
 }
 
 /// Checks the recorded checksum, SQLite integrity and the core tables.
@@ -79,6 +171,7 @@ pub async fn verify_backup(
     State(state): State<AppState>,
     Path((_entrance, name)): Path<(String, String)>,
     AdminUser(user): AdminUser,
+    Query(selected): Query<SelectedFile>,
     headers: HeaderMap,
 ) -> ApiResult {
     let ip = client_ip(&headers);
@@ -87,19 +180,21 @@ pub async fn verify_backup(
     let sha256 = crate::ops::run_audited(
         &state.db,
         "backup",
-        "backup",
-        "verify",
-        &name,
-        &user.username,
-        &ip,
+        crate::ops::Audit {
+            scope: "backup",
+            action: "verify",
+            target: &name,
+            actor: &user.username,
+            ip: &ip,
+        },
         || async move {
-            tokio::task::spawn_blocking(move || jobs::verify(&copy, &file))
+            tokio::task::spawn_blocking(move || snapshots::verify(&copy, &file, &selected.revision))
                 .await
-                .map_err(|e| anyhow::anyhow!(e.to_string()))?
+                .map_err(anyhow::Error::from)?
         },
     )
     .await
-    .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    .map_err(super::files::file_error)?;
 
     ok_value(json!({ "sha256": sha256 }))
 }
@@ -109,55 +204,34 @@ pub async fn download_backup(
     State(state): State<AppState>,
     Path((_entrance, name)): Path<(String, String)>,
     AdminUser(user): AdminUser,
+    Query(query): Query<crate::http::download::Version>,
+    method: axum::http::Method,
     headers: HeaderMap,
-) -> Result<Response<Body>, ApiError> {
-    if !jobs::valid_name(&name) {
+) -> ApiResult {
+    if !snapshots::valid_name(&name) {
         return Err(ApiError::bad_request("invalid backup filename"));
     }
-    let path = state.layout.backup_dir.join(&name);
-    let meta = tokio::fs::symlink_metadata(&path)
-        .await
-        .map_err(|_| ApiError::not_found("backup not found"))?;
-    if !meta.is_file() {
-        return Err(ApiError::bad_request("backup is not a regular file"));
-    }
-
-    let file = tokio::fs::File::open(&path)
-        .await
-        .map_err(|e| ApiError::internal(e.to_string()))?;
-
-    state.db.log_operation(
+    let download = crate::http::download::Download::new(
+        &state.db,
         "backup",
-        "download",
         &name,
-        &user.username,
-        &client_ip(&headers),
-        "success",
+        user.username,
+        method,
+        headers,
     );
-
-    let chunk_stream = stream::try_unfold(file, |mut f| async move {
-        let mut buf = vec![0u8; 64 * 1024];
-        let n = f.read(&mut buf).await?;
-        if n == 0 {
-            Ok::<_, std::io::Error>(None)
-        } else {
-            buf.truncate(n);
-            Ok(Some((Bytes::from(buf), f)))
-        }
-    });
-
-    Ok(Response::builder()
-        .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, "application/vnd.sqlite3")
-        .header(header::CONTENT_LENGTH, meta.len())
-        .header(
-            header::CONTENT_DISPOSITION,
-            format!("attachment; filename=\"{name}\""),
+    let path = state.layout.backup_dir.join(&name);
+    let file = crate::http::download::open(&path).await?;
+    let digest = snapshots::registered_digest(&state, &name)?;
+    download
+        .send(
+            file,
+            &name,
+            "application/vnd.sqlite3",
+            query.revision.as_deref(),
+            None,
+            digest.as_deref(),
         )
-        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
-        .header(header::CACHE_CONTROL, "private, no-store")
-        .body(Body::from_stream(chunk_stream))
-        .unwrap())
+        .await
 }
 
 /// Removes a panel backup snapshot file and its registered checksum record.
@@ -165,24 +239,35 @@ pub async fn delete_backup(
     State(state): State<AppState>,
     Path((_entrance, name)): Path<(String, String)>,
     AdminUser(user): AdminUser,
+    Query(selected): Query<SelectedFile>,
     headers: HeaderMap,
 ) -> ApiResult {
-    if !jobs::valid_name(&name) {
+    if !snapshots::valid_name(&name) {
         return Err(ApiError::bad_request("invalid backup filename"));
     }
     let ip = client_ip(&headers);
+    let copy = state.clone();
+    let file = name.clone();
     crate::ops::run_audited(
         &state.db,
         "backup",
-        "backup",
-        "delete",
-        &name,
-        &user.username,
-        &ip,
-        || async { jobs::delete_snapshot(&state, &name) },
+        crate::ops::Audit {
+            scope: "backup",
+            action: "delete",
+            target: &name,
+            actor: &user.username,
+            ip: &ip,
+        },
+        || async move {
+            tokio::task::spawn_blocking(move || {
+                snapshots::delete_snapshot(&copy, &file, &selected.revision)
+            })
+            .await
+            .map_err(anyhow::Error::from)?
+        },
     )
     .await
-    .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    .map_err(super::files::file_error)?;
 
     ok_value(json!({ "deleted": name }))
 }

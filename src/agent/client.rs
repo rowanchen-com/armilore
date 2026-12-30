@@ -1,6 +1,6 @@
 //! Master-side mTLS RPC client for communicating with enrolled remote `armilore agent` nodes.
 
-use crate::net_http::{self, HttpRequest};
+use crate::http_client::{self, HttpRequest};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 
@@ -19,20 +19,55 @@ pub async fn call_node_rpc(
     } else {
         format!("{base}/agent/v1/rpc")
     };
+    let long_operation = matches!(
+        params["action"].as_str(),
+        Some(
+            "image.load"
+                | "image.save"
+                | "container.commit"
+                | "container.replace"
+                | "container.rollback"
+                | "container.finish"
+                | "volume.switch"
+                | "volume.backup"
+                | "volume.restore"
+                | "volume.verify"
+        )
+    );
     let body = serde_json::to_vec(&json!({ "method": method, "params": params }))?;
     let mut req = HttpRequest::new("POST", url)
         .header("Content-Type", "application/json")
         .header("Authorization", format!("Bearer {}", token.trim()))
         .body(body);
     req.timeout_secs = match method {
-        "docker.compose" => 970,
+        // Include archive checksum and snapshot time, or the full cutover and rollback.
+        "docker.manage" if long_operation => 2150,
+        "docker.compose"
+            if matches!(
+                params["action"].as_str(),
+                Some("compose.rollout" | "compose.recover")
+            ) =>
+        {
+            1800
+        }
+        "docker.compose" | "docker.manage" => 970,
         "firewall.status" | "firewall.create" | "firewall.delete" | "firewall.restore"
         | "firewall.forget" | "service.control" | "docker.action" => 75,
+        "docker.detail" if params["kind"] == "compose_rollout" => 150,
+        "docker.detail"
+            if matches!(
+                params["kind"].as_str(),
+                Some("image_check" | "volume_sizes")
+            ) =>
+        {
+            60
+        }
         "docker.list" | "docker.detail" => 30,
+        "docker.files" => 90,
         _ => 15,
     };
 
-    let resp = net_http::send_mtls(&req, ca_pem, client_cert_pem, client_key_pem).await?;
+    let resp = http_client::send_mtls(&req, ca_pem, client_cert_pem, client_key_pem).await?;
     let parsed: Value = serde_json::from_slice(&resp.body)
         .with_context(|| format!("invalid JSON from agent (HTTP {})", resp.status))?;
     ensure!(

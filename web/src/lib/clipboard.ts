@@ -11,7 +11,7 @@ export async function copyText(text: string): Promise<boolean> {
       await navigator.clipboard.writeText(text);
       return true;
     } catch {
-      // Denied (for example the document lost focus); try the legacy path below.
+      // Denied (for example the document lost focus); try the alternate path below.
     }
   }
   return copyWithTextarea(text);

@@ -4,6 +4,7 @@ export default {
   'status.running': '執行中',
   'status.pending': '等待中',
   'status.queued': '排隊中',
+  'status.partial': '部分完成',
   'status.success': '成功',
   'status.failed': '失敗',
   'status.timeout': '已逾時',

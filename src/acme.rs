@@ -2,8 +2,11 @@
 //! Cloudflare / Aliyun / Tencent DNSPod DNS-01 automation.
 
 pub mod client;
+pub(crate) mod deployment;
 pub mod dns;
+mod http_challenge;
 pub mod jws;
 
-pub use client::{directory_for_provider, execute_order, renew_due_orders};
+pub(crate) mod orders;
+pub use client::directory_for_provider;
 pub use jws::AcmeKey;

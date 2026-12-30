@@ -1,9 +1,7 @@
 //! MCP tool definitions, JSON input schemas, and tool execution dispatcher.
 
+use crate::firewall::{CreateFirewallRuleRequest, Operator, collect_firewall_status};
 use crate::http::handlers::apps;
-use crate::http::handlers::firewall::{
-    CreateFirewallRuleRequest, collect_firewall_status, create_rule_inner,
-};
 use crate::state::AppState;
 use rusqlite::params;
 use serde_json::{Value, json};
@@ -120,13 +118,13 @@ pub(super) const MCP_TOOLS: &[McpToolDef] = &[
     McpToolDef {
         name: "armilore.tasks.list",
         scope: "read",
-        description: "Inspect recent panel background jobs, statuses and output tails",
+        description: "List recent jobs with their target, status and timestamps",
         input_schema: tasks_schema,
     },
     McpToolDef {
         name: "armilore.logs.list",
         scope: "read",
-        description: "Query recent panel operation and security audit logs",
+        description: "Query recent panel operation logs by resource",
         input_schema: logs_schema,
     },
     McpToolDef {
@@ -159,20 +157,14 @@ pub(super) async fn execute_mcp_tool(
     match tool_name {
         "armilore.overview" => {
             let snap = state.telemetry.snapshot();
-            let packages = state.catalog.list_packages().unwrap_or_default();
-            let installed = state.catalog.list_installed_instances().unwrap_or_default();
-            let (websites, databases, schedules) = state.db.with_conn(|c| {
-                let w: i64 = c
-                    .query_row("SELECT COUNT(*) FROM websites", [], |r| r.get(0))
-                    .unwrap_or(0);
-                let d: i64 = c
-                    .query_row("SELECT COUNT(*) FROM database_profiles", [], |r| r.get(0))
-                    .unwrap_or(0);
-                let s: i64 = c
-                    .query_row("SELECT COUNT(*) FROM schedules", [], |r| r.get(0))
-                    .unwrap_or(0);
-                Ok((w, d, s))
-            })?;
+            // MCP is consumed by automation. Returning zero on a catalog or
+            // database read failure would make an unhealthy host look empty
+            // and could trigger the wrong remediation.
+            let catalog = state.catalog.clone();
+            let catalog_count =
+                crate::catalog::read_checkout(move || catalog.catalog_count()).await??;
+            let catalog_sync = state.catalog.dashboard_sync_status()?;
+            let inventory = state.telemetry.inventory()?;
             Ok(json!({
                 "host": snap.host,
                 "cpu": snap.cpu,
@@ -180,19 +172,21 @@ pub(super) async fn execute_mcp_tool(
                 "load": snap.load,
                 "disks": snap.disks,
                 "summary": {
-                    "catalog_apps": packages.len(),
-                    "installed_apps": installed.len(),
-                    "websites": websites,
-                    "databases": databases,
+                    "catalog_apps": catalog_count,
+                    "installed_apps": inventory.installed,
+                    "websites": inventory.websites,
+                    "databases": inventory.databases,
                     "containers": state.telemetry.container_count(),
-                    "schedules": schedules
-                }
+                    "schedules": inventory.schedules,
+                    "open_alerts": inventory.open_alerts,
+                },
+                "catalog_sync": catalog_sync,
             }))
         }
         "armilore.apps.list" => {
-            let pkgs: Vec<Value> = state
-                .catalog
-                .list_packages()?
+            let catalog = state.catalog.clone();
+            let pkgs: Vec<Value> = crate::catalog::read_checkout(move || catalog.list_packages())
+                .await??
                 .into_iter()
                 .map(|p| {
                     json!({
@@ -207,28 +201,31 @@ pub(super) async fn execute_mcp_tool(
                     })
                 })
                 .collect();
-            Ok(json!({ "count": pkgs.len(), "packages": pkgs }))
+            Ok(
+                json!({ "catalog_available": !pkgs.is_empty(), "count": pkgs.len(), "packages": pkgs }),
+            )
         }
         "armilore.apps.installed" => {
-            let items: Vec<Value> = state
-                .catalog
-                .list_installed_instances()?
-                .into_iter()
-                .map(|i| {
-                    json!({
-                        "install_id": i.install_id,
-                        "package": i.package,
-                        "name": i.name,
-                        "app_name": i.app_name,
-                        "version": i.version,
-                        "deployment": i.deployment,
-                        "service_status": i.service_status,
-                        "port": i.port,
-                        "install_dir": i.install_dir,
-                        "catalog_missing": i.catalog_missing
+            let catalog = state.catalog.clone();
+            let items: Vec<Value> =
+                crate::catalog::read_checkout(move || catalog.list_installed_instances())
+                    .await??
+                    .into_iter()
+                    .map(|i| {
+                        json!({
+                            "install_id": i.install_id,
+                            "package": i.package,
+                            "name": i.name,
+                            "app_name": i.app_name,
+                            "version": i.version,
+                            "deployment": i.deployment,
+                            "service_status": i.service_status,
+                            "port": i.port,
+                            "install_dir": i.install_dir,
+                            "catalog_missing": i.catalog_missing
+                        })
                     })
-                })
-                .collect();
+                    .collect();
             Ok(json!({ "count": items.len(), "instances": items }))
         }
         "armilore.websites.list" => {
@@ -252,7 +249,7 @@ pub(super) async fn execute_mcp_tool(
                         "created_at": r.get::<_, i64>(7)?
                     }))
                 })?;
-                Ok(rows.flatten().collect::<Vec<_>>())
+                Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
             })?;
             Ok(json!({ "count": sites.len(), "websites": sites }))
         }
@@ -277,18 +274,11 @@ pub(super) async fn execute_mcp_tool(
                         "created_at": r.get::<_, i64>(7)?
                     }))
                 })?;
-                Ok(rows.flatten().collect::<Vec<_>>())
+                Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
             })?;
             Ok(json!({ "count": certs.len(), "certificates": certs }))
         }
         "armilore.containers.list" => {
-            if !state.full_host_access {
-                return Ok(json!({
-                    "available": false,
-                    "containers": [],
-                    "note": "Docker inspection requires a Linux host with Docker daemon"
-                }));
-            }
             let base = state.layout.root.join("docker/compose");
             match crate::docker::list("containers", &base).await {
                 Ok(items) => Ok(json!({
@@ -326,7 +316,7 @@ pub(super) async fn execute_mcp_tool(
                         "finished_at": r.get::<_, Option<i64>>(6)?
                     }))
                 })?;
-                Ok(rows.flatten().collect::<Vec<_>>())
+                Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
             })?;
             Ok(json!({ "count": tasks.len(), "tasks": tasks }))
         }
@@ -359,7 +349,7 @@ pub(super) async fn execute_mcp_tool(
                             "created_at": r.get::<_, i64>(7)?
                         }))
                     })?;
-                    Ok(rows.flatten().collect::<Vec<_>>())
+                    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
                 } else {
                     let mut stmt = c.prepare(
                         "SELECT id, resource, action, target, actor, client_ip, status, created_at
@@ -377,7 +367,7 @@ pub(super) async fn execute_mcp_tool(
                             "created_at": r.get::<_, i64>(7)?
                         }))
                     })?;
-                    Ok(rows.flatten().collect::<Vec<_>>())
+                    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
                 }
             })?;
             Ok(json!({ "count": logs.len(), "logs": logs }))
@@ -396,23 +386,20 @@ pub(super) async fn execute_mcp_tool(
                 matches!(action_id, "start" | "stop" | "restart" | "reload"),
                 "action must be one of start, stop, restart, reload"
             );
-            let cfg = state
-                .catalog
-                .load_installed_config(install_id)?
-                .ok_or_else(|| anyhow::anyhow!("installed instance {install_id} not found"))?;
-            let task_id = apps::enqueue_instance(
+            let (task_id, instance) = apps::enqueue_instance(
                 state.clone(),
-                &cfg.id,
-                Some(install_id),
+                None,
+                install_id,
                 format!("mcp:{key_name}"),
                 ip.to_string(),
                 apps::OperateAppRequest::new(action_id.to_string(), Default::default()),
             )
+            .await
             .map_err(|e| anyhow::anyhow!("{}", e.message))?;
             Ok(json!({
                 "queued": true,
                 "task_id": task_id,
-                "instance": cfg.instance_name,
+                "instance": instance,
                 "action": action_id
             }))
         }
@@ -420,7 +407,9 @@ pub(super) async fn execute_mcp_tool(
             let req: CreateFirewallRuleRequest = serde_json::from_value(args.clone())
                 .map_err(|e| anyhow::anyhow!("invalid firewall rule arguments: {e}"))?;
             let actor = format!("mcp:{key_name}");
-            let created = create_rule_inner(state, req, &actor, ip).await?;
+            let created = Operator::new(state.clone(), actor, ip.to_owned())
+                .create_rule(req)
+                .await?;
             Ok(json!({ "created": created }))
         }
         "armilore.backups.create" => {
@@ -428,12 +417,14 @@ pub(super) async fn execute_mcp_tool(
             let file = crate::ops::run_audited(
                 &state.db,
                 "backup",
-                "backup",
-                "create",
-                "mcp_snapshot",
-                &actor,
-                ip,
-                || async { crate::jobs::backup(state.clone(), 0, 0).await },
+                crate::ops::Audit {
+                    scope: "backup",
+                    action: "create",
+                    target: "mcp_snapshot",
+                    actor: &actor,
+                    ip,
+                },
+                || async { crate::backups::snapshots::backup(state.clone(), 0, 0).await },
             )
             .await?;
             Ok(json!({ "backup_file": file }))

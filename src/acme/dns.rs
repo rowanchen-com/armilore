@@ -1,6 +1,7 @@
 //! ACME DNS-01 TXT record automation for Cloudflare, Aliyun DNS, and Tencent Cloud DNSPod.
 
-use crate::net_http::{self, HttpRequest};
+use crate::http_client::{self, HttpRequest};
+use crate::ops::uri::component as encode;
 use anyhow::{Context, Result, bail, ensure};
 use base64::Engine;
 use hmac::{Hmac, KeyInit, Mac};
@@ -19,71 +20,44 @@ pub struct DnsRecordHandle {
     pub fqdn: String,
 }
 
-#[cfg(test)]
-const MULTIPART_PUBLIC_SUFFIXES: &[&str] = &[
-    "com.cn", "net.cn", "org.cn", "gov.cn", "edu.cn", "ac.cn", "co.uk", "org.uk", "gov.uk",
-    "ac.uk", "me.uk", "com.au", "net.au", "org.au", "edu.au", "co.jp", "ne.jp", "or.jp", "ac.jp",
-    "com.tw", "org.tw", "net.tw", "idv.tw", "com.hk", "org.hk", "net.hk", "com.sg", "org.sg",
-    "com.my", "com.br", "com.mx", "com.tr", "co.kr", "co.nz", "co.in", "co.za", "co.id",
-];
-
-/// Derives `(apex_zone, relative_rr, fqdn)` for `_acme-challenge.<domain>`.
-/// Strips leading `*.` for wildcard domains and handles multi-part public suffixes
-/// such as `.com.cn`, `.co.uk`, `.co.jp`, `.com.tw`, `.com.hk`, `.com.au`.
-#[cfg(test)]
-pub fn split_acme_dns_name(domain: &str) -> (String, String, String) {
-    let clean = domain
+fn challenge_name(domain: &str) -> Result<(String, String)> {
+    let domain = domain
         .trim()
         .trim_start_matches("*.")
         .trim_end_matches('.')
         .to_ascii_lowercase();
-    let fqdn = format!("_acme-challenge.{clean}");
-    let labels: Vec<&str> = clean.split('.').collect();
-    let apex_len = if labels.len() >= 3 {
-        let last_two = format!("{}.{}", labels[labels.len() - 2], labels[labels.len() - 1]);
-        if MULTIPART_PUBLIC_SUFFIXES.contains(&last_two.as_str()) {
-            3
-        } else {
-            2
-        }
-    } else {
-        labels.len()
-    };
-    if labels.len() <= apex_len {
-        (clean, "_acme-challenge".to_string(), fqdn)
-    } else {
-        let apex = labels[labels.len() - apex_len..].join(".");
-        let sub = labels[..labels.len() - apex_len].join(".");
-        (apex, format!("_acme-challenge.{sub}"), fqdn)
-    }
+    ensure!(
+        domain.len() <= 253
+            && domain.split('.').all(|part| (1..=63).contains(&part.len())
+                && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')),
+        "invalid DNS identifier"
+    );
+    let fqdn = format!("_acme-challenge.{domain}");
+    Ok((domain, fqdn))
 }
 
-fn percent_encode_rfc3986(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for b in input.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{:02X}", b));
-        }
-    }
-    out
+// The provider confirms the actual managed zone, which may be a delegated subdomain.
+fn relative_record<'a>(fqdn: &'a str, zone: &str) -> Result<&'a str> {
+    fqdn.strip_suffix(&format!(".{zone}"))
+        .context("DNS zone mismatch")
+}
+
+fn credential<'a>(creds: &'a Value, key: &str) -> Result<&'a str> {
+    creds[key]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .with_context(|| format!("DNS credential {key} required"))
 }
 
 /// Computes Aliyun DNS RPC Signature (HMAC-SHA1 over canonicalized query string).
 pub fn sign_aliyun_rpc(params: &BTreeMap<String, String>, access_secret: &str) -> String {
     let canonical: String = params
         .iter()
-        .map(|(k, v)| {
-            format!(
-                "{}={}",
-                percent_encode_rfc3986(k),
-                percent_encode_rfc3986(v)
-            )
-        })
+        .map(|(k, v)| format!("{}={}", encode(k), encode(v)))
         .collect::<Vec<_>>()
         .join("&");
-    let string_to_sign = format!("GET&%2F&{}", percent_encode_rfc3986(&canonical));
+    let string_to_sign = format!("GET&%2F&{}", encode(&canonical));
     let key = ring::hmac::Key::new(
         ring::hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY,
         format!("{access_secret}&").as_bytes(),
@@ -147,7 +121,7 @@ async fn find_cloudflare_zone(token: &str, domain: &str) -> Result<String> {
             format!("https://api.cloudflare.com/client/v4/zones?name={name}"),
         )
         .header("Authorization", format!("Bearer {token}"));
-        let resp = net_http::send(&req).await?;
+        let resp = http_client::send(&req).await?;
         let data: Value = serde_json::from_slice(&resp.body)?;
         ensure!(
             resp.status == 200 && data["success"] == true,
@@ -200,16 +174,10 @@ async fn aliyun_rpc(
     params.insert("Signature".into(), signature);
     let query = params
         .iter()
-        .map(|(k, v)| {
-            format!(
-                "{}={}",
-                percent_encode_rfc3986(k),
-                percent_encode_rfc3986(v)
-            )
-        })
+        .map(|(k, v)| format!("{}={}", encode(k), encode(v)))
         .collect::<Vec<_>>()
         .join("&");
-    let response = net_http::send(&HttpRequest::new(
+    let response = http_client::send(&HttpRequest::new(
         "GET",
         format!("https://alidns.aliyuncs.com/?{query}"),
     ))
@@ -266,7 +234,7 @@ async fn dnspod_rpc(sid: &str, key: &str, action: &str, body: Value) -> Result<V
         .header("X-TC-Version", "2021-03-23")
         .header("X-TC-Timestamp", ts.to_string())
         .body(payload.into_bytes());
-    let response = net_http::send(&req).await?;
+    let response = http_client::send(&req).await?;
     let data: Value = serde_json::from_slice(&response.body)?;
     ensure!(
         response.status == 200 && data["Response"]["Error"].is_null(),
@@ -313,25 +281,10 @@ pub async fn create_txt_record(
     domain: &str,
     txt_value: &str,
 ) -> Result<DnsRecordHandle> {
-    let domain = domain
-        .trim()
-        .trim_start_matches("*.")
-        .trim_end_matches('.')
-        .to_ascii_lowercase();
-    ensure!(
-        domain.len() <= 253
-            && domain.split('.').all(|part| (1..=63).contains(&part.len())
-                && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')),
-        "invalid DNS identifier"
-    );
-    let fqdn = format!("_acme-challenge.{domain}");
+    let (domain, fqdn) = challenge_name(domain)?;
     match provider {
         "cloudflare" => {
-            let token = creds["api_token"]
-                .as_str()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .context("Cloudflare api_token required")?;
+            let token = credential(creds, "api_token")?;
             let zone_id = if let Some(z) = creds["zone_id"]
                 .as_str()
                 .map(str::trim)
@@ -358,16 +311,17 @@ pub async fn create_txt_record(
             .header("Authorization", format!("Bearer {token}"))
             .header("Content-Type", "application/json")
             .body(body);
-            let resp = net_http::send(&req).await?;
+            let resp = http_client::send(&req).await?;
             let json: Value = serde_json::from_slice(&resp.body)?;
             ensure!(
                 resp.status < 300 && json["success"].as_bool() == Some(true),
-                "Cloudflare TXT create failed: {}",
-                resp.text()
+                "Cloudflare TXT create failed (HTTP {}, code {})",
+                resp.status,
+                json["errors"][0]["code"].as_i64().unwrap_or_default()
             );
             let record_id = json["result"]["id"]
                 .as_str()
-                .filter(|s| !s.is_empty())
+                .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric()))
                 .context("missing Cloudflare record ID")?
                 .to_string();
             Ok(DnsRecordHandle {
@@ -378,20 +332,10 @@ pub async fn create_txt_record(
             })
         }
         "aliyun" => {
-            let key_id = creds["access_key_id"]
-                .as_str()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .context("Aliyun access_key_id required")?;
-            let secret = creds["access_key_secret"]
-                .as_str()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .context("Aliyun access_key_secret required")?;
+            let key_id = credential(creds, "access_key_id")?;
+            let secret = credential(creds, "access_key_secret")?;
             let apex = find_aliyun_zone(key_id, secret, &domain).await?;
-            let rr = fqdn
-                .strip_suffix(&format!(".{apex}"))
-                .context("DNS zone mismatch")?;
+            let rr = relative_record(&fqdn, &apex)?;
             let json = aliyun_rpc(
                 key_id,
                 secret,
@@ -418,20 +362,10 @@ pub async fn create_txt_record(
             })
         }
         "dnspod" => {
-            let sid = creds["secret_id"]
-                .as_str()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .context("DNSPod secret_id required")?;
-            let skey = creds["secret_key"]
-                .as_str()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .context("DNSPod secret_key required")?;
+            let sid = credential(creds, "secret_id")?;
+            let skey = credential(creds, "secret_key")?;
             let apex = find_dnspod_zone(sid, skey, &domain).await?;
-            let rr = fqdn
-                .strip_suffix(&format!(".{apex}"))
-                .context("DNS zone mismatch")?;
+            let rr = relative_record(&fqdn, &apex)?;
             let json=dnspod_rpc(sid,skey,"CreateRecord",json!({"Domain":apex,"SubDomain":rr,"RecordType":"TXT","RecordLine":"默认","Value":txt_value,"TTL":600})).await?;
             let record_id = json["Response"]["RecordId"]
                 .as_u64()
@@ -448,95 +382,49 @@ pub async fn create_txt_record(
     }
 }
 
-pub async fn cleanup_txt_record(handle: &DnsRecordHandle, creds: &Value) {
-    if handle.record_id.is_empty() {
-        return;
-    }
-    tracing::debug!(provider = %handle.provider, fqdn = %handle.fqdn, "cleaning up ACME TXT record");
+/// Delete only the specific TXT record created by this challenge. Other orders
+/// and wildcard validations can share its owner name.
+pub async fn cleanup_txt_record(handle: &DnsRecordHandle, creds: &Value) -> Result<()> {
     match handle.provider.as_str() {
         "cloudflare" => {
-            if let Some(token) = creds["api_token"].as_str() {
-                let req = HttpRequest::new(
-                    "DELETE",
-                    format!(
-                        "https://api.cloudflare.com/client/v4/zones/{}/dns_records/{}",
-                        handle.zone_id, handle.record_id
-                    ),
-                )
-                .header("Authorization", format!("Bearer {}", token.trim()));
-                let _ = net_http::send(&req).await;
-            }
+            let token = credential(creds, "api_token")?;
+            let req = HttpRequest::new(
+                "DELETE",
+                format!(
+                    "https://api.cloudflare.com/client/v4/zones/{}/dns_records/{}",
+                    handle.zone_id, handle.record_id
+                ),
+            )
+            .header("Authorization", format!("Bearer {token}"));
+            let resp = http_client::send(&req).await?;
+            let data: Value = serde_json::from_slice(&resp.body)?;
+            ensure!(
+                resp.status < 300 && data["success"] == true,
+                "Cloudflare TXT deletion failed"
+            );
         }
         "aliyun" => {
-            if let (Some(kid), Some(sec)) = (
-                creds["access_key_id"].as_str(),
-                creds["access_key_secret"].as_str(),
-            ) {
-                let mut params = BTreeMap::new();
-                params.insert("Action".into(), "DeleteDomainRecord".into());
-                params.insert("RecordId".into(), handle.record_id.clone());
-                params.insert("Format".into(), "JSON".into());
-                params.insert("Version".into(), "2015-01-09".into());
-                params.insert("AccessKeyId".into(), kid.trim().to_string());
-                params.insert("SignatureMethod".into(), "HMAC-SHA1".into());
-                params.insert("SignatureVersion".into(), "1.0".into());
-                params.insert("SignatureNonce".into(), uuid::Uuid::new_v4().to_string());
-                params.insert(
-                    "Timestamp".into(),
-                    Timestamp::now().strftime("%Y-%m-%dT%H:%M:%SZ").to_string(),
-                );
-                let sig = sign_aliyun_rpc(&params, sec.trim());
-                params.insert("Signature".into(), sig);
-                let qs: String = params
-                    .iter()
-                    .map(|(k, v)| {
-                        format!(
-                            "{}={}",
-                            percent_encode_rfc3986(k),
-                            percent_encode_rfc3986(v)
-                        )
-                    })
-                    .collect::<Vec<_>>()
-                    .join("&");
-                let _ = net_http::send(&HttpRequest::new(
-                    "GET",
-                    format!("https://alidns.aliyuncs.com/?{qs}"),
-                ))
-                .await;
-            }
+            aliyun_rpc(
+                credential(creds, "access_key_id")?,
+                credential(creds, "access_key_secret")?,
+                "DeleteDomainRecord",
+                &[("RecordId", &handle.record_id)],
+            )
+            .await?;
         }
         "dnspod" => {
-            if let (Some(sid), Some(skey), Ok(rid)) = (
-                creds["secret_id"].as_str(),
-                creds["secret_key"].as_str(),
-                handle.record_id.parse::<u64>(),
-            ) {
-                let payload = json!({ "Domain": handle.zone_id, "RecordId": rid }).to_string();
-                let now = Timestamp::now();
-                let ts = now.as_second();
-                let date = now.strftime("%Y-%m-%d").to_string();
-                if let Ok(auth) = sign_tencent_tc3(
-                    sid.trim(),
-                    skey.trim(),
-                    "dnspod",
-                    "dnspod.tencentcloudapi.com",
-                    &payload,
-                    ts,
-                    &date,
-                ) {
-                    let req = HttpRequest::new("POST", "https://dnspod.tencentcloudapi.com/")
-                        .header("Content-Type", "application/json; charset=utf-8")
-                        .header("Authorization", auth)
-                        .header("X-TC-Action", "DeleteRecord")
-                        .header("X-TC-Version", "2021-03-23")
-                        .header("X-TC-Timestamp", ts.to_string())
-                        .body(payload.into_bytes());
-                    let _ = net_http::send(&req).await;
-                }
-            }
+            let record_id = handle.record_id.parse::<u64>()?;
+            dnspod_rpc(
+                credential(creds, "secret_id")?,
+                credential(creds, "secret_key")?,
+                "DeleteRecord",
+                json!({"Domain":handle.zone_id,"RecordId":record_id}),
+            )
+            .await?;
         }
-        _ => {}
+        other => bail!("unsupported DNS provider: {other}"),
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -545,38 +433,37 @@ mod tests {
 
     #[test]
     fn splits_apex_and_wildcard_acme_dns_names_and_signs_requests() {
-        assert_eq!(
-            split_acme_dns_name("example.com"),
+        for (domain, zone, rr, expected) in [
             (
-                "example.com".into(),
-                "_acme-challenge".into(),
-                "_acme-challenge.example.com".into()
-            )
-        );
-        assert_eq!(
-            split_acme_dns_name("*.api.example.com"),
+                "example.com",
+                "example.com",
+                "_acme-challenge",
+                "_acme-challenge.example.com",
+            ),
             (
-                "example.com".into(),
-                "_acme-challenge.api".into(),
-                "_acme-challenge.api.example.com".into()
-            )
-        );
-        assert_eq!(
-            split_acme_dns_name("*.api.example.co.uk"),
+                "*.api.example.com",
+                "example.com",
+                "_acme-challenge.api",
+                "_acme-challenge.api.example.com",
+            ),
             (
-                "example.co.uk".into(),
-                "_acme-challenge.api".into(),
-                "_acme-challenge.api.example.co.uk".into()
-            )
-        );
-        assert_eq!(
-            split_acme_dns_name("blog.corp.com.cn"),
+                "*.api.example.co.uk",
+                "example.co.uk",
+                "_acme-challenge.api",
+                "_acme-challenge.api.example.co.uk",
+            ),
             (
-                "corp.com.cn".into(),
-                "_acme-challenge.blog".into(),
-                "_acme-challenge.blog.corp.com.cn".into()
-            )
-        );
+                "blog.corp.com.cn",
+                "corp.com.cn",
+                "_acme-challenge.blog",
+                "_acme-challenge.blog.corp.com.cn",
+            ),
+        ] {
+            let (clean, fqdn) = challenge_name(domain).unwrap();
+            assert!(candidates(&clean).any(|candidate| candidate == zone));
+            assert_eq!(relative_record(&fqdn, zone).unwrap(), rr);
+            assert_eq!(fqdn, expected);
+        }
 
         let mut p = BTreeMap::new();
         p.insert("Action".into(), "AddDomainRecord".into());

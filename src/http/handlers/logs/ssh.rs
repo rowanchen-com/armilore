@@ -1,20 +1,16 @@
 //! Host SSH Login Logs: Linux OpenSSH auth log parser and formula-safe CSV export.
 
 use super::common::default_page_usize;
-#[cfg(target_os = "linux")]
 use super::common::read_log_tail;
-#[cfg(any(target_os = "linux", test))]
 use crate::db::classify_ip_location;
 use crate::http::error::{ApiError, ApiResult, ok_value};
 use crate::http::extract::AdminUser;
 use axum::extract::Query;
 use axum::http::{StatusCode, header};
 use axum::response::Response;
-#[cfg(any(target_os = "linux", test))]
 use jiff::{SignedDuration, Timestamp, ZonedDateTime, civil::DateTime, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-#[cfg(target_os = "linux")]
 use std::path::Path;
 
 #[derive(Deserialize)]
@@ -45,7 +41,6 @@ struct SshLoginEntry {
 }
 
 /// Parses a single OpenSSH `sshd` log line (ISO-8601 journalctl format or traditional syslog format).
-#[cfg(any(target_os = "linux", test))]
 fn parse_sshd_line(line: &str) -> Option<SshLoginEntry> {
     if !line.contains("sshd") {
         return None;
@@ -139,7 +134,6 @@ fn parse_sshd_line(line: &str) -> Option<SshLoginEntry> {
     None
 }
 
-#[cfg(any(target_os = "linux", test))]
 fn extract_from_ip_port(text: &str) -> Option<(String, String)> {
     let tokens: Vec<&str> = text.split_whitespace().collect();
     let from_pos = tokens.iter().position(|&t| t == "from")?;
@@ -155,7 +149,6 @@ fn extract_from_ip_port(text: &str) -> Option<(String, String)> {
     Some((ip, port))
 }
 
-#[cfg(any(target_os = "linux", test))]
 fn parse_syslog_timestamp(prefix: &str) -> String {
     // ISO-8601 prefix e.g. `2026-12-25T21:47:05+08:00 host` or `2026-12-25 21:47:05 host`
     let first = prefix.split_whitespace().next().unwrap_or("");
@@ -187,7 +180,6 @@ fn parse_syslog_timestamp(prefix: &str) -> String {
 }
 
 async fn collect_ssh_entries() -> (bool, Vec<SshLoginEntry>) {
-    #[cfg(target_os = "linux")]
     {
         use tokio::process::Command;
         let mut raw_text = String::new();
@@ -217,13 +209,14 @@ async fn collect_ssh_entries() -> (bool, Vec<SshLoginEntry>) {
         if !raw_text.lines().any(|line| parse_sshd_line(line).is_some()) {
             for candidate in ["/var/log/auth.log", "/var/log/secure"] {
                 if Path::new(candidate).is_file()
-                    && let Ok((lines, _)) = read_log_tail(Path::new(candidate), 2000, "").await
+                    && let Ok(Some(tail)) =
+                        read_log_tail(Path::new(candidate), 2000, "", None).await
                 {
                     available = true;
-                    if lines.is_empty() {
+                    if tail.lines.is_empty() {
                         continue;
                     }
-                    raw_text = lines.join("\n");
+                    raw_text = tail.lines.join("\n");
                     break;
                 }
             }
@@ -232,11 +225,6 @@ async fn collect_ssh_entries() -> (bool, Vec<SshLoginEntry>) {
             raw_text.lines().filter_map(parse_sshd_line).collect();
         entries.reverse();
         (available, entries)
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    {
-        (false, Vec::new())
     }
 }
 

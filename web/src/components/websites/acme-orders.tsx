@@ -1,0 +1,509 @@
+import { useCallback, useRef, useState } from 'react';
+import { ArrowsClockwise, ShieldCheck, Trash } from '@phosphor-icons/react';
+import { toast } from 'sonner';
+import { AsyncButton } from '@/components/common/async-button';
+import { CopyButton } from '@/components/common/copy-button';
+import { TablePagination } from '@/components/common/table-pagination';
+import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { StatusBadge } from '@/components/common/status-badge';
+import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import { Spinner } from '@/components/ui/spinner';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { useI18n } from '@/hooks/use-i18n';
+import { usePolling, type PollFetcher } from '@/hooks/use-polling';
+import { api } from '@/lib/api';
+import { formatTimestamp } from '@/lib/format';
+import type { Website } from './types';
+import { AcmeOrderForm, RenewalFields } from './acme-order-form';
+import { DeploymentDialog } from './acme-deployment';
+import { siteSelection, validLead, type AcmeAccount, type AcmeDns } from './acme';
+
+interface AcmeOrder {
+  id: number;
+  account_name: string;
+  dns_provider_name: string;
+  domains: string[];
+  challenge_type: string;
+  auto_renew: boolean;
+  renew_before_days: number;
+  next_renewal: number | null;
+  status: string;
+  last_error: string;
+  not_after: number;
+  last_attempt_at: number;
+  last_task_id: number;
+  task_id: number | null;
+  certificate_id: number;
+  staging: boolean;
+  can_deploy: boolean;
+  bound_sites: string[];
+  bound_panel: boolean;
+  pending_sites: string[];
+}
+
+const filters = {
+  all: 'cert.allStatuses',
+  pending: 'acme.unissued',
+  issuing: 'acme.issuing',
+  deploying: 'acme.deploying',
+  valid: 'status.valid',
+  expired: 'status.expired',
+  error: 'acme.issueError',
+  deploy_error: 'acme.deployError',
+} as const;
+function statusOf(o: AcmeOrder) {
+  return o.status === 'valid' && !o.can_deploy ? 'expired' : o.status;
+}
+
+function running(order: AcmeOrder) {
+  return order.status === 'issuing' || order.status === 'deploying';
+}
+
+function OrderStatus({ order }: { order: AcmeOrder }) {
+  const { t } = useI18n();
+  if (running(order))
+    return (
+      <Badge>
+        <Spinner />
+        {t(order.status === 'issuing' ? 'acme.issuing' : 'acme.deploying')}
+      </Badge>
+    );
+  if (order.status === 'pending') return <Badge variant="secondary">{t('acme.unissued')}</Badge>;
+  if (order.status === 'valid') return <StatusBadge status={statusOf(order)} />;
+  if (order.status !== 'error' && order.status !== 'deploy_error')
+    return <StatusBadge status={order.status} />;
+  const label = t(order.status === 'deploy_error' ? 'acme.deployError' : 'acme.issueError');
+  if (!order.last_error) return <Badge variant="destructive">{label}</Badge>;
+  return (
+    <details className="max-w-72 text-xs">
+      <summary className="cursor-pointer text-destructive">{label}</summary>
+      <div className="mt-1 flex items-start gap-1 whitespace-pre-wrap wrap-anywhere">
+        <span>{order.last_error}</span>
+        <CopyButton text={order.last_error} />
+      </div>
+    </details>
+  );
+}
+
+function PolicyDialog({
+  order,
+  onClose,
+  onRefresh,
+}: {
+  order: AcmeOrder;
+  onClose: () => void;
+  onRefresh: () => void;
+}) {
+  const { t } = useI18n();
+  const [clearPending, setClearPending] = useState(false);
+  const [policy, setPolicy] = useState({
+    auto: order.auto_renew,
+    days: String(order.renew_before_days),
+  });
+  async function save() {
+    try {
+      await api.put(`/acme/orders/${order.id}`, {
+        auto_renew: policy.auto,
+        renew_before_days: validLead(policy.days) ? +policy.days : order.renew_before_days,
+        previous_auto_renew: order.auto_renew,
+        previous_days: order.renew_before_days,
+        clear_pending: clearPending,
+        last_task_id: order.last_task_id,
+      });
+      toast.success(t('acme.saved'));
+      onClose();
+    } finally {
+      onRefresh();
+    }
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('acme.policy')}</DialogTitle>
+        </DialogHeader>
+        <p className="text-sm wrap-anywhere">{order.domains.join(', ')}</p>
+        <RenewalFields value={policy} onChange={setPolicy} />
+        {order.pending_sites.length > 0 && (
+          <div className="mt-3 space-y-2 rounded-md border p-3 text-sm">
+            <p className="text-xs text-muted-foreground">{t('acme.pendingSites')}</p>
+            <p className="wrap-anywhere">{order.pending_sites.join(', ')}</p>
+            <label className="flex cursor-pointer items-start gap-2">
+              <input
+                className="mt-1"
+                type="checkbox"
+                checked={clearPending}
+                onChange={(e) => setClearPending(e.target.checked)}
+              />
+              {t('acme.clearPending')}
+            </label>
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <AsyncButton disabled={policy.auto && !validLead(policy.days)} onClick={save}>
+            {t('common.save')}
+          </AsyncButton>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+interface Props {
+  sites: Website[];
+  accounts: AcmeAccount[];
+  dnsList: AcmeDns[];
+  onRefresh: () => void;
+  onCertificatesChanged: () => Promise<void>;
+}
+
+export function AcmeOrders({ sites, accounts, dnsList, onRefresh, onCertificatesChanged }: Props) {
+  const { t } = useI18n();
+  const [orders, setOrders] = useState<AcmeOrder[]>();
+  const [editing, setEditing] = useState<AcmeOrder>();
+  const [binding, setBinding] = useState<AcmeOrder>();
+  const [creating, setCreating] = useState(false);
+  const [log, setLog] = useState<{ id: number; title: string }>();
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const term = search.trim().toLowerCase();
+  const filtered = (orders ?? []).filter(
+    (o) =>
+      (filter === 'all' || statusOf(o) === filter) &&
+      (!term ||
+        [
+          ...o.domains,
+          ...o.bound_sites,
+          o.bound_panel ? t('cert.panel') : '',
+          ...o.pending_sites,
+          o.account_name,
+          o.dns_provider_name,
+          o.task_id ? '#' + o.task_id : '',
+        ].some((field) => field.toLowerCase().includes(term))),
+  );
+  const currentPage = Math.max(1, Math.min(page, Math.ceil(filtered.length / pageSize)));
+  const visible = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const previous = useRef<string | undefined>(undefined);
+  const load = useCallback(
+    async (read: PollFetcher) => {
+      const data = await read<AcmeOrder[]>('/acme/orders');
+      setOrders(data);
+      const version = data
+        .filter((o) => o.not_after > 0)
+        .map((o) =>
+          [o.id, o.not_after, o.last_task_id, o.status, o.bound_panel, ...o.bound_sites].join('/'),
+        )
+        .join(',');
+      if (previous.current !== undefined && version !== previous.current)
+        void onCertificatesChanged();
+      previous.current = version;
+    },
+    [onCertificatesChanged],
+  );
+  const { refresh, loading, loadError } = usePolling(load, {
+    pollMs: orders?.some(running) ? 2500 : 60000,
+    delayMs: 0,
+  });
+
+  function showTask(id: number | null, title: string) {
+    if (id) setLog({ id, title });
+    refresh();
+  }
+  async function start(order: AcmeOrder, action: 'deploy' | 'renew', selected: Website[] = []) {
+    try {
+      const { task_id } = await api.post<{ task_id: number }>(
+        `/acme/orders/${order.id}/${action}`,
+        { last_task_id: order.last_task_id, sites: siteSelection(selected) },
+      );
+      setLog({ id: task_id, title: order.domains.join(', ') });
+    } finally {
+      refresh();
+    }
+  }
+  async function remove(order: AcmeOrder) {
+    try {
+      await api.delete(`/acme/orders/${order.id}?last_task_id=${order.last_task_id}`);
+    } finally {
+      refresh();
+    }
+  }
+
+  return (
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">{t('acme.orders')}</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          {(!!orders?.length || !!search || filter !== 'all') && (
+            <>
+              <Input
+                type="search"
+                value={search}
+                placeholder={t('acme.find')}
+                aria-label={t('acme.find')}
+                onChange={(e) => {
+                  setPage(1);
+                  setSearch(e.target.value);
+                }}
+                className="h-8 w-full sm:w-72"
+              />
+              <NativeSelect
+                size="sm"
+                aria-label={t('common.status')}
+                value={filter}
+                wrapperClassName="w-fit"
+                onChange={(e) => {
+                  setPage(1);
+                  setFilter(e.target.value);
+                }}
+              >
+                {Object.entries(filters).map(([value, key]) => (
+                  <NativeSelectOption key={value} value={value}>
+                    {t(key)}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </>
+          )}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={loading}
+            onClick={() => {
+              refresh();
+              onRefresh();
+              void onCertificatesChanged();
+            }}
+          >
+            <ArrowsClockwise />
+            {t('common.refresh')}
+          </Button>
+          <Button size="sm" disabled={!accounts.length} onClick={() => setCreating(true)}>
+            <ShieldCheck />
+            {t('acme.addOrder')}
+          </Button>
+        </div>
+      </div>
+      {loadError && (
+        <p role="alert" className="text-sm text-destructive">
+          {loadError}
+        </p>
+      )}
+      <div className="overflow-hidden rounded-md border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t('web.certSan')}</TableHead>
+              <TableHead>{t('common.status')}</TableHead>
+              <TableHead>{t('web.certExpires')}</TableHead>
+              <TableHead>{t('acme.autoRenew')}</TableHead>
+              <TableHead className="text-right">{t('common.actions')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {!visible.length && !loadError && (
+              <TableRow>
+                <TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
+                  {t(!orders ? 'common.loading' : orders.length ? 'acme.noMatch' : 'acme.noOrders')}
+                </TableCell>
+              </TableRow>
+            )}
+            {visible.map((o) => {
+              const busy = running(o);
+              const title = o.domains.join(', ');
+              const retry = o.status === 'deploy_error' && o.can_deploy;
+              return (
+                <TableRow key={o.id}>
+                  <TableCell className="max-w-80 whitespace-normal wrap-anywhere">
+                    <div className="font-medium">
+                      {title} {o.staging && <Badge variant="secondary">{t('cert.staging')}</Badge>}
+                      {o.bound_panel && <Badge variant="outline">{t('cert.panel')}</Badge>}
+                    </div>
+                    {o.bound_sites.length > 0 && (
+                      <div className="mt-1 text-xs text-muted-foreground">
+                        {t('cert.sites')} · {o.bound_sites.join(', ')}
+                      </div>
+                    )}
+                    {o.pending_sites.length > 0 && (
+                      <div className="mt-1 text-xs text-muted-foreground">
+                        {t('acme.pendingSites')} · {o.pending_sites.join(', ')}
+                      </div>
+                    )}
+                    {o.not_after > 0 &&
+                      !o.bound_panel &&
+                      !o.pending_sites.length &&
+                      !o.bound_sites.length && (
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {t('acme.noSites')}
+                        </div>
+                      )}
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {o.challenge_type === 'dns01' ? 'DNS-01' : 'HTTP-01'} · {o.account_name}
+                      {o.dns_provider_name && ' · ' + o.dns_provider_name}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <OrderStatus order={o} />
+                    {o.last_attempt_at > 0 && (
+                      <div
+                        className="mt-1 text-xs text-muted-foreground"
+                        title={t('acme.lastAttempt')}
+                      >
+                        <span className="sr-only">{t('acme.lastAttempt')}</span>
+                        {formatTimestamp(o.last_attempt_at)}
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="tabular-nums">
+                    {o.not_after > 0 ? formatTimestamp(o.not_after) : '—'}
+                  </TableCell>
+                  <TableCell>
+                    <button
+                      type="button"
+                      className="text-left text-sm underline decoration-dashed underline-offset-4 hover:text-primary disabled:opacity-60"
+                      disabled={busy}
+                      title={t('acme.policy')}
+                      onClick={() => setEditing(o)}
+                    >
+                      {t(o.auto_renew ? 'common.enabled' : 'common.disabled')}
+                    </button>
+                    {o.next_renewal && !busy ? (
+                      <div
+                        className="mt-1 text-xs text-muted-foreground"
+                        title={t('acme.eligible')}
+                      >
+                        <span className="sr-only">{t('acme.eligible')}</span>
+                        {formatTimestamp(o.next_renewal)}
+                      </div>
+                    ) : null}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap items-center justify-end gap-1">
+                      {o.can_deploy && !busy && !o.pending_sites.length && (
+                        <Button size="sm" variant="outline" onClick={() => setBinding(o)}>
+                          {t('cert.sites')}
+                        </Button>
+                      )}
+                      {retry && (
+                        <AsyncButton size="sm" onClick={() => start(o, 'deploy')}>
+                          {t('acme.deploy')}
+                        </AsyncButton>
+                      )}
+                      <AsyncButton
+                        size="sm"
+                        variant={retry ? 'ghost' : 'outline'}
+                        disabled={busy}
+                        confirm={
+                          retry
+                            ? { title: t('acme.issue'), description: t('acme.issueAgain') }
+                            : undefined
+                        }
+                        onClick={() => start(o, 'renew')}
+                      >
+                        {t(o.not_after > 0 ? 'acme.renew' : 'acme.firstIssue')}
+                      </AsyncButton>
+                      {o.task_id && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => showTask(o.task_id, title)}
+                        >
+                          {t('logs.viewDetail')}
+                        </Button>
+                      )}
+                      <AsyncButton
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t('common.delete') + ' ' + title}
+                        disabled={busy}
+                        confirm={{
+                          title: t('common.delete') + ' · ' + title,
+                          description: t('acme.keepCertificate'),
+                          destructive: true,
+                        }}
+                        onClick={() => remove(o)}
+                      >
+                        <Trash className="text-destructive" />
+                      </AsyncButton>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+        {filtered.length > 20 && (
+          <TablePagination
+            total={filtered.length}
+            page={currentPage}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
+        )}
+      </div>
+      {binding && (
+        <DeploymentDialog
+          sites={sites}
+          order={binding}
+          onClose={() => setBinding(undefined)}
+          onDeploy={(selected) => start(binding, 'deploy', selected)}
+        />
+      )}
+      {creating && (
+        <AcmeOrderForm
+          sites={sites}
+          accounts={accounts}
+          dnsList={dnsList}
+          onDnsCreated={onRefresh}
+          onClose={() => setCreating(false)}
+          onCreated={(id, title) => {
+            setCreating(false);
+            setSearch('');
+            setFilter('all');
+            setPage(1);
+            showTask(id, title);
+          }}
+        />
+      )}
+      {editing && (
+        <PolicyDialog order={editing} onClose={() => setEditing(undefined)} onRefresh={refresh} />
+      )}
+      <TaskLogDialog
+        taskId={log?.id ?? null}
+        title={log?.title}
+        onClose={() => {
+          setLog(undefined);
+          refresh();
+        }}
+        onCompleted={() => refresh()}
+      />
+    </div>
+  );
+}

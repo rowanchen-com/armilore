@@ -346,11 +346,7 @@ mod tests {
         let db = Database::open(&layout.db_path()).unwrap();
         db.set_setting("mcp_enabled", "true").unwrap();
         crate::auth::ensure_admin_user(&db, "owner", "local-fixture").unwrap();
-        let catalog = CatalogService::new(
-            dir.path().join("apps"),
-            dir.path().to_path_buf(),
-            db.clone(),
-        );
+        let catalog = CatalogService::new(&layout, db.clone());
         let telemetry = TelemetryService::new(db.clone()).expect("telemetry initialization");
         let cfg = PanelConfig {
             entrance: "armilore".into(),
@@ -362,9 +358,8 @@ mod tests {
             db: db.clone(),
             telemetry,
             catalog,
-            dev_mode: true,
-            tls_active: false,
-            full_host_access: false,
+            listen_addr: ([127, 0, 0, 1], 18080).into(),
+            panel_tls: None,
         };
 
         let raw_key = "amcp_testkey1234567890abcdef1234567890";

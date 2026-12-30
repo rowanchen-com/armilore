@@ -1,10 +1,10 @@
 //! Enterprise panel member & RBAC management: list, create, update (role, active state,
 //! admin password reset, emergency 2FA unlock) and delete — serialized via `ops::run_audited`.
 
-use crate::auth::hash_password;
+use crate::auth::{LOGIN_PASSWORD_BYTES, hash_password, validate_username};
 use crate::db::Database;
 use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
-use crate::http::extract::{AdminUser, client_ip};
+use crate::http::extract::{AdminSession, AdminUser, client_ip};
 use crate::state::AppState;
 use anyhow::{Result, ensure};
 use axum::Json;
@@ -14,6 +14,14 @@ use jiff::Timestamp;
 use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::json;
+
+pub(super) fn routes() -> axum::Router<crate::state::AppState> {
+    use axum::routing::{get, put};
+
+    axum::Router::new()
+        .route("/members", get(list_members).post(create_member))
+        .route("/members/{id}", put(update_member).delete(delete_member))
+}
 
 pub async fn list_members(State(state): State<AppState>, _: AdminUser) -> ApiResult {
     let items = state.db.with_conn(|c| {
@@ -33,7 +41,7 @@ pub async fn list_members(State(state): State<AppState>, _: AdminUser) -> ApiRes
                 "install_ids":serde_json::from_str::<Vec<i64>>(&r.get::<_,String>(6)?).unwrap_or_default()
             }))
         })?;
-        Ok(rows.flatten().collect::<Vec<_>>())
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     })?;
     ok_json(items)
 }
@@ -73,6 +81,54 @@ fn normalize_role(raw: &str) -> Result<&'static str> {
     }
 }
 
+fn member_password(password: &str) -> Result<()> {
+    ensure!(
+        password.len() <= LOGIN_PASSWORD_BYTES
+            && password.chars().count() >= 8
+            && !password.trim().is_empty(),
+        "member password must be at least 8 characters and at most {LOGIN_PASSWORD_BYTES} bytes"
+    );
+    Ok(())
+}
+
+fn assign_apps(
+    tx: &rusqlite::Transaction<'_>,
+    member: i64,
+    role: &str,
+    ids: Option<&[i64]>,
+) -> Result<()> {
+    if role != "operator" {
+        tx.execute("DELETE FROM app_grants WHERE member_id=?1", [member])?;
+        return Ok(());
+    }
+    let Some(ids) = ids else { return Ok(()) };
+    ensure!(ids.len() <= 2048, "too many assigned instances");
+    let mut desired = std::collections::HashSet::with_capacity(ids.len());
+    ensure!(
+        ids.iter().all(|&id| id > 0 && desired.insert(id)),
+        "invalid or repeated instance"
+    );
+    let selected = serde_json::to_string(ids)?;
+    let missing: Option<i64> = tx.query_row(
+        "SELECT value FROM json_each(?1) WHERE value NOT IN (SELECT id FROM app_installs) LIMIT 1",
+        [&selected],
+        |r| r.get(0),
+    ).optional()?;
+    if let Some(id) = missing {
+        anyhow::bail!("instance {id} no longer exists");
+    }
+    // Preserve existing grants and the per-instance permissions attached to them.
+    tx.execute(
+        "INSERT OR IGNORE INTO app_grants(member_id,install_id) SELECT ?1,value FROM json_each(?2)",
+        params![member, selected],
+    )?;
+    tx.execute(
+        "DELETE FROM app_grants WHERE member_id=?1 AND install_id NOT IN (SELECT value FROM json_each(?2))",
+        params![member, selected],
+    )?;
+    Ok(())
+}
+
 /// Core transactional member update enforcing last-admin safety and immediate session revocation.
 fn apply_member_update(
     db: &Database,
@@ -82,7 +138,7 @@ fn apply_member_update(
 ) -> Result<String> {
     let next_hash = if let Some(ref pwd) = req.password {
         if !pwd.is_empty() {
-            ensure!(pwd.len() >= 8, "new password must be at least 8 characters");
+            member_password(pwd)?;
             Some(hash_password(pwd)?)
         } else {
             None
@@ -132,20 +188,7 @@ fn apply_member_update(
             params![next_role, if next_enabled { 1i64 } else { 0i64 }, now, target_id],
         )?;
 
-        if next_role!="operator"{
-            tx.execute("DELETE FROM app_grants WHERE member_id=?1",[target_id])?;
-        }else if let Some(ids)=&req.install_ids{
-            ensure!(ids.len()<=2048,"too many assigned instances");
-            let mut desired=std::collections::HashSet::new();
-            for &id in ids{
-                ensure!(id>0&&desired.insert(id),"invalid or repeated instance");
-                let present:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM app_installs WHERE id=?1)",[id],|r|r.get(0))?;
-                ensure!(present,"instance {id} no longer exists");
-                tx.execute("INSERT OR IGNORE INTO app_grants(member_id,install_id) VALUES(?1,?2)",params![target_id,id])?;
-            }
-            let json=serde_json::to_string(ids)?;
-            tx.execute("DELETE FROM app_grants WHERE member_id=?1 AND install_id NOT IN (SELECT value FROM json_each(?2))",params![target_id,json])?;
-        }
+        assign_apps(&tx, target_id, next_role, req.install_ids.as_deref())?;
         if let Some(ref hash) = next_hash {
             tx.execute(
                 "UPDATE users SET password_hash = ?1, updated_at = ?2 WHERE id = ?3",
@@ -158,15 +201,12 @@ fn apply_member_update(
                 "UPDATE users SET mfa_enabled = 0, mfa_secret = '', mfa_recovery='', updated_at = ?1 WHERE id = ?2",
                 params![now, target_id],
             )?;
-            tx.execute("DELETE FROM pending_mfa WHERE user_id = ?1", [target_id])?;
         }
 
         // Revoke active sessions immediately when disabled, demoted, or password reset.
         if !next_enabled || next_hash.is_some() || next_role != current_role || req.reset_mfa {
-            tx.execute("DELETE FROM api_tokens WHERE member_id=?1",[target_id])?;
-            tx.execute("UPDATE mcp_keys SET enabled=0 WHERE member_id=?1",[target_id])?;
-            tx.execute("DELETE FROM sessions WHERE user_id = ?1", [target_id])?;
-            tx.execute("DELETE FROM pending_mfa WHERE user_id = ?1", [target_id])?;
+            crate::auth::revoke_sign_in(&tx, target_id)?;
+            tx.execute("UPDATE mcp_keys SET enabled=0 WHERE member_id=?1", [target_id])?;
         }
 
         tx.commit()?;
@@ -174,41 +214,38 @@ fn apply_member_update(
     })
 }
 
-/// An unknown role becomes `viewer`.
 pub async fn create_member(
     State(state): State<AppState>,
-    AdminUser(user): AdminUser,
+    AdminSession(user): AdminSession,
     headers: HeaderMap,
     Json(req): Json<CreateMemberRequest>,
 ) -> ApiResult {
     let username = req.username.trim().to_string();
-    if username.len() < 3 || req.password.len() < 8 {
-        return Err(ApiError::bad_request(
-            "username (>=3) and password (>=8) required",
-        ));
-    }
-    let role = match req.role.as_str() {
-        "admin" | "operator" | "viewer" => req.role.as_str(),
-        _ => "viewer",
-    };
+    validate_username(&username).map_err(|err| ApiError::bad_request(err.to_string()))?;
+    member_password(&req.password).map_err(|err| ApiError::bad_request(err.to_string()))?;
+    let role = normalize_role(&req.role).map_err(|err| ApiError::bad_request(err.to_string()))?;
     let hash = hash_password(&req.password)?;
     let now = Timestamp::now().as_second();
     let ip = client_ip(&headers);
     let id = crate::ops::run_audited(
         &state.db,
         "members",
-        "member",
-        "create",
-        &username,
-        &user.username,
-        &ip,
+        crate::ops::Audit {
+            scope: "member",
+            action: "create",
+            target: &username,
+            actor: &user.username,
+            ip: &ip,
+        },
         || async {
             state.db.with_conn(|c| {
-                c.execute(
+                let added = c.execute(
                     "INSERT INTO users (username, password_hash, role, enabled, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, 1, ?4, ?4)",
+                     VALUES (?1, ?2, ?3, 1, ?4, ?4)
+                     ON CONFLICT(username) DO NOTHING",
                     params![username, hash, role, now],
                 )?;
+                ensure!(added == 1, "username already in use");
                 Ok(c.last_insert_rowid())
             })
         },
@@ -223,7 +260,7 @@ pub async fn create_member(
 pub async fn update_member(
     State(state): State<AppState>,
     Path((_entrance, id)): Path<(String, i64)>,
-    AdminUser(user): AdminUser,
+    AdminSession(user): AdminSession,
     headers: HeaderMap,
     Json(req): Json<UpdateMemberRequest>,
 ) -> ApiResult {
@@ -232,16 +269,21 @@ pub async fn update_member(
     let updated_name = crate::ops::run_audited(
         &state.db,
         "members",
-        "member",
-        "update",
-        &target_label,
-        &user.username,
-        &ip,
+        crate::ops::Audit {
+            scope: "member",
+            action: "update",
+            target: &target_label,
+            actor: &user.username,
+            ip: &ip,
+        },
         || async { apply_member_update(&state.db, user.id, id, &req) },
     )
     .await
     .map_err(|e| ApiError::bad_request(e.to_string()))?;
 
+    if req.password.as_ref().is_some_and(|pwd| !pwd.is_empty()) {
+        crate::auth::bootstrap::forget(&state.layout, &updated_name);
+    }
     ok_value(json!({ "id": id, "username": updated_name, "saved": true }))
 }
 
@@ -249,30 +291,34 @@ pub async fn update_member(
 pub async fn delete_member(
     State(state): State<AppState>,
     Path((_entrance, id)): Path<(String, i64)>,
-    AdminUser(user): AdminUser,
+    AdminSession(user): AdminSession,
     headers: HeaderMap,
 ) -> ApiResult {
-    if user.id == 0 || user.id == id {
+    if user.id == id {
         return Err(ApiError::bad_request("cannot delete your own account"));
     }
     let ip = client_ip(&headers);
     let target = id.to_string();
-    crate::ops::run_audited(
+    let removed_name = crate::ops::run_audited(
         &state.db,
         "members",
-        "member",
-        "delete",
-        &target,
-        &user.username,
-        &ip,
+        crate::ops::Audit {
+            scope: "member",
+            action: "delete",
+            target: &target,
+            actor: &user.username,
+            ip: &ip,
+        },
         || async {
             state.db.with_conn(|c| {
                 let tx = c.unchecked_transaction()?;
-                let role: Option<String> = tx
-                    .query_row("SELECT role FROM users WHERE id = ?1", [id], |r| r.get(0))
+                let member: Option<(String, String)> = tx
+                    .query_row("SELECT username, role FROM users WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
                     .optional()?;
-                ensure!(role.is_some(),"member not found");
-                if role.as_deref() == Some("admin") {
+                let Some((username, role)) = member else {
+                    anyhow::bail!("member not found");
+                };
+                if role == "admin" {
                     let others: i64 = tx.query_row(
                         "SELECT COUNT(*) FROM users WHERE role = 'admin' AND enabled = 1 AND id <> ?1",
                         [id],
@@ -280,18 +326,17 @@ pub async fn delete_member(
                     )?;
                     ensure!(others >= 1, "cannot delete the last active administrator");
                 }
-                tx.execute("DELETE FROM sessions WHERE user_id = ?1", [id])?;
-                tx.execute("DELETE FROM pending_mfa WHERE user_id = ?1", [id])?;
-                tx.execute("DELETE FROM mcp_keys WHERE member_id = ?1", [id])?;
+                crate::auth::revoke_credentials(&tx, id)?;
                 tx.execute("DELETE FROM users WHERE id = ?1", params![id])?;
                 tx.commit()?;
-                Ok(())
+                Ok(username)
             })
         },
     )
     .await
     .map_err(|e| ApiError::bad_request(e.to_string()))?;
 
+    crate::auth::bootstrap::forget(&state.layout, &removed_name);
     ok_value(json!({ "deleted": id }))
 }
 

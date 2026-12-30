@@ -38,22 +38,40 @@ pub enum Command {
         /// Path to agent server private key PEM
         #[arg(long)]
         key: PathBuf,
-        /// Legacy enrollment token. Prefer --token-file to keep it out of process lists.
-        #[arg(
-            long,
-            conflicts_with = "token_file",
-            required_unless_present = "token_file"
-        )]
-        token: Option<String>,
         /// Owner-only file containing the enrollment token.
         #[arg(long)]
-        token_file: Option<PathBuf>,
-        /// Allow interactive terminals for administrators of the enrolled control panel.
+        token_file: PathBuf,
+        /// Allow host and container terminals, container files and panel task output for enrolled administrators.
         #[arg(long)]
         allow_terminal: bool,
     },
     /// Show version information
     Version,
+    /// Private entry point for a queued, locally recorded upgrade.
+    #[command(hide = true)]
+    InternalUpdate {
+        id: String,
+        #[arg(long)]
+        snapshot: bool,
+    },
+    /// Read the local listener or take an offline snapshot for the installer.
+    #[command(hide = true)]
+    InternalUpgrade {
+        #[arg(long)]
+        root: PathBuf,
+        #[arg(long)]
+        snapshot: Option<String>,
+    },
+    /// Check an app store's apps directory without changing the installed catalog.
+    CheckCatalog { path: PathBuf },
+    /// Add an HTTPS Docker Hub mirror and restart Docker if the configuration changes.
+    AddDockerMirror { url: String },
+    /// Create the first administrator from two piped lines (username, password).
+    /// An empty password generates one in panel/conf/initial-login.txt.
+    InitAdmin {
+        #[arg(long)]
+        root: PathBuf,
+    },
     /// Print current panel status and entrance
     Status {
         #[arg(long)]
@@ -94,7 +112,7 @@ pub enum Command {
 // No doc comment here: clap would turn it into help text for `serve`.
 #[derive(Args, Default)]
 pub struct ServeArgs {
-    /// Data root directory (default: /opt/armilore on Linux, .armilore-dev in --dev mode)
+    /// Data root directory (default: /opt/armilore on Linux)
     #[arg(long)]
     pub root: Option<PathBuf>,
     /// Listen address override (e.g. 127.0.0.1:18080)
@@ -103,27 +121,22 @@ pub struct ServeArgs {
     /// Security entrance path override
     #[arg(long)]
     pub entrance: Option<String>,
-    /// Default locale (zh-CN | zh-TW | en)
+    /// Default UI locale when browser preferences are unavailable (e.g. de, fr, ja, ko)
     #[arg(long)]
     pub locale: Option<String>,
-    /// Explicit app catalog directory
-    #[arg(long)]
-    pub catalog: Option<PathBuf>,
-    /// Enable local development mode (HTTP, predictable dev credentials)
-    #[arg(long)]
-    pub dev: bool,
 }
 
-/// `--root`, else `.armilore-dev` under the working directory in dev mode and on Windows,
-/// else `/opt/armilore`.
-pub fn resolve_root(explicit: Option<PathBuf>, dev: bool) -> PathBuf {
+/// Prefer an explicit root, then the installed binary's layout, then platform defaults.
+pub fn resolve_root(explicit: Option<PathBuf>) -> PathBuf {
     if let Some(p) = explicit {
         return p;
     }
-    if dev || cfg!(windows) {
-        return std::env::current_dir()
-            .unwrap_or_else(|_| PathBuf::from("."))
-            .join(".armilore-dev");
+    if let Ok(exe) = std::env::current_exe()
+        && exe.ends_with("panel/bin/armilore")
+        && let Some(root) = exe.ancestors().nth(3)
+        && Layout::new(root).config_path().is_file()
+    {
+        return root.to_owned();
     }
     PathBuf::from("/opt/armilore")
 }
@@ -135,14 +148,39 @@ pub fn version() {
     }
 }
 
+pub fn init_admin(root: PathBuf) -> Result<()> {
+    use std::io::{BufRead, IsTerminal, Read};
+
+    let input = std::io::stdin();
+    anyhow::ensure!(
+        !input.is_terminal(),
+        "pipe the username and password on separate lines"
+    );
+    let mut lines = std::io::BufReader::new(input.lock().take(512)).lines();
+    let username = lines
+        .next()
+        .transpose()?
+        .ok_or_else(|| anyhow::anyhow!("missing username"))?;
+    let password = lines
+        .next()
+        .transpose()?
+        .ok_or_else(|| anyhow::anyhow!("missing password line"))?;
+    anyhow::ensure!(lines.next().is_none(), "expected two input lines");
+    let layout = Layout::new(std::path::absolute(root)?);
+    layout.ensure_dirs()?;
+    let _service = layout.lock_service()?;
+    let db = Database::open(&layout.db_path())?;
+    crate::auth::bootstrap::initialize(&layout, &db, &username, &password)
+}
+
 pub fn status(root: Option<PathBuf>) -> Result<()> {
-    let layout = Layout::new(resolve_root(root, false));
-    let cfg = PanelConfig::load_or_create(&layout.config_path())?;
-    let scheme = if cfg.tls_enabled { "https" } else { "http" };
+    let layout = Layout::new(resolve_root(root));
+    let cfg = PanelConfig::load(&layout.config_path())?;
+    let origin = cfg.login_origin(cfg.listen.parse()?);
     version();
     println!("Root     : {}", layout.root.display());
     println!("Listen   : {}", cfg.listen);
-    println!("Entrance : {scheme}://<host>/{}/", cfg.entrance);
+    println!("Entrance : {origin}/{}/", cfg.entrance);
     println!(
         "TLS      : {}",
         if cfg.tls_enabled {
@@ -155,8 +193,8 @@ pub fn status(root: Option<PathBuf>) -> Result<()> {
 }
 
 pub fn reset_entrance(root: Option<PathBuf>) -> Result<()> {
-    let layout = Layout::new(resolve_root(root, false));
-    let mut cfg = PanelConfig::load_or_create(&layout.config_path())?;
+    let layout = Layout::new(resolve_root(root));
+    let mut cfg = PanelConfig::load(&layout.config_path())?;
     cfg.entrance = random_alnum(12);
     cfg.save(&layout.config_path())?;
     println!("New entrance: /{}", cfg.entrance);
@@ -170,38 +208,41 @@ pub fn reset_password(
     username: Option<String>,
     password: Option<String>,
 ) -> Result<()> {
-    let layout = Layout::new(resolve_root(root, false));
+    let layout = Layout::new(resolve_root(root));
+    anyhow::ensure!(
+        layout.db_path().is_file(),
+        "no panel database in {}",
+        layout.root.display()
+    );
     let db = Database::open(&layout.db_path())?;
     let generated = password.is_none();
     let new_pass = password.unwrap_or_else(|| random_alnum(24));
-    anyhow::ensure!(
-        (12..=256).contains(&new_pass.len()),
-        "Password must be 12–256 bytes"
-    );
+    crate::auth::validate_new_password(&new_pass)?;
     let hash = hash_password(&new_pass)?;
     let now = jiff::Timestamp::now().as_second();
     let account = db.with_conn(|c| {
         let tx = c.unchecked_transaction()?;
-        let (count, id, account): (i64, Option<i64>, Option<String>) = tx.query_row(
-            "SELECT count(*),min(id),min(username) FROM users WHERE role='admin' AND enabled=1 AND (?1 IS NULL OR username=?1)",
-            rusqlite::params![username],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-        )?;
-        anyhow::ensure!(
-            count == 1,
-            "Select exactly one enabled administrator using --username"
-        );
+        let matches: Vec<(i64, String)> = tx
+            .prepare(
+                "SELECT id, username FROM users
+             WHERE role='admin' AND enabled=1 AND (?1 IS NULL OR username=?1) LIMIT 2",
+            )?
+            .query_map(rusqlite::params![username], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        let [(id, account)] = matches.as_slice() else {
+            anyhow::bail!("Select exactly one enabled administrator using --username");
+        };
         tx.execute(
             "UPDATE users SET password_hash=?1, updated_at=?2 WHERE id=?3",
             rusqlite::params![hash, now, id],
         )?;
-        tx.execute("DELETE FROM sessions WHERE user_id=?1", [id])?;
-        tx.execute("DELETE FROM mcp_keys WHERE member_id=?1", [id])?;
-        tx.execute("DELETE FROM api_tokens WHERE member_id=?1", [id])?;
+        crate::auth::revoke_credentials(&tx, *id)?;
         tx.commit()?;
-        Ok(account.unwrap_or_default())
+        Ok(account.clone())
     })?;
-    let _ = std::fs::remove_file(layout.initial_login_path());
+    crate::auth::bootstrap::forget(&layout, &account);
     println!("Administrator password reset for {account}. Previous sessions revoked.");
     if generated {
         println!("New password: {new_pass}");

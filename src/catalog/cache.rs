@@ -1,40 +1,60 @@
 //! Two-level cache for parsed catalog manifests and version indexes.
-use super::{
-    CachedManifest, CatalogService, MANIFEST_STAT_TTL, ManifestCache, PersistedCatalogIndex,
-    read_versions,
+use super::{CachedManifest, CatalogService, ManifestCache, PersistedCatalogIndex, read_versions};
+use anyhow::{Context, Result, ensure};
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::{Duration, Instant},
 };
-use anyhow::Result;
-use std::{fs, path::Path, sync::Arc, time::Instant};
+
+const MANIFEST_STAT_TTL: Duration = Duration::from_secs(30);
+pub(super) type ArchiveIndex = HashMap<String, (Instant, Arc<CachedManifest>)>;
 
 impl CatalogService {
+    /// Read-only metadata from a content-addressed bundle. Multiple installed
+    /// versions and live log polls share one parse. Executing a script still
+    /// always goes through verified_dir, never this cache.
+    pub(super) fn archived_metadata(
+        &self,
+        package: &str,
+        digest: &str,
+    ) -> Result<Arc<CachedManifest>> {
+        if let Ok(index) = self.archives.read()
+            && let Some((checked, manifest)) = index.get(digest)
+            && checked.elapsed() < MANIFEST_STAT_TTL
+        {
+            ensure!(manifest.raw.id == package, "bundle package mismatch");
+            return Ok(Arc::clone(manifest));
+        }
+        let dir = self.verified_dir(package, digest)?;
+        let manifest = Arc::new(Self::checked_manifest(package, &dir)?);
+        if let Ok(mut index) = self.archives.write() {
+            index.retain(|_, (checked, _)| checked.elapsed() < MANIFEST_STAT_TTL);
+            index.insert(digest.into(), (Instant::now(), Arc::clone(&manifest)));
+        }
+        Ok(manifest)
+    }
+
     // Hash each manifest and relevant file identity. One maximum mtime misses edits to
     // older packages and nested version changes (including same-second updates).
-    fn compute_dir_fingerprint(dir: &Path) -> Result<String> {
+    fn compute_dir_fingerprint(dir: &Path, packages: &[PathBuf]) -> Result<String> {
         use sha2::{Digest, Sha256};
         let mut hash = Sha256::new();
-        hash.update(b"armilore:catalog-index:v2");
+        hash.update(b"armilore:catalog-index:v1");
         let mut files = Vec::new();
-        for entry in fs::read_dir(dir)? {
-            let entry = entry?;
-            if !entry.file_type()?.is_dir() {
-                continue;
-            }
-            let p = entry.path();
-            if !p.join("data.yml").is_file() {
-                continue;
-            }
-            for key in [
-                "data.yml", "run.sh", "logo.svg", "logo.png", "icon.svg", "icon.png",
-            ] {
-                if p.join(key).is_file() {
+        for p in packages {
+            for key in ["data.yml", "run.sh"].into_iter().chain(super::LOGO_FILES) {
+                if p.join(key).try_exists()? {
                     files.push(p.join(key));
                 }
             }
-            for version in read_versions(&p) {
+            for version in read_versions(p)? {
                 let version_dir = p.join("versions").join(version);
                 files.push(version_dir.join("data.yml"));
                 let compose = version_dir.join("docker-compose.yml");
-                if compose.is_file() {
+                if compose.try_exists()? {
                     files.push(compose);
                 }
             }
@@ -68,15 +88,14 @@ impl CatalogService {
         Ok(hex::encode(hash.finalize()))
     }
 
-    fn load_l2_index(&self, dir: &str, fp: &str) -> Option<Vec<CachedManifest>> {
+    fn load_l2_index(&self, fp: &str) -> Option<Vec<CachedManifest>> {
         let raw = self.db.get_setting("catalog_index_cache").ok().flatten()?;
         let index: PersistedCatalogIndex = serde_json::from_str(&raw).ok()?;
-        (index.dir == dir && index.fingerprint == fp).then_some(index.entries)
+        (index.fingerprint == fp).then_some(index.entries)
     }
 
-    fn save_l2_index(&self, dir: &str, fp: &str, entries: &[CachedManifest]) {
+    fn save_l2_index(&self, fp: &str, entries: &[CachedManifest]) {
         let payload = PersistedCatalogIndex {
-            dir: dir.into(),
             fingerprint: fp.into(),
             entries: entries.to_vec(),
         };
@@ -92,17 +111,15 @@ impl CatalogService {
         // L1 Fast path: read lock hit within stat TTL -> zero filesystem syscalls.
         if let Ok(guard) = self.cache.read()
             && let Some(cached) = guard.as_ref()
-            && cached.dir == catalog_dir
             && now.duration_since(cached.checked_at) < MANIFEST_STAT_TTL
         {
             return Ok(Arc::clone(&cached.entries));
         }
 
-        if !catalog_dir.exists() {
+        if !catalog_dir.try_exists()? {
             let empty = Arc::new(Vec::new());
             if let Ok(mut guard) = self.cache.write() {
                 *guard = Some(ManifestCache {
-                    dir: catalog_dir,
                     fingerprint: String::new(),
                     checked_at: now,
                     entries: Arc::clone(&empty),
@@ -111,26 +128,23 @@ impl CatalogService {
             return Ok(empty);
         }
 
-        let fingerprint = Self::compute_dir_fingerprint(&catalog_dir)?;
-        let dir_str = catalog_dir.to_string_lossy().replace('\\', "/");
+        let packages = super::manifest::package_dirs(catalog_dir)?;
+        let fingerprint = Self::compute_dir_fingerprint(catalog_dir, &packages)?;
 
         // L1 Warm path: directory & manifest mtimes unchanged -> keep parsed YAML in memory.
         if let Ok(mut guard) = self.cache.write()
             && let Some(cached) = guard.as_mut()
-            && cached.dir == catalog_dir
             && cached.fingerprint == fingerprint
         {
             cached.checked_at = now;
             return Ok(Arc::clone(&cached.entries));
         }
 
-        // L2 Persistent SQLite Cache path (1Panel-style cold-start speedup):
-        // Avoids re-parsing hundreds of YAML files after panel restart when fingerprint matches.
-        if let Some(restored) = self.load_l2_index(&dir_str, &fingerprint) {
+        // A matching fingerprint lets us reuse the persisted index after restart.
+        if let Some(restored) = self.load_l2_index(&fingerprint) {
             let entries = Arc::new(restored);
             if let Ok(mut guard) = self.cache.write() {
                 *guard = Some(ManifestCache {
-                    dir: catalog_dir,
                     fingerprint,
                     checked_at: now,
                     entries: Arc::clone(&entries),
@@ -140,28 +154,23 @@ impl CatalogService {
         }
 
         // Cold/invalidated path: parse manifests once, warm L1 RAM cache and persist L2 SQLite index.
-        let mut parsed = Vec::new();
-        for entry in fs::read_dir(&catalog_dir)? {
-            let entry = entry?;
-            let path = entry.path();
-            if !path.is_dir() {
-                continue;
-            }
-            let manifest_path = path.join("data.yml");
-            if !manifest_path.exists() {
-                continue;
-            }
-            match CachedManifest::read(&path, false) {
-                Ok(manifest) => parsed.push(manifest),
-                Err(err) => tracing::warn!("skip manifest {}: {err:#}", path.display()),
-            }
-        }
+        // A bad manifest cannot turn a partial index into a healthy cache hit.
+        let parsed = packages
+            .iter()
+            .map(|path| {
+                CachedManifest::read(path).with_context(|| {
+                    format!(
+                        "invalid package {}",
+                        path.file_name().unwrap_or_default().to_string_lossy()
+                    )
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
 
-        self.save_l2_index(&dir_str, &fingerprint, &parsed);
+        self.save_l2_index(&fingerprint, &parsed);
         let entries = Arc::new(parsed);
         if let Ok(mut guard) = self.cache.write() {
             *guard = Some(ManifestCache {
-                dir: catalog_dir,
                 fingerprint,
                 checked_at: now,
                 entries: Arc::clone(&entries),

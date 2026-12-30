@@ -3,7 +3,7 @@
 
 use crate::auth::sha256_hex;
 use crate::config::Layout;
-use crate::distro;
+use crate::host::distro;
 use anyhow::{Context, Result, ensure};
 use axum::extract::DefaultBodyLimit;
 use axum::extract::State;
@@ -32,6 +32,7 @@ use tokio_rustls::TlsAcceptor;
 pub struct AgentState {
     pub token_hash: String,
     layout: Arc<Layout>,
+    transfer: Arc<docker::LiveTransfer>,
     listen_port: u16,
     allow_terminal: bool,
 }
@@ -149,9 +150,7 @@ fn list_directory(layout: &Layout, dir: &str, offset: usize) -> Result<Value> {
         entries.push(json!({"name":name,"is_dir":meta.is_dir(),"symlink":meta.is_symlink(),"size":meta.len(),"modified":modified}));
     }
 
-    let editable = cfg!(target_os = "linux")
-        && path.starts_with(&layout.sites_dir)
-        && !layout.sites_dir.is_symlink();
+    let editable = path.starts_with(&layout.sites_dir) && !layout.sites_dir.is_symlink();
     Ok(
         json!({"path":path,"entries":entries,"more":more,"offset":offset,"editable":editable,"sites_dir":layout.sites_dir}),
     )
@@ -247,32 +246,9 @@ async fn mutation_lock(resource: &str) -> Result<tokio::sync::OwnedMutexGuard<()
     .context("another operation is running; refresh before retrying")
 }
 
-async fn compose_change(layout: &Layout, params: Value) -> Result<Value> {
-    ensure!(cfg!(target_os = "linux"), "Compose mutations require Linux");
-    let req: crate::docker::Action = serde_json::from_value(params)?;
-    ensure!(
-        req.action.starts_with("compose."),
-        "expected a Compose operation"
-    );
-    let args = req.validate()?;
-    let _guard = mutation_lock("docker").await?;
-    ensure!(
-        !layout.docker_dir.is_symlink(),
-        "unexpected Docker directory symlink"
-    );
-    let base = layout.docker_dir.join("compose");
-    let output = req.execute(&base, &args).await.map_err(|err| {
-        if err.to_string().starts_with("Docker ") {
-            anyhow::anyhow!(
-                "{} failed. Check the remote project and Docker daemon.",
-                req.action
-            )
-        } else {
-            err
-        }
-    })?;
-    Ok(json!({"output":output}))
-}
+mod docker;
+mod inventory;
+mod panel;
 
 async fn handle_rpc(
     State(state): State<AgentState>,
@@ -309,33 +285,26 @@ async fn handle_rpc(
             Err(error) => Err(error.into()),
         },
         "distro" => serde_json::to_value(distro::detect()).map_err(anyhow::Error::from),
-        "docker.list" => {
-            let kind = req.params["kind"].as_str().unwrap_or("containers");
-            let base = state.layout.docker_dir.join("compose");
-            match crate::docker::list(kind, &base).await {
-                Ok(items) => Ok(
-                    json!({ "available": true, "items": items, "compose_manage":cfg!(target_os="linux"),"terminal":state.allow_terminal }),
-                ),
-                Err(e) => Ok(json!({ "available": false, "items": [], "error": e.to_string() })),
-            }
+        "docker.list" => docker::list(&state.layout, state.allow_terminal, &req.params).await,
+        "inventory.list" | "telemetry.history" | "tasks.log" => {
+            let layout = state.layout.clone();
+            let method = req.method.clone();
+            tokio::task::spawn_blocking(move || {
+                panel::read(&layout, &method, req.params, state.allow_terminal)
+            })
+            .await
+            .unwrap_or_else(|e| Err(e.into()))
         }
-        "docker.detail" if state.layout.docker_dir.is_symlink() => {
-            Err(anyhow::anyhow!("unexpected Docker directory symlink"))
+        "docker.files" if state.allow_terminal => {
+            let layout = state.layout.clone();
+            tokio::spawn(async move {
+                let request: crate::docker::files::Request = serde_json::from_value(req.params)?;
+                request.run(&layout).await
+            })
+            .await
+            .unwrap_or_else(|e| Err(e.into()))
         }
-        "docker.detail" => {
-            let kind = req.params["kind"].as_str().unwrap_or("");
-            let target = req.params["target"].as_str().unwrap_or("");
-            let tail = req.params["tail"].as_u64().unwrap_or(200).clamp(1, 2000) as u16;
-            if matches!(
-                kind,
-                "inspect" | "logs" | "stats" | "network" | "volume" | "compose" | "compose_logs"
-            ) {
-                crate::docker::detail(kind, target, &state.layout.docker_dir.join("compose"), tail)
-                    .await
-            } else {
-                Err(anyhow::anyhow!("unsupported Docker detail"))
-            }
-        }
+        "docker.detail" => docker::detail(&state.layout, &state.transfer, &req.params).await,
         "files.list" => {
             let dir = req.params["path"].as_str().unwrap_or("/").to_owned();
             let offset = req.params["offset"].as_u64().unwrap_or(0).min(1_000_001) as usize;
@@ -360,9 +329,11 @@ async fn handle_rpc(
             .await
             .unwrap_or_else(|e| Err(e.into()))
         }
-        "docker.compose" => {
+        "docker.compose" | "docker.manage" => {
             let root = state.layout.clone();
-            tokio::spawn(async move { compose_change(&root, req.params).await })
+            let progress = state.transfer.clone();
+            let method = req.method.clone();
+            tokio::spawn(async move { docker::change(&root, &progress, &method, req.params).await })
                 .await
                 .unwrap_or_else(|e| Err(e.into()))
         }
@@ -376,6 +347,7 @@ async fn handle_rpc(
             } else {
                 let out = async {
                     let _lease = mutation_lock("docker").await?;
+                    crate::docker::replacement::guard(&state.layout, target).await?;
                     control("docker", &[act, "--", target]).await
                 }
                 .await;
@@ -436,7 +408,7 @@ async fn handle_rpc(
         "firewall.status" => {
             let (reports, managed) = tokio::join!(
                 firewall_reports(),
-                crate::http::agent_firewall::status(&state.layout)
+                crate::firewall::agent::status(&state.layout)
             );
             reports.map(|mut data| {
                 match managed {
@@ -449,7 +421,7 @@ async fn handle_rpc(
         "firewall.create" | "firewall.delete" | "firewall.restore" | "firewall.forget" => {
             let method = req.method.clone();
             tokio::spawn(async move {
-                crate::http::agent_firewall::change(
+                crate::firewall::agent::change(
                     &state.layout,
                     state.listen_port,
                     &method,
@@ -567,8 +539,9 @@ async fn serve(
     let app = agent_router(AgentState {
         token_hash,
         layout: Arc::new(layout),
+        transfer: Default::default(),
         listen_port,
-        allow_terminal: allow_terminal && cfg!(target_os = "linux"),
+        allow_terminal,
     });
     loop {
         let (stream, _) = listener.accept().await?;
@@ -609,7 +582,7 @@ pub async fn run_agent_cli(
         "invalid agent data root"
     );
     let layout = Layout::new(root);
-    ensure!(!token.trim().is_empty(), "--token is required");
+    ensure!(!token.trim().is_empty(), "empty agent token file");
     let addr: SocketAddr = listen.parse().context("invalid --listen address")?;
     let ca_pem = std::fs::read_to_string(ca_path).context("read --ca")?;
     let cert_pem = std::fs::read_to_string(cert_path).context("read --cert")?;

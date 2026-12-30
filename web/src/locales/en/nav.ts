@@ -2,6 +2,7 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/nav';
 
 export default {
+  'nav.modules': 'Main navigation',
   'nav.group.workspace': 'Workspace',
   'nav.group.services': 'Web & Services',
   'nav.group.ops': 'Host Operations',

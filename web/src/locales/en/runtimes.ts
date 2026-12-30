@@ -18,7 +18,8 @@ export default {
   'sql.revoke': 'Revoke',
   'sql.password': 'Change password',
   'sql.dump': 'Back up',
-  'sql.restore': 'Restore to empty database',
+  'sql.restore': 'Restore database',
+  'sql.exists': 'This name is already in use. Choose a different database name.',
   'sql.drop': 'Back up and drop',
   'sql.database': 'Database name',
   'sql.emptyTarget': 'Choose an existing empty database. Only restore backups you trust.',
@@ -35,19 +36,16 @@ export default {
   'sql.clear': 'Clear saved password',
   'sql.invalid': 'Check the connection fields and port (1–65535).',
   'sql.profileOnly':
-    'Saving stores the profile locally. Use Test Connection to verify TCP reachability and latency.',
+    'Test runs a read-only query or PING with these credentials. Saving only updates the panel profile.',
   'sql.testConnection': 'Test Connection',
-  'sql.reachable': 'Reachable',
-  'sql.unreachable': 'Unreachable',
-  'sql.testSuccess': 'Connection reachable ({ms} ms)',
+  'sql.reachable': 'Verified',
+  'sql.unreachable': 'Check failed',
+  'sql.testSuccess': 'Connection verified ({ms} ms)',
   'sql.testFailed': 'Connection failed: {error}',
-  'sql.pgGrant':
-    'Includes database connections and temporary tables, use and creation in public, and all privileges on existing tables and sequences there. Revocation preserves ownership and inherited access.',
   'sql.timeout': 'The task may still be running. Check its status in Tasks.',
   'sql.selectTarget': 'Select a database',
   'sql.source': 'Database instance',
   'sql.unmanaged': 'This name is outside the supported format and is read-only.',
-  'runtime.configureInStore': 'Configure install options in the App Store',
   'runtime.dbProfiles': 'Remote Database Connections',
   'runtime.addConnection': 'Add Connection',
   'runtime.engine': 'Engine',
@@ -59,4 +57,64 @@ export default {
   'runtime.deleteProfileTitle': 'Delete connection {name}?',
   'runtime.deleteProfileDesc':
     'Only the saved connection is removed. The database itself is not changed.',
+  'project.checking': 'Saving project…',
+  'project.create': 'New project',
+  'project.destination': 'Publish to',
+  'project.dynamic': 'Dynamic user',
+  'project.empty': 'Add a local HTTP service to check its health and connect a domain.',
+  'project.endpoint': 'Endpoint and websites',
+  'project.endpointHint':
+    'Listen on this address. At startup, the health path must return an HTTP 2xx status.',
+  'project.portBusy': 'The port is already in use. Choose a free local port.',
+  'project.executable':
+    'The executable is missing or is not a regular file. Check its absolute path.',
+  'project.permission': 'The file cannot be executed. Check its execute permissions.',
+  'project.separateDir':
+    'Use separate directories. Neither release may be nested inside the other.',
+  'project.oldCommand': 'The launch command still points to the previous release.',
+  'project.invalidUser': 'Choose an existing non-root user or leave this field empty.',
+  'project.health': 'Health check',
+  'project.impact': 'Requests to these websites will be interrupted.',
+  'project.linked':
+    'Change the proxy target or remove the linked websites before changing the port or deleting this project.',
+  'project.path': 'Health check path',
+  'project.port': 'Local port',
+  'project.publish': 'Publish website',
+  'project.return': 'Switch back to this project',
+  'project.switch': 'Switch project',
+  'project.detach':
+    'A manual configuration or a different upstream unlinks the website from {name}. The project keeps running.',
+  'project.switchHint':
+    'Only the primary upstream changes. Certificates and other rules stay in place. The previous project keeps running so you can switch back.',
+  'project.userHint':
+    'Leave blank for a dedicated dynamic user or enter an existing non-root user. Store persistent data in STATE_DIRECTORY.',
+  'project.prepare': 'Prepare release',
+  'project.prepareHint':
+    'Use a separate directory and a free port. The release gets its own state directory. Websites stay on the current project until you switch them.',
+  'project.from': 'Based on {name}',
+  'project.nameTaken': 'This service name is in use.',
+  'project.portTaken': 'This port belongs to {name}.',
+  'project.restoreTo': 'Switch back to {name}',
+  'project.startPrevious': 'Start the previous project first.',
+  'project.local': 'Local directory',
+  'project.inspect': 'Check commit',
+  'project.repoFolder': 'Repository folder',
+  'project.repoRoot': 'Repository root',
+  'project.invalidFolder': 'Enter a relative path such as services/api.',
+  'project.missingFolder': 'This folder does not exist in the selected commit.',
+  'project.gitLinks': 'The folder contains symlinks or submodules. Use a prepared local directory.',
+  'project.gitHint':
+    'Use a ready-to-run public HTTPS repository. Only the selected commit is fetched. Dependencies and build steps are up to you. For submodules or symlinks, use a local directory.',
+  'project.keepFiles':
+    'Remove the project service and keep its code and runtime data. Working directory is {path}.',
+  'project.fetch': 'Fetching Git commit',
+  'project.stage': 'Preparing a separate directory',
+  'project.ready': 'Project ready. Website routing is unchanged.',
+  'project.gitChanged': 'The branch has moved. Check the commit again.',
+  'project.gitMissing': 'Install Git on the server or use a local directory.',
+  'project.gitReadFailed':
+    'Cannot read the branch. Check the public HTTPS URL, branch and network access.',
+  'project.gitExists':
+    'The release directory already exists. Choose another name or use the local directory.',
+  'runtime.projectHosting': 'Project hosting',
 } satisfies Messages<typeof source>;
