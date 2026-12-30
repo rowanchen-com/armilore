@@ -76,7 +76,7 @@ log_line() {
   local color="$1" label="$2" key="$3" text
   shift 3
   # Only built-in templates are formats. All paths and user input are string arguments.
-  printf -v text "${msg[$key]}" "$@"
+  printf -v text -- "${msg[$key]}" "$@"
   printf '%s[%s]%s %s\n' "$color" "$label" "$C_RESET" "$text"
 }
 
