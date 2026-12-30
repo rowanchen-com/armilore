@@ -72,12 +72,13 @@ pub(super) struct Target {
 }
 
 pub(super) fn resolve(state: &AppState, app_id: &str, id: i64) -> Result<Option<Target>> {
-    let (name, version): (String,String) = state.db.with_conn(|db| {
-        Ok(db.query_row(
+    let (name, version): (String, String) = state.db.with_conn(|db| {
+        db.query_row(
             "SELECT name, version FROM app_installs WHERE id=?1 AND package=?2 AND deployment='standalone'",
             rusqlite::params![id, app_id],
-            |row| Ok((row.get(0)?,row.get(1)?)),
-        ).context("installation changed, reopen the workbench")?)
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .context("installation changed, reopen the workbench")
     })?;
     let archive = state.catalog.management_dir(app_id, id)?;
     let Some(spec) = state.catalog.recipe_workbench(app_id, &archive)? else {

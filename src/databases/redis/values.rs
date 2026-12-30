@@ -107,11 +107,11 @@ pub(super) async fn fetch(wire: &mut Wire, key: &str, kind: &str) -> Result<Docu
         }
         ensure!(length > 0, "Redis key expired");
         if matches!(kind, "hash" | "zset") {
+            let (pairs, remainder) = values.as_chunks_mut::<2>();
             ensure!(
-                values.len() as i64 == 2 * length,
+                remainder.is_empty() && pairs.len() as i64 == length,
                 "Redis fields changed, reload and retry"
             );
-            let mut pairs: Vec<_> = values.chunks_exact(2).collect();
             if kind == "hash" {
                 pairs.sort_unstable();
                 // Staging via HSET + RENAME replaces every field. Never discard
@@ -129,7 +129,7 @@ pub(super) async fn fetch(wire: &mut Wire, key: &str, kind: &str) -> Result<Docu
                     _ => true,
                 };
             }
-            serde_json::to_string(&pairs)?
+            serde_json::to_string(pairs)?
         } else {
             ensure!(
                 values.len() as i64 == length,

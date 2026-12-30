@@ -83,7 +83,7 @@ pub(super) fn set_site_enabled(prepared: &PreparedSite, enabled: bool) -> std::i
     if !enabled {
         return fs::remove_file(path);
     }
-    return std::os::unix::fs::symlink(link_target(&prepared.config_path)?, path);
+    std::os::unix::fs::symlink(link_target(&prepared.config_path)?, path)
 }
 
 pub(super) fn rollback_site(

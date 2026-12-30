@@ -44,13 +44,12 @@ pub struct WorkbenchProfile {
 
 fn native_package(state: &AppState, install_id: i64) -> Result<String> {
     state.db.with_conn(|db| {
-        Ok(db
-            .query_row(
-                "SELECT package FROM app_installs WHERE id=?1 AND deployment='standalone'",
-                [install_id],
-                |row| row.get(0),
-            )
-            .context("native instance not found")?)
+        db.query_row(
+            "SELECT package FROM app_installs WHERE id=?1 AND deployment='standalone'",
+            [install_id],
+            |row| row.get(0),
+        )
+        .context("native instance not found")
     })
 }
 

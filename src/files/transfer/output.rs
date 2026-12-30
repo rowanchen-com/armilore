@@ -359,7 +359,7 @@ impl Job {
             if control.close().is_some() {
                 return Err(Failure::Cancelled);
             }
-            Ok(result?)
+            result
         }.await;
         let meta = match transfer {
             Ok(value) => value,

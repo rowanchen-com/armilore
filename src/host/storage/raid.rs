@@ -17,7 +17,10 @@ fn sync_percent(value: &str) -> Option<f64> {
     let (done, total) = value.split_once('/')?;
     let total = total.trim().parse::<u64>().ok()?;
     let done = done.trim().parse::<u64>().ok()?;
-    (total > 0 && done <= total).then(|| done as f64 * 100.0 / total as f64)
+    if total == 0 || done > total {
+        return None;
+    }
+    Some(done as f64 * 100.0 / total as f64)
 }
 
 fn array(block: &Path) -> Option<Array> {

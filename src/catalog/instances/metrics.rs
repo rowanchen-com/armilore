@@ -13,12 +13,12 @@ pub(crate) async fn usage(state: crate::state::AppState, install: i64) -> Result
     let _slot = SLOTS.try_acquire().context("resource sampling busy")?;
     let units = tokio::task::spawn_blocking(move || {
         let (package, version): (String, String) = state.db.with_conn(|c| {
-            Ok(c.query_row(
+            c.query_row(
                 "SELECT package, version FROM app_installs WHERE id=?1 AND deployment='standalone'",
                 [install],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
-            .context("native instance not found")?)
+            .context("native instance not found")
         })?;
         state
             .catalog

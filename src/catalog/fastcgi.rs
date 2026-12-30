@@ -155,18 +155,13 @@ pub(crate) fn check_pool_owner(
 
 /// Check a new binding before reserving a draft or changing a paused site.
 /// Active sites also recheck the listener immediately before publication.
-pub(crate) async fn check_assignment(state: &AppState, binding: &str) -> Result<()> {
-    check_assignment_for(state, binding, None).await
-}
-
 pub(crate) async fn check_assignment_for(
     state: &AppState,
     binding: &str,
     pool: Option<&str>,
 ) -> Result<()> {
     let path = socket_for(state, binding, pool)?;
-    check_listener(&path).await?;
-    Ok(())
+    check_listener(&path).await
 }
 
 /// A pool is a site-facing resource. Removing it while a saved site still
@@ -299,6 +294,3 @@ pub(crate) async fn check_listener(path: &Path) -> Result<()> {
     .context("FastCGI is not accepting connections")?;
     Ok(())
 }
-
-// Only existing system sites can retain their original runtime. It is never
-// offered for new sites, clones or version changes.

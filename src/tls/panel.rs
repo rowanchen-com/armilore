@@ -151,11 +151,16 @@ impl Prepared {
     }
 
     pub async fn library(state: &AppState, id: i64, expected: &str) -> Result<Self> {
-        let (cert, key, staging) = state.db.with_conn(|c| Ok(c.query_row(
-            "SELECT cert_pem,key_pem,source='acme' AND instr(lower(issuer),'letsencrypt_staging')>0
-             FROM certificates WHERE id=?1 AND fingerprint=?2",
-            params![id,expected], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,bool>(2)?)),
-        ).optional()?.context("certificate changed or no longer exists")?))?;
+        let (cert, key, staging): (String, String, bool) = state.db.with_conn(|c| {
+            c.query_row(
+                "SELECT cert_pem,key_pem,source='acme' AND instr(lower(issuer),'letsencrypt_staging')>0
+                 FROM certificates WHERE id=?1 AND fingerprint=?2",
+                params![id, expected],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?
+            .context("certificate changed or no longer exists")
+        })?;
         ensure!(!staging, "staging certificate cannot be used for the panel");
         let mut prepared = Self::upload(state, cert, key).await?;
         ensure!(

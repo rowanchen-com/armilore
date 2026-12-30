@@ -231,10 +231,8 @@ impl Upload {
             hashes.seek(SeekFrom::Start(from / CHUNK_BYTES * HASH_BYTES))?;
             let mut bytes = vec![0; (count * HASH_BYTES) as usize];
             hashes.read_exact(&mut bytes)?;
-            let page: Vec<String> = bytes
-                .chunks_exact(HASH_BYTES as usize)
-                .map(hex::encode)
-                .collect();
+            let (digests, _) = bytes.as_chunks::<{ HASH_BYTES as usize }>();
+            let page: Vec<String> = digests.iter().map(hex::encode).collect();
             status["hashes"] = json!(page);
             // The client consumes out-of-order receipts only on the last page.
             if remaining == count {
