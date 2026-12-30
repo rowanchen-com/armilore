@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// See NOTICE in the repository root for attribution under AGPL section 7(b).
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { ArrowSquareOut } from '@phosphor-icons/react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
@@ -35,7 +37,7 @@ export function AppLayout() {
 
 function PanelLayout() {
   const { t } = useI18n();
-  const { branding, isAdmin } = useAuth();
+  const { branding, isAdmin, session } = useAuth();
   const { layout } = useTheme();
   const location = useLocation();
   const mobile = useIsMobile();
@@ -233,7 +235,16 @@ function PanelLayout() {
               <VersionDialog />
               <span aria-hidden className="h-3.5 w-px bg-border" />
               <a
-                href="https://github.com/rowanchen-com/armilore"
+                href="./license.txt"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-primary"
+              >
+                AGPL-3.0
+              </a>
+              <span aria-hidden className="h-3.5 w-px bg-border" />
+              <a
+                href={session?.source_url}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 hover:text-primary"

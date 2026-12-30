@@ -15,6 +15,7 @@ export interface SessionState {
   client_ip: string;
   version: string;
   build_id: string | null;
+  source_url: string;
   entrance: string;
   tls_enabled: boolean;
   locale: string;

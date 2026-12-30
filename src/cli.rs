@@ -47,6 +47,8 @@ pub enum Command {
     },
     /// Show version information
     Version,
+    /// Show the source URL, copyright notice and license
+    License,
     /// Private entry point for a queued, locally recorded upgrade.
     #[command(hide = true)]
     InternalUpdate {

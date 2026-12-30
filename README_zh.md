@@ -61,4 +61,10 @@ curl -fsSLo armilore-install.sh https://github.com/rowanchen-com/armilore/releas
 https://<主机>:<端口>/<安全入口>/api/v1/metrics
 ```
 
-[软件包](https://github.com/rowanchen-com/armilore-packages) · [MIT 许可证](LICENSE)
+[软件包](https://github.com/rowanchen-com/armilore-packages)
+
+## 许可证
+
+Armilore © 2026 Rowan Chen。面板和安装器采用 [GNU AGPL 第 3 版](LICENSE)（仅此版本）。请保留[原作者署名](NOTICE)，品牌使用见[品牌说明](BRANDING.md)。第三方组件沿用各自的许可证。
+
+面板页脚可查看许可证和源码，离线可运行 `armilore license`。如果你修改面板并通过网络向用户提供服务，请在显眼位置向这些用户提供免费获取该修改版对应源码的入口。

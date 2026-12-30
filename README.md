@@ -61,4 +61,10 @@ Optional. In **Settings → API Tokens**, issue a **Metrics only** token and cop
 https://<host>:<port>/<entrance>/api/v1/metrics
 ```
 
-[Packages](https://github.com/rowanchen-com/armilore-packages) · [MIT license](LICENSE)
+[Packages](https://github.com/rowanchen-com/armilore-packages)
+
+## License
+
+Armilore © 2026 Rowan Chen. The panel and installer are licensed under the [GNU AGPL v3 only](LICENSE). See the [attribution notice](NOTICE) and [brand guidelines](BRANDING.md). Third-party components retain their own licenses.
+
+The footer links to the license and source code. Run `armilore license` to read the license offline. If you modify the panel and let users interact with it over a network, prominently offer those users the corresponding source of your version at no charge.

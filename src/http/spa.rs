@@ -5,6 +5,7 @@ use crate::state::AppState;
 use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, Response, StatusCode, header};
+use axum::response::IntoResponse;
 use flate2::read::GzDecoder;
 use rust_embed::Embed;
 use std::io::Read;
@@ -58,6 +59,9 @@ fn lookup_asset(path: &str, client_gzip: bool) -> Option<(Vec<u8>, bool)> {
 
 fn serve_spa(state: &AppState, rel_path: &str, client_gzip: bool) -> Response<Body> {
     let trimmed = rel_path.trim_start_matches('/');
+    if trimmed == "license.txt" {
+        return crate::config::LICENSE_TEXT.into_response();
+    }
 
     // Strict 404 for missing static assets so the browser never parses HTML as JS or CSS.
     if trimmed.starts_with("assets/")

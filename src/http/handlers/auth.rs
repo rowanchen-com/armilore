@@ -4,7 +4,7 @@ use crate::auth::{
     SESSION_COOKIE, create_session, delete_session, extract_cookie, hash_password, sha256_hex,
     verify_password,
 };
-use crate::config::{BUILD_ID, VERSION};
+use crate::config::{BUILD_ID, VERSION, source_url};
 use crate::http::error::{ApiError, ApiResult, ok_value};
 use crate::http::extract::{AuthUser, client_ip};
 use crate::state::AppState;
@@ -207,6 +207,7 @@ pub async fn session_info(
         "client_ip": client_ip(&headers),
         "version": VERSION,
         "build_id": BUILD_ID,
+        "source_url": source_url(),
         "entrance": cfg.entrance,
         "tls_enabled": cfg.tls_enabled,
         "locale": cfg.locale

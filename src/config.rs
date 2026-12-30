@@ -15,6 +15,15 @@ pub const BUILD_CHANNEL: &str = match option_env!("ARMILORE_BUILD_CHANNEL") {
 pub const BUILD_ID: Option<&str> = option_env!("ARMILORE_BUILD_ID");
 pub const BUILD_SHA: Option<&str> = option_env!("ARMILORE_BUILD_SHA");
 pub const BUILD_TIME: Option<&str> = option_env!("ARMILORE_BUILD_TIME");
+pub const LICENSE_TEXT: &str = concat!(include_str!("../NOTICE"), "\n", include_str!("../LICENSE"));
+
+pub fn source_url() -> String {
+    let repo = env!("CARGO_PKG_REPOSITORY");
+    match BUILD_SHA {
+        Some(sha) => format!("{repo}/tree/{sha}"),
+        None => repo.to_owned(),
+    }
+}
 
 /// Directories under the data root (`/opt/armilore` in production).
 ///

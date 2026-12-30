@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Rowan Chen. See NOTICE for the panel's section 7(b) attribution.
 //! Armilore, a self-hosted Linux server control panel. One binary serves the JSON API and
 //! the embedded React SPA, and carries the recovery commands.
 
@@ -98,6 +100,11 @@ async fn main() -> anyhow::Result<()> {
         }
         Command::Version => {
             cli::version();
+            Ok(())
+        }
+        Command::License => {
+            println!("Source code: {}\n", config::source_url());
+            print!("{}", config::LICENSE_TEXT);
             Ok(())
         }
         Command::Status { root } => cli::status(root),
