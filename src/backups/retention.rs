@@ -3,7 +3,7 @@
 use super::copies::{self, RemoteCopy};
 use super::{record_path, restore, storage};
 use crate::state::AppState;
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use rusqlite::{OptionalExtension, params};
 
 pub(crate) async fn remove(state: &AppState, id: i64, scheduled: bool) -> Result<String> {

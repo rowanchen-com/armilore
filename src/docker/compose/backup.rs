@@ -19,10 +19,7 @@ pub(crate) use pause::resume_interrupted;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use source::Source;
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-};
+use std::{collections::BTreeMap, path::PathBuf};
 
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 pub(crate) struct Member {

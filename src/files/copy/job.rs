@@ -253,7 +253,7 @@ pub(in crate::files) fn enqueue(
     }
     let total = items.len();
     let history = format!("[transfer queued {total}]\n");
-    let (id, mut control) = state.db.with_conn(|db| {
+    let (id, control) = state.db.with_conn(|db| {
         let tx = db.unchecked_transaction()?;
         tx.execute(
             "INSERT INTO tasks(action,target,status,output,created_at)

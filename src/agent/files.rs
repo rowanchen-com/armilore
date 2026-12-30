@@ -7,7 +7,7 @@ use serde_json::Value;
 const LIMIT: usize = 512 * 1024;
 
 pub(super) fn handle(layout: &Layout, method: &str, params: &Value) -> Result<Value> {
-    { linux::handle(layout, method, params) }
+    linux::handle(layout, method, params)
 }
 
 mod linux {

@@ -3,7 +3,7 @@
 use super::{Plan, standalone};
 use crate::ops::bounded_output;
 use crate::{ops, state::AppState};
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use jiff::Timestamp;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};

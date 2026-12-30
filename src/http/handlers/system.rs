@@ -10,7 +10,6 @@ use crate::host::{distro, storage, systemd};
 use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
 use crate::http::extract::{AdminUser, client_ip};
 use crate::state::AppState;
-use axum::Json;
 use axum::extract::Query;
 use axum::extract::State;
 use axum::http::HeaderMap;

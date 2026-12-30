@@ -99,7 +99,7 @@ pub(super) fn publish(dir: &Path, site: i64, entry: &str, group: Option<u32>) ->
 }
 
 fn create_private_dir(path: &Path) -> io::Result<()> {
-    { fs::DirBuilder::new().mode(0o700).create(path) }
+    fs::DirBuilder::new().mode(0o700).create(path)
 }
 
 // Set the final group before publishing, so changing workers never gives

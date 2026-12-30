@@ -76,6 +76,10 @@ pub(super) fn validate(target: &super::StorageTarget) -> Result<()> {
 }
 
 impl<'a> SftpConfig<'a> {
+    pub(super) fn remote_path(&self, key: &str) -> String {
+        format!("{}/{key}", self.remote_dir.trim_end_matches('/'))
+    }
+
     pub(super) fn open(target: &'a super::StorageTarget, cert_dir: &Path) -> Result<Self> {
         validate(target)?;
         ensure!(
@@ -272,5 +276,19 @@ mod tests {
         assert_eq!(remote_dir("/").unwrap(), "/");
         assert!(remote_dir("armilore").is_err());
         assert!(remote_dir("/srv/../keys").is_err());
+    }
+
+    #[test]
+    fn records_the_same_path_as_the_sftp_transfer() {
+        let mut cfg = SftpConfig {
+            host: "localhost",
+            port: 22,
+            user: "backup",
+            remote_dir: "/",
+            identity_file: None,
+        };
+        assert_eq!(cfg.remote_path("site.tar"), "/site.tar");
+        cfg.remote_dir = "/srv/backups";
+        assert_eq!(cfg.remote_path("site.tar"), "/srv/backups/site.tar");
     }
 }

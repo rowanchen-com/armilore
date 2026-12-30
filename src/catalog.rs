@@ -31,7 +31,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 pub use types::{
     ActionSpec, AppPackage, ConfigCheck, ContainerAdvancedConfig, InstalledAppConfig,
-    InstalledAppInstance, MountSpec, StoreSettings, WorkbenchSpec, WorkbenchTuneField,
+    InstalledAppInstance, StoreSettings, WorkbenchSpec, WorkbenchTuneField,
 };
 use types::{CachedManifest, ManifestCache, PersistedCatalogIndex, RawManifest, StoredAppState};
 pub(crate) use versions::{

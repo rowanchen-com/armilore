@@ -87,7 +87,7 @@ impl Extraction {
         let target = plan.destination();
         let source = files::clean_path_str(&plan.source);
         let guard = plan.reserve()?;
-        let (id, mut control) = state.db.with_conn(|db| {
+        let (id, control) = state.db.with_conn(|db| {
             let tx = db.unchecked_transaction()?;
             let output = format!(
                 "[extract source] {}\n[extract queued]\n",

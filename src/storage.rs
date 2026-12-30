@@ -61,14 +61,7 @@ impl Client<'_> {
         match self {
             Self::S3(cfg) => format!("{}/{key}", cfg.bucket),
             Self::WebDav(_) => key.to_owned(),
-            Self::Sftp(cfg) => {
-                let dir = cfg.remote_dir.trim_end_matches('/');
-                if dir.is_empty() {
-                    format!("/{key}")
-                } else {
-                    format!("{dir}/{key}")
-                }
-            }
+            Self::Sftp(cfg) => cfg.remote_path(key),
         }
     }
 

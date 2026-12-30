@@ -22,13 +22,12 @@ pub(super) fn valid_socket(path: &str) -> bool {
 }
 
 pub(crate) fn valid_pool_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 31
-        && name.bytes().enumerate().all(|(index, b)| {
-            (index == 0 && b.is_ascii_lowercase()
-                || index > 0
-                    && (b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-'))
-        })
+    name.len() <= 31
+        && name.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+        && name
+            .bytes()
+            .skip(1)
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
         && !matches!(name, "www-data" | "nobody" | "root")
 }
 
