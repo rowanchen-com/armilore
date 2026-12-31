@@ -302,6 +302,7 @@ export default {
   'web.typeRuntime': '実行環境',
   'web.typeSubsite': 'サブサイト',
   'web.deploymentApp': 'アプリケーション',
+  'web.targetUnavailable': '選択した対象が変更されたか利用できません。選び直してください。',
   'web.deploymentChooseApp': 'インストール済みアプリを選択',
   'web.deploymentNoApp': '先に対応アプリをインストールしてください。',
   'web.subsiteParent': '親サイト',

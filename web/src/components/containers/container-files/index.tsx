@@ -57,7 +57,7 @@ export function ContainerFiles({ target, name, node, close }: Props) {
       await client.mkdir((path === '/' ? '' : path) + '/' + newFolder);
       setNewFolder(undefined);
       directory.refresh();
-      toast.success(t('common.createdItem'));
+      toast.success(t('common.folderCreated') + ' · ' + newFolder);
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {

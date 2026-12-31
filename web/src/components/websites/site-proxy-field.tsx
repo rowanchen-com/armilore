@@ -36,7 +36,7 @@ export function SiteProxyField({
   const { t } = useI18n();
   const { isAdmin } = useAuth();
   const id = useId();
-  const { sources, groups, loading, refresh } = useProxyTargets();
+  const { sources, groups, loading, refreshing, refresh } = useProxyTargets();
   const [choice, setChoice] = useState<string>();
   const [open, setOpen] = useState(false);
   const scheme = value.startsWith('https://') ? 'https://' : 'http://';
@@ -221,12 +221,12 @@ export function SiteProxyField({
             type="button"
             variant="outline"
             size="icon"
-            disabled={loading}
+            disabled={refreshing}
             aria-label={t('common.refresh')}
             title={t('common.refresh')}
             onClick={refresh}
           >
-            <ArrowsClockwise className={loading ? 'motion-safe:animate-spin' : undefined} />
+            <ArrowsClockwise className={refreshing ? 'motion-safe:animate-spin' : undefined} />
           </Button>
         </div>
         {notices.length > 0 && (

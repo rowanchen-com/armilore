@@ -6,24 +6,31 @@ import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/hooks/use-i18n';
 import type { ProxyTarget } from './proxy-targets';
-import { useProxyTargets } from './use-proxy-targets';
+import type { useProxyTargets } from './use-proxy-targets';
 
 export function SiteDeploymentField({
+  options,
   value,
+  unavailable,
+  savedAddress,
   source = 'apps',
   onChange,
 }: {
+  options: ReturnType<typeof useProxyTargets>;
   value: string;
+  unavailable: boolean;
+  savedAddress?: string;
   source?: 'projects' | 'apps';
   onChange: (target: ProxyTarget | undefined) => void;
 }) {
   const { t } = useI18n();
-  const { groups, loading, refresh } = useProxyTargets(source);
+  const { groups, loading, refreshing, refresh } = options;
   const targets = groups[source]?.targets ?? [];
   const isApp = source === 'apps';
   const label = t(isApp ? 'web.deploymentApp' : 'runtime.projectHosting');
-  const selected = targets.find((target) => target.key === value);
+  const selected = !unavailable && targets.find((target) => target.key === value);
 
+  const savedOnly = savedAddress && !selected;
   return (
     <FormField
       label={label}
@@ -33,18 +40,18 @@ export function SiteDeploymentField({
           type="button"
           size="icon-xs"
           variant="ghost"
-          disabled={loading}
+          disabled={refreshing}
           onClick={refresh}
           title={t('common.refresh')}
           aria-label={t('common.refresh')}
         >
-          <ArrowsClockwise className={loading ? 'motion-safe:animate-spin' : undefined} />
+          <ArrowsClockwise className={refreshing ? 'motion-safe:animate-spin' : undefined} />
         </Button>
       }
     >
       <NativeSelect
         aria-label={label}
-        value={selected?.key ?? ''}
+        value={savedOnly ? 'saved' : selected ? selected.key : ''}
         onChange={(event) =>
           onChange(targets.find((target) => target.key === event.currentTarget.value))
         }
@@ -52,6 +59,11 @@ export function SiteDeploymentField({
         <NativeSelectOption value="">
           {loading ? t('common.loading') : isApp ? t('web.deploymentChooseApp') : label}
         </NativeSelectOption>
+        {savedOnly && (
+          <NativeSelectOption value="saved" disabled>
+            {savedAddress}
+          </NativeSelectOption>
+        )}
         {targets.map((target) => (
           <NativeSelectOption key={target.key} value={target.key}>
             {target.name} · {target.port}
@@ -66,11 +78,14 @@ export function SiteDeploymentField({
       <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
         {groups[source]?.error ? (
           <span role="alert">{t('web.proxyLoadFailed', { source: label })}</span>
+        ) : unavailable && !savedOnly ? (
+          <span role="alert" className="text-destructive">
+            {t('web.targetUnavailable')}
+          </span>
         ) : (
           !loading &&
-          (!targets.length || (value && !selected)) && (
-            <span>{t(isApp ? 'web.deploymentNoApp' : 'project.empty')}</span>
-          )
+          !savedOnly &&
+          !targets.length && <span>{t(isApp ? 'web.deploymentNoApp' : 'project.empty')}</span>
         )}
         <Link
           className="text-(--link) hover:underline"

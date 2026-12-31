@@ -303,6 +303,8 @@ export default {
   'web.typeRuntime': 'Laufzeit',
   'web.typeSubsite': 'Unterseite',
   'web.deploymentApp': 'Anwendung',
+  'web.targetUnavailable':
+    'Das ausgewählte Ziel hat sich geändert oder ist nicht verfügbar. Bitte erneut auswählen.',
   'web.deploymentChooseApp': 'Installierte Anwendung auswählen',
   'web.deploymentNoApp': 'Installieren Sie zuerst eine kompatible Anwendung.',
   'web.subsiteParent': 'Übergeordnete Website',

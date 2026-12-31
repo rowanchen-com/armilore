@@ -289,6 +289,7 @@ export default {
   'web.typeRuntime': 'Môi trường chạy',
   'web.typeSubsite': 'Trang con',
   'web.deploymentApp': 'Ứng dụng',
+  'web.targetUnavailable': 'Đích đã thay đổi hoặc không còn khả dụng. Vui lòng chọn lại.',
   'web.deploymentChooseApp': 'Chọn ứng dụng đã cài',
   'web.deploymentNoApp': 'Hãy cài một ứng dụng tương thích trước.',
   'web.subsiteParent': 'Trang web cha',

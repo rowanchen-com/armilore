@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { runtimeOptionsPath, type FastCgiRuntime } from '@/lib/apps/fastcgi';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
+import { getCachedResponse } from '@/lib/query-cache';
 import { siteFolder } from './domain-values';
 import { validSiteFolder } from './site-validation';
 import type { Website } from './types';
@@ -29,9 +30,13 @@ export function useSiteEnvironment(
   const [directory, setDirectory] = useState<string>();
   const [php, setPhp] = useState(previous || undefined);
   const [pool, setPool] = useState(previousPool || '');
-  const [engines, setEngines] = useState<Engines>();
+  const [engines, setEngines] = useState<Engines | undefined>(() =>
+    getCachedResponse<Engines>('/websites/engines'),
+  );
   const [chosen, setChosen] = useState<EngineBinding>();
-  const [runtimeOptions, setRuntimeOptions] = useState<FastCgiRuntime[]>([]);
+  const [runtimeOptions, setRuntimeOptions] = useState<FastCgiRuntime[]>(
+    () => getCachedResponse<FastCgiRuntime[]>(runtimeOptionsPath) ?? [],
+  );
   const [revision, refresh] = useState(0);
   useEffect(() => {
     if (!active) return;

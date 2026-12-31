@@ -259,6 +259,7 @@ export default {
   'web.typeRuntime': '运行环境',
   'web.typeSubsite': '子网站',
   'web.deploymentApp': '应用',
+  'web.targetUnavailable': '所选目标已变更或不可用，请重新选择。',
   'web.deploymentChooseApp': '选择已安装的应用',
   'web.deploymentNoApp': '请先安装可用的应用。',
   'web.subsiteParent': '父级网站',

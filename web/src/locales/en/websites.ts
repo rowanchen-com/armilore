@@ -295,6 +295,8 @@ export default {
   'web.typeRuntime': 'Runtime',
   'web.typeSubsite': 'Subsite',
   'web.deploymentApp': 'Application',
+  'web.targetUnavailable':
+    'The selected target changed or is no longer available. Select it again.',
   'web.deploymentChooseApp': 'Choose an installed application',
   'web.deploymentNoApp': 'Install a compatible application first.',
   'web.subsiteParent': 'Parent website',

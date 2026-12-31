@@ -25,7 +25,9 @@ import { SiteStreamField } from './site-stream-field';
 import type { ProxyTarget } from './proxy-targets';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { SiteDeploymentField } from './site-deployment-field';
+import { useProxyTargets } from './use-proxy-targets';
 import { SiteSubsiteField } from './site-subsite-field';
+import { useSiteDirectories } from './use-site-directories';
 import { validIndexes, validRunDir, validUpstream } from './site-validation';
 import { SiteCertificateFields } from './site-certificate-fields';
 import { certificateLabels } from './certificate';
@@ -176,6 +178,14 @@ function SiteFormDialogBody({
     editing?.spec?.subsite_parent_id,
   );
   const [subsiteDirectory, setSubsiteDirectory] = useState(editing?.spec?.subsite_directory || '');
+  const directories = useSiteDirectories(
+    siteType === 'subsite' ? subsiteParentId : undefined,
+    subsiteDirectory,
+  );
+  const targetSource = projectSite ? 'projects' : siteType === 'deployment' ? 'apps' : false;
+  const targetOptions = useProxyTargets(targetSource);
+  const candidates = targetSource && targetOptions.groups[targetSource];
+  const selectedKey = projectSite ? selectedProject?.key : deploymentTargetKey;
   const siteName = siteType === 'stream' ? streamName.trim() : name?.trim() || domain;
   const longName = Array.from(siteName).length > 100;
   const parsedStreamPorts = streamPorts
@@ -212,6 +222,22 @@ function SiteFormDialogBody({
       (initialProxyPort ? `${initialProxyScheme}://127.0.0.1:${initialProxyPort}` : ''),
   );
   const proxyPass = siteType === 'deployment' ? deploymentUrl : manualProxy;
+  const unchangedApp =
+    !!spec?.deployment_target_key &&
+    deploymentTargetKey === spec.deployment_target_key &&
+    deploymentUrl === spec.proxy_pass;
+  const targetUnavailable = !!(
+    selectedKey &&
+    candidates &&
+    !candidates.error &&
+    !candidates.targets.some(
+      (item) =>
+        item.key === selectedKey &&
+        (projectSite
+          ? item.revision === selectedProject?.revision
+          : item.scheme + '://127.0.0.1:' + item.port === deploymentUrl),
+    )
+  );
   const detaching =
     spec?.project && (storedType !== 'proxy' || proxyPass.trim() !== spec.proxy_pass);
   const bound = boundNames(domain, address.spec.aliases);
@@ -269,6 +295,11 @@ function SiteFormDialogBody({
       if (badStreamUpstreams) return t('web.invalidStreamUpstreams');
       return '';
     }
+    if (
+      (siteType === 'subsite' && directories.unavailable) ||
+      (targetUnavailable && (projectSite || !unchangedApp))
+    )
+      return t('web.targetUnavailable');
     if (projectSite && !selectedProject?.revision)
       return t('apps.requiredFields', { fields: t('runtime.projectHosting') });
     if (siteType === 'deployment' && !deploymentTargetKey)
@@ -518,12 +549,17 @@ function SiteFormDialogBody({
                 )}
                 {projectSite ? (
                   <SiteDeploymentField
+                    options={targetOptions}
+                    unavailable={targetUnavailable}
                     source="projects"
                     value={selectedProject?.key ?? ''}
                     onChange={setSelectedProject}
                   />
                 ) : siteType === 'deployment' ? (
                   <SiteDeploymentField
+                    options={targetOptions}
+                    unavailable={targetUnavailable}
+                    savedAddress={unchangedApp ? deploymentUrl : undefined}
                     value={deploymentTargetKey}
                     onChange={(target) => {
                       dirty.current = true;
@@ -533,6 +569,7 @@ function SiteFormDialogBody({
                   />
                 ) : siteType === 'subsite' ? (
                   <SiteSubsiteField
+                    directories={directories}
                     sites={sites}
                     parentId={subsiteParentId}
                     directory={subsiteDirectory}

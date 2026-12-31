@@ -298,6 +298,7 @@ export default {
   'web.typeRuntime': '실행 환경',
   'web.typeSubsite': '하위 사이트',
   'web.deploymentApp': '애플리케이션',
+  'web.targetUnavailable': '선택한 대상이 변경되었거나 사용할 수 없습니다. 다시 선택하세요.',
   'web.deploymentChooseApp': '설치된 애플리케이션 선택',
   'web.deploymentNoApp': '먼저 호환 애플리케이션을 설치하세요.',
   'web.subsiteParent': '상위 웹사이트',

@@ -302,6 +302,7 @@ export default {
   'web.typeRuntime': 'Environnement d’exécution',
   'web.typeSubsite': 'Sous-site',
   'web.deploymentApp': 'Application',
+  'web.targetUnavailable': 'La cible a changé ou est indisponible. Sélectionnez-la à nouveau.',
   'web.deploymentChooseApp': 'Choisir une application installée',
   'web.deploymentNoApp': 'Installez d’abord une application compatible.',
   'web.subsiteParent': 'Site parent',

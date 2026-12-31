@@ -143,7 +143,7 @@ export function ConfigHistory(props: Props) {
   }
   async function create() {
     await api.post(url, {}, true);
-    toast.success(t('common.backupCreated'));
+    toast.success(t('common.snapshotCreated'));
     await refresh();
   }
   async function remove(entry: Entry) {

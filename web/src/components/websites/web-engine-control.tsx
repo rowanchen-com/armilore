@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
+import { getCachedResponse } from '@/lib/query-cache';
 import { api } from '@/lib/api';
 import { EngineConfigDrawer } from '@/components/apps/workbench/engine-config-drawer';
 import { toast } from 'sonner';
@@ -35,7 +36,9 @@ export function WebEngineControl() {
   const [config, setConfig] = useState<Engine>();
   const [working, setWorking] = useState(false);
   const { t } = useI18n();
-  const [engines, setEngines] = useState<Engine[]>([]);
+  const [engines, setEngines] = useState<Engine[]>(
+    () => getCachedResponse<{ providers: Engine[] }>('/websites/engines')?.providers ?? [],
+  );
   const [selectedId, setSelectedId] = useState<number>();
 
   const readEngines = useCallback(async (read: PollFetcher) => {
@@ -63,7 +66,13 @@ export function WebEngineControl() {
     setWorking(true);
     try {
       await api.post(`/toolbox/system-services/${encodeURIComponent(engine.unit)}/${action}`, {});
-      toast.success(engine.name + ' · ' + t('common.success'));
+      const outcome = {
+        start: 'status.started',
+        stop: 'common.stopped',
+        restart: 'common.restarted',
+        reload: 'common.reloaded',
+      } as const;
+      toast.success(engine.name + ' · ' + t(outcome[action]));
       await refreshNow();
     } finally {
       setWorking(false);

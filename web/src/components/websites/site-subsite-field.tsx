@@ -1,19 +1,20 @@
 import { FormField } from '@/components/common/form-section';
-import { useCallback, useState } from 'react';
 import { ArrowsClockwise } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
-import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/hooks/use-i18n';
+import type { useSiteDirectories } from './use-site-directories';
 import type { Website } from './types';
 
 export function SiteSubsiteField({
+  directories,
   sites,
   parentId,
   directory,
   onParentChange,
   onDirectoryChange,
 }: {
+  directories: ReturnType<typeof useSiteDirectories>;
   sites: Website[];
   parentId: number | undefined;
   directory: string;
@@ -25,19 +26,7 @@ export function SiteSubsiteField({
     (site) =>
       !site.spec?.subsite_parent_id && (site.site_type === 'static' || site.site_type === 'php'),
   );
-  const [entries, setEntries] = useState<{ id: number; names: string[] }>();
-  const load = useCallback(
-    async (read: PollFetcher) => {
-      if (parentId)
-        setEntries({
-          id: parentId,
-          names: await read<string[]>('/websites/' + parentId + '/directories'),
-        });
-    },
-    [parentId],
-  );
-  const { loading, loadError, refresh } = usePolling(load, { pollMs: 0 });
-  const names = entries && entries.id === parentId ? entries.names : [];
+  const { loading, loadError, refresh, names, unavailable } = directories;
   const parent = parents.find((site) => site.id === parentId);
   return (
     <div className="grid items-start gap-4 sm:grid-cols-2">
@@ -59,18 +48,22 @@ export function SiteSubsiteField({
           ))}
         </NativeSelect>
       </FormField>
-      <FormField label={t('web.subsiteDirectory')} required error={loadError || undefined}>
+      <FormField
+        label={t('web.subsiteDirectory')}
+        required
+        error={loadError || (unavailable ? t('web.targetUnavailable') : undefined)}
+      >
         <div className="flex gap-2">
           <NativeSelect
             wrapperClassName="min-w-0 flex-1"
             aria-label={t('web.subsiteDirectory')}
-            value={directory}
+            value={unavailable ? '' : directory}
             disabled={!parent || !names.length}
             onChange={(event) => onDirectoryChange(event.currentTarget.value)}
           >
             <NativeSelectOption value="">
               {t(
-                loading && parent
+                loading && parent && !names.length
                   ? 'common.loading'
                   : !parent || names.length
                     ? 'web.subsiteDirectoryHint'
@@ -89,12 +82,9 @@ export function SiteSubsiteField({
             variant="outline"
             disabled={!parent || loading}
             aria-label={t('common.refresh')}
-            onClick={() => {
-              onDirectoryChange('');
-              refresh();
-            }}
+            onClick={refresh}
           >
-            <ArrowsClockwise />
+            <ArrowsClockwise className={loading ? 'motion-safe:animate-spin' : undefined} />
           </Button>
         </div>
         {parent && (

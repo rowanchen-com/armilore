@@ -18,8 +18,8 @@ interface Options {
   error?: 'containers.dockerUnavailable' | 'web.proxyLoadFailed';
 }
 
-async function readSource(source: Source, signal: AbortSignal): Promise<Options> {
-  const options = { signal, silent: true };
+async function readSource(source: Source, signal: AbortSignal, silent: boolean): Promise<Options> {
+  const options = { signal, silent };
   if (source === 'apps') {
     return {
       targets: appTargets(await apiRequest<InstalledAppInstance[]>('/apps/installed', options)),
@@ -28,7 +28,7 @@ async function readSource(source: Source, signal: AbortSignal): Promise<Options>
   if (source === 'projects') {
     return { targets: projectTargets(await apiRequest<DaemonItem[]>('/toolbox/daemons', options)) };
   }
-  const docker = await dockerList('containers', undefined, signal, true);
+  const docker = await dockerList('containers', undefined, signal, silent);
   if (!docker.available) return { targets: [], error: 'containers.dockerUnavailable' };
   if (docker.error) return { targets: [], error: 'web.proxyLoadFailed' };
   return { targets: containerTargets(docker.containers ?? []) };
@@ -40,40 +40,79 @@ const userSources: Source[] = ['apps'];
 // Cache only the display fields. A slow Docker daemon must not hold up the
 // other lists, and refreshing options must never write to the upstream input.
 const projectSources: Source[] = ['projects'];
-export function useProxyTargets(only?: 'apps' | 'projects') {
+const inactive: Source[] = [];
+type Groups = Partial<Record<Source, Options>>;
+
+function cachedGroups(sources: Source[]): Groups {
+  const cached: Groups = {};
+  for (const source of sources) {
+    const hit = getCachedResponse<Options>('site-proxy:' + source, 30_000);
+    if (hit) cached[source] = hit;
+  }
+  return cached;
+}
+
+export function useProxyTargets(only?: 'apps' | 'projects' | false) {
   const { isAdmin } = useAuth();
   const sources =
-    !isAdmin || only === 'apps' ? userSources : only === 'projects' ? projectSources : adminSources;
-  const [groups, setGroups] = useState<Partial<Record<Source, Options>>>({});
+    only === false
+      ? inactive
+      : !isAdmin || only === 'apps'
+        ? userSources
+        : only === 'projects'
+          ? projectSources
+          : adminSources;
   const [revision, setRevision] = useState(0);
+  const [snapshot, setSnapshot] = useState(() => ({
+    sources,
+    revision,
+    groups: cachedGroups(sources),
+    pending: sources,
+  }));
+  const current = snapshot.sources === sources;
+  const groups = current ? snapshot.groups : cachedGroups(sources);
   useEffect(() => {
+    if (!sources.length) return;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
+    const cached = cachedGroups(sources);
     async function load(source: Source) {
+      const result = await readSource(source, signal, revision === 0 && !!cached[source]).catch(
+        (): Options => ({ targets: [], error: 'web.proxyLoadFailed' }),
+      );
       if (controller.signal.aborted) return;
-      const key = 'site-proxy:' + source;
-      const cached = revision === 0 ? getCachedResponse<Options>(key, 30_000) : undefined;
-      const result =
-        cached ??
-        (await readSource(source, signal).catch((): Options => ({
-          targets: [],
-          error: 'web.proxyLoadFailed',
-        })));
-      if (controller.signal.aborted) return;
-      // A refresh that reports a stopped daemon must replace old live options.
-      if (!cached) setCachedResponse(key, result);
-      setGroups((prev) => ({ ...prev, [source]: result }));
+      if (result.error !== 'web.proxyLoadFailed') setCachedResponse('site-proxy:' + source, result);
+      setSnapshot((previous) => ({
+        ...previous,
+        groups: {
+          ...previous.groups,
+          [source]:
+            result.error === 'web.proxyLoadFailed'
+              ? { ...result, targets: previous.groups[source]?.targets ?? [] }
+              : result,
+        },
+        pending: previous.pending.filter((s) => s !== source),
+      }));
     }
-    queueMicrotask(() => sources.forEach((source) => void load(source)));
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return;
+      setSnapshot((previous) => ({
+        sources,
+        revision,
+        pending: sources,
+        groups: previous.sources === sources ? previous.groups : cached,
+      }));
+      sources.forEach((source) => void load(source));
+    });
     return () => controller.abort();
   }, [sources, revision]);
   return {
     sources,
     groups,
     loading: sources.some((source) => !groups[source]),
-    refresh() {
-      setGroups({});
-      setRevision((value) => value + 1);
-    },
+    refreshing:
+      sources.length > 0 &&
+      (!current || revision !== snapshot.revision || snapshot.pending.length > 0),
+    refresh: () => setRevision((value) => value + 1),
   };
 }

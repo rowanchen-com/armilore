@@ -264,6 +264,7 @@ export default {
   'web.typeRuntime': '執行環境',
   'web.typeSubsite': '子網站',
   'web.deploymentApp': '應用程式',
+  'web.targetUnavailable': '所選目標已變更或無法使用，請重新選擇。',
   'web.deploymentChooseApp': '選擇已安裝的應用程式',
   'web.deploymentNoApp': '請先安裝可用的應用程式。',
   'web.subsiteParent': '父網站',

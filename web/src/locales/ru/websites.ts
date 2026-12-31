@@ -290,6 +290,7 @@ export default {
   'web.typeRuntime': 'Среда выполнения',
   'web.typeSubsite': 'Подсайт',
   'web.deploymentApp': 'Приложение',
+  'web.targetUnavailable': 'Выбранная цель изменилась или недоступна. Выберите её снова.',
   'web.deploymentChooseApp': 'Выберите установленное приложение',
   'web.deploymentNoApp': 'Сначала установите совместимое приложение.',
   'web.subsiteParent': 'Родительский сайт',
