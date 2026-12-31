@@ -24,7 +24,7 @@ export default {
   'sql.database': '資料庫名稱',
   'sql.emptyTarget': '僅允許還原至已建立的空資料庫。請先確認備份來源可信。',
   'sql.dropHint': '先建立單庫備份，再刪除資料庫。刪除後會中斷使用該資料庫的服務。',
-  'sql.noInstance': '尚無本機 SQL 執行個體，可在下方安裝資料庫。',
+  'sql.noInstance': '尚無本機 SQL 執行個體，請先在應用商店安裝資料庫。',
   'sql.linuxOnly':
     '目前執行於非 Linux 開發環境，本機 SQL 執行個體清單與帳號／備份管理將於 Linux 伺服器部署後自動啟用。',
   'sql.passwordRule': '12–100 位，允許字母、數字及 _!@%+=.:-',

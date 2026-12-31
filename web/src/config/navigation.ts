@@ -3,7 +3,6 @@ import {
   ClockClockwise,
   Cpu,
   Database,
-  FileCode,
   FolderOpen,
   Gauge,
   GearSix,
@@ -48,7 +47,6 @@ export const NAV_GROUPS: NavGroup[] = [
     labelKey: 'nav.group.services',
     items: [
       { path: '/websites', labelKey: 'nav.websites', icon: GlobeHemisphereEast },
-      { path: '/runtimes', labelKey: 'nav.runtimes', icon: FileCode },
       { path: '/databases', labelKey: 'nav.databases', icon: Database, adminOnly: true },
       { path: '/containers', labelKey: 'nav.containers', icon: DockerIcon, adminOnly: true },
     ],

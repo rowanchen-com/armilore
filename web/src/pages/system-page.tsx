@@ -18,6 +18,7 @@ const tabs = [
   ['ssh', 'sysx.tabSsh', SshToolboxTab, true],
   ['kernel', 'sysx.tabKernel', KernelSwapTab, true],
   ['daemons', 'sysx.tabDaemons', DaemonsTab, true],
+  ['projects', 'runtime.projectHosting', DaemonsTab, true],
   ['services', 'sysx.tabServices', SystemServicesTab, true],
   ['storage', 'sysx.tabStorage', StorageTab, true],
   ['accounts', 'sysx.tabAccounts', AccountsTab, true],
@@ -36,6 +37,7 @@ export function SystemPage() {
       onValueChange={(name) => {
         const next = new URLSearchParams(params);
         next.delete('daemon');
+        next.delete('project');
         if (name === 'overview') next.delete('tab');
         else next.set('tab', name);
         setParams(next);
@@ -50,7 +52,13 @@ export function SystemPage() {
       </TabsList>
       {visibleTabs.map(([name, , Content]) => (
         <TabsContent key={name} value={name} className="space-y-grid">
-          {name === 'daemons' ? <DaemonsTab focus={params.get('daemon')} /> : <Content />}
+          {name === 'daemons' ? (
+            <DaemonsTab focus={params.get('daemon')} />
+          ) : name === 'projects' ? (
+            <DaemonsTab projects focus={params.get('project')} />
+          ) : (
+            <Content />
+          )}
         </TabsContent>
       ))}
     </Tabs>

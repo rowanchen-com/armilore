@@ -1,5 +1,5 @@
 import type { DeviceRates, MetricSample, Range } from '@/lib/monitor/metrics';
-import type { InstalledAppInstance, SyncDetails } from '@/lib/apps/types';
+import type { InstalledAppInstance } from '@/lib/apps/types';
 
 export interface OverviewSnapshot {
   io: DeviceRates;
@@ -45,10 +45,6 @@ export interface QuickAppItem {
   port?: string;
 }
 
-export interface CatalogSyncStatus extends SyncDetails {
-  status: string;
-}
-
 interface RecentTaskItem {
   id: number;
   package: string;
@@ -65,7 +61,6 @@ export interface OverviewData {
   history: MetricSample[];
   summary: {
     installed_apps: number;
-    catalog_apps: number | null;
     websites: number;
     databases: number | null;
     containers: number | null;
@@ -74,7 +69,6 @@ export interface OverviewData {
   quick_apps: QuickAppItem[];
   recent_tasks: RecentTaskItem[];
   memo: string;
-  catalog_sync?: CatalogSyncStatus | null;
 }
 
 export type InfoTab = 'info' | 'memo';

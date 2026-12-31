@@ -1,7 +1,7 @@
 //! App Store catalog listing, store sync settings, host limits, README details,
 //! and read-only configuration queries.
 
-use crate::catalog::sync::{self, StoreChanges, SyncJob};
+use crate::catalog::sync::{self, StoreChanges, SyncKind};
 use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
 use crate::http::extract::{AdminUser, AuthUser, client_ip};
 use crate::state::AppState;
@@ -128,12 +128,14 @@ pub async fn sync_app_store(
     headers: HeaderMap,
     Json(req): Json<SyncStoreRequest>,
 ) -> ApiResult {
-    let mode = match req.mode.trim().to_ascii_lowercase().as_str() {
-        "local" => "local",
-        "" | "remote" => "remote",
+    let kind = match req.mode.trim().to_ascii_lowercase().as_str() {
+        "local" => SyncKind::Local,
+        "" | "remote" => SyncKind::Remote,
         _ => return Err(ApiError::bad_request("unknown synchronization mode")),
+    };
+    if kind == SyncKind::Local && !sync::has_local_catalog(state.catalog.catalog_dir()) {
+        return Err(ApiError::conflict("应用商店目录不存在，请先同步远程仓库"));
     }
-    .to_string();
     let repo =
         sync::validate_repo_url(&req.repo_url).map_err(|e| ApiError::bad_request(e.to_string()))?;
     let branch = if req.branch.trim().is_empty() {
@@ -141,37 +143,28 @@ pub async fn sync_app_store(
     } else {
         Some(sync::validate_branch(&req.branch).map_err(|e| ApiError::bad_request(e.to_string()))?)
     };
-    let Some(pending) = sync::queue_sync(&state.db, false)? else {
+    let ip = client_ip(&headers);
+    let Some(mut job) = sync::queue_sync(&state.db, kind, &user.username, &ip)? else {
         return Err(ApiError::conflict(
             "another app store synchronization task is already running",
         ));
     };
-    let task_id = pending.task_id;
-    let repo_url = if repo.is_empty() {
-        pending.repo_url
-    } else {
-        repo
-    };
-    let branch = branch.unwrap_or(pending.branch);
-
-    let actor = user.username;
-    let ip = client_ip(&headers);
-    state
-        .db
-        .log_operation("appstore", "sync", &mode, &actor, &ip, "started");
-
-    sync::spawn(
-        state,
-        SyncJob {
-            task_id,
-            mode,
-            trigger: "manual".to_string(),
-            repo_url,
-            branch,
-            actor,
-            ip,
-        },
+    let task_id = job.task_id;
+    if !repo.is_empty() {
+        job.repo_url = repo;
+    }
+    if let Some(branch) = branch {
+        job.branch = branch;
+    }
+    state.db.log_operation(
+        "appstore",
+        kind.action(),
+        kind.mode(),
+        &job.actor,
+        &job.ip,
+        "started",
     );
+    sync::spawn(state, job);
 
     ok_value(json!({ "id": task_id, "status": "running" }))
 }

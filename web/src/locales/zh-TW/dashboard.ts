@@ -34,6 +34,7 @@ export default {
   'dash.quickAppsDragHint': '拖曳調整順序',
   'dash.quickAppsNoneSelected': '在左側勾選應用（最多 6 個），即可在此預覽並調整首頁順序',
   'dash.quickAppsNoInstalled': '暫未安裝任何應用',
+  'dash.quickAppsUnpinned': '尚未釘選應用程式',
   'dash.quickAppsGoStore': '前往應用商店',
   'dash.quickAppsCount': '已選擇 {count} / {max} 個應用',
   'dash.quickAppsAtMax': '已達上限',

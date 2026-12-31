@@ -40,6 +40,12 @@ export const pruneActions = {
 } as const;
 export type PruneAction = (typeof pruneActions)[keyof typeof pruneActions];
 
+export interface NetworkPool {
+  Subnet?: string;
+  Gateway?: string;
+  IPRange?: string;
+}
+
 export type DockerRow = Partial<
   Record<
     | 'ID'
@@ -64,6 +70,10 @@ export type DockerRow = Partial<
     string
   >
 > & {
+  IPAM?: NetworkPool[];
+  PanelNetwork?: boolean;
+  Reserved?: boolean;
+  Internal?: boolean;
   ExitCode?: number;
   Managed?: boolean;
   Protected?: boolean;

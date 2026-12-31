@@ -80,6 +80,7 @@ const identity: Column = {
             name
           )}
         </div>
+        {row.PanelNetwork && <Badge variant="secondary">Armilore</Badge>}
         {row.ID && (
           <div className="flex max-w-48 items-center gap-1 text-xs text-muted-foreground 2xl:max-w-64">
             <span className="font-mono" title={row.ID}>
@@ -151,6 +152,25 @@ const driver: Column = {
   order: (row) => row.Driver,
   render: (row) => row.Driver,
 };
+
+function addressColumn(key: MessageKey, field: 'Subnet' | 'Gateway' | 'IPRange'): Column {
+  return {
+    key,
+    order: (row) => row.IPAM?.[0]?.[field],
+    render: (row) =>
+      row.IPAM?.length ? (
+        <div className="grid gap-0.5 text-sm tabular-nums">
+          {row.IPAM.map((pool, i) => (
+            <span key={i} className="whitespace-nowrap">
+              {pool[field] || '—'}
+            </span>
+          ))}
+        </div>
+      ) : (
+        '—'
+      ),
+  };
+}
 
 export const columns: Record<DockerResource, Column[]> = {
   containers: [
@@ -244,8 +264,20 @@ export const columns: Record<DockerResource, Column[]> = {
   ],
   networks: [
     identity,
-    driver,
-    { key: 'containers.scope', order: (row) => row.Scope, render: (row) => row.Scope },
+    {
+      ...driver,
+      render: (row, _, t) => (
+        <div className="grid gap-0.5">
+          <span>{row.Driver}</span>
+          <span className="text-xs text-muted-foreground">
+            {[row.Scope, row.Internal && t('dk.internal')].filter(Boolean).join(' · ')}
+          </span>
+        </div>
+      ),
+    },
+    addressColumn('dk.subnet', 'Subnet'),
+    addressColumn('dk.gateway', 'Gateway'),
+    addressColumn('containers.pool', 'IPRange'),
     created,
   ],
   volumes: [

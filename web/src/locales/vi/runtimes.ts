@@ -22,7 +22,8 @@ export default {
   'sql.emptyTarget': 'Chọn cơ sở dữ liệu trống có sẵn. Chỉ khôi phục bản sao đáng tin.',
   'sql.dropHint':
     'Tạo bản sao lưu trước khi xóa cơ sở dữ liệu. Các dịch vụ đang dùng sẽ gián đoạn.',
-  'sql.noInstance': 'Cài máy chủ SQL cục bộ dưới đây để bắt đầu.',
+  'sql.noInstance':
+    'Chưa có phiên bản SQL cục bộ. Hãy cài đặt cơ sở dữ liệu từ cửa hàng ứng dụng trước.',
   'sql.linuxOnly':
     'Danh sách SQL cục bộ, tài khoản và sao lưu cần máy Linux và tự bật khi triển khai trên Linux.',
   'sql.passwordRule': '12–100 ký tự gồm chữ, số và _!@%+=.:-',

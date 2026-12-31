@@ -124,8 +124,6 @@ export default function AgentWorkspace({ node, lock }: AgentViewProps) {
       return <RemoteInventory node={node} kind="databases" />;
     case '/backups':
       return <RemoteInventory node={node} kind="backups" />;
-    case '/runtimes':
-      return <RemoteInventory node={node} kind="runtimes" />;
     case '/schedules':
       return <RemoteInventory node={node} kind="schedules" />;
     case '/tasks':

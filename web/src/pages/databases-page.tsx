@@ -4,8 +4,6 @@ import { Database, PlugsConnected, Plus, Trash as Trash2 } from '@phosphor-icons
 import { toast } from 'sonner';
 
 import { AsyncButton } from '@/components/common/async-button';
-import { CapabilityAppsCard } from '@/components/apps/capability-apps-card';
-import { InstanceKeys } from '@/components/databases/keys/connections';
 import { RemoteDbOpsDialog } from '@/components/databases/remote-ops-dialog';
 import { LocalDatabases } from '@/components/databases/local-databases';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -33,8 +31,6 @@ import {
 import { useI18n } from '@/hooks/use-i18n';
 import { apiRequest } from '@/lib/api';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
-
-const DATABASE_GROUPS = ['database', 'cache'];
 
 export function DatabasesPage() {
   const { t } = useI18n();
@@ -220,21 +216,6 @@ export function DatabasesPage() {
           </Table>
         </CardContent>
       </Card>
-
-      <CapabilityAppsCard
-        title={t('nav.databases')}
-        groups={DATABASE_GROUPS}
-        instanceActions={(instance) => (
-          <InstanceKeys
-            key={instance.install_id}
-            instance={instance}
-            profiles={profiles}
-            disabled={loading || !!failure}
-            open={selectProfile}
-            create={(initial) => setModal({ initial })}
-          />
-        )}
-      />
 
       {opsProfile && (
         <RemoteDbOpsDialog

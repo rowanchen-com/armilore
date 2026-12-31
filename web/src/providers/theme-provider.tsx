@@ -1,4 +1,12 @@
-import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+  type SetStateAction,
+} from 'react';
+import { flushSync } from 'react-dom';
 
 import { ACCENTS, LAYOUTS, type Accent, type LayoutMode } from '@/config/appearance';
 import { ThemeContext } from '@/hooks/use-theme';
@@ -17,7 +25,7 @@ function readPreference<T extends string>(
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [dark, setDark] = useState(() => localStorage.getItem(THEME_KEY) === 'dark');
+  const [dark, applyDark] = useState(() => localStorage.getItem(THEME_KEY) === 'dark');
   const [accent, setAccent] = useState<Accent>(() => readPreference(ACCENT_KEY, ACCENTS, 'ink'));
   const [layout, setLayout] = useState<LayoutMode>(() =>
     readPreference(LAYOUT_KEY, LAYOUTS, 'inset'),
@@ -25,21 +33,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useLayoutEffect(() => {
     const root = document.documentElement;
-    const changed = root.classList.contains('dark') !== dark;
-    if (changed) root.dataset.themeChanging = '';
+    const fade =
+      root.classList.contains('dark') !== dark &&
+      !document.startViewTransition &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (fade) root.dataset.themeChanging = '';
     root.classList.toggle('dark', dark);
     root.style.removeProperty('color-scheme');
     localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light');
-    if (!changed) return;
+    if (!fade) return;
 
-    // Let a complete frame paint in the new palette before enabling transitions.
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
-        delete root.dataset.themeChanging;
-      });
-    });
+    const timer = window.setTimeout(() => {
+      delete root.dataset.themeChanging;
+    }, 220);
     return () => {
-      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
       delete root.dataset.themeChanging;
     };
   }, [dark]);
@@ -56,10 +64,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(LAYOUT_KEY, layout);
   }, [layout]);
 
-  const toggleDark = useCallback(() => setDark((value) => !value), []);
+  const setDark = useCallback((next: SetStateAction<boolean>) => {
+    if (
+      !document.startViewTransition ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      applyDark(next);
+      return;
+    }
+    // Capture the new palette and chart colors in the same frame.
+    document.startViewTransition(() => flushSync(() => applyDark(next)));
+  }, []);
+  const toggleDark = useCallback(() => setDark((value) => !value), [setDark]);
   const value = useMemo(
     () => ({ dark, setDark, toggleDark, accent, setAccent, layout, setLayout }),
-    [dark, toggleDark, accent, layout],
+    [dark, setDark, toggleDark, accent, layout],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

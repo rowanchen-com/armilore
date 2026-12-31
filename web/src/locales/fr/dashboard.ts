@@ -36,6 +36,7 @@ export default {
   'dash.quickAppsNoneSelected':
     'Cochez jusqu’à 6 applications à gauche pour les afficher et les réordonner ici.',
   'dash.quickAppsNoInstalled': 'Aucune application installée',
+  'dash.quickAppsUnpinned': 'Aucune application épinglée',
   'dash.quickAppsGoStore': 'Ouvrir le catalogue',
   'dash.quickAppsCount': 'Sélection : {count} / {max}',
   'dash.quickAppsAtMax': 'Limite atteinte',

@@ -25,13 +25,26 @@ import { formatBytes, formatPercent } from '@/lib/format';
 
 import type { DeviceRates } from '@/lib/monitor/metrics';
 
+interface ProcessRow {
+  pid: number;
+  name: string;
+  cpu: number;
+  rss: number;
+  can_terminate: boolean;
+}
+
+const rankings = [
+  { source: 'top_cpu', title: 'mon.topCpu', columns: ['cpu', 'rss'] },
+  { source: 'top_memory', title: 'mon.topMemory', columns: ['rss', 'cpu'] },
+] as const;
+
 interface SystemSnap {
   io: DeviceRates;
   disks: { path: string }[];
   networks: { name: string }[];
   cpu: { model_name: string; cores: number; per_core: number[] };
-  top_cpu: { pid: number; name: string; cpu: number; rss: number }[];
-  top_memory: { pid: number; name: string; cpu: number; rss: number }[];
+  top_cpu: ProcessRow[];
+  top_memory: ProcessRow[];
 }
 
 export function MonitorPage() {
@@ -111,111 +124,64 @@ export function MonitorPage() {
         </Card>
 
         <div className="grid grid-cols-1 gap-grid lg:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('mon.topCpu')}</CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t('mon.pid')}</TableHead>
-                    <TableHead>{t('common.name')}</TableHead>
-                    <TableHead>{t('mon.cpu')}</TableHead>
-                    <TableHead>{t('mon.rss')}</TableHead>
-                    {isAdmin && (
-                      <TableHead className="w-12 text-right">{t('common.actions')}</TableHead>
-                    )}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(snap?.top_cpu || []).map((p) => (
-                    <TableRow key={p.pid}>
-                      <TableCell className="tabular-nums">{p.pid}</TableCell>
-                      <TableCell title={p.name} className="font-medium break-all">
-                        {p.name}
-                      </TableCell>
-                      <TableCell className="tabular-nums">{formatPercent(p.cpu)}</TableCell>
-                      <TableCell className="tabular-nums">{formatBytes(p.rss)}</TableCell>
+          {rankings.map(({ source, title, columns }) => (
+            <Card key={source}>
+              <CardHeader>
+                <CardTitle>{t(title)}</CardTitle>
+              </CardHeader>
+              <CardContent className="p-0">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t('mon.pid')}</TableHead>
+                      <TableHead>{t('common.name')}</TableHead>
+                      {columns.map((metric) => (
+                        <TableHead key={metric}>{t(`mon.${metric}`)}</TableHead>
+                      ))}
                       {isAdmin && (
-                        <TableCell className="text-right">
-                          <AsyncButton
-                            variant="ghost"
-                            size="icon-sm"
-                            disabled={!!snapshot.loadError || p.pid <= 1}
-                            aria-label={t('mon.killProcess')}
-                            title={t('mon.killProcess')}
-                            confirm={{
-                              title: t('mon.killTitle', { name: p.name, pid: p.pid }),
-                              description: t('mon.killDesc'),
-                              confirmText: t('mon.killProcess'),
-                              destructive: true,
-                            }}
-                            onClick={() => killProcess(p.pid)}
-                          >
-                            <XCircle className="size-4 text-destructive" />
-                          </AsyncButton>
-                        </TableCell>
+                        <TableHead className="w-12 text-right">{t('common.actions')}</TableHead>
                       )}
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('mon.topMemory')}</CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t('mon.pid')}</TableHead>
-                    <TableHead>{t('common.name')}</TableHead>
-                    <TableHead>{t('mon.rss')}</TableHead>
-                    <TableHead>{t('mon.cpu')}</TableHead>
-                    {isAdmin && (
-                      <TableHead className="w-12 text-right">{t('common.actions')}</TableHead>
-                    )}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(snap?.top_memory || []).map((p) => (
-                    <TableRow key={p.pid}>
-                      <TableCell className="tabular-nums">{p.pid}</TableCell>
-                      <TableCell title={p.name} className="font-medium break-all">
-                        {p.name}
-                      </TableCell>
-                      <TableCell className="tabular-nums">{formatBytes(p.rss)}</TableCell>
-                      <TableCell className="tabular-nums">{formatPercent(p.cpu)}</TableCell>
-                      {isAdmin && (
-                        <TableCell className="text-right">
-                          <AsyncButton
-                            variant="ghost"
-                            size="icon-sm"
-                            disabled={!!snapshot.loadError || p.pid <= 1}
-                            aria-label={t('mon.killProcess')}
-                            title={t('mon.killProcess')}
-                            confirm={{
-                              title: t('mon.killTitle', { name: p.name, pid: p.pid }),
-                              description: t('mon.killDesc'),
-                              confirmText: t('mon.killProcess'),
-                              destructive: true,
-                            }}
-                            onClick={() => killProcess(p.pid)}
-                          >
-                            <XCircle className="size-4 text-destructive" />
-                          </AsyncButton>
+                  </TableHeader>
+                  <TableBody>
+                    {(snap?.[source] || []).map((p) => (
+                      <TableRow key={p.pid}>
+                        <TableCell className="tabular-nums">{p.pid}</TableCell>
+                        <TableCell title={p.name} className="font-medium break-all">
+                          {p.name}
                         </TableCell>
-                      )}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+                        {columns.map((metric) => (
+                          <TableCell key={metric} className="tabular-nums">
+                            {metric === 'cpu' ? formatPercent(p.cpu) : formatBytes(p.rss)}
+                          </TableCell>
+                        ))}
+                        {isAdmin && (
+                          <TableCell className="text-right">
+                            <AsyncButton
+                              variant="ghost"
+                              size="icon-sm"
+                              disabled={!!snapshot.loadError || !p.can_terminate}
+                              aria-label={t('mon.killProcess')}
+                              title={t('mon.killProcess')}
+                              confirm={{
+                                title: t('mon.killTitle', { name: p.name, pid: p.pid }),
+                                description: t('mon.killDesc'),
+                                confirmText: t('mon.killProcess'),
+                                destructive: true,
+                              }}
+                              onClick={() => killProcess(p.pid)}
+                            >
+                              <XCircle className="size-4 text-destructive" />
+                            </AsyncButton>
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          ))}
         </div>
       </TabsContent>
       <TabsContent value="alerts" className="min-w-0">

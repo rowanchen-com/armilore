@@ -141,14 +141,14 @@ html[lang^='ko'] {
 
 .dark {
   color-scheme: dark;
-  --shell: #0c1017;
-  --workspace: #10151e;
-  --background: #131922;
-  --sidebar: #0c1017;
-  --foreground: #f3f6fb;
-  --card: #1a2230;
+  --shell: #101114;
+  --workspace: #15171b;
+  --background: #181a1f;
+  --sidebar: #101114;
+  --foreground: #f2f3f5;
+  --card: #202328;
   --card-foreground: var(--foreground);
-  --popover: #202a39;
+  --popover: #282c32;
   --popover-foreground: var(--foreground);
   --swatch-ink: #edf3ff;
   --swatch-cobalt: #90bbff;
@@ -157,29 +157,45 @@ html[lang^='ko'] {
   --swatch-emerald: #64deb8;
   --swatch-rose: #ffa1b6;
   --primary: var(--swatch-ink);
-  --primary-foreground: #111826;
-  --secondary: #253042;
+  --primary-foreground: #151619;
+  --secondary: #292d33;
   --secondary-foreground: var(--foreground);
-  --muted: #232e3e;
-  --muted-foreground: #b9c6d9;
-  --subtle-foreground: #d1dbea;
-  --accent: #33435a;
+  --muted: #272b31;
+  --muted-foreground: #b7bbc3;
+  --subtle-foreground: #d0d3da;
+  --accent: #373b43;
   --accent-foreground: #ffffff;
   --destructive: #ff999f;
   --success: #65dfb6;
   --warning: #ffcb75;
-  --border: #364353;
-  --border-strong: #56677e;
-  --input: #73849d;
+  --border: #3a3e46;
+  --border-strong: #5c626d;
+  --input: #777d88;
   --ring: #b4d2ff;
   --link: #93befd;
 }
 
-/* Keep intermediate frames from blending light and dark surfaces. */
+/* Fade the whole frame once, including the canvas charts. */
+:root:active-view-transition * {
+  transition: none !important;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 210ms;
+  animation-timing-function: ease-in-out;
+}
+
+/* Palette fallback for browsers without view transitions. */
 :root[data-theme-changing] *,
 :root[data-theme-changing] *::before,
 :root[data-theme-changing] *::after {
-  transition: none !important;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    fill 180ms ease,
+    stroke 180ms ease !important;
 }
 
 [data-collapsed='true'] .sidebar-scroll {
@@ -211,7 +227,7 @@ html[lang^='ko'] {
   --link: var(--primary);
 }
 .dark[data-accent] {
-  --primary-foreground: #10151e;
+  --primary-foreground: #151619;
 }
 
 @theme inline {

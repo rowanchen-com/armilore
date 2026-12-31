@@ -34,6 +34,7 @@ export default {
   'dash.quickAppsDragHint': 'Drag to reorder',
   'dash.quickAppsNoneSelected': 'Check up to 6 apps on the left to preview and reorder them here',
   'dash.quickAppsNoInstalled': 'No installed apps yet',
+  'dash.quickAppsUnpinned': 'No apps pinned yet',
   'dash.quickAppsGoStore': 'Open App Store',
   'dash.quickAppsCount': '{count} / {max} selected',
   'dash.quickAppsAtMax': 'Limit reached',

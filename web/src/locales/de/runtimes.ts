@@ -26,7 +26,8 @@ export default {
     'Wählen Sie eine vorhandene, leere Datenbank aus. Stellen Sie nur Backups aus vertrauenswürdigen Quellen wieder her.',
   'sql.dropHint':
     'Vor dem Löschen wird ein Backup der Datenbank erstellt. Dienste, die diese Datenbank verwenden, werden unterbrochen.',
-  'sql.noInstance': 'Installieren Sie unten einen lokalen SQL-Server.',
+  'sql.noInstance':
+    'Keine lokale SQL-Instanz vorhanden. Installieren Sie zuerst eine Datenbank aus dem App-Store.',
   'sql.linuxOnly':
     'Die Verwaltung lokaler SQL-Instanzen, Konten und Backups erfordert einen Linux-Host. Unter Linux wird sie automatisch aktiviert.',
   'sql.passwordRule': '12–100 Zeichen aus Buchstaben, Ziffern und _!@%+=.:-',

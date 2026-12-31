@@ -118,6 +118,7 @@ pub async fn serve(args: ServeArgs) -> Result<()> {
     schedules::start(state.clone())?;
     crate::telemetry::alerts::health::start(&state);
     crate::notifications::start(state.clone())?;
+    tokio::spawn(crate::docker::prepare_bridge());
     let scheme = if panel_tls.is_some() { "https" } else { "http" };
     tracing::info!(target: "armilore", "Armilore v{VERSION} starting on {scheme}://{listen_addr}");
     tracing::info!(target: "armilore", "Catalog directory: {}", state.catalog.catalog_dir().display());

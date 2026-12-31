@@ -101,6 +101,29 @@ impl Engine {
         }
     }
 
+    pub(super) async fn networks(&self) -> Result<Vec<Value>> {
+        match self.read_inventory("/networks").await? {
+            Value::Array(list) => Ok(list),
+            _ => anyhow::bail!("unexpected Docker network inventory"),
+        }
+    }
+
+    pub(super) async fn create_bridge(&self, name: &str, labels: Value) -> Result<()> {
+        // Omit IPAM so the daemon selects an available subnet from its own pools.
+        let (code, result) = exchange(
+            &self.socket,
+            Method::POST,
+            &format!("{}/networks/create", self.prefix),
+            Some(json!({"Name":name,"Driver":"bridge","Labels":labels})),
+        )
+        .await?;
+        ensure!(
+            code == 201 && result["Id"].as_str().is_some_and(hex_id),
+            "Docker did not confirm bridge creation"
+        );
+        Ok(())
+    }
+
     pub(super) async fn find(&self, id: &str) -> Result<Option<Value>> {
         ensure!(valid_name(id), "invalid container identity");
         let (status, item) = exchange(

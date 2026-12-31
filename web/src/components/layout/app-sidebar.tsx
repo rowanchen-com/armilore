@@ -2,11 +2,11 @@ import { SidebarSimple, X } from '@phosphor-icons/react';
 import { useLocation, useNavigate } from 'react-router';
 
 import armiloreLogo from '@/assets/armilore.svg';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { getVisibleNavGroups, isNavPathActive, type NavItem } from '@/config/navigation';
 import { useTargetPath } from '@/lib/agent-target';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 /** Fixed-width slot inside the 8px-inset pill; keeps icons at 0px horizontal drift on collapse. */
 const ICON_SLOT =
@@ -50,27 +50,31 @@ export function AppSidebar({
     const Icon = item.icon;
     const label = t(item.labelKey);
     const active = isNavPathActive(item.path, location.pathname);
-    return (
+    const button = (
+      <button
+        key={collapsed ? undefined : item.path}
+        type="button"
+        aria-current={active ? 'page' : undefined}
+        aria-label={label}
+        data-active={active}
+        onClick={() => go(item.path)}
+        className="group/nav relative flex h-[36px] min-w-0 flex-1 cursor-pointer items-center overflow-hidden rounded-[9px] text-left text-sm font-medium text-subtle-foreground transition-colors duration-150 hover:bg-black/[0.045] hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary data-[active=true]:bg-card data-[active=true]:font-semibold data-[active=true]:text-foreground data-[active=true]:shadow-[0_1px_3px_rgba(16,18,24,0.07),0_0_0_1px_rgba(16,18,24,0.04)] dark:hover:bg-white/[0.05] dark:data-[active=true]:bg-accent dark:data-[active=true]:text-foreground dark:data-[active=true]:shadow-none dark:data-[active=true]:ring-1 dark:data-[active=true]:ring-white/[0.08]"
+      >
+        <span className={ICON_SLOT}>
+          <Icon className="size-[19px] shrink-0 text-muted-foreground transition-colors group-hover/nav:text-foreground group-data-[active=true]/nav:text-primary" />
+        </span>
+        <span className={LABEL} title={collapsed ? undefined : label}>
+          {label}
+        </span>
+      </button>
+    );
+    return collapsed ? (
       <Tooltip key={item.path}>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            aria-current={active ? 'page' : undefined}
-            aria-label={label}
-            data-active={active}
-            onClick={() => go(item.path)}
-            className="group/nav relative flex h-[36px] min-w-0 flex-1 overflow-hidden cursor-pointer items-center rounded-[9px] text-left text-sm font-medium text-subtle-foreground transition-colors duration-150 hover:bg-black/[0.045] hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary data-[active=true]:bg-card data-[active=true]:font-semibold data-[active=true]:text-foreground data-[active=true]:shadow-[0_1px_3px_rgba(16,18,24,0.07),0_0_0_1px_rgba(16,18,24,0.04)] dark:hover:bg-white/[0.05] dark:data-[active=true]:bg-accent dark:data-[active=true]:text-foreground dark:data-[active=true]:shadow-none dark:data-[active=true]:ring-1 dark:data-[active=true]:ring-white/[0.08]"
-          >
-            <span className={ICON_SLOT}>
-              <Icon className="size-[19px] shrink-0 text-muted-foreground transition-colors group-hover/nav:text-foreground group-data-[active=true]/nav:text-primary" />
-            </span>
-            <span className={LABEL} title={collapsed ? undefined : label}>
-              {label}
-            </span>
-          </button>
-        </TooltipTrigger>
-        {collapsed && <TooltipContent side="right">{label}</TooltipContent>}
+        <TooltipTrigger asChild>{button}</TooltipTrigger>
+        <TooltipContent side="right">{label}</TooltipContent>
       </Tooltip>
+    ) : (
+      button
     );
   };
 

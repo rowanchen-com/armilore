@@ -1,7 +1,7 @@
 //! Transactional store preferences, scheduling, and sync status. Git and
 //! filesystem lookups are deliberately outside SQLite transactions.
 
-use super::{AUTO_SYNC_MAX_FAILURES, SyncJob, compute_next_auto_sync};
+use super::{AUTO_SYNC_MAX_FAILURES, SyncJob, SyncKind, compute_next_auto_sync};
 use crate::{
     catalog::{CatalogService, StoreSettings, runner},
     db::Database,
@@ -37,9 +37,11 @@ impl StoreSettings {
             #[serde(flatten)]
             settings: StoreSettings,
             auto_sync_state: AutoSync,
+            has_local_catalog: bool,
         }
         View {
             auto_sync_state: self.auto_sync_state(),
+            has_local_catalog: super::has_local_catalog(self.catalog_path.as_ref()),
             settings: self,
         }
     }
@@ -204,16 +206,11 @@ impl CatalogService {
     }
 }
 
-pub(crate) struct PendingSync {
-    pub task_id: i64,
-    pub repo_url: String,
-    pub branch: String,
-}
-
 fn sync_running(c: &Connection) -> Result<bool> {
     Ok(c.query_row(
-        "SELECT EXISTS(SELECT 1 FROM tasks WHERE package='appstore' AND action='sync' AND status='running')",
-        [], |row| row.get(0),
+        "SELECT EXISTS(SELECT 1 FROM tasks WHERE package='appstore' AND status='running')",
+        [],
+        |row| row.get(0),
     )?)
 }
 
@@ -240,25 +237,35 @@ fn automatic_due(c: &Connection, s: &mut StoreSettings, now: i64) -> Result<bool
 }
 
 /// The due check, task reservation and "syncing" transition all use the same row.
-pub(crate) fn queue_sync(db: &Database, automatic: bool) -> Result<Option<PendingSync>> {
+pub(crate) fn queue_sync(
+    db: &Database,
+    kind: SyncKind,
+    actor: &str,
+    ip: &str,
+) -> Result<Option<SyncJob>> {
     db.with_conn(|c| {
         let tx = c.unchecked_transaction()?;
         let mut s = read(&tx)?;
-        if automatic && !automatic_due(&tx, &mut s, Timestamp::now().as_second())? {
+        if kind == SyncKind::Scheduled && !automatic_due(&tx, &mut s, Timestamp::now().as_second())?
+        {
             tx.commit()?;
             return Ok(None);
         }
-        let Some(task_id) = runner::queue::insert(&tx, "appstore", "sync", "armilore-appstore")?
+        let Some(task_id) =
+            runner::queue::insert(&tx, "appstore", kind.action(), "armilore-appstore")?
         else {
             return Ok(None);
         };
         s.last_sync_status = "syncing".into();
         write(&tx, &s)?;
         tx.commit()?;
-        Ok(Some(PendingSync {
+        Ok(Some(SyncJob {
             task_id,
+            kind,
             repo_url: s.sync_repo_url,
             branch: s.sync_branch,
+            actor: actor.into(),
+            ip: ip.into(),
         }))
     })
 }
@@ -273,14 +280,15 @@ pub(super) fn finish(
         let tx = c.unchecked_transaction()?;
         let mut s = read(&tx)?;
         s.last_sync_at = now;
-        s.last_sync_trigger.clone_from(&job.trigger);
-        s.last_sync_mode.clone_from(&job.mode);
+        let scheduled = job.kind == SyncKind::Scheduled;
+        s.last_sync_trigger = if scheduled { "auto" } else { "manual" }.into();
+        s.last_sync_mode = job.kind.mode().into();
         // Local rescans and one-off repository overrides cannot prove that the
         // scheduled remote recovered, nor should they postpone its next run.
-        let configured_remote =
-            job.mode == "remote" && s.sync_branch == job.branch && s.sync_repo_url == job.repo_url;
-        let automatic =
-            configured_remote && job.trigger == "auto" && s.auto_sync_interval_hours > 0;
+        let configured_remote = job.kind != SyncKind::Local
+            && s.sync_branch == job.branch
+            && s.sync_repo_url == job.repo_url;
+        let automatic = configured_remote && scheduled && s.auto_sync_interval_hours > 0;
         let (status, line) = match result {
             Ok((commit, message)) => {
                 s.last_sync_success_at = now;
@@ -309,7 +317,12 @@ pub(super) fn finish(
                     s.last_sync_status = "failed".into();
                     s.last_sync_message.clone_from(&error);
                 }
-                ("failed", format!("[armilore] ✗ 同步失败: {error}\n"))
+                let reason = if job.kind == SyncKind::Local {
+                    "本地目录刷新失败"
+                } else {
+                    "同步失败"
+                };
+                ("failed", format!("[armilore] ✗ {reason}: {error}\n"))
             }
         };
         if automatic || (configured_remote && result.is_ok()) {

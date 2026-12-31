@@ -1,3 +1,4 @@
+import { useContext } from 'react';
 import { Check, CaretDown as ChevronDown, Translate as Languages } from '@phosphor-icons/react';
 
 import { Spinner } from '@/components/ui/spinner';
@@ -9,8 +10,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useI18n } from '@/hooks/use-i18n';
-import { LOCALE_OPTIONS } from '@/lib/i18n';
+import { LanguagePendingContext, useI18n } from '@/hooks/use-i18n';
+import { LOCALE_OPTIONS, browserLanguage, preloadLocale } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 export function LanguageMenu({
@@ -20,11 +21,18 @@ export function LanguageMenu({
   compact?: boolean;
   bordered?: boolean;
 }) {
-  const { locale, preference, setLocale, switching, t } = useI18n();
+  const { locale, preference, setLocale, t } = useI18n();
+  const switching = useContext(LanguagePendingContext);
   const current = LOCALE_OPTIONS.find((option) => option.value === locale) ?? LOCALE_OPTIONS[0];
+  const browser = browserLanguage(locale);
 
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        // Warm just one likely alternative when the user opens the menu.
+        if (open) preloadLocale(browser !== locale ? browser : 'en');
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <Button
           variant={bordered ? 'outline' : 'ghost'}
@@ -50,6 +58,8 @@ export function LanguageMenu({
         <DropdownMenuItem
           role="menuitemradio"
           aria-checked={preference === 'auto'}
+          onFocus={() => preloadLocale(browser)}
+          onPointerEnter={() => preloadLocale(browser)}
           onSelect={() => setLocale('auto')}
           className={cn(preference === 'auto' && 'font-medium text-primary')}
         >
@@ -63,6 +73,8 @@ export function LanguageMenu({
             lang={option.value}
             role="menuitemradio"
             aria-checked={option.value === preference}
+            onFocus={() => preloadLocale(option.value)}
+            onPointerEnter={() => preloadLocale(option.value)}
             onSelect={() => setLocale(option.value)}
             className={cn(option.value === preference && 'font-medium text-primary')}
           >

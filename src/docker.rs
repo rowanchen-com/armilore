@@ -25,6 +25,7 @@ pub(crate) use inventory::{container_health, container_tools, protect};
 mod logs;
 mod mounts;
 mod network;
+pub(crate) use network::prepare_bridge;
 mod ports;
 mod prune;
 pub(crate) mod replacement;
@@ -354,9 +355,12 @@ impl Action {
                 );
                 &["volume", "rm", t]
             }
-            "network.create" => return self.network_options.create(t),
+            "network.create" => {
+                ensure!(!network::reserved(t), "reserved Docker network");
+                return self.network_options.create(t);
+            }
             "network.remove" => {
-                ensure!(!matches!(t, "bridge" | "none" | "host"), "built-in network");
+                ensure!(!network::reserved(t), "reserved Docker network");
                 &["network", "rm", t]
             }
             "network.connect" | "network.disconnect" => {
@@ -486,6 +490,7 @@ impl Action {
                 return volume::execute(layout, self, &publish).await;
             }
             "volume.remove" => volume::verify_remove(&self.target, &self.revision).await?,
+            "network.remove" => network::check_remove(&self.target).await?,
             "network.connect" | "network.disconnect" => {
                 replacement::guard(layout, &self.value).await?
             }
@@ -533,6 +538,7 @@ impl Action {
                         "Docker is installed, but the registry mirror could not be configured",
                     )?;
             }
+            prepare_bridge().await;
             return Ok(installed.out.trim().to_owned());
         }
         if self.action.starts_with("compose.") {

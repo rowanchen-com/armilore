@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
-import { I18nContext } from '@/hooks/use-i18n';
+import { I18nContext, LanguagePendingContext } from '@/hooks/use-i18n';
 import { setRequestLocale } from '@/lib/api';
 import {
   DEFAULT_LOCALE,
   LANGUAGES,
   LOCALE_OPTIONS,
+  browserLanguage,
   loadLocale,
   matchLocale,
   translate,
   type LanguagePreference,
-  type Locale,
   type Translate,
 } from '@/lib/i18n';
 
@@ -23,14 +23,6 @@ function readPreference(): LanguagePreference {
   } catch {
     return 'auto';
   }
-}
-
-function browserLanguage(fallback: Locale): Locale {
-  for (const code of navigator.languages?.length ? navigator.languages : [navigator.language]) {
-    const language = matchLocale(code);
-    if (language) return language;
-  }
-  return fallback;
 }
 
 function savePreference(preference: LanguagePreference) {
@@ -59,9 +51,14 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const setLocale = useCallback(
     (preference: LanguagePreference) => {
       setFailed(false);
-      setRequested(choose(preference, true));
+      const next = choose(preference, true);
+      setRequested((previous) =>
+        !failed && previous.preference === next.preference && previous.locale === next.locale
+          ? previous
+          : next,
+      );
     },
-    [choose],
+    [choose, failed],
   );
 
   useEffect(() => {
@@ -105,17 +102,14 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     };
   }, [requested, active]);
 
-  const locale = active?.locale;
+  // Session and branding requests can start while the first dictionary is loading.
+  const locale = active?.locale ?? requested.locale;
   useLayoutEffect(() => {
-    if (!locale) return;
     setRequestLocale(locale);
     document.documentElement.lang = locale;
   }, [locale]);
 
-  const t = useMemo<Translate>(
-    () => (key, params) => translate(locale ?? DEFAULT_LOCALE, key, params),
-    [locale],
-  );
+  const t = useMemo<Translate>(() => (key, params) => translate(locale, key, params), [locale]);
   const value = useMemo(
     () =>
       active && {
@@ -123,9 +117,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         preference: active.preference,
         setLocale,
         t,
-        switching: requested !== active,
       },
-    [active, requested, setLocale, t],
+    [active, setLocale, t],
   );
 
   if (!value) {
@@ -168,5 +161,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+  return (
+    <I18nContext.Provider value={value}>
+      <LanguagePendingContext.Provider value={requested !== active}>
+        {children}
+      </LanguagePendingContext.Provider>
+    </I18nContext.Provider>
+  );
 }

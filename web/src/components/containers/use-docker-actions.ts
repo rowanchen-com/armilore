@@ -246,7 +246,8 @@ export function useDockerActions(
         edit('network.connect');
         edit('network.disconnect');
       }
-      if (!['bridge', 'none', 'host'].includes(name)) op('network.remove', 'common.delete');
+      if (!row.Reserved && !['bridge', 'none', 'host'].includes(name))
+        op('network.remove', 'common.delete');
     } else if (tab === 'volumes') {
       show('volume');
       const revision = row.Revision;

@@ -4,7 +4,7 @@ import { MetricPlot } from '@/components/common/metric-plot';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/hooks/use-i18n';
-import { formatDecimal, formatPercent, formatShortTime, formatSpeed } from '@/lib/format';
+import { formatDecimal, formatShortTime, formatSpeed } from '@/lib/format';
 import type { MessageKey } from '@/lib/i18n';
 import {
   CPU_COLOR_DARK,
@@ -89,8 +89,6 @@ export function RealtimeChartCard({
   error,
   history,
   snap,
-  cpuPct,
-  memPct,
   range,
   onRangeChange,
   dark,
@@ -100,8 +98,6 @@ export function RealtimeChartCard({
   error?: ReactNode;
   history?: MetricSample[];
   snap?: OverviewSnapshot;
-  cpuPct?: number;
-  memPct?: number;
   range: Range;
   onRangeChange: (next: Range) => void;
   dark: boolean;
@@ -121,10 +117,8 @@ export function RealtimeChartCard({
     return value === undefined ? '—' : formatSpeed(value);
   };
   const legend = {
-    cpuMem: [
-      [t('dash.cpu'), cpuPct === undefined ? '—' : formatPercent(cpuPct)],
-      [t('dash.memory'), memPct === undefined ? '—' : formatPercent(memPct)],
-    ],
+    // Live percentages already appear in the host meters next to the plot.
+    cpuMem: [[t('dash.cpu')], [t('dash.memory')]],
     network: [
       [t('dash.series.rx'), speed('input', latestSample?.download)],
       [t('dash.series.tx'), speed('output', latestSample?.upload)],
@@ -192,7 +186,7 @@ export function RealtimeChartCard({
                 )}
                 {label}
               </span>
-              <strong className="font-semibold">{value}</strong>
+              {value && <strong className="font-semibold">{value}</strong>}
             </div>
           ))}
           {kind && (

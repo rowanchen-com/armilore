@@ -31,6 +31,7 @@ export default {
   'dash.quickAppsDragHint': '拖拽调整顺序',
   'dash.quickAppsNoneSelected': '在左侧勾选应用（最多 6 个），即可在此预览并调整首页顺序',
   'dash.quickAppsNoInstalled': '暂未安装任何应用',
+  'dash.quickAppsUnpinned': '还没有固定应用',
   'dash.quickAppsGoStore': '前往应用商店',
   'dash.quickAppsCount': '已选择 {count} / {max} 个应用',
   'dash.quickAppsAtMax': '已达上限',

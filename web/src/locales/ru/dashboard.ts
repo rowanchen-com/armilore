@@ -31,6 +31,7 @@ export default {
   'dash.quickAppsDragHint': 'Перетащите для сортировки',
   'dash.quickAppsNoneSelected': 'Выберите слева до 6 приложений для просмотра и сортировки',
   'dash.quickAppsNoInstalled': 'Приложения ещё не установлены',
+  'dash.quickAppsUnpinned': 'Нет закреплённых приложений',
   'dash.quickAppsGoStore': 'Открыть магазин',
   'dash.quickAppsCount': 'Выбрано {count} из {max}',
   'dash.quickAppsAtMax': 'Достигнут лимит',

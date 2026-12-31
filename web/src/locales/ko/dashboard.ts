@@ -35,6 +35,7 @@ export default {
   'dash.quickAppsNoneSelected':
     '왼쪽에서 앱을 최대 6개 선택하면 여기에서 미리 보고 순서를 바꿀 수 있습니다.',
   'dash.quickAppsNoInstalled': '설치된 앱이 없습니다.',
+  'dash.quickAppsUnpinned': '고정한 앱이 없습니다.',
   'dash.quickAppsGoStore': '앱 스토어 열기',
   'dash.quickAppsCount': '{count} / {max}개 선택',
   'dash.quickAppsAtMax': '선택 한도 도달',

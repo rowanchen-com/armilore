@@ -36,6 +36,7 @@ export default {
   'dash.quickAppsNoneSelected':
     'Wählen Sie links bis zu 6 Apps aus, um sie hier in der Vorschau zu sehen und neu anzuordnen.',
   'dash.quickAppsNoInstalled': 'Noch keine Apps installiert',
+  'dash.quickAppsUnpinned': 'Noch keine Apps angeheftet',
   'dash.quickAppsGoStore': 'App-Store öffnen',
   'dash.quickAppsCount': '{count} von {max} ausgewählt',
   'dash.quickAppsAtMax': 'Limit erreicht',

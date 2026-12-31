@@ -2,6 +2,7 @@ import { formTitles } from '@/lib/docker/forms';
 import type { MessageKey, Translate } from '@/lib/i18n';
 
 export const ACTION_KEYS: Record<string, MessageKey> = {
+  'catalog.refresh': 'apps.syncLocal',
   'files.download': 'fsx.remoteFetch',
   'files.compress': 'fs.compress',
   'files.extract': 'fs.unpack',

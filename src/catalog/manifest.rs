@@ -147,6 +147,7 @@ fn expand_choices(actions: &mut [ActionSpec], workbench: Option<&WorkbenchSpec>)
 
 fn check_actions(actions: &[ActionSpec], id: &str, mode: &str) -> Result<()> {
     let mut names = HashSet::new();
+    let versioned = super::versions::versioned_install(actions);
     for action in actions {
         ensure!(
             valid_app_id(&action.id) && names.insert(action.id.as_str()),
@@ -230,9 +231,14 @@ fn check_actions(actions: &[ActionSpec], id: &str, mode: &str) -> Result<()> {
                 );
             }
         }
+        // After installation a versioned instance supplies its own version.
         ensure!(
-            action.resource.is_empty() || fields.contains(action.resource.as_str()),
-            "{id}: resource must be an action field"
+            action.resource.is_empty()
+                || (versioned && action.id != "install" && action.resource == "version")
+                || fields.contains(action.resource.as_str()),
+            "{id}/{}: unknown resource field {}",
+            action.id,
+            action.resource
         );
     }
     ensure!(names.contains("install"), "{id}: missing install action");
@@ -530,7 +536,7 @@ fn validate_recipe(raw: &RawManifest) -> Result<()> {
             ensure!(
                 mode == "standalone"
                     && raw.capabilities.iter().any(|c| c == "runtime.fastcgi")
-                    && super::version_subdirectory(actions, &raw.version).is_some()
+                    && super::versions::versioned_install(actions)
                     && actions
                         .iter()
                         .all(|a| a.id != "upgrade" || a.resource == "version")

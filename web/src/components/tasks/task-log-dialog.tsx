@@ -303,7 +303,7 @@ function TaskLogDialogBody({
             {projectId && (
               <Button size="xs" variant="link" asChild>
                 <Link
-                  to={'/runtimes?' + new URLSearchParams({ tab: 'projects', project: projectId })}
+                  to={'/system?' + new URLSearchParams({ tab: 'projects', project: projectId })}
                   onClick={onNavigate ?? onClose}
                 >
                   {t('runtime.projectHosting')} · {task?.target}

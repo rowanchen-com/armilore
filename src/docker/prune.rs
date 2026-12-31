@@ -93,7 +93,7 @@ pub(super) async fn candidates(action: &str, layout: &crate::config::Layout) -> 
         items.retain(|item| {
             item["Scope"] == "local"
                 && item["Name"].as_str().is_some_and(|name| {
-                    !matches!(name, "bridge" | "host" | "none") && !connected.contains(name)
+                    !super::network::reserved(name) && !connected.contains(name)
                 })
         });
     }

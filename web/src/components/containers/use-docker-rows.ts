@@ -49,6 +49,7 @@ export function useDockerRows(
         row.ConfigFiles,
         row.Driver,
         row.Scope,
+        ...(row.IPAM ?? []).flatMap(({ Subnet, Gateway, IPRange }) => [Subnet, Gateway, IPRange]),
         row.Mountpoint,
         ...(row.References ?? []),
         row.State,

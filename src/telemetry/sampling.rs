@@ -146,17 +146,14 @@ pub(super) fn build_snapshot(
             name: p.name().to_string_lossy().to_string(),
             cpu: round2((p.cpu_usage() as f64 / core_divisor).clamp(0.0, 100.0)),
             rss: p.memory(),
+            can_terminate: super::can_terminate(p),
         })
         .collect();
 
-    procs.sort_by(|a, b| {
-        b.cpu
-            .partial_cmp(&a.cpu)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    procs.sort_unstable_by(|a, b| b.cpu.total_cmp(&a.cpu).then(a.pid.cmp(&b.pid)));
     let top_cpu = procs.iter().take(6).cloned().collect();
 
-    procs.sort_by_key(|p| std::cmp::Reverse(p.rss));
+    procs.sort_unstable_by_key(|p| (std::cmp::Reverse(p.rss), p.pid));
     let top_memory = procs.iter().take(6).cloned().collect();
 
     Snapshot {

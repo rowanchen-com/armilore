@@ -1,8 +1,7 @@
-import { ArrowsClockwise } from '@phosphor-icons/react';
 import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
-import type { SyncDetails } from '@/lib/apps/types';
+import type { StoreSettings } from '@/lib/apps/types';
 import { formatTimestamp } from '@/lib/format';
 
 const states = {
@@ -16,15 +15,7 @@ const states = {
   interrupted: ['tasks.interrupted', 'warning'],
 } as const;
 
-export function StoreSyncBadge({
-  status,
-  details,
-  compact = false,
-}: {
-  status: string;
-  details: SyncDetails;
-  compact?: boolean;
-}) {
+export function StoreSyncBadge({ status, details }: { status: string; details: StoreSettings }) {
   const { t } = useI18n();
   const syncing = status === 'syncing';
   let latest = Object.hasOwn(states, status) ? states[status as keyof typeof states] : states.idle;
@@ -37,7 +28,7 @@ export function StoreSyncBadge({
         ? states.degraded
         : null;
   const warning = !syncing && schedule && schedule !== latest ? schedule : null;
-  const [label, variant] = compact && warning ? warning : latest;
+  const [label, variant] = latest;
   const description = [
     t('apps.storeSettings.repoTitle'),
     t(latest[0]),
@@ -59,14 +50,10 @@ export function StoreSyncBadge({
         title={description}
         aria-label={description}
       >
-        {syncing ? (
-          <Spinner className="size-3" />
-        ) : (
-          compact && <ArrowsClockwise className="size-3" />
-        )}
-        <span className={compact ? 'max-w-36 truncate' : 'truncate'}>{t(label)}</span>
+        {syncing && <Spinner className="size-3" />}
+        <span className="truncate">{t(label)}</span>
       </Badge>
-      {!compact && warning && <Badge variant={warning[1]}>{t(warning[0])}</Badge>}
+      {warning && <Badge variant={warning[1]}>{t(warning[0])}</Badge>}
     </>
   );
 }

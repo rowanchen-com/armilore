@@ -611,7 +611,7 @@ export function WebsitesPage() {
                             <Link
                               className="mt-1 block max-w-52 truncate text-xs text-primary hover:underline"
                               to={
-                                '/runtimes?' +
+                                '/system?' +
                                 new URLSearchParams({ tab: 'projects', project: s.spec.project.id })
                               }
                             >

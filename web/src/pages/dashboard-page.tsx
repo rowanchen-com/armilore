@@ -5,7 +5,6 @@ import {
   ClockClockwise as Clock,
   Database,
   HardDrives,
-  Timer,
   GlobeHemisphereEast as Globe,
   Storefront as Store,
   WarningCircle,
@@ -32,7 +31,6 @@ import { formatTimestamp, formatUptime } from '@/lib/format';
 
 type Metrics = Pick<OverviewData, 'open_alerts' | 'range' | 'snapshot' | 'history'> & {
   incremental: boolean;
-  catalog_sync?: OverviewData['catalog_sync'];
 };
 
 export function DashboardPage() {
@@ -77,7 +75,6 @@ export function DashboardPage() {
             open_alerts: res.open_alerts,
             snapshot: res.snapshot,
             history,
-            catalog_sync: res.catalog_sync,
           };
         });
         return;
@@ -117,6 +114,7 @@ export function DashboardPage() {
   const cpuPct = latestSample?.cpu;
   const memPct = snap?.memory.used_percent;
   const loadPct = snap ? (snap.load.load1 / Math.max(1, snap.cpu.cores)) * 100 : undefined;
+  const uptimeLabel = snap ? formatUptime(snap.host.uptime, t) : '—';
 
   const kpis = [
     {
@@ -173,33 +171,16 @@ export function DashboardPage() {
     <div className="overview tabular-nums" data-viewer={!isAdmin || undefined} aria-busy={!data}>
       <section className="overview-host" aria-label={t('dash.hostname')}>
         <div className="overview-identity">
-          <svg
-            className="host-orbits"
-            viewBox="0 0 240 100"
-            preserveAspectRatio="xMidYMid slice"
-            aria-hidden
-          >
-            {Array.from({ length: 12 }, (_, i) => (
-              <ellipse
-                key={i}
-                cx="150"
-                cy="116"
-                rx={108 + i * 6}
-                ry={54 + i * 6}
-                transform="rotate(-32 150 116)"
-              />
-            ))}
-          </svg>
-          <HardDrives className="size-7 shrink-0" weight="duotone" />
-          <div className="relative min-w-0">
+          <HardDrives className="size-5 shrink-0 text-subtle-foreground" />
+          <div className="min-w-0">
             <h2 className="truncate text-title font-semibold" title={snap?.host.hostname}>
               {snap?.host.hostname || '—'}
             </h2>
-            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#dbe8ff]">
-              <Timer className="size-4 shrink-0" />
-              <span className="truncate">
-                {t('dash.uptime')} {snap ? formatUptime(snap.host.uptime, t) : '—'}
-              </span>
+            <p
+              className="truncate text-xs text-muted-foreground"
+              title={`${t('dash.uptime')} ${uptimeLabel}`}
+            >
+              {t('dash.uptime')} {snap ? formatUptime(snap.host.uptime, t, 2) : '—'}
             </p>
           </div>
         </div>
@@ -220,8 +201,6 @@ export function DashboardPage() {
         error={retry}
         history={data?.range === range ? data.history : undefined}
         snap={snap}
-        cpuPct={cpuPct}
-        memPct={memPct}
         range={range}
         onRangeChange={setRange}
         dark={dark}
@@ -240,9 +219,9 @@ export function DashboardPage() {
 
       <QuickAppsCard
         apps={data?.quick_apps ?? []}
+        installedCount={data?.summary.installed_apps ?? 0}
         isAdmin={isAdmin}
         loading={!data}
-        catalogSync={data?.catalog_sync ?? undefined}
         onRefresh={refreshOverview}
       />
 
@@ -261,7 +240,7 @@ export function DashboardPage() {
                   const timestamp = formatTimestamp(task.created_at);
                   const action = taskAction(task.action, t);
                   const title =
-                    task.action === 'sync' && task.package === 'appstore'
+                    task.package === 'appstore'
                       ? action
                       : [action, taskTarget(task, t)].filter(Boolean).join(' ');
                   return (

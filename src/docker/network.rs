@@ -1,10 +1,103 @@
 //! Docker network addressing and per-container endpoints.
-use super::{append_pairs, valid_name};
+use super::{append_pairs, engine::Engine, rows, run, valid_name};
 use crate::ops::ip::IpRange;
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
+use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+pub(super) const PANEL_NETWORK: &str = "armilore-network";
+const OWNER: &str = "com.armilore.network";
+
+/// Only provision the panel bridge on the selected host's local engine. Reading
+/// inventory must never change networking or take ownership of an existing name.
+pub(crate) async fn prepare_bridge() {
+    let Ok(engine) = Engine::connect().await else {
+        return;
+    };
+    if let Err(error) = ensure_bridge(&engine).await {
+        tracing::warn!("could not prepare {PANEL_NETWORK}: {error:#}");
+    }
+}
+
+async fn ensure_bridge(engine: &Engine) -> Result<()> {
+    let existing = engine.networks().await?;
+    if existing.iter().any(|net| net["Name"] == PANEL_NETWORK) {
+        return Ok(());
+    }
+    engine
+        .create_bridge(PANEL_NETWORK, json!({(OWNER):"default"}))
+        .await
+}
+
+pub(super) fn reserved(name: &str) -> bool {
+    matches!(name, "bridge" | "none" | "host" | PANEL_NETWORK)
+}
+
+pub(super) async fn check_remove(target: &str) -> Result<()> {
+    // A short ID and a full ID can refer to a protected network too.
+    let name = run(
+        &["network", "inspect", "--format", "{{.Name}}", target],
+        8,
+        512,
+    )
+    .await?;
+    ensure!(
+        !name.is_empty() && !reserved(&name),
+        "reserved Docker network"
+    );
+    Ok(())
+}
+
+fn summary(net: &Value) -> Value {
+    let pools = net["IPAM"]["Config"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|p| p["Subnet"].as_str().is_some_and(|s| !s.is_empty()))
+        .map(|p| json!({"Subnet":p["Subnet"],"Gateway":p["Gateway"],"IPRange":p["IPRange"]}))
+        .collect::<Vec<_>>();
+    json!({
+        "ID":net["Id"], "Name":net["Name"], "Driver":net["Driver"],
+        "Scope":net["Scope"], "CreatedAt":net["Created"], "IPAM":pools,
+        "Internal":net["Internal"] == true,
+        "Reserved":net["Name"].as_str().is_some_and(reserved),
+        "PanelNetwork":net["Name"] == PANEL_NETWORK && net["Driver"] == "bridge"
+            && net["Labels"][OWNER] == "default" && net["Internal"] != true,
+    })
+}
+
+pub(super) async fn list() -> Result<Vec<Value>> {
+    // The Engine list includes IPAM for all networks in one response.
+    if let Ok(Ok(nets)) = tokio::time::timeout(std::time::Duration::from_secs(6), async {
+        Engine::connect().await?.networks().await
+    })
+    .await
+    {
+        return Ok(nets.iter().map(summary).collect());
+    }
+    // Non-Unix contexts use the CLI. Inspect IDs in batches, never one client per row.
+    let output = run(&["network", "ls", "--no-trunc", "--quiet"], 8, 1024 * 1024).await?;
+    let ids = output.lines().collect::<Vec<_>>();
+    ensure!(
+        ids.iter().all(|id| valid_name(id)),
+        "invalid Docker network ID"
+    );
+    let mut items = Vec::with_capacity(ids.len());
+    let format = concat!(
+        r#"{"Id":{{json .Id}},"Name":{{json .Name}},"Driver":{{json .Driver}},"#,
+        r#""Scope":{{json .Scope}},"Created":{{json .Created}},"Internal":{{.Internal}},"#,
+        r#""IPAM":{{json .IPAM}},"Labels":{{json .Labels}}}"#
+    );
+    for batch in ids.chunks(128) {
+        let mut args = vec!["network", "inspect", "--format", format];
+        args.extend_from_slice(batch);
+        let data = run(&args, 8, 4 * 1024 * 1024).await?;
+        items.extend(rows(&data)?.iter().map(summary));
+    }
+    Ok(items)
+}
 
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]

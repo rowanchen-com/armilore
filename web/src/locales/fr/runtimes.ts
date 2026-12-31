@@ -26,7 +26,8 @@ export default {
     'Choisissez une base existante vide. Restaurez uniquement des sauvegardes de confiance.',
   'sql.dropHint':
     'Une sauvegarde sera créée avant la suppression de la base. Les services qui l’utilisent seront interrompus.',
-  'sql.noInstance': 'Installez un serveur SQL local ci-dessous pour commencer.',
+  'sql.noInstance':
+    'Aucune instance SQL locale. Installez d’abord une base de données depuis la boutique d’applications.',
   'sql.linuxOnly':
     'L’inventaire des bases SQL locales, les comptes et les sauvegardes nécessitent un hôte Linux. Ces fonctions sont activées automatiquement sous Linux.',
   'sql.passwordRule': 'De 12 à 100 caractères parmi les lettres, chiffres et symboles _!@%+=.:-',

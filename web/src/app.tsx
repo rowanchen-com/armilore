@@ -21,7 +21,6 @@ const DashboardPage = lazyPage(() => import('@/pages/dashboard-page'), 'Dashboar
 const AppsPage = lazyPage(() => import('@/pages/apps-page'), 'AppsPage');
 const MonitorPage = lazyPage(() => import('@/pages/monitor-page'), 'MonitorPage');
 const WebsitesPage = lazyPage(() => import('@/pages/websites-page'), 'WebsitesPage');
-const RuntimesPage = lazyPage(() => import('@/pages/runtimes-page'), 'RuntimesPage');
 const DatabasesPage = lazyPage(() => import('@/pages/databases-page'), 'DatabasesPage');
 const ContainersPage = lazyPage(() => import('@/pages/containers-page'), 'ContainersPage');
 const FilesPage = lazyPage(() => import('@/pages/files-page'), 'FilesPage');
@@ -62,7 +61,6 @@ function AppRoutes() {
           <Route path="apps" element={<AppsPage />} />
           <Route path="monitor" element={<MonitorPage />} />
           <Route path="websites" element={<WebsitesPage />} />
-          <Route path="runtimes" element={<RuntimesPage />} />
           <Route path="databases" element={admin(<DatabasesPage />)} />
           <Route path="containers" element={admin(<ContainersPage />)} />
           <Route path="files" element={admin(<FilesPage />)} />
@@ -87,14 +85,14 @@ export function App() {
   return (
     <IconContext.Provider value={{ weight: 'duotone', size: '1em' }}>
       <ThemeProvider>
-        <I18nProvider>
-          <AuthProvider>
+        <AuthProvider>
+          <I18nProvider>
             <ConfirmProvider>
               <Toaster position="bottom-left" richColors />
               <AppRoutes />
             </ConfirmProvider>
-          </AuthProvider>
-        </I18nProvider>
+          </I18nProvider>
+        </AuthProvider>
       </ThemeProvider>
     </IconContext.Provider>
   );

@@ -21,7 +21,7 @@ export default {
   'sql.database': '数据库名',
   'sql.emptyTarget': '仅允许恢复到已创建的空库。恢复前请确认备份来源可信。',
   'sql.dropHint': '先创建单库备份，再删除数据库。删除后会中断使用该库的服务。',
-  'sql.noInstance': '暂无本机 SQL 实例，可在下方安装数据库。',
+  'sql.noInstance': '暂无本机 SQL 实例，请先在应用商店安装数据库。',
   'sql.linuxOnly':
     '当前运行在非 Linux 开发环境，本机 SQL 实例库存与账号/备份管理将在 Linux 服务器部署后自动启用。',
   'sql.passwordRule': '12–100 位，允许字母、数字和 _!@%+=.:-',

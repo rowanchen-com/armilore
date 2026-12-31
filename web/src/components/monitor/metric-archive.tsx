@@ -173,7 +173,7 @@ function LiveRates({ device, rates }: { device: Device; rates?: DeviceRates }) {
 
 export function MetricArchive({ rates, node }: { rates?: DeviceRates; node?: AgentTarget }) {
   const { t } = useI18n();
-  const [selection, select] = useState<Selection>({ minutes: 60 });
+  const [selection, select] = useState<Selection>({ minutes: 15 });
   const [mode, setMode] = useState<Mode>('mean');
   const [custom, setCustom] = useState<{ start: string; end: string }>();
   const [loaded, setLoaded] = useState<{ path: string; report?: Archive }>();

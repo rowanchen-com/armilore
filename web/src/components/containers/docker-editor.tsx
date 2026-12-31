@@ -21,6 +21,7 @@ import { ContainerMappings } from './container-mappings';
 import { mappingPayload, type MappingDraft, type ContainerTools } from '@/lib/docker/mappings';
 import type { AgentTarget } from '@/lib/agent-target';
 import { dockerList, dockerDetail } from '@/lib/docker/api';
+import type { DockerRow } from '@/lib/docker/resources';
 import { dockerOperation, formTitles, type Editor, type Operation } from '@/lib/docker/forms';
 import { NetworkFields, VolumeFields, EndpointFields } from './docker-resource-fields';
 import { errorMessage } from '@/lib/api';
@@ -50,7 +51,10 @@ export function DockerEditor({
   const { action, target } = editor;
   const creating = action === 'container.create';
   const membership = action === 'network.connect' || action === 'network.disconnect';
-  const [network, setNetwork] = useState('');
+  const [networkChoice, setNetwork] = useState<string>();
+  const [networks, setNetworks] = useState<DockerRow[]>([]);
+  const network = networkChoice ?? networks.find((item) => item.PanelNetwork)?.Name ?? '';
+  const activeNetwork = networks.find((item) => item.Name === network.trim());
   const [image, setImage] = useState(editor.value ?? '');
   const [mappings, setMappings] = useState<MappingDraft>({
     ports: [],
@@ -64,8 +68,7 @@ export function DockerEditor({
     containers: string[];
     images: string[];
     volumes: string[];
-    networks: string[];
-  }>({ images: [], networks: [], volumes: [], containers: [] });
+  }>({ images: [], volumes: [], containers: [] });
   useEffect(() => {
     if (!creating && !membership) return;
     const controller = new AbortController();
@@ -77,6 +80,10 @@ export function DockerEditor({
         .then((res) => {
           if (controller.signal.aborted) return;
           if (!res.available) throw new Error(res.error || t('containers.dockerUnavailable'));
+          if (kind === 'networks') {
+            setNetworks((res.networks ?? []).filter((item) => item.Name && item.Name !== 'host'));
+            return;
+          }
           const names = (res[kind] ?? []).flatMap((row) => {
             if (kind === 'containers') {
               const attached = row.Networks?.split(',').some((v) => v.trim() === target) ?? false;
@@ -91,7 +98,7 @@ export function DockerEditor({
                 row.Tag !== '<none>'
                 ? [row.Repository + ':' + row.Tag]
                 : [];
-            return row.Name && !(kind === 'networks' && row.Name === 'host') ? [row.Name] : [];
+            return row.Name ? [row.Name] : [];
           });
           setChoices((old) => ({ ...old, [kind]: [...new Set(names)] }));
         })
@@ -273,7 +280,7 @@ export function DockerEditor({
                     />
                   </label>
                 </OptionSection>
-                <OptionSection title={t('containers.networks')}>
+                <div className="grid gap-2">
                   <label className="grid gap-1.5">
                     {t('containers.network')}
                     <Input
@@ -283,10 +290,24 @@ export function DockerEditor({
                       pattern="\s*(?!host\s*$)[A-Za-z0-9][A-Za-z0-9_.\-]*\s*"
                       value={network}
                       onChange={(e) => setNetwork(e.target.value)}
-                      placeholder="bridge"
+                      placeholder="armilore-network"
                     />
+                    <datalist id="docker-networks">
+                      {networks.map((item) => (
+                        <option key={item.ID} value={item.Name}>
+                          {item.IPAM?.map((pool) => pool.Subnet).join(' · ') || item.Driver}
+                        </option>
+                      ))}
+                    </datalist>
                   </label>
-                  <EndpointFields network={network} />
+                  {activeNetwork?.IPAM?.length ? (
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      {t('dk.subnet')} · {activeNetwork.IPAM.map((pool) => pool.Subnet).join(' · ')}
+                    </p>
+                  ) : null}
+                </div>
+                <OptionSection title={t('containers.networks')}>
+                  <EndpointFields key={network} network={network} />
                   {tools && (
                     <label className="grid min-w-0 gap-1.5">
                       {t('containers.extraHosts')}

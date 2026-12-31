@@ -14,7 +14,7 @@ use sampling::{build_snapshot, total_process_disk_delta};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::sync::{Arc, RwLock};
-use sysinfo::{Disks, Networks, ProcessRefreshKind, ProcessesToUpdate, System};
+use sysinfo::{Disks, Networks, ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System};
 
 const MAX_SAMPLES: usize = 17_280; // 24h at 5s interval
 const SAMPLE_INTERVAL_SECS: f64 = 5.0;
@@ -98,6 +98,12 @@ pub struct ProcessSnapshot {
     pub name: String,
     pub cpu: f64,
     pub rss: u64,
+    pub can_terminate: bool,
+}
+
+pub(crate) fn can_terminate(process: &sysinfo::Process) -> bool {
+    let pid = process.pid().as_u32();
+    pid > 1 && pid != std::process::id() && process.thread_kind().is_none()
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -198,14 +204,18 @@ pub struct TelemetryService {
 
 impl TelemetryService {
     pub fn new(db: Database) -> anyhow::Result<Self> {
-        let mut sys = System::new_all()?;
-        std::thread::sleep(std::time::Duration::from_millis(250));
-        sys.refresh_cpu_usage();
-        sys.refresh_memory();
+        // Linux reports each thread's shared RSS again. Sample process leaders only,
+        // including the initial baseline used for the first CPU and disk deltas.
         let proc_kind = ProcessRefreshKind::nothing()
+            .without_tasks()
             .with_cpu()
             .with_memory()
             .with_disk_usage();
+        let mut sys =
+            System::new_with_specifics(RefreshKind::everything().with_processes(proc_kind))?;
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        sys.refresh_cpu_usage();
+        sys.refresh_memory();
         sys.refresh_processes_specifics(ProcessesToUpdate::All, true, proc_kind);
         let mut disks = Disks::new_with_refreshed_list()?;
         let mut networks = Networks::new_with_refreshed_list()?;

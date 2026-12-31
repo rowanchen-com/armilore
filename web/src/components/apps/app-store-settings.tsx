@@ -217,16 +217,18 @@ export function AppStoreSettings({ settings, onChange, onSync, syncing }: AppSto
                   {t('apps.storeSettings.saveRepo')}
                 </Button>
               )}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!isAdmin || syncing || savingKey !== null}
-                onClick={() => void onSync('local')}
-              >
-                <FolderSync weight="regular" className="size-3.5" />
-                {t('apps.syncLocal')}
-              </Button>
+              {settings.has_local_catalog && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!isAdmin || syncing || savingKey !== null}
+                  onClick={() => void onSync('local')}
+                >
+                  <FolderSync weight="regular" className="size-3.5" />
+                  {t('apps.syncLocal')}
+                </Button>
+              )}
               <Button
                 type="button"
                 size="sm"
@@ -236,7 +238,7 @@ export function AppStoreSettings({ settings, onChange, onSync, syncing }: AppSto
                   await onSync('remote');
                 }}
               >
-                {syncing ? <Spinner /> : <CloudDownload className="size-3.5" />}
+                <CloudDownload className="size-3.5" />
                 {t('apps.storeSettings.syncNow')}
               </Button>
             </div>

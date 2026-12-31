@@ -1,23 +1,16 @@
 import { lazy, Suspense, useCallback, useState } from 'react';
-import {
-  ArrowSquareOut,
-  ArrowUpRight,
-  FolderOpen,
-  TerminalWindow,
-  SlidersHorizontal,
-  Storefront as Store,
-} from '@phosphor-icons/react';
+import { ArrowSquareOut, SlidersHorizontal, Storefront as Store } from '@phosphor-icons/react';
 import { useNavigate } from 'react-router';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { StoreSyncBadge } from '@/components/apps/store-sync-badge';
+import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { apiUrl } from '@/lib/api';
 import { installationLabel, instanceLink, instanceVersionLabel } from '@/lib/apps/instances';
 import { cn } from '@/lib/utils';
 import { MAX_QUICK_APPS, QuickAppsDialog } from './quick-apps-dialog';
-import type { CatalogSyncStatus, QuickAppItem } from './types';
+import type { QuickAppItem } from './types';
 
 const DetachedTaskLog = lazy(async () => ({
   default: (await import('@/components/tasks/task-log-dialog')).TaskLogDialog,
@@ -26,16 +19,16 @@ const QuickAppSettingsHost = lazy(() => import('./quick-app-settings-host'));
 
 export function QuickAppsCard({
   apps,
+  installedCount,
   isAdmin,
   onRefresh,
   loading = false,
-  catalogSync,
 }: {
   apps: QuickAppItem[];
+  installedCount: number;
   isAdmin: boolean;
   onRefresh: () => void;
   loading?: boolean;
-  catalogSync?: CatalogSyncStatus;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -51,24 +44,13 @@ export function QuickAppsCard({
   }, []);
 
   const visibleApps = apps.slice(0, MAX_QUICK_APPS);
+  const canPin = isAdmin && installedCount > 0;
   return (
     <>
       <Card className="overview-apps">
         <CardHeader>
-          <CardTitle className="flex min-w-0 items-center gap-2">
-            <span className="shrink-0">{t('dash.quickApps')}</span>
-            {isAdmin && catalogSync && (
-              <button
-                type="button"
-                className="inline-flex min-w-0 items-center"
-                aria-label={t('apps.storeSettings.repoTitle')}
-                onClick={() => navigate('/apps?tab=settings')}
-              >
-                <StoreSyncBadge details={catalogSync} status={catalogSync.status} compact />
-              </button>
-            )}
-          </CardTitle>
-          {isAdmin && (
+          <CardTitle>{t('dash.quickApps')}</CardTitle>
+          {canPin && visibleApps.length > 0 && (
             <button
               type="button"
               onClick={() => setQuickAppsOpen(true)}
@@ -86,19 +68,18 @@ export function QuickAppsCard({
               {t('common.loading')}
             </div>
           ) : visibleApps.length === 0 ? (
-            <div className="quick-start">
-              <button type="button" onClick={() => navigate('/apps')}>
-                <Store /> {t('dash.quickAppsGoStore')} <ArrowUpRight />
-              </button>
-              {isAdmin && (
-                <>
-                  <button type="button" onClick={() => navigate('/files')}>
-                    <FolderOpen /> {t('nav.files')} <ArrowUpRight />
-                  </button>
-                  <button type="button" onClick={() => navigate('/terminal')}>
-                    <TerminalWindow /> {t('nav.terminal')} <ArrowUpRight />
-                  </button>
-                </>
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 py-3">
+              <p className="text-center text-sm text-muted-foreground">
+                {t(installedCount ? 'dash.quickAppsUnpinned' : 'dash.quickAppsNoInstalled')}
+              </p>
+              {canPin ? (
+                <Button variant="outline" size="sm" onClick={() => setQuickAppsOpen(true)}>
+                  <SlidersHorizontal /> {t('dash.quickAppsManage')}
+                </Button>
+              ) : (
+                <Button variant="outline" size="sm" onClick={() => navigate('/apps')}>
+                  <Store /> {t('dash.quickAppsGoStore')}
+                </Button>
               )}
             </div>
           ) : (

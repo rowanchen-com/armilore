@@ -47,13 +47,38 @@ export function matchLocale(code: string | null): Locale | undefined {
   if (isLocale(base)) return base;
 }
 
+export function browserLanguage(fallback: Locale): Locale {
+  for (const code of navigator.languages?.length ? navigator.languages : [navigator.language]) {
+    const language = matchLocale(code);
+    if (language) return language;
+  }
+  return fallback;
+}
+
 const messages = new Map<Locale, Record<MessageKey, string>>();
+const localeLoads = new Map<Locale, Promise<void>>();
 
 export async function loadLocale(locale: Locale) {
-  if (!messages.has(locale)) {
-    const bundle = await LANGUAGES[locale].load();
-    messages.set(locale, bundle.default);
-  }
+  if (messages.has(locale)) return;
+  const existing = localeLoads.get(locale);
+  if (existing) return existing;
+
+  const load = LANGUAGES[locale]
+    .load()
+    .then((bundle) => {
+      messages.set(locale, bundle.default);
+    })
+    .finally(() => {
+      localeLoads.delete(locale);
+    });
+  localeLoads.set(locale, load);
+  return load;
+}
+
+/** Start loading a language before the user commits to it in the menu. */
+export function preloadLocale(locale: Locale) {
+  if (messages.has(locale)) return;
+  void loadLocale(locale).catch(() => undefined);
 }
 
 export function translate(locale: Locale, key: MessageKey, params?: MessageParams): string {

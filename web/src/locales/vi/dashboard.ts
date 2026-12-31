@@ -31,6 +31,7 @@ export default {
   'dash.quickAppsDragHint': 'Kéo để sắp xếp',
   'dash.quickAppsNoneSelected': 'Chọn tối đa 6 ứng dụng bên trái để xem và sắp xếp tại đây',
   'dash.quickAppsNoInstalled': 'Chưa cài ứng dụng',
+  'dash.quickAppsUnpinned': 'Chưa ghim ứng dụng nào',
   'dash.quickAppsGoStore': 'Mở kho ứng dụng',
   'dash.quickAppsCount': 'Đã chọn {count} / {max}',
   'dash.quickAppsAtMax': 'Đã đạt giới hạn',

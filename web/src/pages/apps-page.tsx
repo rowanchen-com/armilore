@@ -246,15 +246,16 @@ export function AppsPage() {
   return (
     <div className="space-y-5">
       <div className="space-y-3 border-b border-border pb-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap">
           <Tabs
+            className="min-w-0 shrink"
             value={tab}
             onValueChange={(value) => {
               if (value !== 'installed' && sortMode) cancelSortMode();
               showList(value as typeof tab, 'all');
             }}
           >
-            <TabsList className="h-auto max-w-full flex-wrap justify-start">
+            <TabsList className="min-h-control max-w-full shrink-0 flex-nowrap justify-start overflow-x-auto">
               <TabsTrigger value="native">
                 {t('apps.nativeTab')}
                 {loaded ? ` (${nativeApps.length})` : ''}
@@ -271,136 +272,142 @@ export function AppsPage() {
             </TabsList>
           </Tabs>
 
-          {tab !== 'settings' && (
-            <div className="flex flex-wrap items-center gap-2">
-              <form
-                className="relative w-[200px] lg:w-[230px]"
-                role="search"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  showList();
-                }}
-              >
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  type="search"
-                  aria-label={t('apps.searchPlaceholder')}
-                  value={query}
-                  disabled={sortActive}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={t('apps.searchPlaceholder')}
-                  className="pl-8"
-                />
-              </form>
-
-              {isAdmin && (
-                <Button
-                  variant="outline"
-                  disabled={syncing || sortActive}
-                  title={
-                    syncing
-                      ? t('apps.storeSettings.statusSyncing')
-                      : storeSettings?.last_sync_message || t('apps.syncStore')
-                  }
-                  onClick={() => void handleSyncStore('remote')}
+          <div className="flex min-h-control min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
+            {tab !== 'settings' && (
+              <>
+                <form
+                  className="relative w-[200px] lg:w-[230px]"
+                  role="search"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    showList();
+                  }}
                 >
-                  {syncing ? <Spinner /> : <CloudDownload className="size-4 text-primary" />}
-                  {t('apps.syncStore')}
-                </Button>
-              )}
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    type="search"
+                    aria-label={t('apps.searchPlaceholder')}
+                    value={query}
+                    disabled={sortActive}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={t('apps.searchPlaceholder')}
+                    className="pl-8"
+                  />
+                </form>
 
-              <Button
-                variant="outline"
-                size="icon"
-                disabled={refreshing || sortActive}
-                title={t('apps.refresh')}
-                aria-label={t('apps.refresh')}
-                onClick={() => void handleRefresh()}
-              >
-                {refreshing ? <Spinner /> : <RefreshCw weight="regular" className="size-4" />}
-              </Button>
-            </div>
-          )}
-        </div>
-
-        {tab !== 'settings' && (
-          <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
-            {sortActive ? (
-              <span className="text-sm text-muted-foreground">{t('apps.sortHint')}</span>
-            ) : (
-              <div className="flex flex-wrap items-center gap-1">
-                {groups.length > 2 &&
-                  groups.map((g) => (
-                    <button
-                      key={g}
-                      type="button"
-                      aria-pressed={group === g}
-                      onClick={() => showList(tab, g)}
-                      className={cn(
-                        'cursor-pointer rounded-[6px] px-3 py-1 text-sm font-medium transition-colors',
-                        group === g
-                          ? 'bg-primary text-primary-foreground'
-                          : 'text-subtle-foreground hover:bg-muted hover:text-foreground',
-                      )}
-                    >
-                      {g === 'all'
-                        ? t('apps.all')
-                        : GROUP_LABEL_KEYS[g]
-                          ? t(GROUP_LABEL_KEYS[g])
-                          : g}
-                    </button>
-                  ))}
-              </div>
-            )}
-
-            {tab === 'installed' && (installed.length > 1 || hasUpdates) && isAdmin && (
-              <div className="ml-auto flex shrink-0 items-center gap-2">
-                {!sortActive && hasUpdates && (
-                  <Button variant="outline" size="sm" onClick={() => setUpdatesOpen(true)}>
-                    <ArrowCircleUp className="size-4" />
-                    {t('apps.updates')}
-                    {updateCount > 0 && <Badge variant="secondary">{updateCount}</Badge>}
+                {isAdmin && (
+                  <Button
+                    variant="outline"
+                    disabled={syncing || sortActive}
+                    title={
+                      syncing
+                        ? t('apps.storeSettings.statusSyncing')
+                        : storeSettings?.last_sync_message || t('apps.syncStore')
+                    }
+                    onClick={() => void handleSyncStore('remote')}
+                  >
+                    {syncing ? <Spinner /> : <CloudDownload className="size-4 text-primary" />}
+                    {t('apps.syncStore')}
                   </Button>
                 )}
-                {sortActive ? (
-                  <>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={savingOrder}
-                      onClick={cancelSortMode}
-                    >
-                      {t('apps.sortCancel')}
-                    </Button>
-                    <Button
-                      size="sm"
-                      disabled={savingOrder}
-                      aria-busy={savingOrder || undefined}
-                      onClick={() => void confirmSortOrder()}
-                    >
-                      {savingOrder && <Spinner />}
-                      {t('apps.sortDone')}
-                    </Button>
-                  </>
-                ) : (
-                  installed.length > 1 && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        showList(tab, 'all', '');
-                        enterSortMode();
-                      }}
-                    >
-                      <GripVertical weight="regular" className="size-3.5" />
-                      {t('apps.sortMode')}
-                    </Button>
-                  )
-                )}
-              </div>
+
+                <Button
+                  variant="outline"
+                  size="icon"
+                  disabled={refreshing || sortActive}
+                  title={t('apps.refresh')}
+                  aria-label={t('apps.refresh')}
+                  onClick={() => void handleRefresh()}
+                >
+                  {refreshing ? <Spinner /> : <RefreshCw weight="regular" className="size-4" />}
+                </Button>
+              </>
             )}
           </div>
-        )}
+        </div>
+
+        <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
+          {tab !== 'settings' ? (
+            <>
+              {sortActive ? (
+                <span className="text-sm text-muted-foreground">{t('apps.sortHint')}</span>
+              ) : (
+                <div className="flex flex-wrap items-center gap-1">
+                  {groups.length > 2 &&
+                    groups.map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        aria-pressed={group === g}
+                        onClick={() => showList(tab, g)}
+                        className={cn(
+                          'cursor-pointer rounded-[6px] px-3 py-1 text-sm font-medium transition-colors',
+                          group === g
+                            ? 'bg-primary text-primary-foreground'
+                            : 'text-subtle-foreground hover:bg-muted hover:text-foreground',
+                        )}
+                      >
+                        {g === 'all'
+                          ? t('apps.all')
+                          : GROUP_LABEL_KEYS[g]
+                            ? t(GROUP_LABEL_KEYS[g])
+                            : g}
+                      </button>
+                    ))}
+                </div>
+              )}
+
+              {tab === 'installed' && (installed.length > 1 || hasUpdates) && isAdmin && (
+                <div className="ml-auto flex shrink-0 items-center gap-2">
+                  {!sortActive && hasUpdates && (
+                    <Button variant="outline" size="sm" onClick={() => setUpdatesOpen(true)}>
+                      <ArrowCircleUp className="size-4" />
+                      {t('apps.updates')}
+                      {updateCount > 0 && <Badge variant="secondary">{updateCount}</Badge>}
+                    </Button>
+                  )}
+                  {sortActive ? (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={savingOrder}
+                        onClick={cancelSortMode}
+                      >
+                        {t('apps.sortCancel')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={savingOrder}
+                        aria-busy={savingOrder || undefined}
+                        onClick={() => void confirmSortOrder()}
+                      >
+                        {savingOrder && <Spinner />}
+                        {t('apps.sortDone')}
+                      </Button>
+                    </>
+                  ) : (
+                    installed.length > 1 && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          showList(tab, 'all', '');
+                          enterSortMode();
+                        }}
+                      >
+                        <GripVertical weight="regular" className="size-3.5" />
+                        {t('apps.sortMode')}
+                      </Button>
+                    )
+                  )}
+                </div>
+              )}
+            </>
+          ) : (
+            <span aria-hidden="true" />
+          )}
+        </div>
       </div>
 
       <LoadStatus

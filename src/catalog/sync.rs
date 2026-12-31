@@ -16,10 +16,36 @@ pub const DEFAULT_REPO_URL: &str = "https://github.com/rowanchen-com/armilore-ap
 pub const DEFAULT_BRANCH: &str = "main";
 pub const AUTO_SYNC_MAX_FAILURES: u32 = 3;
 
-pub struct SyncJob {
+pub(crate) fn has_local_catalog(path: &std::path::Path) -> bool {
+    path.symlink_metadata().is_ok_and(|meta| meta.is_dir())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SyncKind {
+    Scheduled,
+    Remote,
+    Local,
+}
+
+impl SyncKind {
+    pub(crate) fn mode(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Scheduled | Self::Remote => "remote",
+        }
+    }
+
+    pub(crate) fn action(self) -> &'static str {
+        match self {
+            Self::Local => "catalog.refresh",
+            Self::Scheduled | Self::Remote => "sync",
+        }
+    }
+}
+
+pub(crate) struct SyncJob {
     pub task_id: i64,
-    pub mode: String,    // "remote" | "local"
-    pub trigger: String, // "manual" | "auto"
+    pub kind: SyncKind,
     pub repo_url: String,
     pub branch: String,
     pub actor: String,
@@ -43,26 +69,15 @@ pub fn compute_next_auto_sync(now: i64, interval_hours: u32, consecutive_failure
 }
 
 pub fn maybe_trigger_auto_sync(state: &AppState) {
-    let pending = match queue_sync(&state.db, true) {
-        Ok(Some(pending)) => pending,
+    let job = match queue_sync(&state.db, SyncKind::Scheduled, "scheduler", "127.0.0.1") {
+        Ok(Some(job)) => job,
         Ok(None) => return,
         Err(err) => {
             tracing::warn!("cannot schedule store sync: {err}");
             return;
         }
     };
-    spawn(
-        state.clone(),
-        SyncJob {
-            task_id: pending.task_id,
-            mode: "remote".into(),
-            trigger: "auto".into(),
-            repo_url: pending.repo_url,
-            branch: pending.branch,
-            actor: "scheduler".into(),
-            ip: "127.0.0.1".into(),
-        },
-    );
+    spawn(state.clone(), job);
 }
 
 fn append_log(db: &Database, task_id: i64, line: &str) {
@@ -75,7 +90,7 @@ fn append_log(db: &Database, task_id: i64, line: &str) {
     });
 }
 
-pub fn spawn(state: AppState, job: SyncJob) {
+pub(crate) fn spawn(state: AppState, job: SyncJob) {
     tokio::spawn(async move {
         let result = execute_sync(&state, &job).await;
         let status = if result.is_ok() { "success" } else { "failed" };
@@ -85,9 +100,14 @@ pub fn spawn(state: AppState, job: SyncJob) {
                 job.task_id
             );
         }
-        state
-            .db
-            .log_operation("appstore", "sync", &job.mode, &job.actor, &job.ip, status);
+        state.db.log_operation(
+            "appstore",
+            job.kind.action(),
+            job.kind.mode(),
+            &job.actor,
+            &job.ip,
+            status,
+        );
     });
 }
 
@@ -99,19 +119,19 @@ async fn execute_sync(state: &AppState, job: &SyncJob) -> Result<(String, String
         &format!("[armilore] 当前应用商店目录: {}", catalog_dir.display()),
     );
 
-    let note = if job.mode == "remote" {
-        checkout::remote(state, job, catalog_dir).await?
-    } else {
+    let local = job.kind == SyncKind::Local;
+    let note = if local {
         append_log(
             &state.db,
             job.task_id,
             "[armilore] 正在重新扫描本地应用商店目录...",
         );
         String::new()
+    } else {
+        checkout::remote(state, job, catalog_dir).await?
     };
 
     let catalog = state.catalog.clone();
-    let local = job.mode == "local";
     let mut checkout = super::checkout_lock().write().await;
     let (total, container_count, commit) = tokio::task::spawn_blocking(move || -> Result<_> {
         // A local edit may replace scripts without changing Git HEAD. Advance
@@ -142,7 +162,9 @@ async fn execute_sync(state: &AppState, job: &SyncJob) -> Result<(String, String
         ),
     );
 
-    let msg = if !note.is_empty() {
+    let msg = if local {
+        format!("本地目录已刷新 · 共 {total} 个应用")
+    } else if !note.is_empty() {
         format!("已同步 · {note} · 共 {total} 个应用")
     } else if !commit.is_empty() {
         format!("已同步至 {commit} · 共 {total} 个应用")

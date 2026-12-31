@@ -25,7 +25,7 @@ export default {
   'sql.emptyTarget': 'Choose an existing empty database. Only restore backups you trust.',
   'sql.dropHint':
     'A backup is created before dropping the database. Services using it will be interrupted.',
-  'sql.noInstance': 'Install a local SQL server below to get started.',
+  'sql.noInstance': 'Install a local SQL server from the app store to get started.',
   'sql.linuxOnly':
     'Local SQL inventory, accounts, and backup operations require a Linux host and activate automatically on Linux deployments.',
   'sql.passwordRule': '12–100 characters using letters, numbers and _!@%+=.:-',

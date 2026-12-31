@@ -93,14 +93,17 @@ pub(super) fn recommended_release<'a>(
     versions.iter().map(String::as_str).find(|v| newer(v))
 }
 
+pub(super) fn versioned_install(actions: &[ActionSpec]) -> bool {
+    actions
+        .iter()
+        .any(|action| action.id == "install" && action.resource == "version")
+}
+
 pub(crate) fn version_subdirectory<'a>(
     actions: &[ActionSpec],
     version: &'a str,
 ) -> Option<&'a str> {
-    actions
-        .iter()
-        .any(|action| action.id == "install" && action.resource == "version")
-        .then_some(version)
+    versioned_install(actions).then_some(version)
 }
 
 pub(super) fn resolve_install_dir(

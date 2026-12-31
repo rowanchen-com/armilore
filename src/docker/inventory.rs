@@ -82,7 +82,7 @@ pub async fn list(kind: &str, base: &Path) -> Result<Vec<Value>> {
     let args: &[&str] = match kind {
         "containers" => &["ps", "-a", "--no-trunc", "--format", container_fmt],
         "images" => &["image", "ls", "--no-trunc", "--format", fmt],
-        "networks" => &["network", "ls", "--no-trunc", "--format", fmt],
+        "networks" => return super::network::list().await,
         "volumes" => &["volume", "ls", "--format", fmt],
         "compose" => return compose::projects(base).await,
         _ => bail!("unknown resource"),

@@ -6,7 +6,6 @@ use std::collections::HashSet;
 
 pub(crate) struct DashboardApps {
     pub installed_count: i64,
-    pub catalog_count: Option<usize>,
     pub quick_apps: Vec<QuickApp>,
 }
 
@@ -135,13 +134,7 @@ impl CatalogService {
     /// Overview cards never execute a recipe. Read only the pinned snapshots
     /// and cached logos, leaving bundle verification to the management view.
     pub(crate) fn dashboard_apps(&self) -> Result<DashboardApps> {
-        let manifests = self
-            .load_cached_manifests()
-            .inspect_err(|err| {
-                tracing::warn!("store unavailable, displaying installed applications: {err}");
-            })
-            .ok();
-        self.db.with_conn(|c| {
+        let mut apps = self.db.with_conn(|c| {
             let installed_count =
                 c.query_row("SELECT COUNT(*) FROM app_installs", [], |r| r.get(0))?;
             let mut stmt = c.prepare(
@@ -158,13 +151,9 @@ impl CatalogService {
             let mut quick_apps = Vec::with_capacity(ids.len());
             for install_id in ids {
                 let app = stmt.query_row([install_id], |r| {
-                    let id: String = r.get(0)?;
-                    let manifest = manifests
-                        .as_ref()
-                        .and_then(|all| all.iter().find(|m| m.raw.id == id));
                     Ok(QuickApp {
                         install_id,
-                        id,
+                        id: r.get(0)?,
                         name: r.get(1)?,
                         instance_name: r.get(2)?,
                         version: r.get(3)?,
@@ -176,20 +165,25 @@ impl CatalogService {
                         build_method: r
                             .get::<_, Option<String>>(10)?
                             .filter(|method| matches!(method.as_str(), "source" | "prebuilt")),
-                        has_logo: manifest.is_some_and(|m| m.has_logo),
+                        has_logo: false,
                     })
                 })?;
                 quick_apps.push(app);
             }
             Ok(DashboardApps {
                 installed_count,
-                catalog_count: manifests
-                    .as_ref()
-                    .filter(|m| !m.is_empty())
-                    .map(|m| m.len()),
                 quick_apps,
             })
-        })
+        })?;
+        // No catalog read on a new host. A missing store must not hide existing pins.
+        if !apps.quick_apps.is_empty()
+            && let Ok(manifests) = self.load_cached_manifests()
+        {
+            for app in &mut apps.quick_apps {
+                app.has_logo = manifests.iter().any(|m| m.raw.id == app.id && m.has_logo);
+            }
+        }
+        Ok(apps)
     }
 
     pub fn save_dashboard_quick_apps(&self, install_ids: &[i64]) -> Result<()> {

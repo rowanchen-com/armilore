@@ -33,6 +33,9 @@ export default defineConfig({
         // Long-lived vendor chunks; pages are split per route by the lazy imports in app.tsx.
         codeSplitting: {
           groups: [
+            // Startup uses each language's native name. Share one small request, then
+            // fetch only the selected language's full dictionary on demand.
+            { name: 'locale-common', test: /[\\/]locales[\\/][^\\/]+[\\/]common\.ts$/ },
             {
               name: 'react',
               test: /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/,

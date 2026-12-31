@@ -77,31 +77,17 @@
   order: -1;
 }
 .overview-identity {
-  position: relative;
-  isolation: isolate;
   overflow: hidden;
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 14px;
-  padding: clamp(10px, 2cqh, 28px) var(--gutter);
-  background: #18386e;
-  color: #fff;
-}
-.host-orbits {
-  position: absolute;
-  z-index: -1;
-  inset: 0 0 0 auto;
-  width: 68%;
-  height: 100%;
-  fill: none;
-  stroke: #80bcff;
-  stroke-width: 1.1;
-  opacity: 0.45;
-  mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.35) 50%, black 100%);
+  gap: 10px;
+  padding: clamp(9px, 1.25cqh, 16px) var(--gutter);
+  border-bottom: 1px solid var(--border);
 }
 .overview-links {
   display: grid;
+  min-width: 0;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   flex: 1;
@@ -139,6 +125,9 @@
   max-width: 100%;
 }
 .overview-links button svg {
+  color: var(--muted-foreground);
+}
+.overview-links button:hover svg {
   color: var(--link);
 }
 .overview-chart {
@@ -270,15 +259,10 @@
 .meter-track {
   display: block;
   width: 100%;
-  height: clamp(6px, 0.82cqh, 12px);
+  height: clamp(5px, 0.6cqh, 8px);
   background: var(--accent);
   border-radius: 2px;
   overflow: hidden;
-  mask-image: repeating-linear-gradient(
-    to right,
-    #000 0 calc(2.5% - 2px),
-    transparent calc(2.5% - 2px) 2.5%
-  );
 }
 .meter-track > span {
   display: block;
@@ -287,8 +271,7 @@
     width 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
     background-color 0.25s;
 }
-.overview-rows,
-.quick-start {
+.overview-rows {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: minmax(35px, 1fr);
@@ -304,40 +287,6 @@
 .quick-logo {
   width: clamp(24px, 3.5cqh, 42px);
   aspect-ratio: 1;
-}
-.quick-start {
-  gap: 6px;
-  grid-auto-rows: minmax(40px, 1fr);
-}
-.quick-start button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  border-radius: 8px;
-  background: var(--muted);
-  padding: 0 14px;
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.16s;
-}
-.quick-start button:hover {
-  background: var(--accent);
-}
-.quick-start svg {
-  color: var(--link);
-  width: 18px;
-  height: 18px;
-}
-.quick-start svg:last-child {
-  width: 15px;
-  height: 15px;
-  margin-left: auto;
-  color: var(--muted-foreground);
-  transition: translate 0.2s;
-}
-.quick-start button:hover svg:last-child {
-  translate: 2px -2px;
 }
 @container workspace (max-width: 640px) {
   .overview-links button svg {
@@ -375,7 +324,9 @@
     flex-direction: row;
   }
   .overview-identity {
-    flex: 0 0 clamp(205px, 23cqw, 510px);
+    flex: 0 0 clamp(194px, 20cqw, 300px);
+    border-bottom: none;
+    border-inline-end: 1px solid var(--border);
   }
   .overview-links button > span {
     gap: 5px;
@@ -483,10 +434,7 @@
   }
   .overview-identity {
     gap: 6px;
-    flex-basis: 215px;
-  }
-  .overview-identity > svg:not(.host-orbits) {
-    width: 20px;
+    flex-basis: 190px;
   }
   .overview [data-slot='card-title'] {
     font-size: var(--font-size-sm);
@@ -541,12 +489,8 @@
   .plot-readings strong {
     font-size: var(--font-size-kpi);
   }
-  .resource-meter span.text-sm,
-  .quick-start button {
+  .resource-meter span.text-sm {
     font-size: var(--font-size-title);
-  }
-  .quick-start {
-    gap: 14px;
   }
 }
 /* A short list remains anchored beneath its heading. */
@@ -562,19 +506,10 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .host-orbits {
-    animation: host-in 0.6s ease-out;
-  }
   .overview-links button svg {
     transition: translate 165ms ease;
   }
   .overview-links button:hover svg {
     translate: 0 -2px;
-  }
-}
-@keyframes host-in {
-  from {
-    opacity: 0;
-    transform: translateX(14px);
   }
 }

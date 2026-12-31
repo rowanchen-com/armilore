@@ -87,17 +87,12 @@ pub async fn overview(
             |r| r.get::<_, i64>(0),
         )?)
     })?;
-    let is_admin = user.is_admin();
-    // Keep the catalog indicator cheap and non-sensitive. The repository URL
-    // and local catalog path remain confined to the app-store settings page.
-    let catalog_sync = is_admin
-        .then(|| state.catalog.dashboard_sync_status().ok())
-        .flatten();
     if q.metrics_only {
         return ok_value(
-            json!({"open_alerts":open_alerts,"snapshot":snap.as_ref(),"history":history,"range":q.range,"incremental":incremental,"catalog_sync":catalog_sync}),
+            json!({"open_alerts":open_alerts,"snapshot":snap.as_ref(),"history":history,"range":q.range,"incremental":incremental}),
         );
     }
+    let is_admin = user.is_admin();
     let catalog = state.catalog.clone();
     let apps =
         super::apps::read_catalog(move || catalog.dashboard_apps().map_err(ApiError::from)).await?;
@@ -140,7 +135,6 @@ pub async fn overview(
         "range": q.range,
         "summary": {
             "installed_apps": apps.installed_count,
-            "catalog_apps": apps.catalog_count,
             "websites": website_count,
             "databases": db_profile_count,
             "containers": is_admin.then(|| state.telemetry.container_count()).flatten(),
@@ -148,8 +142,7 @@ pub async fn overview(
         },
         "quick_apps": apps.quick_apps,
         "recent_tasks": recent_tasks,
-        "memo": memo,
-        "catalog_sync": catalog_sync
+        "memo": memo
     }))
 }
 
@@ -224,22 +217,34 @@ pub struct KillProcessRequest {
     pid: u32,
 }
 
-/// Needs full host access; refuses PID 0, PID 1 and the panel itself.
+/// The monitoring table and this endpoint operate on process leaders only.
 pub async fn kill_process(
     State(state): State<AppState>,
     AdminUser(user): AdminUser,
     headers: HeaderMap,
     Json(req): Json<KillProcessRequest>,
 ) -> ApiResult {
-    if req.pid == std::process::id() || req.pid <= 1 {
+    if req.pid <= 1 || req.pid > i32::MAX as u32 {
         return Err(ApiError::bad_request(
             "refusing to terminate system process",
         ));
     }
     let mut sys = sysinfo::System::new().map_err(|e| ApiError::internal(e.to_string()))?;
     let pid = sysinfo::Pid::from_u32(req.pid);
-    sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
-    if sys.process(pid).is_some_and(|process| process.kill()) {
+    sys.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::Some(&[pid]),
+        true,
+        sysinfo::ProcessRefreshKind::nothing().without_tasks(),
+    );
+    let process = sys
+        .process(pid)
+        .ok_or_else(|| ApiError::not_found("process not found"))?;
+    if !crate::telemetry::can_terminate(process) {
+        return Err(ApiError::bad_request(
+            "refusing to terminate protected process or thread",
+        ));
+    }
+    if process.kill() {
         state.db.log_operation(
             "system",
             "kill_process",

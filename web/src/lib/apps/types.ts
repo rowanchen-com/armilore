@@ -163,7 +163,7 @@ export interface AppSavedConfig {
   raw_compose: string;
 }
 
-export interface SyncDetails {
+export interface StoreSettings {
   auto_sync_state: 'disabled' | 'scheduled' | 'retrying' | 'paused';
   last_sync_at: number;
   last_sync_success_at: number;
@@ -172,9 +172,6 @@ export interface SyncDetails {
   last_sync_mode: string;
   consecutive_failures: number;
   next_auto_sync_at: number;
-}
-
-export interface StoreSettings extends SyncDetails {
   install_allow_port: boolean;
   upgrade_backup: boolean;
   upgrade_delete_image: boolean;
@@ -186,6 +183,7 @@ export interface StoreSettings extends SyncDetails {
   last_sync_status: string;
   last_sync_message: string;
   catalog_path: string;
+  has_local_catalog: boolean;
 }
 
 export type ExtensionInventory = AppExtensionItem<LocalizedText>[];

@@ -47,7 +47,7 @@ export function formatRemaining(seconds: number) {
 }
 
 /** Uptime in days, hours and minutes, with the unit words of the current locale (`3d 4h 12m`). */
-export function formatUptime(secs: number, t: Translate): string {
+export function formatUptime(secs: number, t: Translate, maxUnits = 3): string {
   if (!secs || secs < 0) return '—';
   const days = Math.floor(secs / 86400);
   const hours = Math.floor((secs % 86400) / 3600);
@@ -56,7 +56,7 @@ export function formatUptime(secs: number, t: Translate): string {
   if (days > 0) parts.push(t('common.durationDays', { count: days }));
   if (hours > 0) parts.push(t('common.durationHours', { count: hours }));
   parts.push(t('common.durationMinutes', { count: minutes }));
-  return parts.join(' ');
+  return parts.slice(0, maxUnits).join(' ');
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');

@@ -191,7 +191,7 @@ export function SystemServicesTab() {
                         className="px-2 text-xs text-primary hover:underline"
                         to={
                           item.managed.project
-                            ? '/runtimes?' +
+                            ? '/system?' +
                               new URLSearchParams({
                                 tab: 'projects',
                                 project: item.managed.project,
