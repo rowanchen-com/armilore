@@ -14,21 +14,18 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { AcmeTab } from './acme-tab';
 import { CertificatePemFields } from '@/components/common/certificate-pem-fields';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
-import type { CertItem, CertSource } from './types';
-import { DomainRows } from './domain-rows';
-import { domainValues } from './domain-values';
+import type { CertItem, Website } from './types';
 import { CertificateList } from './certificate-list';
 
 interface CertificatesTabProps {
   certs: CertItem[];
   elapsed: number | null;
   isAdmin: boolean;
-  certModalOpen: boolean;
-  onCertModalChange: (open: boolean) => void;
+  sites: Website[];
   onReload: () => Promise<void>;
 }
 
@@ -36,31 +33,25 @@ export function CertificatesTab({
   certs,
   elapsed,
   isAdmin,
-  certModalOpen,
-  onCertModalChange,
+  sites,
   onReload,
 }: CertificatesTabProps) {
   const { t } = useI18n();
   const fieldId = useId();
   const submitButton = useRef<HTMLButtonElement>(null);
   const [certName, setCertName] = useState('');
-  const [certSource, setCertSource] = useState<CertSource>('self_signed');
-  const [certDomains, setCertDomains] = useState(['']);
+  const [open, setOpen] = useState(false);
   const [certPem, setCertPem] = useState('');
   const [keyPem, setKeyPem] = useState('');
 
   const [saving, setSaving] = useState(false);
-  const manual = certSource === 'manual';
-  const domains = domainValues(certDomains, 'certificate');
-  const ready =
-    domains.valid && !!certName.trim() && (!manual || (!!certPem.trim() && !!keyPem.trim()));
+  const ready = !!certPem.trim() && !!keyPem.trim();
+  const list = { certs, elapsed, isAdmin, reload: onReload };
   function close() {
-    onCertModalChange(false);
+    setOpen(false);
     setCertName('');
-    setCertDomains(['']);
     setCertPem('');
     setKeyPem('');
-    setCertSource('self_signed');
   }
 
   async function handleCreateCert() {
@@ -69,10 +60,8 @@ export function CertificatesTab({
     try {
       await api.post('/certificates', {
         name: certName.trim(),
-        source: certSource,
-        domains: domains.names.filter(Boolean),
-        cert_pem: manual ? certPem : undefined,
-        key_pem: manual ? keyPem : undefined,
+        cert_pem: certPem,
+        key_pem: keyPem,
       });
       toast.success(t('common.changesSaved'));
       close();
@@ -87,12 +76,16 @@ export function CertificatesTab({
   return (
     <>
       <CardContent className="space-y-4">
-        <CertificateList certs={certs} elapsed={elapsed} isAdmin={isAdmin} reload={onReload} />
+        {isAdmin ? (
+          <AcmeTab sites={sites} list={list} onUpload={() => setOpen(true)} />
+        ) : (
+          <CertificateList {...list} />
+        )}
       </CardContent>
 
       {isAdmin && (
         <Dialog
-          open={certModalOpen}
+          open={open}
           onOpenChange={(open) => {
             if (!open && !saving) close();
           }}
@@ -110,54 +103,22 @@ export function CertificatesTab({
             >
               <DialogBody>
                 <fieldset disabled={saving} className="min-w-0 space-y-5">
-                  <Tabs
-                    value={certSource}
-                    onValueChange={(value) => {
-                      if (value !== certSource) {
-                        setCertSource(value as CertSource);
-                        setCertPem('');
-                        setKeyPem('');
-                      }
-                    }}
-                  >
-                    <TabsList className="w-full">
-                      <TabsTrigger value="self_signed">{t('web.certSelfSigned')}</TabsTrigger>
-                      <TabsTrigger value="manual">{t('web.certManual')}</TabsTrigger>
-                    </TabsList>
-                  </Tabs>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    {t('web.certNote')}
-                  </p>
+                  <CertificatePemFields
+                    allowImport
+                    cert={certPem}
+                    privateKey={keyPem}
+                    onCert={setCertPem}
+                    onKey={setKeyPem}
+                  />
                   <div className="space-y-1.5">
-                    <Label
-                      htmlFor={`${fieldId}-cert-name`}
-                      className="text-sm font-medium text-subtle-foreground"
-                    >
-                      {t('common.name')}
-                    </Label>
+                    <Label htmlFor={fieldId}>{t('cert.label')}</Label>
                     <Input
-                      id={`${fieldId}-cert-name`}
-                      autoFocus
+                      id={fieldId}
                       value={certName}
                       onChange={(e) => setCertName(e.target.value)}
-                      placeholder={manual ? 'example.com' : 'panel-self-signed'}
+                      placeholder={t('cert.defaultName')}
                     />
                   </div>
-                  <DomainRows
-                    label={t('web.certDomains')}
-                    values={certDomains}
-                    onChange={setCertDomains}
-                    issues={domains.issues}
-                    placeholder="panel.example.com"
-                  />
-                  {manual && (
-                    <CertificatePemFields
-                      cert={certPem}
-                      privateKey={keyPem}
-                      onCert={setCertPem}
-                      onKey={setKeyPem}
-                    />
-                  )}
                 </fieldset>
               </DialogBody>
               <DialogFooter>
@@ -169,7 +130,7 @@ export function CertificatesTab({
                   disabled={saving || !ready}
                   onClick={handleCreateCert}
                 >
-                  {t('common.create')}
+                  {t('web.addCert')}
                 </AsyncButton>
               </DialogFooter>
             </form>

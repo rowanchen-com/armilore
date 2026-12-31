@@ -230,6 +230,7 @@ async fn apply_checked(
         Ok(report) => Ok(report),
         Err(err) => {
             let message = truncate_text(&err, 2000);
+            tracing::warn!(site_id = site.id, reason = %message, "website application failed");
             if let Err(mark_err) = record_error(state, site.id, &message) {
                 return Err(format!("{message}; cannot record failure: {mark_err}"));
             }

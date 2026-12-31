@@ -1,5 +1,12 @@
-import { useState } from 'react';
-import { ArrowsClockwise, CaretDown, CaretUp, CaretUpDown, Trash } from '@phosphor-icons/react';
+import { type ReactNode, useState } from 'react';
+import {
+  ArrowsClockwise,
+  CaretDown,
+  CaretUp,
+  CaretUpDown,
+  DownloadSimple,
+  Trash,
+} from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { AsyncButton } from '@/components/common/async-button';
@@ -32,14 +39,24 @@ const usageLabels = {
   acme: 'cert.order',
   unused: 'cert.unused',
 } as const;
-interface Props {
+type Renewal = { id: number; last_task_id: number };
+export interface CertificateListProps {
+  deletableOrder?: (id: number) => Renewal | undefined;
+  orderActions?: (id: number) => ReactNode;
   certs: CertItem[];
   elapsed: number | null;
   isAdmin: boolean;
   reload: () => Promise<void>;
 }
 
-export function CertificateList({ certs, elapsed, isAdmin, reload }: Props) {
+export function CertificateList({
+  certs,
+  elapsed,
+  isAdmin,
+  reload,
+  orderActions,
+  deletableOrder,
+}: CertificateListProps) {
   const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
@@ -80,9 +97,20 @@ export function CertificateList({ certs, elapsed, isAdmin, reload }: Props) {
     return c.source === 'acme' ? 'ACME' : c.source;
   }
 
-  async function remove(cert: CertItem) {
+  async function download(cert: CertItem) {
+    const pem = await api.post<string>('/certificates/' + cert.id + '/download', {});
+    const url = URL.createObjectURL(new Blob([pem], { type: 'application/x-pem-file' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'certificate-' + cert.id + '.pem';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function remove(cert: CertItem, order?: Renewal) {
+    const suffix = order ? `?order_id=${order.id}&last_task_id=${order.last_task_id}` : '';
     try {
-      await api.delete('/certificates/' + cert.id);
+      await api.delete('/certificates/' + cert.id + suffix);
       toast.success(t('common.selectionDeleted'));
     } finally {
       await reload();
@@ -150,6 +178,7 @@ export function CertificateList({ certs, elapsed, isAdmin, reload }: Props) {
               <TableHead>{t('common.name')}</TableHead>
               <TableHead>{t('web.certSource')}</TableHead>
               <TableHead>{t('web.certSan')}</TableHead>
+              <TableHead>{t('cert.issuer')}</TableHead>
               <TableHead>{t('cert.bindings')}</TableHead>
               <TableHead aria-sort={sort}>
                 <button
@@ -172,7 +201,7 @@ export function CertificateList({ certs, elapsed, isAdmin, reload }: Props) {
           <TableBody>
             {!rows.length && (
               <TableRow>
-                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
                   {elapsed === null
                     ? t('common.loading')
                     : t(certs.length ? 'cert.noMatch' : 'common.empty')}
@@ -182,7 +211,8 @@ export function CertificateList({ certs, elapsed, isAdmin, reload }: Props) {
             {rows
               .slice((page - 1) * pageSize, page * pageSize)
               .map(({ cert: c, status: state, remaining, uses }) => {
-                const protectedCert = !uses.unused;
+                const order = c.bound_acme ? deletableOrder?.(c.id) : undefined;
+                const protectedCert = uses.panel || uses.website || (uses.acme && !order);
                 const bindings = [
                   c.sites[0]?.domain,
                   c.sites.length > 1 && '+' + (c.sites.length - 1),
@@ -210,12 +240,22 @@ export function CertificateList({ certs, elapsed, isAdmin, reload }: Props) {
                         </Badge>
                       )}
                     </TableCell>
-                    <TableCell className="max-w-60 text-xs break-all">
-                      {c.domains[0] || '—'}
-                      {c.domains.length > 1 && ' +' + (c.domains.length - 1)}
+                    <TableCell className="max-w-60 text-xs whitespace-normal break-all">
+                      <button
+                        className="cursor-pointer text-left hover:underline"
+                        onClick={() => setSelected(c.id)}
+                      >
+                        {c.domains.slice(0, 2).join(', ') || '—'}
+                        {c.domains.length > 2 && ' +' + (c.domains.length - 2)}
+                      </button>
+                    </TableCell>
+                    <TableCell className="max-w-44 text-xs">
+                      <div className="truncate" title={c.issuer}>
+                        {c.issuer || '—'}
+                      </div>
                     </TableCell>
                     <TableCell className="max-w-60 text-xs break-all">
-                      {protectedCert ? (
+                      {!uses.unused ? (
                         <button
                           type="button"
                           className="cursor-pointer text-left hover:underline"
@@ -250,9 +290,25 @@ export function CertificateList({ certs, elapsed, isAdmin, reload }: Props) {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="inline-flex items-center gap-1">
+                        {orderActions?.(c.id)}
                         <Button variant="ghost" size="sm" onClick={() => setSelected(c.id)}>
                           {t('cert.details')}
                         </Button>
+                        {isAdmin && (
+                          <AsyncButton
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={t('fs.download') + ' · ' + c.name}
+                            title={t('fs.download')}
+                            confirm={{
+                              title: t('fs.download') + ' · ' + c.name,
+                              description: t('cert.exportHint'),
+                            }}
+                            onClick={() => download(c)}
+                          >
+                            <DownloadSimple />
+                          </AsyncButton>
+                        )}
                         {isAdmin && (
                           <span title={protectedCert ? t('cert.inUse') : t('common.delete')}>
                             <AsyncButton
@@ -262,11 +318,11 @@ export function CertificateList({ certs, elapsed, isAdmin, reload }: Props) {
                               aria-label={protectedCert ? t('cert.inUse') : t('common.delete')}
                               confirm={{
                                 title: t('web.certDeleteTitle', { name: c.name }),
-                                description: t('web.certDeleteDesc'),
+                                description: t(order ? 'cert.deleteOrder' : 'web.certDeleteDesc'),
                                 confirmText: t('common.delete'),
                                 destructive: true,
                               }}
-                              onClick={() => remove(c)}
+                              onClick={() => remove(c, order)}
                             >
                               <Trash
                                 className={
@@ -365,13 +421,11 @@ function CertificateDetails({
               ))}
             </ul>
           )}
-          <p className="text-xs text-muted-foreground">
-            {t(
-              detail.bound_panel || detail.bound_acme || detail.sites.length
-                ? 'cert.inUse'
-                : 'cert.unused',
-            )}
-          </p>
+          {(!detail.bound_acme || detail.bound_panel || detail.sites.length > 0) && (
+            <p className="text-xs text-muted-foreground">
+              {t(detail.bound_panel || detail.sites.length ? 'cert.inUse' : 'cert.unused')}
+            </p>
+          )}
         </section>
       </DialogContent>
     </Dialog>

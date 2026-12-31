@@ -32,6 +32,60 @@ pub struct GeneratedCert {
     pub sans: Vec<String>,
 }
 
+pub(crate) struct SiteCertificate {
+    pub name: String,
+    pub domains: Vec<String>,
+    pub issuer: String,
+    pub not_before: i64,
+    pub not_after: i64,
+}
+
+/// Read only the first certificate, exactly as rustls does for the server identity.
+/// A subject CN is a display label, never a substitute for a SAN.
+pub(crate) fn site_certificate(pem: &str) -> Result<SiteCertificate> {
+    use rustls::pki_types::{CertificateDer, pem::PemObject};
+    use x509_parser::{extensions::GeneralName, parse_x509_certificate};
+
+    let der = CertificateDer::from_pem_slice(pem.as_bytes())?;
+    let (_, leaf) = parse_x509_certificate(der.as_ref())
+        .map_err(|_| anyhow::anyhow!("invalid leaf certificate"))?;
+    let verified = webpki::EndEntityCert::try_from(&der)?;
+    let dns: std::collections::HashSet<_> = verified.valid_dns_names().collect();
+    let mut domains = Vec::new();
+    if let Some(san) = leaf.subject_alternative_name()? {
+        for entry in &san.value.general_names {
+            let host = match entry {
+                GeneralName::DNSName(name) if dns.contains(name) => name.to_ascii_lowercase(),
+                GeneralName::IPAddress(bytes) => match *bytes {
+                    [a, b, c, d] => IpAddr::from([*a, *b, *c, *d]).to_string(),
+                    bytes if bytes.len() == 16 => {
+                        IpAddr::from(<[u8; 16]>::try_from(bytes)?).to_string()
+                    }
+                    _ => continue,
+                },
+                _ => continue,
+            };
+            domains.push(host);
+        }
+    }
+    let name = leaf
+        .subject()
+        .iter_common_name()
+        .filter_map(|cn| cn.as_str().ok())
+        .map(str::trim)
+        .find(|cn| !cn.is_empty())
+        .map(str::to_owned)
+        .or_else(|| domains.first().cloned())
+        .ok_or_else(|| anyhow::anyhow!("certificate has no DNS or IP name"))?;
+    Ok(SiteCertificate {
+        name,
+        domains,
+        issuer: leaf.issuer().to_string(),
+        not_before: leaf.validity().not_before.timestamp(),
+        not_after: leaf.validity().not_after.timestamp(),
+    })
+}
+
 /// Validate the actual leaf and key, independently of user-supplied metadata.
 pub fn check_site_pair(cert: &str, key: &str, names: &[String]) -> Result<String> {
     let (fingerprint, missing) = site_pair_coverage(cert, key, names)?;
@@ -186,6 +240,34 @@ pub fn generate_self_signed_20y(hosts: &[String]) -> Result<GeneratedCert> {
 #[cfg(test)]
 mod website_coverage_tests {
     use super::*;
+
+    #[test]
+    fn website_metadata_uses_leaf_sans_not_subject_or_chain_names() {
+        let leaf =
+            generate_self_signed_20y(&["*.example.org".into(), "2001:db8::1".into()]).unwrap();
+        let other = generate_self_signed_20y(&["other.test".into()]).unwrap();
+        let chain = format!("{}\n{}", leaf.cert_pem, other.cert_pem);
+        let parsed = site_certificate(&chain).unwrap();
+        assert_eq!(parsed.name, "Armilore Panel");
+        assert!(parsed.issuer.contains("Armilore"));
+        assert_eq!(parsed.not_after, leaf.not_after);
+        assert!(parsed.not_before < parsed.not_after);
+        assert_eq!(
+            parsed.domains,
+            ["localhost", "127.0.0.1", "*.example.org", "2001:db8::1"]
+        );
+        assert!(check_site_pair(&chain, &other.key_pem, &[]).is_err());
+        let hosts = [
+            "app.example.org",
+            "example.org",
+            "a.b.example.org",
+            "[2001:db8::1]",
+            "other.test",
+        ]
+        .map(String::from);
+        let (_, missing) = site_pair_coverage(&chain, &leaf.key_pem, &hosts).unwrap();
+        assert_eq!(missing, ["example.org", "a.b.example.org", "other.test"]);
+    }
 
     #[test]
     fn website_wildcard_requires_the_actual_wildcard_and_ip_uses_ip_san() {

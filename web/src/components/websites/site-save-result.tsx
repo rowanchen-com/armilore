@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useI18n } from '@/hooks/use-i18n';
+import { errorMessage } from '@/lib/api';
 import { dbAddress, profileDatabaseLink } from '@/lib/databases/profiles';
 import type { databaseRequest } from './site-database';
 import type { ApplyResponse } from './types';
@@ -70,7 +71,7 @@ export function SiteSaveResult({
               <p>{t('web.firewallFailed')}</p>
               {result.firewall_errors.map(({ port, error }) => (
                 <p key={port}>
-                  TCP {port} · {error}
+                  TCP {port} · {errorMessage(error)}
                 </p>
               ))}
             </div>
@@ -87,7 +88,7 @@ export function SiteSaveResult({
                 )}
               </p>
               <p className="max-h-40 overflow-auto whitespace-pre-wrap">
-                {result.apply_error || t('web.applyError')}
+                {result.apply_error ? errorMessage(result.apply_error) : t('web.applyError')}
               </p>
             </div>
           )}

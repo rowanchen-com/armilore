@@ -11,6 +11,9 @@ function Toaster({ ...props }: ToasterProps) {
     <Sonner
       theme={dark ? 'dark' : 'light'}
       className="toaster group"
+      offset={14}
+      mobileOffset={14}
+      gap={8}
       style={{ zIndex: 100 }}
       icons={{
         success: <CheckCircle className="size-4" />,

@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useI18n } from '@/hooks/use-i18n';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { taskTarget } from '@/lib/tasks/actions';
 import { formatTimestamp } from '@/lib/format';
 import { operationTitle } from './operations';
@@ -210,7 +210,7 @@ export function SiteBatchHistory({
               </div>
               {row.error && (
                 <p className="text-xs whitespace-pre-wrap text-destructive wrap-anywhere">
-                  {row.error}
+                  {errorMessage(row.error)}
                 </p>
               )}
             </div>

@@ -45,8 +45,8 @@ pub(super) async fn reserve_new(
     let Some(mut request) = request else {
         // Do not reserve a domain for a project that cannot serve it.
         // After reservation a failed reload leaves a disabled, editable site.
-        let project = site.check_project().await.map_err(ApiError::bad_request)?;
-        site.id = reserve(state, site, site.enabled && project.is_none())?;
+        let _ = site.check_project().await.map_err(ApiError::bad_request)?;
+        site.id = reserve(state, site, false)?;
         return Ok(None);
     };
     let db = request.database;

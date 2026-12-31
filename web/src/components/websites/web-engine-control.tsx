@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { ArrowsClockwise, Pause, Play, Recycle, SlidersHorizontal } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 
@@ -11,8 +11,10 @@ import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { getCachedResponse } from '@/lib/query-cache';
 import { api } from '@/lib/api';
-import { EngineConfigDrawer } from '@/components/apps/workbench/engine-config-drawer';
+import type { EngineView } from './web-engine-workbench';
 import { toast } from 'sonner';
+
+const EngineWorkbench = lazy(() => import('./web-engine-workbench'));
 
 type Engine = {
   package: string;
@@ -34,7 +36,7 @@ function statusVariant(status: Engine['status']) {
 }
 
 export function WebEngineControl() {
-  const [config, setConfig] = useState<Engine>();
+  const [config, setConfig] = useState<EngineView>();
   const [working, setWorking] = useState(false);
   const { t } = useI18n();
   const [engines, setEngines] = useState<Engine[]>(
@@ -164,7 +166,9 @@ export function WebEngineControl() {
               size="sm"
               variant="outline"
               disabled={working}
-              onClick={() => setConfig(engine)}
+              onClick={() =>
+                setConfig({ action: 'workbench', id: engine.install_id, pkg: engine.package })
+              }
             >
               {t('web.engineConfigure')}
             </Button>
@@ -187,13 +191,17 @@ export function WebEngineControl() {
         </>
       )}
       {config && (
-        <EngineConfigDrawer
-          engine={config}
-          onClose={() => {
-            setConfig(undefined);
-            refresh();
-          }}
-        />
+        <Suspense fallback={<Spinner className="size-4" />}>
+          <EngineWorkbench
+            view={config}
+            onView={setConfig}
+            onClose={() => {
+              setConfig(undefined);
+              refresh();
+            }}
+            onUpdated={refresh}
+          />
+        </Suspense>
       )}
     </div>
   );

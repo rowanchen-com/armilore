@@ -476,14 +476,22 @@ pub(super) async fn issue(state: &AppState, order_id: i64, task_id: i64) -> Resu
     let cert_pem = cert_resp.text().trim().to_string();
     let leaf_key_pem = leaf_key.serialize_pem();
     let fingerprint = crate::tls::check_site_pair(&cert_pem, &leaf_key_pem, &domains)?;
-    let (not_before, not_after) = crate::tls::certificate_dates(&cert_pem).await?;
+    let leaf = crate::tls::site_certificate(&cert_pem)?;
+    let (not_before, not_after) = (leaf.not_before, leaf.not_after);
+    let domains_json = serde_json::to_string(&leaf.domains)?;
     let now = Timestamp::now().as_second();
     ensure!(
         (not_before..not_after).contains(&now),
         "issued certificate outside validity period"
     );
     let _site_lock = crate::sites::apply::lock().await;
-    let issuer = format!("ACME ({provider_name})");
+    // Keep the staging marker even if the order is later deleted. Panel TLS
+    // and automatic site selection must never mistake it for a production CA.
+    let issuer = if provider_name == "letsencrypt_staging" {
+        format!("ACME ({provider_name})")
+    } else {
+        leaf.issuer
+    };
     let name = format!("acme-{}", domains[0].replace('*', "wildcard"));
     let final_cert_id = state.db.with_conn(|conn| {
         let c = conn.unchecked_transaction()?;

@@ -133,16 +133,217 @@ const panelErrors = new Map<string, MessageKey>([
   ['the launch command still refers to the previous project directory', 'project.oldCommand'],
   ['choose a non-root project account or leave it empty', 'project.invalidUser'],
   ['invalid project account', 'project.invalidUser'],
+  ['certificate is not currently valid', 'cert.notValid'],
+  ['issued certificate outside validity period', 'cert.notValid'],
+  ['valid PEM certificate and private key required', 'cert.invalidPem'],
+  ['private key supplied in certificate chain', 'cert.keyInChain'],
+  ['certificate has no DNS or IP name', 'cert.noSan'],
+  ['invalid leaf certificate', 'cert.invalidPem'],
+  ['cannot parse certificate dates', 'cert.invalidPem'],
+  ['missing certificate date', 'cert.invalidPem'],
+  ['missing certificate', 'cert.invalidPem'],
+  ['certificate not found', 'cert.notFound'],
+  ['invalid certificate ID', 'cert.notFound'],
+  ['certificate is in use or does not exist', 'cert.cannotDelete'],
+  ['provide names for up to 100 sites with 64 aliases each', 'webErr.coverageLimit'],
+  ['certificate changed; review the current certificate before deploying', 'siteBatch.changedCert'],
+  ['HTTPS requires a certificate', 'cert.required'],
+  ['select a certificate to enable HTTPS redirect', 'cert.required'],
+  ['HTTPS cannot cover a wildcard top-level domain', 'cert.wildcardTld'],
+  ['too many domain bindings', 'webErr.bindingLimit'],
+  ['the first domain binding must match the primary domain', 'webErr.bindings'],
+  ['domain bindings and aliases disagree', 'webErr.bindings'],
+  ['port must be between 1 and 65535', 'apps.portRange'],
+  ['domain is required', 'siteBatch.domain'],
+  ['domain is too long', 'webErr.domainLength'],
+  ['invalid domain label', 'siteBatch.domain'],
+  ['domain contains unsupported characters', 'siteBatch.domain'],
+  ['invalid website host', 'siteBatch.domain'],
+  ['invalid IPv6 address. Enter the port separately', 'webErr.ipv6'],
+  ['invalid IPv4 address', 'siteBatch.domain'],
+  ['invalid international domain', 'siteBatch.domain'],
+  ['expected a DNS name', 'siteBatch.domain'],
+  ['too many aliases', 'web.aliasLimit'],
+  ['stream name is required', 'webErr.streamName'],
+  ['stream name is too long', 'webErr.streamName'],
+  ['stream name contains unsupported characters', 'webErr.streamName'],
+  ['invalid stream name', 'webErr.streamName'],
+  ['stream upstream is required', 'web.invalidStreamUpstreams'],
+  ['stream upstream is too long', 'web.invalidStreamUpstreams'],
+  ['stream upstream contains unsupported characters', 'web.invalidStreamUpstreams'],
+  ['stream upstream must be host:port', 'web.streamUpstreamsHint'],
+  ['invalid stream upstream port', 'apps.portRange'],
+  ['stream upstream port must be between 1 and 65535', 'apps.portRange'],
+  ['invalid stream upstream IPv6 address', 'web.invalidStreamUpstreams'],
+  ['invalid stream upstream host', 'web.invalidStreamUpstreams'],
+  ['select between 1 and 64 stream ports', 'web.invalidStreamPorts'],
+  ['stream ports must be unique values between 1 and 65535', 'web.invalidStreamPorts'],
+  ['invalid stream load-balancing algorithm', 'webErr.streamPolicy'],
+  ['invalid stream node strategy', 'webErr.streamPolicy'],
+  ['stream upstream weight must be positive', 'webErr.streamPolicy'],
+  ['stream fail timeout is invalid', 'webErr.streamPolicy'],
+  ['stream fail timeout unit is invalid', 'webErr.streamPolicy'],
+  ['add between 1 and 64 stream upstreams', 'web.invalidStreamUpstreams'],
+  ['enable at least one primary upstream', 'webErr.streamPrimary'],
+  ['backup nodes are unavailable with IP hash', 'webErr.streamPrimary'],
+  ['stream sites do not use domain aliases', 'webErr.streamHttp'],
+  ['stream sites do not use HTTP bindings', 'webErr.streamHttp'],
+  ['stream sites do not use HTTP certificates', 'webErr.streamHttp'],
+  ['proxy_pass is required', 'web.invalidUpstream'],
+  ['proxy_pass is too long', 'web.invalidUpstream'],
+  ['proxy_pass must start with http:// or https://', 'web.invalidUpstream'],
+  ['proxy_pass has no host', 'web.invalidUpstream'],
+  ['proxy_pass contains unsupported characters', 'web.invalidUpstream'],
+  ['invalid proxy URL', 'web.invalidUpstream'],
+  [
+    'choose an HTTP(S) endpoint with a valid host and port and without credentials',
+    'web.invalidUpstream',
+  ],
+  ['site root cannot be empty', 'webErr.root'],
+  ['site root contains unsupported characters', 'webErr.root'],
+  ['site root must be an absolute path', 'webErr.root'],
+  ['site root cannot contain ..', 'webErr.root'],
+  ['invalid relative run directory', 'web.invalidRunDir'],
+  ['invalid index file name', 'web.invalidIndexes'],
+  ['too many proxy rules', 'webErr.proxyLimit'],
+  ['manage Access-Control headers in the CORS settings', 'webErr.cors'],
+  ['page caching requires a PHP website', 'webErr.phpCache'],
+  ['too many trusted proxy addresses', 'webErr.trusted'],
+  ['trusted proxies must not include every address', 'webErr.trusted'],
+  ['invalid real IP header', 'wb.realIpHeaderRequired'],
+  ['website not found', 'webErr.missing'],
+  ['site removed before apply', 'webErr.missing'],
+  ['site disappeared during apply', 'webErr.missing'],
+  ['an enabled IP filter requires at least one address', 'wb.ipRequired'],
+  ['trusted proxy addresses are required', 'wb.realIpTrustedRequired'],
+  ['invalid custom real IP header', 'wb.realIpHeaderRequired'],
+  ['X-Armilore-Cache is reserved for page cache status', 'pageCache.reserved'],
+  ['website changed; reopen the form', 'siteReview.conflict'],
+  ['website changed; refresh before continuing', 'siteReview.conflict'],
+  ['Nginx configuration changed; reopen before writing', 'siteReview.conflict'],
+  ['Nginx configuration changed during apply', 'siteReview.conflict'],
+  [
+    'Nginx configuration has local changes; review in the website workbench first',
+    'siteReview.conflict',
+  ],
+  ['exit maintenance mode before editing or restoring Nginx configuration', 'maint.readOnly'],
+  ['missing configuration directory', 'web.engineIncomplete'],
+  ['missing web server prefix', 'web.engineIncomplete'],
+  ['invalid web server prefix', 'web.engineIncomplete'],
+  ['ACME order changed or is running. Refresh the list.', 'cert.orderBusy'],
+  ['order changed or is already running', 'cert.orderBusy'],
+  ['website changed; reopen the editor', 'siteReview.conflict'],
+  ['Nginx configuration or enabled link changed; reopen before writing', 'siteReview.conflict'],
+  [
+    'proposed configuration or certificate changed; review the changes again',
+    'siteReview.conflict',
+  ],
+  ['review the manual Nginx configuration before replacing it', 'siteReview.conflict'],
+  ['invalid web server package', 'webErr.engine'],
+  ['select an installed web server', 'webErr.engine'],
+  ['selected web server changed; reopen the form', 'webErr.engine'],
+  ['install a managed web server first', 'web.noEngine'],
+  ['start the installed web server first', 'web.engineStopped'],
+  ['web server installation or its service definition is incomplete', 'web.engineIncomplete'],
+  ["cannot verify the web server's running state", 'web.engineUnknown'],
+  ['missing FastCGI parameters in the web server installation', 'webErr.fastcgi'],
+  ['invalid FastCGI pool name', 'webErr.fastcgi'],
+  ['FastCGI pool requires a PHP website', 'webErr.fastcgi'],
+  ['missing PHP-FPM socket', 'webErr.fastcgi'],
+  ['apply the site before deploying a certificate', 'webErr.deploy'],
+  [
+    'site configuration changed or is disabled. Review it before deploying a certificate',
+    'webErr.deploy',
+  ],
+  ['batch certificate binding requires an enabled managed site', 'webErr.deploy'],
+  ['nginx command timed out', 'webErr.nginxTimeout'],
+  ['nginx include check timed out', 'webErr.nginxTimeout'],
+  ['nginx output unavailable', 'webErr.config'],
+  ['cannot verify Nginx includes', 'webErr.config'],
+  ['TCP/UDP proxy requires an Armilore-managed Nginx main configuration', 'webErr.streamConfig'],
+  [
+    'Nginx already has a stream context; add the Armilore stream include inside it',
+    'webErr.streamInclude',
+  ],
 ]);
 
 export function panelErrorKey(message: string) {
   return panelErrors.get(message);
 }
 
+// Keep parameter matches anchored. Domain names and service output are data.
+function websiteError(message: string) {
+  const t = (key: MessageKey, params?: Record<string, string>) =>
+    translate(requestLocale, key, params);
+  if (
+    /^(?:website is bound to another installation of |no compatible installed web server for |ambiguous web server installation: )/.test(
+      message,
+    )
+  )
+    return t('webErr.engine');
+  const proxyPath = /^duplicate proxy rule path: (.+)$/.exec(message);
+  if (proxyPath) return t('webErr.proxyPath', { path: proxyPath[1] });
+  const siteType = /^unsupported site type: (.+)$/.exec(message);
+  if (siteType) return t('webErr.siteType', { name: siteType[1] });
+  const uncovered = /^certificate does not cover (.+)$/.exec(message);
+  if (uncovered) return t('cert.notCovered', { name: uncovered[1] });
+  const owned = /^port (\d+) belongs to the panel$/.exec(message);
+  if (owned) return t('webErr.panelPort', { port: owned[1] });
+  const used = /^((?:(?:TCP|UDP|TCP\/UDP) )?)port (\d+) is already used by (.+)$/.exec(message);
+  if (used) return t('webErr.used', { port: used[1] + used[2], name: used[3] });
+  const other =
+    /^cannot verify web listeners: (IPv[46]) port (\d+) is in use by another service$/.exec(
+      message,
+    );
+  if (other) return t('webErr.other', { port: other[1] + ' ' + other[2] });
+  const unbound = /^web server did not bind (IPv[46] (?:tcp|udp)) port (\d+) after reload$/.exec(
+    message,
+  );
+  if (unbound) return t('webErr.unbound', { port: unbound[1] + ' ' + unbound[2] });
+  const protocol = /^port (\d+) requires (HTTPS?)$/.exec(message);
+  if (protocol) return t('webErr.protocol', { port: protocol[1], protocol: protocol[2] });
+  const mixed = /^port (\d+) cannot serve both HTTP and HTTPS$/.exec(message);
+  if (mixed) return t('webErr.mixed', { port: mixed[1] });
+  const conflict = /^port (\d+) uses a different protocol on (.+)$/.exec(message);
+  if (conflict) return t('webErr.conflict', { port: conflict[1], name: conflict[2] });
+  const defaultSite = /^port (\d+) already has a default site: (.+)$/.exec(message);
+  if (defaultSite) return t('webErr.defaultSite', { port: defaultSite[1], name: defaultSite[2] });
+  const bind = /^bind an HTTPS port for (.+) before forcing HTTPS$/.exec(message);
+  if (bind) return t('webErr.bindFirst', { host: bind[1] });
+  const duplicate = /^duplicate domain and port: (.+)$/.exec(message);
+  if (duplicate) return t('webErr.duplicate', { pair: duplicate[1] });
+  const alias = /^duplicate domain: (.+)$/.exec(message);
+  if (alias) return t('web.aliasDuplicate') + ' · ' + alias[1];
+  const direct = /^(.+) loaded directly\. Include sites-enabled only$/.exec(message);
+  if (direct) return t('webErr.direct', { path: direct[1] });
+  const unloaded = /^Nginx no longer loads (.+)$/.exec(message);
+  if (unloaded) return t('webErr.notLoaded', { path: unloaded[1] });
+  const loaded = /^disabled site remains loaded: (.+)$/.exec(message);
+  if (loaded) return t('webErr.stillLoaded', { path: loaded[1] });
+  if (message.startsWith('cannot verify web listeners: ')) return t('webErr.listener');
+  if (message.startsWith('cannot read Nginx configuration: ')) return t('webErr.config');
+  if (message.startsWith('web server binary or configuration missing: '))
+    return t('web.engineIncomplete');
+  if (message.startsWith('failed to start nginx: ')) return t('webErr.start');
+  if (/^site directory (?:cannot be a symlink|is not a directory): /.test(message))
+    return t('webErr.root');
+  if (
+    /; (?:(?:site credentials |companion file )?rollback failed|restored configuration rejected|cannot reload restored configuration): /.test(
+      message,
+    )
+  )
+    return t('webErr.rollback');
+  if (/^(?:nginx|openresty): /i.test(message)) return t('webErr.nginxFailed');
+}
+
 export function errorMessage(err: unknown): string {
-  if (err instanceof ApiRequestError) {
-    const key = panelErrorKey(err.message);
+  if (err instanceof Error || typeof err === 'string') {
+    const message = typeof err === 'string' ? err : err.message;
+    const key = panelErrorKey(message);
     if (key) return translate(requestLocale, key);
+    const localized = websiteError(message);
+    if (localized) return localized;
+    if (typeof err === 'string' && err) return err;
   }
   if (err instanceof DOMException && err.name === 'TimeoutError')
     return translate(requestLocale, 'status.timeout');

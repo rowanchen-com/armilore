@@ -354,7 +354,9 @@ export function SiteWorkbenchDialog({
       setBaseline(rawContent);
       await Promise.all([onSaved(), loadRaw(siteRevision + 1)]);
     } catch (e) {
-      setIssue(errorMessage(e));
+      const message = errorMessage(e);
+      setIssue(message);
+      toast.error(message);
       await onSaved();
     } finally {
       setReview(undefined);
@@ -600,7 +602,9 @@ export function SiteWorkbenchDialog({
         }
         setReview(data);
       } catch (err) {
-        setIssue(t('siteReview.failed') + ' · ' + errorMessage(err));
+        const message = t('siteReview.failed') + ' · ' + errorMessage(err);
+        setIssue(message);
+        toast.error(message);
       } finally {
         setBusy(false);
       }

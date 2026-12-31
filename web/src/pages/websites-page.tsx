@@ -9,7 +9,6 @@ import {
   PencilSimple,
   ArrowsClockwise as RefreshCw,
   Scroll,
-  ShieldCheck,
   SlidersHorizontal,
   Trash as Trash2,
 } from '@phosphor-icons/react';
@@ -45,7 +44,6 @@ import {
   isStaging,
   useCertificateElapsed,
 } from '@/components/websites/certificate';
-import { AcmeTab } from '@/components/websites/acme-tab';
 import { useSiteBatches } from '@/components/websites/batch/use-site-batches';
 import { SiteBatchDialog } from '@/components/websites/batch/batch-dialog';
 import { SiteBatchHistory } from '@/components/websites/batch/batch-history';
@@ -136,8 +134,8 @@ export function WebsitesPage() {
   const tab: WebsitesTab =
     fromContainer || (isAdmin && params.has('batch'))
       ? 'sites'
-      : requestedTab === 'certs' || (requestedTab === 'acme' && isAdmin)
-        ? requestedTab
+      : requestedTab === 'certs' || requestedTab === 'acme'
+        ? 'certs'
         : 'sites';
   const cachedSites = getCachedResponse<Website[]>('/websites');
   const cachedCerts = getCachedResponse<CertItem[]>('/certificates');
@@ -163,7 +161,6 @@ export function WebsitesPage() {
   const [siteModalOpen, setSiteModalOpen] = useState(false);
   const [cloning, setCloning] = useState<Website>();
   const [editing, setEditing] = useState<Website>();
-  const [certModalOpen, setCertModalOpen] = useState(false);
 
   const [detail, setDetail] = useState<SiteDetail>();
   const [focusCertificate, setFocusCertificate] = useState(false);
@@ -328,7 +325,10 @@ export function WebsitesPage() {
       if (res.applied) {
         toast.success(t('web.applySuccess'));
       } else {
-        toast.error(t('web.applyFailed') + (res.apply_error || t('web.applyError')));
+        toast.error(
+          t('web.applyFailed') +
+            (res.apply_error ? errorMessage(res.apply_error) : t('web.applyError')),
+        );
       }
     });
   }
@@ -352,7 +352,7 @@ export function WebsitesPage() {
         enabled,
       });
       if (res.apply_error) {
-        toast.error(t('web.toggleApplyFailed') + res.apply_error);
+        toast.error(t('web.toggleApplyFailed') + errorMessage(res.apply_error));
       } else if (res.applied) {
         toast.success(t('web.applySuccess'));
       } else {
@@ -388,7 +388,6 @@ export function WebsitesPage() {
               else next.set('tab', value);
               next.delete('batch');
               setParams(next, { replace: true });
-              if (tab === 'acme') void load();
             }}
           >
             <TabsList>
@@ -398,15 +397,8 @@ export function WebsitesPage() {
               <TabsTrigger value="certs">
                 {t('web.certs')} ({certs.length})
               </TabsTrigger>
-              {isAdmin && <TabsTrigger value="acme">{t('acme.tab')}</TabsTrigger>}
             </TabsList>
           </Tabs>
-          {isAdmin && tab === 'certs' && (
-            <Button onClick={() => setCertModalOpen(true)}>
-              <ShieldCheck />
-              {t('web.addCert')}
-            </Button>
-          )}
         </CardHeader>
 
         {loadError && tab !== 'sites' && (
@@ -728,47 +720,22 @@ export function WebsitesPage() {
                             aria-checked={s.enabled}
                             aria-label={s.primary_domain}
                             title={
-                              s.apply_error ||
-                              (s.applied_at
+                              s.applied_at
                                 ? t('web.appliedAt') + ' ' + formatTimestamp(s.applied_at)
-                                : s.config_path)
+                                : undefined
                             }
                             disabled={!isAdmin || locked}
                             aria-busy={togglingThis}
                             onClick={() => void handleToggleSite(s, !s.enabled)}
                           >
                             <Badge
-                              variant={
-                                s.apply_status === 'error'
-                                  ? 'destructive'
-                                  : !s.enabled
-                                    ? 'secondary'
-                                    : s.spec?.maintenance?.enabled
-                                      ? 'warning'
-                                      : 'success'
-                              }
+                              variant={s.enabled ? 'success' : 'secondary'}
                               dot={!togglingThis}
                             >
                               {togglingThis && <Spinner className="size-3.5" />}
-                              {t(
-                                s.apply_status === 'error'
-                                  ? 'web.applyError'
-                                  : !s.enabled
-                                    ? 'common.disabled'
-                                    : s.spec?.maintenance?.enabled
-                                      ? 'maint.title'
-                                      : 'common.enabled',
-                              )}
+                              {t(s.enabled ? 'common.enabled' : 'common.disabled')}
                             </Badge>
                           </button>
-                          {s.apply_status === 'error' && s.apply_error && (
-                            <p
-                              className="mt-1 max-w-48 truncate text-xs text-destructive"
-                              title={s.apply_error}
-                            >
-                              {s.apply_error}
-                            </p>
-                          )}
                         </TableCell>
                         <TableCell>
                           <span title={stream ? s.spec?.stream_ports?.join(', ') : endpoint.ports}>
@@ -924,17 +891,14 @@ export function WebsitesPage() {
             </Table>
             {page.pagination && !loadError && <TablePagination {...page.pagination} />}
           </CardContent>
-        ) : tab === 'certs' ? (
+        ) : (
           <CertificatesTab
+            sites={sites}
             certs={certs}
             elapsed={elapsed}
             isAdmin={isAdmin}
-            certModalOpen={certModalOpen}
-            onCertModalChange={setCertModalOpen}
             onReload={load}
           />
-        ) : (
-          <AcmeTab sites={sites} isAdmin={isAdmin} onCertificatesChanged={load} />
         )}
       </Card>
 

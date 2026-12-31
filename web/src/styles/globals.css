@@ -387,6 +387,30 @@ html[lang^='ko'] {
   --border-radius: var(--radius);
 }
 
+/* Keep each toast centered without overriding Sonner's stack/swipe transforms. */
+.toaster[data-sonner-toaster][data-x-position='center'] {
+  width: min(92vw, 420px);
+  inset-inline: 0;
+  margin-inline: auto;
+  transform: none;
+}
+
+.toaster[data-sonner-toaster][data-x-position='center'] [data-sonner-toast][data-styled='true'] {
+  inset-inline: 0;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: 100%;
+  padding: 9px 16px;
+  gap: 8px;
+  border-radius: 20px;
+  box-shadow: 0 3px 14px rgb(0 0 0 / 10%);
+}
+
+body:has([data-drawer='true'][data-state='open'])
+  .toaster[data-sonner-toaster][data-y-position='top'] {
+  top: calc(4rem + 8px);
+}
+
 /* Suppress duplicate native picker triangles across modern Chromium/WebKit/Gecko */
 select[data-slot='native-select'] {
   -webkit-appearance: none !important;

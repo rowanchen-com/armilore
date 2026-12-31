@@ -2,6 +2,77 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/websites';
 
 export default {
+  'webErr.proxyLimit': 'Maximum de 32 règles de proxy inverse.',
+  'webErr.proxyPath': 'Le chemin de proxy inverse {path} est en double.',
+  'webErr.cors': 'Gérez les en-têtes Access-Control dans les paramètres CORS.',
+  'webErr.phpCache': 'Le cache de pages nécessite un site PHP.',
+  'webErr.trusted':
+    'Indiquez au plus 256 adresses de proxy de confiance. Ne faites pas confiance à toutes les adresses.',
+  'webErr.siteType': 'Le type de site {name} n’est pas pris en charge.',
+  'webErr.missing': 'Site introuvable. Actualisez la liste.',
+  'cert.deleteOrder':
+    'Le certificat, la clé privée et la commande de renouvellement ACME associée seront définitivement supprimés.',
+  'cert.orderBusy': 'La commande ACME a changé ou est en cours. Actualisez la liste.',
+  'webErr.engine': 'Sélectionnez à nouveau l’instance du serveur web installée.',
+  'webErr.fastcgi': 'Vérifiez les paramètres FastCGI et le pool PHP-FPM du site PHP.',
+  'webErr.deploy':
+    'Activez le site et appliquez sa configuration gérée avant de déployer le certificat.',
+  'cert.label': 'Note ou nom (facultatif)',
+  'cert.defaultName': 'Par défaut, le CN ou le premier SAN du certificat',
+  'cert.importFile': 'Importer un fichier local',
+  'cert.fileFailed': 'Sélectionnez un fichier PEM lisible de 1 Mio maximum.',
+  'cert.issuer': 'Émetteur',
+  'cert.exportHint':
+    'Le fichier PEM contient la chaîne de certificats et la clé privée non chiffrée. Conservez-le en lieu sûr.',
+  'cert.notCovered': 'Le certificat ne couvre pas {name}.',
+  'cert.notValid': 'Le certificat est expiré ou pas encore valide.',
+  'cert.invalidPem': 'Fournissez un certificat PEM valide et la clé privée correspondante.',
+  'cert.keyInChain': 'Retirez la clé privée de la chaîne et saisissez-la dans le champ dédié.',
+  'cert.noSan': 'Le SAN ne contient aucun nom DNS ni adresse IP valide.',
+  'cert.notFound': 'Certificat introuvable. Actualisez et sélectionnez-le à nouveau.',
+  'cert.cannotDelete': 'Le certificat est utilisé ou a été supprimé.',
+  'cert.required': 'Sélectionnez un certificat pour activer HTTPS.',
+  'cert.wildcardTld':
+    'HTTPS ne prend pas en charge les jokers de premier niveau tels que example.*.',
+  'webErr.panelPort': 'Le panneau utilise le port {port}.',
+  'webErr.used': 'Le port {port} est utilisé par {name}.',
+  'webErr.other': 'Un autre service utilise le port {port}.',
+  'webErr.unbound': 'Après rechargement, le serveur web n’écoute pas sur le port {port}.',
+  'webErr.protocol': 'Le port {port} nécessite {protocol}.',
+  'webErr.mixed': 'Le port {port} ne peut pas servir HTTP et HTTPS à la fois.',
+  'webErr.conflict': '{name} utilise un autre protocole sur le port {port}.',
+  'webErr.defaultSite': '{name} est déjà le site par défaut du port {port}.',
+  'webErr.bindFirst': 'Associez un port HTTPS à {host} avant de forcer HTTPS.',
+  'webErr.duplicate': 'Le couple domaine et port {pair} est en double.',
+  'webErr.bindings':
+    'Indiquez le domaine principal en premier et faites correspondre les autres associations aux alias.',
+  'webErr.bindingLimit': 'Maximum de 65 associations de domaines.',
+  'webErr.ipv6': 'Adresse IPv6 invalide. Saisissez le port séparément.',
+  'webErr.domainLength': 'Le domaine ne peut pas dépasser 253 caractères.',
+  'webErr.streamName': 'Vérifiez le nom du proxy TCP/UDP (1 à 100 caractères).',
+  'webErr.streamHttp':
+    'Les proxys TCP/UDP ne prennent pas en charge les associations HTTP ni les certificats de site.',
+  'webErr.coverageLimit': 'Vérifiez de 1 à 6 500 noms à la fois.',
+  'webErr.nginxTimeout': 'La commande Nginx a expiré.',
+  'webErr.nginxFailed':
+    'Échec du test ou du rechargement de Nginx. Consultez le journal du service.',
+  'webErr.start':
+    'Démarrage de Nginx impossible. Vérifiez l’installation et les droits d’exécution.',
+  'webErr.config': 'Impossible de lire ou de vérifier la configuration Nginx et ses inclusions.',
+  'webErr.streamConfig':
+    'Le proxy TCP/UDP nécessite une configuration principale Nginx gérée par Armilore.',
+  'webErr.streamInclude': 'Ajoutez l’inclusion stream d’Armilore au bloc stream Nginx existant.',
+  'webErr.direct': 'Nginx charge {path} directement. Incluez uniquement sites-enabled.',
+  'webErr.notLoaded': 'Nginx n’a pas chargé {path}.',
+  'webErr.stillLoaded': 'Nginx charge toujours le site désactivé {path}.',
+  'webErr.listener': 'Impossible de vérifier les ports d’écoute du serveur web.',
+  'webErr.rollback':
+    'Échec de la restauration. Vérifiez immédiatement la configuration du site et les journaux du service.',
+  'webErr.root': 'Utilisez un chemin absolu sans .. ni lien symbolique pour la racine du site.',
+  'webErr.streamPolicy':
+    'Vérifiez la stratégie, le poids et le délai d’échec des serveurs en amont.',
+  'webErr.streamPrimary':
+    'Activez au moins un nœud principal. Le hachage IP exclut les nœuds de secours.',
   'siteGroup.title': 'Groupe de sites',
   'siteGroup.all': 'Tous les groupes',
   'siteGroup.none': 'Sans groupe',
@@ -236,13 +307,13 @@ export default {
   'web.enableHttps': 'Activer HTTPS',
   'web.autoCertificate': 'Sélection automatique du certificat',
   'web.noMatchingCertificate':
-    'Aucun certificat ACME de production ne couvre tous les domaines. Sélectionnez un certificat ou demandez-en un dans la section Certificats.',
+    'Aucun certificat valide ne couvre tous les domaines. Demandez ou importez un certificat.',
   'web.redirect': 'Rediriger HTTP vers HTTPS',
   'web.saveFailed': 'Impossible d’enregistrer le site',
   'web.filter': 'Rechercher un domaine, un nom ou des notes',
   'web.remark': 'Notes',
   'web.sites': 'Sites web',
-  'web.certs': 'Certificats',
+  'web.certs': 'Gestion des certificats',
   'web.defaultPages': 'Pages par défaut',
   'web.defaultPagesHint':
     'Les modèles sont copiés uniquement dans un dossier vide à la première activation du site. Enregistrez chaque modèle séparément.',
@@ -268,11 +339,8 @@ export default {
   'web.comparePrevious': 'Aperçu du rétablissement',
   'web.compareDraft': 'Vérifier les modifications',
   'web.preview': 'Aperçu de la configuration',
-  'web.addCert': 'Nouveau certificat',
-  'web.certSelfSigned': 'Créer un certificat autosigné de 20 ans',
+  'web.addCert': 'Importer un certificat',
   'web.certManual': 'Importer un certificat PEM',
-  'web.certNote':
-    'Créez un certificat autosigné valable 20 ans ou importez des fichiers PEM. Pour une émission automatique, utilisez ACME.',
   'web.configStatus': 'État de la configuration',
   'web.apply': 'Appliquer la configuration',
   'web.applying': 'Application…',
@@ -374,12 +442,11 @@ export default {
   'cert.remaining': 'Jours restants · {days}',
   'cert.details': 'Détails',
   'cert.inUse':
-    'Retirez les associations au panneau, aux sites ou aux commandes ACME avant la suppression. Les sites désactivés conservent leurs certificats.',
+    'Le panneau, un site ou une commande ACME en cours utilise ce certificat. Les sites désactivés conservent leurs associations.',
   'cert.starts': 'Valide à partir du',
   'web.certSource': 'Source',
   'web.certSan': 'Domaines / SAN',
   'web.certExpires': 'Valide jusqu’au',
-  'web.certDomains': 'Domaine ou adresse IP',
   'web.certPem': 'Certificat PEM',
   'web.keyPem': 'Clé privée PEM',
   'web.deleteTitle': 'Supprimer le site {domain} ?',

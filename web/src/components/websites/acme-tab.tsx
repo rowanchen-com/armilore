@@ -8,10 +8,11 @@ import { PasswordInput } from '@/components/common/password-input';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { CardContent } from '@/components/ui/card';
+import type { CertificateListProps } from './certificate-list';
 import {
   Dialog,
   DialogContent,
+  DialogBody,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -29,12 +30,13 @@ import type { Website } from './types';
 import { ACME_PROVIDERS, acmeProviderName, type AcmeAccount, type AcmeDns } from './acme';
 
 interface Props {
-  isAdmin: boolean;
+  list: CertificateListProps;
   sites: Website[];
-  onCertificatesChanged: () => Promise<void>;
+  onUpload: () => void;
 }
 
-export function AcmeTab({ isAdmin, sites, onCertificatesChanged }: Props) {
+export function AcmeTab({ list, sites, onUpload }: Props) {
+  const [manager, setManager] = useState<'accounts' | 'dns'>();
   const { t } = useI18n();
   const fieldId = useId();
   const submitAccount = useRef<HTMLButtonElement>(null);
@@ -48,18 +50,14 @@ export function AcmeTab({ isAdmin, sites, onCertificatesChanged }: Props) {
   const [eabKid, setEabKid] = useState('');
   const [eabHmac, setEabHmac] = useState('');
 
-  const loadAccounts = useCallback(
-    async (read: PollFetcher) => {
-      if (!isAdmin) return;
-      const [accounts, providers] = await Promise.all([
-        read<AcmeAccount[]>('/acme/accounts'),
-        read<AcmeDns[]>('/acme/dns-providers'),
-      ]);
-      setAccounts(accounts);
-      setDnsList(providers);
-    },
-    [isAdmin],
-  );
+  const loadAccounts = useCallback(async (read: PollFetcher) => {
+    const [accounts, providers] = await Promise.all([
+      read<AcmeAccount[]>('/acme/accounts'),
+      read<AcmeDns[]>('/acme/dns-providers'),
+    ]);
+    setAccounts(accounts);
+    setDnsList(providers);
+  }, []);
   const { refresh, loadError, loading } = usePolling(loadAccounts, {
     pollMs: 0,
     delayMs: 0,
@@ -94,9 +92,8 @@ export function AcmeTab({ isAdmin, sites, onCertificatesChanged }: Props) {
     }
   }
 
-  if (!isAdmin) return null;
   return (
-    <CardContent className="space-y-6 p-4">
+    <>
       {loadError && (
         <Alert variant="destructive">
           <AlertDescription className="flex flex-wrap items-center gap-2">
@@ -111,127 +108,153 @@ export function AcmeTab({ isAdmin, sites, onCertificatesChanged }: Props) {
         sites={sites}
         accounts={accounts}
         dnsList={dnsList}
-        onCertificatesChanged={onCertificatesChanged}
+        list={list}
         onRefresh={refresh}
-      />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold">{t('acme.accounts')}</h3>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={loading || !!loadError}
-              onClick={() => setAcctOpen(true)}
-            >
-              <Plus weight="bold" className="size-3.5" />
-              {t('acme.addAccount')}
+        onApplyWithoutAccount={() => setManager('accounts')}
+        tools={
+          <>
+            <Button variant="outline" onClick={onUpload}>
+              {t('web.addCert')}
             </Button>
-          </div>
-          <div className="overflow-hidden rounded-md border">
-            <Table>
-              <TableBody>
-                {loadError ? (
-                  <TableRow>
-                    <TableCell className="py-6 text-center text-xs text-destructive">
-                      {loadError}
-                    </TableCell>
-                  </TableRow>
-                ) : accounts.length === 0 ? (
-                  <TableRow>
-                    <TableCell className="py-6 text-center text-xs text-muted-foreground">
-                      {loading ? t('common.loading') : t('acme.noAccounts')}
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  accounts.map((a) => (
-                    <TableRow key={a.id}>
-                      <TableCell>
-                        <div className="font-medium">{a.name}</div>
-                        <div className="font-mono text-xs text-muted-foreground">{a.email}</div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="secondary">{acmeProviderName(a.provider, t)}</Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <AsyncButton
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={t('common.delete') + ' ' + a.name}
-                          confirm={{
-                            title: t('common.delete') + ' · ' + a.name,
-                            destructive: true,
-                          }}
-                          onClick={async () => {
-                            await api.delete(`/acme/accounts/${a.id}`);
-                            refresh();
-                          }}
-                        >
-                          <Trash className="text-destructive" />
-                        </AsyncButton>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </div>
-
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold">{t('acme.dnsProviders')}</h3>
-            <AddDnsProvider onCreated={() => refresh()} disabled={loading || !!loadError} />
-          </div>
-          <div className="overflow-hidden rounded-md border">
-            <Table>
-              <TableBody>
-                {loadError ? (
-                  <TableRow>
-                    <TableCell className="py-6 text-center text-xs text-destructive">
-                      {loadError}
-                    </TableCell>
-                  </TableRow>
-                ) : dnsList.length === 0 ? (
-                  <TableRow>
-                    <TableCell className="py-6 text-center text-xs text-muted-foreground">
-                      {loading ? t('common.loading') : t('acme.noDns')}
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  dnsList.map((d) => (
-                    <TableRow key={d.id}>
-                      <TableCell className="font-medium">{d.name}</TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className="uppercase">
-                          {acmeProviderName(d.provider, t)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <AsyncButton
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={t('common.delete') + ' ' + d.name}
-                          confirm={{
-                            title: t('common.delete') + ' · ' + d.name,
-                            destructive: true,
-                          }}
-                          onClick={async () => {
-                            await api.delete(`/acme/dns-providers/${d.id}`);
-                            refresh();
-                          }}
-                        >
-                          <Trash className="text-destructive" />
-                        </AsyncButton>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </div>
-      </div>
+            <Button variant="outline" onClick={() => setManager('accounts')}>
+              {t('acme.accounts')}
+            </Button>
+            <Button variant="outline" onClick={() => setManager('dns')}>
+              {t('acme.dnsProviders')}
+            </Button>
+          </>
+        }
+      />
+      <Dialog
+        open={!!manager}
+        onOpenChange={(open) => {
+          if (!open) setManager(undefined);
+        }}
+      >
+        <DialogContent drawer aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>
+              {t(manager === 'dns' ? 'acme.dnsProviders' : 'acme.accounts')}
+            </DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            {manager === 'accounts' ? (
+              <div className="space-y-3">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={loading || !!loadError}
+                  onClick={() => setAcctOpen(true)}
+                >
+                  <Plus weight="bold" className="size-3.5" />
+                  {t('acme.addAccount')}
+                </Button>
+                <div className="overflow-hidden rounded-md border">
+                  <Table>
+                    <TableBody>
+                      {loadError ? (
+                        <TableRow>
+                          <TableCell className="py-6 text-center text-xs text-destructive">
+                            {loadError}
+                          </TableCell>
+                        </TableRow>
+                      ) : accounts.length === 0 ? (
+                        <TableRow>
+                          <TableCell className="py-6 text-center text-xs text-muted-foreground">
+                            {loading ? t('common.loading') : t('acme.noAccounts')}
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        accounts.map((a) => (
+                          <TableRow key={a.id}>
+                            <TableCell>
+                              <div className="font-medium">{a.name}</div>
+                              <div className="font-mono text-xs text-muted-foreground">
+                                {a.email}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="secondary">{acmeProviderName(a.provider, t)}</Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <AsyncButton
+                                size="icon-sm"
+                                variant="ghost"
+                                aria-label={t('common.delete') + ' ' + a.name}
+                                confirm={{
+                                  title: t('common.delete') + ' · ' + a.name,
+                                  destructive: true,
+                                }}
+                                onClick={async () => {
+                                  await api.delete(`/acme/accounts/${a.id}`);
+                                  refresh();
+                                }}
+                              >
+                                <Trash className="text-destructive" />
+                              </AsyncButton>
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <AddDnsProvider onCreated={() => refresh()} disabled={loading || !!loadError} />
+                <div className="overflow-hidden rounded-md border">
+                  <Table>
+                    <TableBody>
+                      {loadError ? (
+                        <TableRow>
+                          <TableCell className="py-6 text-center text-xs text-destructive">
+                            {loadError}
+                          </TableCell>
+                        </TableRow>
+                      ) : dnsList.length === 0 ? (
+                        <TableRow>
+                          <TableCell className="py-6 text-center text-xs text-muted-foreground">
+                            {loading ? t('common.loading') : t('acme.noDns')}
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        dnsList.map((d) => (
+                          <TableRow key={d.id}>
+                            <TableCell className="font-medium">{d.name}</TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className="uppercase">
+                                {acmeProviderName(d.provider, t)}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <AsyncButton
+                                size="icon-sm"
+                                variant="ghost"
+                                aria-label={t('common.delete') + ' ' + d.name}
+                                confirm={{
+                                  title: t('common.delete') + ' · ' + d.name,
+                                  destructive: true,
+                                }}
+                                onClick={async () => {
+                                  await api.delete(`/acme/dns-providers/${d.id}`);
+                                  refresh();
+                                }}
+                              >
+                                <Trash className="text-destructive" />
+                              </AsyncButton>
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            )}
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={acctOpen} onOpenChange={changeAccountDialog}>
         <DialogContent className="max-w-md">
@@ -320,6 +343,6 @@ export function AcmeTab({ isAdmin, sites, onCertificatesChanged }: Props) {
           </form>
         </DialogContent>
       </Dialog>
-    </CardContent>
+    </>
   );
 }

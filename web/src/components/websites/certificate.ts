@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { canonicalIp } from '@/lib/network';
 import type { CertItem } from './types';
 
 export const certificateLabels = {
@@ -52,19 +53,26 @@ export function useCertificateElapsed(loadedAt: number) {
 }
 
 export function isStaging(cert: CertItem) {
-  return cert.source === 'acme' && cert.issuer.toLowerCase().includes('letsencrypt_staging');
+  return cert.source === 'acme' && cert.staging;
 }
 
 export function normalizeCertificateName(name: string) {
   return name.trim().toLowerCase().replace(/\.+$/, '');
 }
 
-// An uploaded PEM may have no domain metadata. Only the server can check its SANs.
+function identity(value: string) {
+  const name = normalizeCertificateName(value);
+  return canonicalIp(name.replace(/^\[(.+)\]$/, '$1')) ?? name;
+}
+
+// Match exactly one leftmost DNS label. Wildcard bindings need the literal SAN,
+// and IP literals match only their canonical address, never a wildcard.
 export function missingNames(cert: Pick<CertItem, 'source' | 'domains'>, names: string[]) {
-  if (cert.source === 'manual') return [];
-  const sans = new Set(cert.domains.map(normalizeCertificateName));
-  return names.map(normalizeCertificateName).filter((name) => {
+  const sans = new Set(cert.domains.map(identity));
+  return names.map(normalizeCertificateName).filter((value) => {
+    const name = identity(value);
     if (!name || sans.has(name)) return false;
+    if (canonicalIp(name) || name.includes('*')) return true;
     const dot = name.indexOf('.');
     return dot <= 0 || !sans.has('*' + name.slice(dot));
   });
@@ -80,10 +88,13 @@ export function siteCertificate(
   const choices = certs.map((c) => {
     const { status } = describeCertificate(c, elapsed);
     const missing = missingNames(c, [domain, ...aliasList]);
-    const invalid = c.source !== 'manual' && status !== 'valid' && status !== 'expiring';
-    // A manual upload may not have parsed SANs. Keep it selectable but never infer coverage.
+    const invalid = status !== 'valid' && status !== 'expiring';
     const automatic =
-      !!domain && c.source === 'acme' && !isStaging(c) && !invalid && !missing.length;
+      !!domain &&
+      (c.source === 'acme' || c.source === 'manual') &&
+      !isStaging(c) &&
+      !invalid &&
+      !missing.length;
     return { c, status, missing, invalid, automatic };
   });
   const current =

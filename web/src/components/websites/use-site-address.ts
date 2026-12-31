@@ -12,7 +12,7 @@ export function useSiteAddress(certs: CertItem[], elapsed: number, editing?: Web
   const [openPorts, setOpenPorts] = useState<number[]>([]);
   const [openHttps, setOpenHttps] = useState(false);
   const [standardHttps, setStandardHttps] = useState(!!spec?.certificate_id);
-  const [source, setSource] = useState('');
+  const [requestedSource, setSource] = useState('');
   const [certificate, setCertificate] = useState(
     spec?.certificate_id ? String(spec.certificate_id) : 'auto',
   );
@@ -51,9 +51,10 @@ export function useSiteAddress(certs: CertItem[], elapsed: number, editing?: Web
       changeRows(rows.map((r) => ({ ...r, ssl: enabled && Number(r.port) !== 80 })));
   }
   const sources = new Map<string, string>();
-  const filtered = certs.filter((c) => {
+  const sourceKey = (c: CertItem) => (c.acme_account ? String(c.acme_account.id) : c.source);
+  for (const c of certs) {
     const account = c.acme_account;
-    const key = account ? String(account.id) : c.source;
+    const key = sourceKey(c);
     const label = account
       ? account.name + ' · ' + account.provider
       : c.source === 'manual'
@@ -62,11 +63,12 @@ export function useSiteAddress(certs: CertItem[], elapsed: number, editing?: Web
           ? t('cert.selfSigned')
           : 'ACME';
     sources.set(key, label);
-    return !source || key === source;
-  });
+  }
+  const source = sources.size > 1 && sources.has(requestedSource) ? requestedSource : '';
+  const filtered = source ? certs.filter((c) => sourceKey(c) === source) : certs;
   function selectSource(value: string) {
     setSource(value);
-    setCertificate(value === 'manual' || value === 'self_signed' ? '' : 'auto');
+    setCertificate(value === 'self_signed' ? '' : 'auto');
   }
   const selection = siteCertificate(filtered, elapsed, primary, aliases, https ? certificate : '');
   return {

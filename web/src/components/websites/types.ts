@@ -225,8 +225,7 @@ export interface ToggleResponse extends ApplyResponse {
 
 export type SiteAction = 'apply' | 'toggle';
 
-export type WebsitesTab = 'sites' | 'certs' | 'acme';
-export type CertSource = 'self_signed' | 'manual';
+export type WebsitesTab = 'sites' | 'certs';
 
 export interface CertItem {
   id: number;
@@ -241,6 +240,7 @@ export interface CertItem {
   server_time: number;
   bound_panel: boolean;
   bound_acme: boolean;
+  staging: boolean;
   acme_account?: { id: number; name: string; provider: string } | null;
   sites: { name: string; domain: string; enabled: number }[];
 }

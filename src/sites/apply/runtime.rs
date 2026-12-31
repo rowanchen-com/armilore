@@ -77,7 +77,7 @@ pub(super) async fn run_nginx(runtime: &NginxRuntime, test: bool) -> Result<(), 
         text.push_str(&err);
     }
     if text.is_empty() {
-        text = "no output".into();
+        text = "nginx: no output".into();
     }
     Err(truncate_text(&text, 4000))
 }

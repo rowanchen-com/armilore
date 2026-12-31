@@ -393,6 +393,8 @@ function SiteFormDialogBody({
       const res = await api.post<ApplyResponse>('/websites', payload);
       // A failed first apply can still leave a persisted site. Never submit it as new again.
       if (!res.applied || res.database_created || res.firewall_errors?.length) {
+        if (!res.applied)
+          toast.error(res.apply_error ? errorMessage(res.apply_error) : t('web.applyError'));
         setResult(res);
         await onSaved();
         return;
@@ -402,11 +404,12 @@ function SiteFormDialogBody({
       await onSaved();
     } catch (err) {
       setReview(undefined);
-      setSaveError(
+      const message =
         editing && err instanceof ApiRequestError && err.status === 409
           ? t('siteReview.conflict')
-          : t(reviewOnly ? 'siteReview.failed' : 'web.saveFailed') + ' · ' + errorMessage(err),
-      );
+          : t(reviewOnly ? 'siteReview.failed' : 'web.saveFailed') + ' · ' + errorMessage(err);
+      setSaveError(message);
+      toast.error(message);
       if (!reviewOnly) await onSaved();
     } finally {
       setSaving(false);

@@ -56,11 +56,18 @@ pub(super) async fn save_website(
     headers: HeaderMap,
     Json(req): Json<SaveWebsiteRequest>,
 ) -> ApiResult {
-    check_application(&state, &req).await?;
+    let site_id = req.id;
+    check_application(&state, &req).await.inspect_err(|err| {
+        tracing::warn!(?site_id, reason = %err.message, "website application check failed");
+    })?;
     let system = project_guard(&req).await;
     finish_site_change(async move {
         let _system = system;
-        save_locked(state, user.username, headers, req).await
+        save_locked(state, user.username, headers, req)
+            .await
+            .inspect_err(|err| {
+                tracing::warn!(?site_id, reason = %err.message, "website save failed");
+            })
     })
     .await
 }
@@ -110,6 +117,9 @@ pub(super) async fn review_website(
         .ok_or_else(|| ApiError::not_found("website not found"))?;
     let plan = apply::review_change(&state, &draft.site)
         .await
+        .inspect_err(|reason| {
+            tracing::warn!(site_id = draft.site.id, %reason, "website configuration review failed");
+        })
         .map_err(ApiError::bad_request)?;
     let health = draft
         .site
@@ -595,7 +605,11 @@ async fn save_locked(
             }
         }
     }
-    let mut outcome = apply_outcome(site.id, provisioning.then_some(report.is_ok()), report);
+    let mut outcome = apply_outcome(
+        site.id,
+        creating.then_some(site.enabled && report.is_ok()),
+        report,
+    );
     if !firewall_errors.is_empty() {
         outcome["firewall_errors"] = json!(firewall_errors);
     }

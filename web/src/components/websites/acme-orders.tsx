@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
 import {
   ArrowsClockwise,
   DotsThree,
@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
+  DialogBody,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -43,9 +44,10 @@ import {
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
 import type { Website } from './types';
+import { CertificateList, type CertificateListProps } from './certificate-list';
 import { AcmeOrderForm, RenewalFields } from './acme-order-form';
 import { DeploymentDialog } from './acme-deployment';
 import { siteSelection, validLead, type AcmeAccount, type AcmeDns } from './acme';
@@ -110,7 +112,7 @@ function OrderStatus({ order }: { order: AcmeOrder }) {
     <details className="max-w-72 text-xs">
       <summary className="cursor-pointer text-destructive">{label}</summary>
       <div className="mt-1 flex items-start gap-1 whitespace-pre-wrap wrap-anywhere">
-        <span>{order.last_error}</span>
+        <span>{errorMessage(order.last_error)}</span>
         <CopyButton text={order.last_error} />
       </div>
     </details>
@@ -194,10 +196,22 @@ interface Props {
   accounts: AcmeAccount[];
   dnsList: AcmeDns[];
   onRefresh: () => void;
-  onCertificatesChanged: () => Promise<void>;
+  list: CertificateListProps;
+  tools: ReactNode;
+  onApplyWithoutAccount: () => void;
 }
 
-export function AcmeOrders({ sites, accounts, dnsList, onRefresh, onCertificatesChanged }: Props) {
+export function AcmeOrders({
+  sites,
+  accounts,
+  dnsList,
+  onRefresh,
+  list,
+  tools,
+  onApplyWithoutAccount,
+}: Props) {
+  const onCertificatesChanged = list.reload;
+  const [managing, setManaging] = useState(false);
   const { t } = useI18n();
   const confirm = useConfirm();
   const [orders, setOrders] = useState<AcmeOrder[]>();
@@ -271,246 +285,313 @@ export function AcmeOrders({ sites, accounts, dnsList, onRefresh, onCertificates
     }
   }
 
+  const byCert = new Map(orders?.filter((o) => o.certificate_id).map((o) => [o.certificate_id, o]));
   return (
-    <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">{t('acme.orders')}</h3>
-        <div className="flex flex-wrap items-center gap-2">
-          {(!!orders?.length || !!search || filter !== 'all') && (
-            <>
-              <SearchField
-                size="sm"
-                label={t('acme.find')}
-                value={search}
-                onChange={(value) => {
-                  setPage(1);
-                  setSearch(value);
-                }}
-                className="w-full sm:w-72"
-              />
-              <NativeSelect
-                size="sm"
-                aria-label={t('common.status')}
-                value={filter}
-                wrapperClassName="w-fit"
-                onChange={(e) => {
-                  setPage(1);
-                  setFilter(e.target.value);
-                }}
-              >
-                {Object.entries(filters).map(([value, key]) => (
-                  <NativeSelectOption key={value} value={value}>
-                    {t(key)}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </>
-          )}
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={loading}
-            onClick={() => {
-              refresh();
-              onRefresh();
-              void onCertificatesChanged();
-            }}
-          >
-            <ArrowsClockwise />
-            {t('common.refresh')}
-          </Button>
-          <Button size="sm" disabled={!accounts.length} onClick={() => setCreating(true)}>
-            <ShieldCheck />
-            {t('acme.addOrder')}
-          </Button>
-        </div>
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button onClick={() => (accounts.length ? setCreating(true) : onApplyWithoutAccount())}>
+          <ShieldCheck />
+          {t('acme.addOrder')}
+        </Button>
+        {tools}
+        <Button variant="outline" onClick={() => setManaging(true)}>
+          {t('acme.orders')}
+          {orders?.length ? ' (' + orders.length + ')' : ''}
+        </Button>
       </div>
       {loadError && (
         <p role="alert" className="text-sm text-destructive">
           {loadError}
         </p>
       )}
-      <div className="overflow-hidden rounded-md border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('web.certSan')}</TableHead>
-              <TableHead>{t('common.status')}</TableHead>
-              <TableHead>{t('web.certExpires')}</TableHead>
-              <TableHead>{t('acme.autoRenew')}</TableHead>
-              <TableHead className="text-right">{t('common.actions')}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {!visible.length && !loadError && (
-              <TableRow>
-                <TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
-                  {t(!orders ? 'common.loading' : orders.length ? 'acme.noMatch' : 'acme.noOrders')}
-                </TableCell>
-              </TableRow>
+      <CertificateList
+        {...list}
+        reload={async () => {
+          refresh();
+          onRefresh();
+          await onCertificatesChanged();
+        }}
+        deletableOrder={(id) => {
+          const order = byCert.get(id);
+          return order && !running(order) && !order.pending_sites.length ? order : undefined;
+        }}
+        orderActions={(id) => {
+          const order = byCert.get(id);
+          if (!order) return null;
+          const retry = order.status === 'deploy_error' && order.can_deploy;
+          return (
+            <>
+              <AsyncButton
+                size="sm"
+                variant="ghost"
+                disabled={running(order)}
+                onClick={() => start(order, retry ? 'deploy' : 'renew')}
+              >
+                {t(retry ? 'acme.deploy' : 'acme.renew')}
+              </AsyncButton>
+              {order.task_id && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => showTask(order.task_id, order.domains.join(', '))}
+                >
+                  {t('tasks.log')}
+                </Button>
+              )}
+            </>
+          );
+        }}
+      />
+      <Dialog open={managing} onOpenChange={setManaging}>
+        <DialogContent drawer className="sm:max-w-5xl" aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>{t('acme.orders')}</DialogTitle>
+          </DialogHeader>
+          <DialogBody className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {(!!orders?.length || !!search || filter !== 'all') && (
+                <>
+                  <SearchField
+                    size="sm"
+                    label={t('acme.find')}
+                    value={search}
+                    onChange={(value) => {
+                      setPage(1);
+                      setSearch(value);
+                    }}
+                    className="w-full sm:w-72"
+                  />
+                  <NativeSelect
+                    size="sm"
+                    aria-label={t('common.status')}
+                    value={filter}
+                    wrapperClassName="w-fit"
+                    onChange={(e) => {
+                      setPage(1);
+                      setFilter(e.target.value);
+                    }}
+                  >
+                    {Object.entries(filters).map(([value, key]) => (
+                      <NativeSelectOption key={value} value={value}>
+                        {t(key)}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </>
+              )}
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={loading}
+                onClick={() => {
+                  refresh();
+                  onRefresh();
+                  void onCertificatesChanged();
+                }}
+              >
+                <ArrowsClockwise />
+                {t('common.refresh')}
+              </Button>
+            </div>
+            {loadError && (
+              <p role="alert" className="text-sm text-destructive">
+                {loadError}
+              </p>
             )}
-            {visible.map((o) => {
-              const busy = running(o);
-              const title = o.domains.join(', ');
-              const retry = o.status === 'deploy_error' && o.can_deploy;
-              return (
-                <TableRow key={o.id}>
-                  <TableCell className="max-w-80 whitespace-normal wrap-anywhere">
-                    <div className="font-medium">
-                      {title} {o.staging && <Badge variant="secondary">{t('cert.staging')}</Badge>}
-                      {o.bound_panel && <Badge variant="outline">{t('cert.panel')}</Badge>}
-                    </div>
-                    {o.bound_sites.length > 0 && (
-                      <div className="mt-1 text-xs text-muted-foreground">
-                        {t('cert.sites')} · {o.bound_sites.join(', ')}
-                      </div>
-                    )}
-                    {o.pending_sites.length > 0 && (
-                      <div className="mt-1 text-xs text-muted-foreground">
-                        {t('acme.pendingSites')} · {o.pending_sites.join(', ')}
-                      </div>
-                    )}
-                    {o.not_after > 0 &&
-                      !o.bound_panel &&
-                      !o.pending_sites.length &&
-                      !o.bound_sites.length && (
-                        <div className="mt-1 text-xs text-muted-foreground">
-                          {t('acme.noSites')}
-                        </div>
-                      )}
-                    <div className="mt-1 text-xs text-muted-foreground">
-                      {o.challenge_type === 'dns01' ? 'DNS-01' : 'HTTP-01'} · {o.account_name}
-                      {o.dns_provider_name && ' · ' + o.dns_provider_name}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <OrderStatus order={o} />
-                    {o.last_attempt_at > 0 && (
-                      <div
-                        className="mt-1 text-xs text-muted-foreground"
-                        title={t('acme.lastAttempt')}
+            <div className="overflow-hidden rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('web.certSan')}</TableHead>
+                    <TableHead>{t('common.status')}</TableHead>
+                    <TableHead>{t('web.certExpires')}</TableHead>
+                    <TableHead>{t('acme.autoRenew')}</TableHead>
+                    <TableHead className="text-right">{t('common.actions')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {!visible.length && !loadError && (
+                    <TableRow>
+                      <TableCell
+                        colSpan={5}
+                        className="py-8 text-center text-sm text-muted-foreground"
                       >
-                        <span className="sr-only">{t('acme.lastAttempt')}</span>
-                        {formatTimestamp(o.last_attempt_at)}
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell className="tabular-nums">
-                    {o.not_after > 0 ? formatTimestamp(o.not_after) : '—'}
-                  </TableCell>
-                  <TableCell>
-                    <button
-                      type="button"
-                      className="text-left text-sm underline decoration-dashed underline-offset-4 hover:text-primary disabled:opacity-60"
-                      disabled={busy}
-                      title={t('acme.policy')}
-                      onClick={() => setEditing(o)}
-                    >
-                      {t(o.auto_renew ? 'common.enabled' : 'common.disabled')}
-                    </button>
-                    {o.next_renewal && !busy ? (
-                      <div
-                        className="mt-1 text-xs text-muted-foreground"
-                        title={t('acme.eligible')}
-                      >
-                        <span className="sr-only">{t('acme.eligible')}</span>
-                        {formatTimestamp(o.next_renewal)}
-                      </div>
-                    ) : null}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center justify-end gap-1.5">
-                      {retry ? (
-                        <AsyncButton size="sm" onClick={() => start(o, 'deploy')}>
-                          {t('acme.deploy')}
-                        </AsyncButton>
-                      ) : (
-                        <AsyncButton
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() => start(o, 'renew')}
-                        >
-                          {t(o.not_after > 0 ? 'acme.renew' : 'acme.firstIssue')}
-                        </AsyncButton>
-                      )}
-                      {o.can_deploy && !busy && !o.pending_sites.length && (
-                        <Button size="sm" variant="outline" onClick={() => setBinding(o)}>
-                          <Globe className="size-3.5" />
-                          {t('cert.sites')}
-                        </Button>
-                      )}
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            type="button"
-                            size="icon-sm"
-                            variant="ghost"
-                            aria-label={t('common.actions') + ' · ' + title}
-                            title={t('common.actions')}
-                          >
-                            <DotsThree weight="bold" className="size-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="min-w-40">
-                          {retry && (
-                            <DropdownMenuItem
-                              disabled={busy}
-                              onSelect={async () => {
-                                const ok = await confirm({
-                                  title: t('acme.issue'),
-                                  description: t('acme.issueAgain'),
-                                });
-                                if (!ok) return;
-                                await start(o, 'renew');
-                              }}
+                        {t(
+                          !orders
+                            ? 'common.loading'
+                            : orders.length
+                              ? 'acme.noMatch'
+                              : 'acme.noOrders',
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {visible.map((o) => {
+                    const busy = running(o);
+                    const title = o.domains.join(', ');
+                    const retry = o.status === 'deploy_error' && o.can_deploy;
+                    return (
+                      <TableRow key={o.id}>
+                        <TableCell className="max-w-80 whitespace-normal wrap-anywhere">
+                          <div className="font-medium">
+                            {title}{' '}
+                            {o.staging && <Badge variant="secondary">{t('cert.staging')}</Badge>}
+                            {o.bound_panel && <Badge variant="outline">{t('cert.panel')}</Badge>}
+                          </div>
+                          {o.bound_sites.length > 0 && (
+                            <div className="mt-1 text-xs text-muted-foreground">
+                              {t('cert.sites')} · {o.bound_sites.join(', ')}
+                            </div>
+                          )}
+                          {o.pending_sites.length > 0 && (
+                            <div className="mt-1 text-xs text-muted-foreground">
+                              {t('acme.pendingSites')} · {o.pending_sites.join(', ')}
+                            </div>
+                          )}
+                          {o.not_after > 0 &&
+                            !o.bound_panel &&
+                            !o.pending_sites.length &&
+                            !o.bound_sites.length && (
+                              <div className="mt-1 text-xs text-muted-foreground">
+                                {t('acme.noSites')}
+                              </div>
+                            )}
+                          <div className="mt-1 text-xs text-muted-foreground">
+                            {o.challenge_type === 'dns01' ? 'DNS-01' : 'HTTP-01'} · {o.account_name}
+                            {o.dns_provider_name && ' · ' + o.dns_provider_name}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <OrderStatus order={o} />
+                          {o.last_attempt_at > 0 && (
+                            <div
+                              className="mt-1 text-xs text-muted-foreground"
+                              title={t('acme.lastAttempt')}
                             >
-                              <ArrowsClockwise className="size-4" />
-                              {t(o.not_after > 0 ? 'acme.renew' : 'acme.firstIssue')}
-                            </DropdownMenuItem>
+                              <span className="sr-only">{t('acme.lastAttempt')}</span>
+                              {formatTimestamp(o.last_attempt_at)}
+                            </div>
                           )}
-                          {o.task_id && (
-                            <DropdownMenuItem onSelect={() => showTask(o.task_id, title)}>
-                              <FileText className="size-4" />
-                              {t('logs.viewDetail')}
-                            </DropdownMenuItem>
-                          )}
-                          {(retry || o.task_id) && <DropdownMenuSeparator />}
-                          <DropdownMenuItem
-                            variant="destructive"
+                        </TableCell>
+                        <TableCell className="tabular-nums">
+                          {o.not_after > 0 ? formatTimestamp(o.not_after) : '—'}
+                        </TableCell>
+                        <TableCell>
+                          <button
+                            type="button"
+                            className="text-left text-sm underline decoration-dashed underline-offset-4 hover:text-primary disabled:opacity-60"
                             disabled={busy}
-                            onSelect={async () => {
-                              const ok = await confirm({
-                                title: t('common.delete') + ' · ' + title,
-                                description: t('acme.keepCertificate'),
-                                destructive: true,
-                              });
-                              if (!ok) return;
-                              await remove(o);
-                            }}
+                            title={t('acme.policy')}
+                            onClick={() => setEditing(o)}
                           >
-                            <Trash className="size-4" />
-                            {t('common.delete')}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-        {filtered.length > 20 && (
-          <TablePagination
-            total={filtered.length}
-            page={currentPage}
-            pageSize={pageSize}
-            onPageChange={setPage}
-            onPageSizeChange={setPageSize}
-          />
-        )}
-      </div>
+                            {t(o.auto_renew ? 'common.enabled' : 'common.disabled')}
+                          </button>
+                          {o.next_renewal && !busy ? (
+                            <div
+                              className="mt-1 text-xs text-muted-foreground"
+                              title={t('acme.eligible')}
+                            >
+                              <span className="sr-only">{t('acme.eligible')}</span>
+                              {formatTimestamp(o.next_renewal)}
+                            </div>
+                          ) : null}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center justify-end gap-1.5">
+                            {retry ? (
+                              <AsyncButton size="sm" onClick={() => start(o, 'deploy')}>
+                                {t('acme.deploy')}
+                              </AsyncButton>
+                            ) : (
+                              <AsyncButton
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => start(o, 'renew')}
+                              >
+                                {t(o.not_after > 0 ? 'acme.renew' : 'acme.firstIssue')}
+                              </AsyncButton>
+                            )}
+                            {o.can_deploy && !busy && !o.pending_sites.length && (
+                              <Button size="sm" variant="outline" onClick={() => setBinding(o)}>
+                                <Globe className="size-3.5" />
+                                {t('cert.sites')}
+                              </Button>
+                            )}
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  type="button"
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  aria-label={t('common.actions') + ' · ' + title}
+                                  title={t('common.actions')}
+                                >
+                                  <DotsThree weight="bold" className="size-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="min-w-40">
+                                {retry && (
+                                  <DropdownMenuItem
+                                    disabled={busy}
+                                    onSelect={async () => {
+                                      const ok = await confirm({
+                                        title: t('acme.issue'),
+                                        description: t('acme.issueAgain'),
+                                      });
+                                      if (!ok) return;
+                                      await start(o, 'renew');
+                                    }}
+                                  >
+                                    <ArrowsClockwise className="size-4" />
+                                    {t(o.not_after > 0 ? 'acme.renew' : 'acme.firstIssue')}
+                                  </DropdownMenuItem>
+                                )}
+                                {o.task_id && (
+                                  <DropdownMenuItem onSelect={() => showTask(o.task_id, title)}>
+                                    <FileText className="size-4" />
+                                    {t('logs.viewDetail')}
+                                  </DropdownMenuItem>
+                                )}
+                                {(retry || o.task_id) && <DropdownMenuSeparator />}
+                                <DropdownMenuItem
+                                  variant="destructive"
+                                  disabled={busy}
+                                  onSelect={async () => {
+                                    const ok = await confirm({
+                                      title: t('common.delete') + ' · ' + title,
+                                      description: t('acme.keepCertificate'),
+                                      destructive: true,
+                                    });
+                                    if (!ok) return;
+                                    await remove(o);
+                                  }}
+                                >
+                                  <Trash className="size-4" />
+                                  {t('common.delete')}
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+              {filtered.length > 20 && (
+                <TablePagination
+                  total={filtered.length}
+                  page={currentPage}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={setPageSize}
+                />
+              )}
+            </div>
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
       {binding && (
         <DeploymentDialog
           sites={sites}
@@ -531,6 +612,7 @@ export function AcmeOrders({ sites, accounts, dnsList, onRefresh, onCertificates
             setSearch('');
             setFilter('all');
             setPage(1);
+            if (!id) setManaging(true);
             showTask(id, title);
           }}
         />
@@ -545,8 +627,11 @@ export function AcmeOrders({ sites, accounts, dnsList, onRefresh, onCertificates
           setLog(undefined);
           refresh();
         }}
-        onCompleted={() => refresh()}
+        onCompleted={() => {
+          refresh();
+          void onCertificatesChanged();
+        }}
       />
-    </div>
+    </>
   );
 }

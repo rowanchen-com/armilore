@@ -60,7 +60,7 @@ export function SiteCertificateFields(props: Props) {
       )}
       {enabled && (
         <>
-          {!batch && (props.sources.size > 0 || props.source) && (
+          {!batch && props.sources.size > 1 && (
             <div className="space-y-1.5">
               <Label htmlFor={fieldId + '-source'}>
                 {t('web.certSource')} · {t('acme.accounts')}
@@ -71,11 +71,6 @@ export function SiteCertificateFields(props: Props) {
                 onChange={(event) => props.selectSource(event.target.value)}
               >
                 <NativeSelectOption value="">{t('cert.allSources')}</NativeSelectOption>
-                {props.source && !props.sources.has(props.source) && (
-                  <NativeSelectOption value={props.source} disabled>
-                    {t('cert.noMatch')}
-                  </NativeSelectOption>
-                )}
                 {[...props.sources].map(([value, label]) => (
                   <NativeSelectOption key={value} value={value}>
                     {label}
@@ -117,7 +112,7 @@ export function SiteCertificateFields(props: Props) {
                 if (!e.target.value) setRedirect(false);
               }}
             >
-              {batch || props.source === 'manual' || props.source === 'self_signed' ? (
+              {batch || props.source === 'self_signed' ? (
                 <NativeSelectOption value="">{t('web.cert')}</NativeSelectOption>
               ) : (
                 <NativeSelectOption value="auto">
