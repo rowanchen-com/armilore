@@ -100,10 +100,15 @@ export function InstanceTools({
       const resource = selectedAction.resource && params[selectedAction.resource];
       const accepted = await confirm({
         title: t('apps.confirmTitle', { action: label, app: instance.name }),
-        description: [selected?.name, params.database, params.user, t('apps.confirmDestructive')]
+        description: [
+          selected?.name,
+          params.database,
+          params.user,
+          resource,
+          t('apps.confirmDestructive'),
+        ]
           .filter(Boolean)
           .join('\n\n'),
-        typeToConfirm: params.database || resource || (selected ? instance.name : undefined),
         confirmText: label,
         destructive: true,
       });

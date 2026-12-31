@@ -383,7 +383,7 @@ CREATE TABLE schedules (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     expression TEXT NOT NULL,
-    action TEXT NOT NULL CHECK (action IN ('backup','verify','object_backup','http')),
+    action TEXT NOT NULL CHECK (action IN ('backup','verify','object_backup','http','shell','log_cleanup','cert_renew')),
     target TEXT NOT NULL DEFAULT '',
     enabled INTEGER NOT NULL DEFAULT 1,
     retain INTEGER NOT NULL DEFAULT 0,
@@ -418,6 +418,11 @@ CREATE TABLE schedule_runs (
 );
 CREATE INDEX idx_schedule_runs_history ON schedule_runs(schedule_id, task_id DESC);
 CREATE INDEX idx_schedule_runs_task ON schedule_runs(task_id);
+
+CREATE TABLE schedule_scripts (
+    schedule_id INTEGER PRIMARY KEY REFERENCES schedules(id) ON DELETE CASCADE,
+    payload TEXT NOT NULL
+);
 
 CREATE TABLE schedule_http_requests (
     schedule_id INTEGER PRIMARY KEY REFERENCES schedules(id) ON DELETE CASCADE,

@@ -9,21 +9,25 @@ pub(crate) async fn load(
     dir: &Path,
     script: &Path,
     root: &Path,
+    mysql: Option<&super::diagnostics::Source>,
 ) -> Result<Value> {
     let view = package
         .inventory
         .as_ref()
         .context("missing database inventory definition")?;
-    let (rows, accounts) = tokio::join!(
-        database_rows(package, dir, script, root),
+    let (rows, accounts) = tokio::join!(database_rows(package, dir, script, root), async {
+        if let Some(source) = mysql {
+            return super::accounts::native::account_rows(source).await;
+        }
         inventory_rows(
             dir,
             script,
             root,
             "inventory_accounts",
-            view.account_columns.len()
+            view.account_columns.len(),
         )
-    );
+        .await
+    });
     let rows = rows?;
     let (accounts, warning) = match accounts {
         Ok(items) => (items, None),

@@ -62,7 +62,7 @@ export function AccountFields({
               value={source}
               onChange={(e) => onChange({ ...draft, source: e.target.value })}
             >
-              <NativeSelectOption value="localhost">localhost</NativeSelectOption>
+              <NativeSelectOption value="localhost">{t('sql.localHost')}</NativeSelectOption>
               <NativeSelectOption value="address">{t('dbops.source')}</NativeSelectOption>
               <NativeSelectOption value="%">{t('dbops.anyHost')}</NativeSelectOption>
             </NativeSelect>

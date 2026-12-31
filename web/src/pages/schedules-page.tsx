@@ -54,13 +54,23 @@ import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { ruleLabel } from '@/lib/schedules/rules';
 import { browserZone, formatTimestamp } from '@/lib/format';
 
+type StoredSchedule = ScheduleItem & { id: number; revision: number };
+
 export function SchedulesPage() {
   const { t, locale } = useI18n();
   const confirm = useConfirm();
-  const [items, setItems] = useState<ScheduleItem[]>([]);
+  const [items, setItems] = useState<StoredSchedule[]>([]);
   const [targets, setTargets] = useState<StorageTarget[]>([]);
   const [draft, edit] = useState<ScheduleItem | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<Set<number>>(new Set());
+  function mark(id: number, value: boolean) {
+    setBusy((prev) => {
+      const next = new Set(prev);
+      if (value) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
   const [history, setHistory] = useState<{ job: ScheduleItem; errors?: boolean }>();
   const [log, setLog] = useState<{ id: number; title: string }>();
   const [search, setSearch] = useState('');
@@ -149,7 +159,7 @@ export function SchedulesPage() {
   const undelivered = matching.reduce((sum, row) => sum + (row.notice_errors ?? 0), 0);
   const visible = onlyUndelivered ? matching.filter((row) => row.notice_errors) : matching;
   const readSchedules = useCallback(async (read: PollFetcher) => {
-    setItems(await read<ScheduleItem[]>('/schedules'));
+    setItems(await read<StoredSchedule[]>('/schedules'));
   }, []);
   const readStorage = useCallback(async (read: PollFetcher) => {
     setTargets(await read<StorageTarget[]>('/backup-targets'));
@@ -161,11 +171,27 @@ export function SchedulesPage() {
   } = usePolling(readSchedules, { delayMs: 0, pollMs: 10000 });
   const storage = usePolling(readStorage, { delayMs: 0, pollMs: 0 });
 
-  async function openSchedule(item: ScheduleItem, copy = false) {
-    if (busy) return;
+  async function openSchedule(item: StoredSchedule, copy = false) {
+    if (busy.has(item.id)) return;
     let row = item;
+    if (row.action === 'shell') {
+      mark(row.id, true);
+      try {
+        const script = await api.get<string>(
+          '/schedules/' + row.id + '/script?revision=' + row.revision,
+          true,
+        );
+        row = { ...row, script };
+      } catch (error) {
+        toast.error(errorMessage(error));
+        refresh();
+        return;
+      } finally {
+        mark(row.id, false);
+      }
+    }
     if (row.action === 'http') {
-      setBusy(true);
+      mark(row.id, true);
       try {
         const calls = await api.get<HttpCall[]>(
           '/schedules/' + row.id + '/requests?revision=' + row.revision,
@@ -188,7 +214,7 @@ export function SchedulesPage() {
           return;
         row = { ...row, http_requests: [emptyCall()], enabled: false };
       } finally {
-        setBusy(false);
+        mark(row.id, false);
       }
     }
     edit(
@@ -204,10 +230,9 @@ export function SchedulesPage() {
     );
   }
 
-  /** One job action at a time. Run and delete are confirmed by their buttons first. */
-  async function perform(row: ScheduleItem, op: 'save' | 'remove' | 'run') {
-    if (busy) return;
-    setBusy(true);
+  async function perform(row: StoredSchedule, op: 'save' | 'remove' | 'run') {
+    if (busy.has(row.id)) return;
+    mark(row.id, true);
     try {
       if (op === 'remove') await api.delete('/schedules/' + row.id + '?revision=' + row.revision);
       else if (op === 'run') {
@@ -221,11 +246,12 @@ export function SchedulesPage() {
       } else {
         await saveSchedule(row, targets);
       }
+      if (op !== 'run') toast.success(t(op === 'remove' ? 'jobs.removed' : 'jobs.changed'));
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
       refresh();
-      setBusy(false);
+      mark(row.id, false);
     }
   }
 
@@ -277,7 +303,7 @@ export function SchedulesPage() {
           />
           <ChannelManager size="default" onChanged={() => refresh()} />
           <Button
-            disabled={busy || (grouped && !currentGroup)}
+            disabled={grouped && !currentGroup}
             onClick={() => edit(grouped ? siteBackupJob([], group) : newJob())}
           >
             <Plus weight="bold" />
@@ -454,7 +480,7 @@ export function SchedulesPage() {
                       variant="outline"
                       size="sm"
                       disabled={
-                        busy ||
+                        busy.has(row.id) ||
                         row.native_changed ||
                         row.website_missing ||
                         row.website_database_changed ||
@@ -462,11 +488,6 @@ export function SchedulesPage() {
                         missingStorage(row) ||
                         row.last_status === 'running'
                       }
-                      confirm={{
-                        title: t('jobs.runTitle', { name: row.name }),
-                        description: executionSummary(row),
-                        confirmText: t('jobs.run'),
-                      }}
                       onClick={() => perform(row, 'run')}
                     >
                       {t('jobs.run')}
@@ -474,10 +495,14 @@ export function SchedulesPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={busy || row.last_status === 'running'}
+                      disabled={busy.has(row.id) || row.last_status === 'running'}
                       onClick={() => void openSchedule(row)}
                     >
                       {t('common.edit')}
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => setHistory({ job: row })}>
+                      <ClockCounterClockwise className="size-4" />
+                      {t('jobs.history')}
                     </Button>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -492,13 +517,9 @@ export function SchedulesPage() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="min-w-40">
-                        <DropdownMenuItem onSelect={() => setHistory({ job: row })}>
-                          <ClockCounterClockwise className="size-4" />
-                          {t('jobs.history')}
-                        </DropdownMenuItem>
                         <DropdownMenuItem
                           disabled={
-                            busy ||
+                            busy.has(row.id) ||
                             (!row.enabled && !!row.timing_error) ||
                             (!row.enabled &&
                               (row.native_changed ||
@@ -530,7 +551,7 @@ export function SchedulesPage() {
                           {t(row.enabled ? 'jobs.pause' : 'jobs.resume')}
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          disabled={busy}
+                          disabled={busy.has(row.id)}
                           onSelect={() => void openSchedule(row, true)}
                         >
                           <Copy className="size-4" />
@@ -539,7 +560,7 @@ export function SchedulesPage() {
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
                           variant="destructive"
-                          disabled={busy || row.last_status === 'running'}
+                          disabled={busy.has(row.id) || row.last_status === 'running'}
                           onSelect={async () => {
                             const ok = await confirm({
                               title: t('jobs.removeTitle', { name: row.name }),

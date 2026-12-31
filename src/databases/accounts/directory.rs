@@ -30,7 +30,7 @@ impl Identity {
         }
     }
 
-    fn supported(&self, engine: &str) -> bool {
+    pub(super) fn supported(&self, engine: &str) -> bool {
         let user = &self.username;
         if user.is_empty()
             || !user

@@ -23,7 +23,6 @@ pub(crate) struct RemovalTarget {
 pub(crate) struct Removal {
     target: RemovalTarget,
     revision: String,
-    confirmation: String,
 }
 
 struct Review {
@@ -84,8 +83,8 @@ impl RemovalTarget {
 impl Removal {
     pub(in crate::backups) fn label(&self) -> Result<String> {
         ensure!(
-            !self.confirmation.is_empty() && self.confirmation == self.target.database,
-            "confirm the exact database name"
+            self.revision.len() == 64 && self.revision.bytes().all(|c| c.is_ascii_hexdigit()),
+            "review the selected database before removal"
         );
         Ok(format!(
             "database · {} / {}",

@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import {
@@ -8,6 +9,8 @@ import {
   Trash as Trash2,
   UploadSimple,
 } from '@phosphor-icons/react';
+import { EngineControls } from './engine-controls';
+import { LocalKeys } from './keys/local-keys';
 import { InstanceTask } from '@/components/apps/instance-task';
 import { useInstanceAction } from '@/components/apps/use-instance-action';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -75,6 +78,7 @@ const columnLabels: Partial<Record<string, MessageKey>> = {
   host: 'runtime.address',
 };
 export type Inventory = {
+  mysql_accounts: boolean;
   sql_import: boolean;
   sql_copy: boolean;
   diagnostics: 'postgres' | 'mysql' | null;
@@ -98,7 +102,7 @@ type Action =
   | 'dump'
   | 'restore'
   | 'tables';
-export type Selection = { action: Action; name: string; archive?: AppArchive };
+export type Selection = { action: Action; name: string; host?: string; archive?: AppArchive };
 const safeDb = (s: string) => /^[a-z][a-z0-9_]{0,47}$/.test(s);
 const safeUser = (s: string) => /^[a-z][a-z0-9_]{0,30}$/.test(s);
 
@@ -119,7 +123,11 @@ export function LocalDatabases() {
   );
   const loadInstances = useCallback(async (read: PollFetcher) => {
     const installed = await read<InstalledAppInstance[]>('/apps/installed');
-    const local = installed.filter(isLocalSql);
+    const local = installed.filter(
+      (i) =>
+        isLocalSql(i) ||
+        (i.deployment === 'standalone' && i.capabilities.includes('database.resp')),
+    );
     setInstances(local);
     setFirst((prev) => {
       const retained =
@@ -186,14 +194,26 @@ export function LocalDatabases() {
               </NativeSelect>
             )}
           </label>
-          <RefreshButton loading={loading} onClick={reload} compact />
+          <div className="flex items-center gap-2">
+            {instance && isLocalSql(instance) && (
+              <Button size="sm" variant="outline" disabled={loading} onClick={reload}>
+                {t('sql.syncHost')}
+              </Button>
+            )}
+            <RefreshButton loading={loading} onClick={reload} compact />
+          </div>
         </div>
+        {instance && (
+          <EngineControls key={instance.install_id} instance={instance} reload={reload} />
+        )}
       </CardHeader>
       <CardContent>
         {failure ? (
           <p role="alert" className="text-sm text-destructive">
             {failure}
           </p>
+        ) : instance && !isLocalSql(instance) ? (
+          <LocalKeys key={instance.install_id} instance={instance} revision={revision} />
         ) : instance ? (
           <InventoryTable
             key={JSON.stringify([instance.install_id, instance.installed_at, instance.package])}
@@ -254,7 +274,7 @@ function InventoryTable({
   }>();
   const [transferring, setTransferring] = useState(false);
   const running = transfers.active.length > 0;
-  const { run, busy, task, dismissTask } = useInstanceAction(
+  const { run, busy, submitting, task, dismissTask } = useInstanceAction(
     instance,
     onUpdated,
     (action) => {
@@ -289,6 +309,9 @@ function InventoryTable({
       ? values[0] === focus
       : values.join(' ').toLowerCase().includes(query.trim().toLowerCase());
   const rows = (accounts ? snapshot?.accounts : snapshot?.databases)?.filter(matches) ?? [];
+  const hostIndex = snapshot?.account_columns.findIndex((c) => c.key === 'host') ?? -1;
+  const accountHost = (row: string[]) =>
+    accounts && snapshot?.mysql_accounts ? row[hostIndex] : undefined;
   const page = useTablePage(rows, JSON.stringify([tab, focus, query]));
   const choices = new Set(snapshot?.backup_names);
   const picked = selected.filter((name) => choices.has(name) && (!focus || name === focus));
@@ -302,7 +325,7 @@ function InventoryTable({
   function actionLabel(action: Action) {
     return action === 'drop-user' ? t('acct.drop') : t(`sql.${action}`);
   }
-  function button(action: Action, name = '', archive?: AppArchive) {
+  function button(action: Action, name = '', archive?: AppArchive, host?: string) {
     if (!instance.actions.some((a) => a.id === action)) return null;
     const linked =
       action === 'drop' &&
@@ -321,7 +344,7 @@ function InventoryTable({
       <Button
         key={action}
         size={name ? 'sm' : 'default'}
-        disabled={busy || running || !snapshot || !!failure}
+        disabled={!snapshot || !!failure}
         variant={name ? 'outline' : 'default'}
         className={
           action === 'drop' || action === 'drop-user' || action === 'revoke'
@@ -329,7 +352,7 @@ function InventoryTable({
             : ''
         }
         onClick={() => {
-          setOperation({ action, name, archive });
+          setOperation({ action, name, archive, host });
         }}
       >
         {!name && <Plus weight="bold" />}
@@ -533,7 +556,7 @@ function InventoryTable({
                 </TableRow>
               )}
               {page.rows.map((row) => (
-                <TableRow key={row[0]}>
+                <TableRow key={JSON.stringify([row[0], accountHost(row)])}>
                   {batch && (
                     <TableCell>
                       {choices.has(row[0]) && (
@@ -567,11 +590,11 @@ function InventoryTable({
                           (() => {
                             const hasRevoke = instance.actions.some((a) => a.id === 'revoke');
                             const hasDropUser = instance.actions.some((a) => a.id === 'drop-user');
-                            const actionDisabled = busy || running || !snapshot || !!failure;
+                            const actionDisabled = !snapshot || !!failure;
                             return (
                               <>
-                                {button('grant', row[0])}
-                                {button('password', row[0])}
+                                {button('grant', row[0], undefined, accountHost(row))}
+                                {button('password', row[0], undefined, accountHost(row))}
                                 {(hasRevoke || hasDropUser) && (
                                   <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
@@ -590,7 +613,11 @@ function InventoryTable({
                                         <DropdownMenuItem
                                           disabled={actionDisabled}
                                           onSelect={() =>
-                                            setOperation({ action: 'revoke', name: row[0] })
+                                            setOperation({
+                                              action: 'revoke',
+                                              name: row[0],
+                                              host: accountHost(row),
+                                            })
                                           }
                                         >
                                           <ShieldSlash className="size-4" />
@@ -603,7 +630,11 @@ function InventoryTable({
                                           variant="destructive"
                                           disabled={actionDisabled}
                                           onSelect={() =>
-                                            setOperation({ action: 'drop-user', name: row[0] })
+                                            setOperation({
+                                              action: 'drop-user',
+                                              name: row[0],
+                                              host: accountHost(row),
+                                            })
                                           }
                                         >
                                           <Trash2 className="size-4" />
@@ -626,7 +657,7 @@ function InventoryTable({
                                 (db) => db.toLowerCase() === row[0].toLowerCase(),
                               ),
                             );
-                            const actionDisabled = busy || running || !snapshot || !!failure;
+                            const actionDisabled = !snapshot || !!failure;
                             const hasOverflow = canImport || canCopy || hasDrop;
                             return (
                               <>
@@ -657,7 +688,7 @@ function InventoryTable({
                                     <DropdownMenuContent align="end" className="min-w-40">
                                       {canImport && (
                                         <DropdownMenuItem
-                                          disabled={busy || running}
+                                          disabled={transferring}
                                           onSelect={() => {
                                             if (snapshot.diagnostics)
                                               setTransfer({
@@ -673,7 +704,7 @@ function InventoryTable({
                                       )}
                                       {canCopy && (
                                         <DropdownMenuItem
-                                          disabled={busy || running}
+                                          disabled={transferring}
                                           onSelect={() => {
                                             if (snapshot.diagnostics)
                                               setTransfer({
@@ -809,8 +840,20 @@ function InventoryTable({
             snapshot={snapshot}
             operation={operation}
             title={actionLabel(operation.action)}
-            busy={busy}
-            run={run}
+            busy={submitting}
+            run={async (action, values, revision) => {
+              if (busy) {
+                toast.info(t('apps.status.busy'));
+                return;
+              }
+              await run(action, values, revision);
+            }}
+            onChanged={(account) => {
+              setOperation(undefined);
+              setQuery('');
+              setTab(account ? 'accounts' : 'objects');
+              onUpdated();
+            }}
             onClose={() => setOperation(undefined)}
           />
         )

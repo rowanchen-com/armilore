@@ -5,6 +5,7 @@ pub(crate) mod calendar;
 mod cron;
 pub(crate) mod database_targets;
 pub(crate) mod http_requests;
+pub(crate) mod maintenance;
 pub(crate) mod site_targets;
 use calendar::Calendar;
 
@@ -19,6 +20,9 @@ enum ScheduledAction {
     Snapshot,
     Verify,
     Http(String),
+    Shell(String),
+    CleanLogs,
+    RenewCertificates,
     BackupSet {
         storage: i64,
         sql: bool,
@@ -156,6 +160,9 @@ fn reserve_run(state: &AppState, id: i64, trigger: Trigger) -> Result<Option<Sch
             match action.as_str() {
                 "backup" => ScheduledAction::Snapshot,
                 "verify" => ScheduledAction::Verify,
+                "shell" => ScheduledAction::Shell(maintenance::payload(&tx,id,revision)?),
+                "log_cleanup" => ScheduledAction::CleanLogs,
+                "cert_renew" => ScheduledAction::RenewCertificates,
                 _ => anyhow::bail!("unknown schedule action"),
             }
         };
@@ -244,6 +251,16 @@ fn launch(state: &AppState, id: i64, trigger: Trigger) -> Result<Option<i64>> {
     tokio::spawn(async move {
         let mut partial = false;
         let result = match action {
+            ScheduledAction::Shell(payload) => maintenance::run(&state.layout, id, payload).await,
+            ScheduledAction::CleanLogs => {
+                let _guard = crate::ops::lock_resource("log-cleanup").await;
+                let dir = state.layout.logs_dir().to_path_buf();
+                tokio::task::spawn_blocking(move || maintenance::cleanup(&dir, retain))
+                    .await
+                    .unwrap_or_else(|e| Err(e.into()))
+            }
+            ScheduledAction::RenewCertificates => crate::acme::orders::renew_due(&state)
+                .map(|count| format!("Queued {count} certificate renewal or deployment jobs")),
             ScheduledAction::Http(payload) => {
                 http_requests::execute(&state, id, task, payload, &mut partial).await
             }

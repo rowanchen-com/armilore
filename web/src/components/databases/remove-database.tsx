@@ -5,7 +5,6 @@ import type { SubmittedTask } from '@/lib/tasks/status';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, apiRequest, errorMessage } from '@/lib/api';
@@ -33,7 +32,6 @@ export function RemoveDatabase({ profile, database, busy, setBusy, onSubmitted, 
     [profile, database],
   );
   const [viewSessions, setViewSessions] = useState(false);
-  const [confirmation, setConfirmation] = useState('');
   const [revision, reload] = useState(0);
   const [report, setReport] = useState<Review | { error: string }>();
   useEffect(() => {
@@ -58,16 +56,14 @@ export function RemoveDatabase({ profile, database, busy, setBusy, onSubmitted, 
     !review || review.sites.length > 0 || review.schedules.length > 0 || review.sessions > 0;
   function refresh() {
     setReport(undefined);
-    setConfirmation('');
     reload((value) => value + 1);
   }
   async function submit() {
-    if (!review || blocked || confirmation !== database) return;
+    if (!review || blocked) return;
     setBusy(true);
     try {
       const result = await api.post<SubmittedTask>('/databases/ops/drop-db', {
         target,
-        confirmation,
         revision: review.revision,
       });
       onSubmitted(result);
@@ -132,18 +128,6 @@ export function RemoveDatabase({ profile, database, busy, setBusy, onSubmitted, 
                 {blocked ? t('dbRemoval.blocked') : t('dbRemoval.warning')}
               </AlertDescription>
             </Alert>
-            {!blocked && (
-              <label className="grid gap-1.5">
-                {t('common.typeToConfirm', { text: database })}
-                <Input
-                  value={confirmation}
-                  onChange={(e) => setConfirmation(e.target.value)}
-                  autoComplete="off"
-                  spellCheck={false}
-                  disabled={busy}
-                />
-              </label>
-            )}
           </>
         )}
       </div>
@@ -151,11 +135,7 @@ export function RemoveDatabase({ profile, database, busy, setBusy, onSubmitted, 
         <Button variant="outline" disabled={busy} onClick={onCancel}>
           {t('common.cancel')}
         </Button>
-        <AsyncButton
-          variant="destructive"
-          disabled={busy || blocked || confirmation !== database}
-          onClick={submit}
-        >
+        <AsyncButton variant="destructive" disabled={busy || blocked} onClick={submit}>
           {t('sql.drop')}
         </AsyncButton>
       </DialogFooter>

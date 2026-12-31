@@ -12,6 +12,10 @@ pub(super) async fn mysql_pattern(p: &ProfileCreds, db: &str) -> Result<String> 
         "SHOW GLOBAL VARIABLES WHERE Variable_name = 'partial_revokes';",
     )
     .await?;
+    grant_pattern(db, &setting)
+}
+
+pub(super) fn grant_pattern(db: &str, setting: &str) -> Result<String> {
     match setting.trim() {
         "partial_revokes\tON" | "partial_revokes\t1" => Ok(db.to_owned()),
         "" | "partial_revokes\tOFF" | "partial_revokes\t0" => Ok(db.replace('_', "\\_")),

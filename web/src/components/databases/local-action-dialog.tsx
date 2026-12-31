@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { toast } from 'sonner';
+import { api, errorMessage } from '@/lib/api';
+import { canonicalIp } from '@/lib/network';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -22,6 +25,7 @@ interface Props {
   operation: Selection;
   title: string;
   busy: boolean;
+  onChanged: (account: boolean) => void;
   run: (spec: AppAction, values: Record<string, string>, revision?: string) => Promise<void>;
   onClose: () => void;
 }
@@ -31,7 +35,8 @@ export function LocalActionDialog({
   snapshot,
   operation,
   title,
-  busy,
+  busy: taskBusy,
+  onChanged,
   run,
   onClose,
 }: Props) {
@@ -39,23 +44,34 @@ export function LocalActionDialog({
   const [target, setTarget] = useState('');
   const [targetMode, setTargetMode] = useState('existing');
   const [confirmation, setConfirmation] = useState('');
-  const [withAccount, enable] = useState(false);
+  const [withAccount, enable] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const busy = taskBusy || saving;
+  const [source, setSource] = useState('localhost');
+  const [address, setAddress] = useState('');
+  const host = operation.host ?? (source === 'address' ? canonicalIp(address.trim()) : source);
   const [user, setUser] = useState<string>();
   const op = operation.action;
   const canProvision = op === 'create' && instance.actions.some((a) => a.id === 'provision');
   const provision = canProvision && withAccount;
   const actionSpec = instance.actions.find((a) => a.id === (provision ? 'provision' : op));
   const removing = op === 'drop' || op === 'drop-user';
-  const typed = removing || op === 'restore' || op === 'revoke';
+  const typed = op === 'restore';
   const restoreNew = op === 'restore' && targetMode === 'create';
   const creating = op === 'create' || restoreNew;
   const taken =
     creating && snapshot.databases.some(([name]) => name.toLowerCase() === target.toLowerCase());
   const username = user ?? (provision ? target.slice(0, 31) : '');
   const creatingUser = provision || op === 'user';
-  const conflict = creatingUser && snapshot.accounts.some(([name]) => name === username);
+  const mysql =
+    snapshot.mysql_accounts &&
+    ['create', 'user', 'password', 'grant', 'revoke', 'drop-user'].includes(op);
+  const conflict =
+    creatingUser &&
+    snapshot.accounts.some(([name, from]) => name === username && (!mysql || host === from));
   const linked = creatingUser && snapshot.linked_accounts.includes(username);
   const validTarget =
+    (!mysql || !creatingUser || !!host) &&
     (!creating || (/^[a-z][a-z0-9_]{0,47}$/.test(target) && !taken)) &&
     (!creatingUser || (/^[a-z][a-z0-9_]{0,30}$/.test(username) && !conflict && !linked));
   const expected = removing ? operation.name : target;
@@ -68,7 +84,21 @@ export function LocalActionDialog({
     for (const [key, value] of new FormData(form)) {
       if (typeof value === 'string') params[key] = value;
     }
-    await run(actionSpec, params, operation.archive?.revision);
+    if (mysql) {
+      setSaving(true);
+      try {
+        await api.post('/databases/' + instance.install_id + '/mysql', {
+          installed_at: instance.installed_at,
+          change: { ...params, action: actionSpec.id, host: params.user ? host : undefined },
+        });
+        toast.success(title + ' · ' + t('apps.actionSuccess'));
+        onChanged(op !== 'create');
+      } catch (error) {
+        toast.error(errorMessage(error));
+      } finally {
+        setSaving(false);
+      }
+    } else await run(actionSpec, params, operation.archive?.revision);
   }
   return (
     <Dialog
@@ -77,7 +107,7 @@ export function LocalActionDialog({
         if (!busy && !v) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
             {title} · {instance.app_name} · {instance.name}
@@ -102,6 +132,55 @@ export function LocalActionDialog({
               {t('acct.alsoCreate')}
             </label>
           )}
+          {operation.host && (
+            <p className="font-mono break-all">
+              {operation.name}@{operation.host}
+            </p>
+          )}
+          {op === 'create' && (mysql || snapshot.diagnostics === 'postgres') && (
+            <label className="grid gap-1.5 font-medium">
+              {t('sql.encoding')}
+              {mysql ? (
+                <NativeSelect name="charset" defaultValue="utf8mb4">
+                  {['utf8mb4', 'utf8', 'latin1'].map((c) => (
+                    <NativeSelectOption key={c} value={c}>
+                      {c}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              ) : (
+                <Input readOnly value="UTF8" />
+              )}
+            </label>
+          )}
+          {mysql && creatingUser && (
+            <div className="grid gap-1.5 font-medium">
+              <span>{t('dbops.host')}</span>
+              <div className="flex flex-wrap gap-2">
+                <NativeSelect
+                  aria-label={t('dbops.host')}
+                  value={source}
+                  onChange={(e) => setSource(e.target.value)}
+                  wrapperClassName="min-w-36 flex-1"
+                >
+                  <NativeSelectOption value="localhost">{t('sql.localHost')}</NativeSelectOption>
+                  <NativeSelectOption value="%">{t('dbops.anyHost')}</NativeSelectOption>
+                  <NativeSelectOption value="address">{t('sql.sourceIp')}</NativeSelectOption>
+                </NativeSelect>
+                {source === 'address' && (
+                  <Input
+                    className="min-w-40 flex-1"
+                    required
+                    placeholder="192.0.2.10"
+                    value={address}
+                    aria-label={t('sql.sourceIp')}
+                    aria-invalid={!host}
+                    onChange={(e) => setAddress(e.target.value)}
+                  />
+                )}
+              </div>
+            </div>
+          )}
           {operation.archive && (
             <div className="space-y-1 rounded-lg border bg-muted/30 p-3 text-sm">
               <div className="break-all font-mono">{operation.archive.name}</div>
@@ -121,6 +200,15 @@ export function LocalActionDialog({
           {op === 'drop-user' && <p className="text-destructive">{t('acct.deleteHint')}</p>}
           {actionSpec.fields?.map((f) => {
             const key = f.key;
+            if (removing && (key === 'user' || key === 'database'))
+              return (
+                <div key={key}>
+                  {!operation.host && (
+                    <strong className="font-mono break-all">{operation.name}</strong>
+                  )}
+                  <input type="hidden" name={key} value={operation.name} />
+                </div>
+              );
             if (key === 'archive' && operation.archive) return null;
             const hint = pickLocalized(f.hint, locale, '');
             if (f.type === 'password') {
@@ -268,7 +356,7 @@ export function LocalActionDialog({
             <label className="grid gap-1.5 font-medium">
               {t('common.typeToConfirm', { text: expected })}
               <Input
-                autoFocus={removing}
+                autoFocus
                 value={confirmation}
                 autoComplete="off"
                 onChange={(e) => setConfirmation(e.target.value)}
@@ -284,7 +372,7 @@ export function LocalActionDialog({
               variant={actionSpec.destructive ? 'destructive' : 'default'}
               disabled={busy || !validTarget || (typed && (!expected || confirmation !== expected))}
             >
-              {t(restoreNew ? 'bk.recreate' : 'common.confirm')}
+              {saving ? t('common.loading') : restoreNew ? t('bk.recreate') : title}
             </Button>
           </DialogFooter>
         </form>

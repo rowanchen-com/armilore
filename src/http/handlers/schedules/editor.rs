@@ -2,7 +2,9 @@
 use super::{Revision, ensure_idle};
 use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
 use crate::http::extract::{AdminUser, client_ip};
-use crate::schedules::{calendar::Calendar, database_targets, http_requests, site_targets};
+use crate::schedules::{
+    calendar::Calendar, database_targets, http_requests, maintenance, site_targets,
+};
 use crate::state::AppState;
 use axum::Json;
 use axum::extract::{Path, Query, State};
@@ -55,8 +57,41 @@ pub(super) struct SaveScheduleRequest {
     database_targets: Vec<database_targets::Selection>,
     native_database: Option<Box<database_targets::NativeSelection>>,
     http_requests: Option<Vec<http_requests::Call>>,
+    script: Option<String>,
     notice: Option<crate::notifications::Rule>,
     enabled: bool,
+}
+
+fn read_script(state: &AppState, id: i64, revision: i64) -> Result<String, ApiError> {
+    let payload = state
+        .db
+        .with_conn(|c| maintenance::payload(c, id, revision))
+        .map_err(|_| ApiError::conflict("schedule changed, refresh the list"))?;
+    Ok(maintenance::script(&state.layout, id, &payload)?)
+}
+
+pub(super) async fn script(
+    State(state): State<AppState>,
+    Path((_entrance, id)): Path<(String, i64)>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Query(req): Query<Revision>,
+) -> ApiResult {
+    let body = read_script(&state, id, req.revision)?;
+    state.db.log_operation(
+        "schedule",
+        "shell.read",
+        &id.to_string(),
+        &user.username,
+        &client_ip(&headers),
+        "success",
+    );
+    let mut response = ok_json(body)?;
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    Ok(response)
 }
 
 fn read_requests(
@@ -160,7 +195,7 @@ pub(super) async fn create_schedule(
         || name.chars().count() > 100
         || !matches!(
             req.action.as_str(),
-            "backup" | "verify" | "object_backup" | "http"
+            "backup" | "verify" | "object_backup" | "http" | "shell" | "log_cleanup" | "cert_renew"
         )
         || !(0..=365).contains(&req.retain)
     {
@@ -261,7 +296,10 @@ pub(super) async fn create_schedule(
             .map_err(|e| ApiError::bad_request(e.to_string()))?;
         }
     }
-    let retain = if req.action == "backup" || object {
+    if req.action == "log_cleanup" && req.retain == 0 {
+        return Err(ApiError::bad_request("retain at least one day of logs"));
+    }
+    let retain = if matches!(req.action.as_str(), "backup" | "log_cleanup") || object {
         req.retain
     } else {
         0
@@ -275,6 +313,13 @@ pub(super) async fn create_schedule(
         ));
     }
     // Resume from the exact stored revision without sending secrets to the list.
+    let body = match (req.action.as_str(), req.script, req.id, req.revision) {
+        ("shell", Some(body), _, _) => Some(body),
+        ("shell", None, Some(id), Some(rev)) => Some(read_script(&state, id, rev)?),
+        ("shell", None, _, _) => return Err(ApiError::bad_request("shell script required")),
+        (_, None, _, _) => None,
+        _ => return Err(ApiError::bad_request("unexpected script")),
+    };
     let calls = match (req.action.as_str(), req.http_requests) {
         ("http", Some(calls)) => Some(calls),
         ("http", None) => match (req.id, req.revision) {
@@ -387,6 +432,7 @@ pub(super) async fn create_schedule(
         site_targets::save(c, id, mode, &req.website_ids, &req.website_group_ids)?;
         database_targets::save(c,id,scope=="databases" && !is_native,&req.database_targets)?;
         http_requests::save(c,&state.layout,id,calls.as_deref())?;
+        maintenance::save(c,&state.layout,id,body.as_deref())?;
         if let Some(rule) = &req.notice {
             rule.apply(c,&state.layout,id)?;
         }

@@ -88,6 +88,7 @@ export default {
   'containers.network': 'Имя сети',
   'containers.unchanged': 'Без изменений',
   'containers.newName': 'Новое имя',
+  'containers.forceRemove': 'Принудительно удалить работающий контейнер',
   'containers.removeWarning': 'Удаление необратимо. Сначала проверьте резервные копии.',
   'containers.downWarning':
     'Удалить контейнеры и сети проекта, сохранив именованные тома и конфигурацию.',
@@ -594,6 +595,17 @@ export default {
   'jobs.next': 'Следующий запуск',
   'jobs.last': 'Последний запуск',
   'jobs.run': 'Запустить сейчас',
+  'jobs.kind': 'Тип задачи',
+  'jobs.shell': 'Сценарий shell',
+  'jobs.log_cleanup': 'Очистка журналов',
+  'jobs.cert_renew': 'Продление сертификатов',
+  'jobs.shellHint':
+    'Запуск с правами службы панели до 30 минут. Вывод сохраняется. Не выводите секреты.',
+  'jobs.cleanupDays': 'Хранить суточные журналы панели (дней)',
+  'jobs.renewHint':
+    'В очередь попадают только требующие продления сертификаты ACME с автопродлением.',
+  'jobs.removed': 'Задача удалена',
+  'jobs.changed': 'Задача обновлена',
   'jobs.backup': 'Бэкапы',
   'jobs.verify': 'Проверить',
   'jobs.check': 'Проверить',

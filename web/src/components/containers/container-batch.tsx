@@ -50,7 +50,6 @@ export function ContainerBatchActions({
         description: [message, names].filter(Boolean).join('\n'),
         confirmText: title,
         destructive: danger || action === 'stop' || action === 'restart',
-        typeToConfirm: danger ? String(targets.length) : undefined,
       });
       if (accepted)
         await submit({

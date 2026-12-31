@@ -241,7 +241,7 @@ function RecipeFiles({ changes }: { changes: FileChange[] }) {
                 type="button"
                 key={kind}
                 size="xs"
-                variant={filter === kind ? 'secondary' : 'ghost'}
+                variant="filter"
                 aria-pressed={filter === kind}
                 onClick={() => setFilter(filter === kind ? undefined : kind)}
               >

@@ -11,9 +11,18 @@ pub(in crate::catalog) fn insert(
     action: &str,
     target: &str,
 ) -> Result<Option<i64>> {
+    // Lifecycle jobs for distinct local containers can queue together. Docker
+    // still executes them under its daemon lock and checks protected targets.
+    let independent = package == "docker"
+        && matches!(
+            action,
+            "start" | "stop" | "restart" | "pause" | "unpause" | "kill" | "container.remove"
+        );
     let running: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM tasks WHERE package=?1 AND status='running')",
-        [package],
+        "SELECT EXISTS(SELECT 1 FROM tasks WHERE package=?1 AND status='running'
+            AND (NOT ?2 OR target=?3 OR action NOT IN
+            ('start','stop','restart','pause','unpause','kill','container.remove')))",
+        params![package, independent, target],
         |r| r.get(0),
     )?;
     if running {

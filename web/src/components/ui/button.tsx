@@ -15,6 +15,12 @@ const buttonVariants = cva(
           'bg-destructive text-white shadow-[0_1px_1px_rgba(16,18,24,0.08)] hover:bg-destructive/90 dark:bg-[#d63649] dark:text-white dark:shadow-none dark:hover:bg-[#e24557]',
         outline:
           'border border-border bg-card text-foreground shadow-[0_1px_1px_rgba(16,18,24,0.03)] hover:border-border-strong hover:bg-accent/60 dark:shadow-none',
+        filter: [
+          'max-w-full border border-border-strong bg-card text-subtle-foreground whitespace-normal wrap-anywhere',
+          'aria-[pressed=false]:hover:border-muted-foreground aria-[pressed=false]:hover:bg-accent aria-[pressed=false]:hover:text-foreground',
+          'aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary',
+          'focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card',
+        ],
         secondary:
           'bg-secondary text-secondary-foreground hover:bg-accent hover:text-accent-foreground',
         ghost: 'text-subtle-foreground hover:bg-accent/70 hover:text-foreground',
@@ -31,6 +37,10 @@ const buttonVariants = cva(
         'icon-lg': "size-[40px] [&_svg:not([class*='size-'])]:size-4",
       },
     },
+    compoundVariants: [
+      { variant: 'filter', size: 'sm', class: 'h-auto min-h-8' },
+      { variant: 'filter', size: 'xs', class: 'h-auto min-h-6' },
+    ],
     defaultVariants: {
       variant: 'default',
       size: 'default',

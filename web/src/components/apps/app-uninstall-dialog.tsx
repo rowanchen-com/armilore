@@ -1,5 +1,5 @@
 import { isContainerApp, packageForInstance } from '@/lib/apps/instances';
-import { useEffect, useId, useMemo, useState, type SubmitEvent } from 'react';
+import { useEffect, useMemo, useState, type SubmitEvent } from 'react';
 import { toast } from 'sonner';
 
 import { ManifestFields } from '@/components/apps/manifest-fields';
@@ -14,8 +14,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
@@ -78,10 +76,8 @@ function AppUninstallDialogBody({
 }) {
   const { locale, t } = useI18n();
   const { isAdmin } = useAuth();
-  const inputId = useId();
 
   const containerMode = isContainerApp(instance);
-  const confirmToken = instance.name || instance.package;
   const displayName =
     instance.name && instance.name !== instance.package
       ? `${instance.app_name} (${instance.name})`
@@ -110,7 +106,6 @@ function AppUninstallDialogBody({
   const [purgeHistory, setPurgeHistory] = useState(
     () => storeSettings?.uninstall_delete_backup ?? false,
   );
-  const [confirmText, setConfirmText] = useState('');
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -133,11 +128,10 @@ function AppUninstallDialogBody({
     setReview(undefined);
     setReviewError('');
     setFormError('');
-    setConfirmText('');
     setRefresh((value) => value + 1);
   }
 
-  const canConfirm = review?.references.length === 0 && confirmText.trim() === confirmToken;
+  const canConfirm = review?.references.length === 0;
 
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -293,31 +287,6 @@ function AppUninstallDialogBody({
                 </AlertDescription>
               </Alert>
             )}
-            <div className="space-y-1.5">
-              <Label htmlFor={inputId} className="text-xs font-medium text-foreground">
-                {t('apps.uninstallConfirmLabel', { name: confirmToken })}
-              </Label>
-              <div className="flex items-center gap-2">
-                <Input
-                  id={inputId}
-                  value={confirmText}
-                  disabled={submitting}
-                  placeholder={confirmToken}
-                  className="font-mono"
-                  onChange={(e) => setConfirmText(e.target.value)}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={submitting}
-                  onClick={() => setConfirmText(confirmToken)}
-                  className="shrink-0"
-                >
-                  {t('apps.autoFill')}
-                </Button>
-              </div>
-            </div>
-
             {formError && (
               <Alert variant="destructive">
                 <AlertDescription>

@@ -31,7 +31,6 @@ import { Card } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/hooks/use-auth';
-import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, apiUrl, ApiRequestError, errorMessage } from '@/lib/api';
 import {
@@ -57,7 +56,6 @@ const GROUP_LABEL_KEYS: Record<string, MessageKey> = {
 export function AppsPage() {
   const { locale, t } = useI18n();
   const { isAdmin } = useAuth();
-  const confirm = useConfirm();
   const navigation = useAppNavigation();
   const {
     tab,
@@ -118,7 +116,7 @@ export function AppsPage() {
   const [uninstallInstallId, setUninstallInstallId] = useState<number | null>(null);
   const [activeTask, setActiveTask] = useState<{ id: number; title: string } | null>(null);
 
-  const [operatingId, setOperatingId] = useState<number | null>(null);
+  const [operating, setOperating] = useState<Set<number>>(new Set());
   const sortActive = tab === 'installed' && sortMode && isAdmin && !focus;
   const focusedId = selected?.install_id ?? navigation.install?.id;
 
@@ -195,7 +193,8 @@ export function AppsPage() {
     inst: InstalledAppInstance,
     action: 'start' | 'stop' | 'restart' | 'reload' | 'rebuild',
   ) {
-    if (operatingId !== null || (!isAdmin && (!inst.can_operate || action === 'rebuild'))) return;
+    if (operating.has(inst.install_id) || (!isAdmin && (!inst.can_operate || action === 'rebuild')))
+      return;
     if (action === 'rebuild') {
       setRebuildId(inst.install_id);
       return;
@@ -210,17 +209,7 @@ export function AppsPage() {
     const displayName =
       inst.name && inst.name !== inst.package ? `${inst.app_name} (${inst.name})` : inst.app_name;
 
-    if (action === 'stop' || action === 'restart') {
-      const ok = await confirm({
-        title: t('apps.confirmTitle', { action: label, app: displayName }),
-        description: t('apps.confirmDestructive'),
-        confirmText: label,
-        destructive: action === 'stop',
-      });
-      if (!ok) return;
-    }
-
-    setOperatingId(inst.install_id);
+    setOperating((prev) => new Set(prev).add(inst.install_id));
     try {
       const res = await api.post<{ id: number; status: string }>(
         `/apps/installed/${inst.install_id}/operate`,
@@ -231,7 +220,11 @@ export function AppsPage() {
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
-      setOperatingId(null);
+      setOperating((prev) => {
+        const next = new Set(prev);
+        next.delete(inst.install_id);
+        return next;
+      });
     }
   }
 
@@ -366,27 +359,23 @@ export function AppsPage() {
             {sortActive ? (
               <span className="text-sm text-muted-foreground">{t('apps.sortHint')}</span>
             ) : (
-              <div className="flex min-w-0 flex-wrap items-center gap-1">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 {(groups.length > 2 || group !== 'all') &&
                   groups.map((g) => (
-                    <button
+                    <Button
                       key={g}
                       type="button"
+                      variant="filter"
+                      size="sm"
                       aria-pressed={group === g}
                       onClick={() => showList(tab, g)}
-                      className={cn(
-                        'min-h-8 cursor-pointer rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring',
-                        group === g
-                          ? 'bg-primary/10 text-primary ring-1 ring-primary/25'
-                          : 'text-subtle-foreground hover:bg-card hover:text-foreground',
-                      )}
                     >
                       {g === 'all'
                         ? t('apps.all')
                         : GROUP_LABEL_KEYS[g]
                           ? t(GROUP_LABEL_KEYS[g])
                           : g}
-                    </button>
+                    </Button>
                   ))}
               </div>
             )}
@@ -595,7 +584,7 @@ export function AppsPage() {
                 sortMode={sortActive}
                 index={idx}
                 total={filteredInstalled.length}
-                busy={operatingId === inst.install_id}
+                busy={operating.has(inst.install_id)}
                 focused={inst.install_id === focusedId}
                 cardRef={inst.install_id === focusedId ? focusedCardRef : undefined}
                 onDragStart={() => setDragInstallId(inst.install_id)}

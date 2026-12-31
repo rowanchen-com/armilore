@@ -5,6 +5,7 @@ use serde::Deserialize;
 mod directory;
 mod grants;
 mod manage;
+pub(crate) mod native;
 pub(crate) use directory::Identity;
 use grants::{mysql_pattern, postgres_grant};
 pub(crate) use manage::AccountChange;

@@ -105,7 +105,7 @@ export function DockerResourceTable({
 }) {
   const { t } = useI18n();
   const selectable = !!checkItems;
-  const blocked = !!active || disabled;
+  const bulkBlocked = !!active || disabled;
   const fields = columns[tab].filter(({ key }) => !hidden?.has(key));
   const pageIds = visible.flatMap((row) => (row.ID && !row.Protected ? [row.ID] : []));
   const pageChecked = pageIds.filter((id) => selectedIds.has(id)).length;
@@ -120,7 +120,7 @@ export function DockerResourceTable({
                 type="checkbox"
                 aria-label={t('dk.selectPage')}
                 className="size-4 cursor-pointer accent-primary"
-                disabled={!pageIds.length || blocked}
+                disabled={!pageIds.length || bulkBlocked}
                 ref={(el) => {
                   if (el) el.indeterminate = pageChecked > 0 && pageChecked < pageIds.length;
                 }}
@@ -187,6 +187,8 @@ export function DockerResourceTable({
           const lifecycle = available.filter((cmd) => cmd.lifecycle);
           const cmds = available.filter((cmd) => !cmd.lifecycle);
           const busy = active && tab === 'containers' && row.ID && active.ids.has(row.ID);
+          const blocked = disabled || !!busy || (!!active && !active.rows);
+          const inline = tab === 'containers' ? 3 : 2;
           const inspect = !disabled
             ? cmds.find(
                 (cmd) =>
@@ -202,7 +204,7 @@ export function DockerResourceTable({
               role="status"
             >
               <Spinner className="size-3.5" />
-              {taskAction(active.action, t)}
+              {taskAction(active.rows?.get(row.ID!) ?? active.action, t)}
             </span>
           ) : lifecycle.length ? (
             <CommandMenu commands={lifecycle} onMenu={onMenu} blocked={blocked}>
@@ -253,24 +255,24 @@ export function DockerResourceTable({
                 <div className="inline-flex items-center gap-1.5">
                   {!cmds.length
                     ? '—'
-                    : cmds.slice(0, 2).map((cmd) => (
+                    : cmds.slice(0, inline).map((cmd) => (
                         <Button
                           variant={cmd.danger ? 'ghost' : 'outline'}
                           className={cmd.danger ? 'text-destructive' : ''}
                           size="sm"
-                          disabled={disabled || (!!active && !cmd.detail)}
+                          disabled={disabled || (blocked && !cmd.detail)}
                           key={cmd.label}
                           onClick={cmd.run}
                         >
                           {cmd.label}
                         </Button>
                       ))}
-                  {cmds.length > 2 && (
-                    <CommandMenu commands={cmds.slice(2)} onMenu={onMenu} blocked={blocked}>
+                  {cmds.length > inline && (
+                    <CommandMenu commands={cmds.slice(inline)} onMenu={onMenu} blocked={blocked}>
                       <Button
                         variant="ghost"
                         disabled={
-                          disabled || (!!active && !cmds.slice(2).some((cmd) => cmd.detail))
+                          disabled || (blocked && !cmds.slice(inline).some((cmd) => cmd.detail))
                         }
                         size="icon-sm"
                         aria-label={t('common.menu') + ' · ' + name}

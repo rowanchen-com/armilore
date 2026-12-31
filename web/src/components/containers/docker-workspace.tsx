@@ -1,4 +1,11 @@
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogHeader,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
 import { BatchImageDialog } from './batch-image-dialog';
 import { ImageCheckDialog } from './image-check-dialog';
@@ -189,6 +196,8 @@ export function DockerWorkspace({
 
   const {
     actions,
+    removing,
+    setRemoving,
     volumeSwitch,
     setVolumeSwitch,
     commit,
@@ -207,7 +216,12 @@ export function DockerWorkspace({
     setFileTarget,
     project,
     setProject: openProject,
-  } = useDockerActions(tab, result, node, submit, reload);
+  } = useDockerActions(tab, result, node, submit, reload, setPorts);
+  const [force, setForce] = useState(false);
+  function closeRemove() {
+    setRemoving(undefined);
+    setForce(false);
+  }
   const [serviceFocus, setServiceFocus] = useState<string>();
   function setProject(name?: string, service?: string) {
     setServiceFocus(service);
@@ -227,6 +241,7 @@ export function DockerWorkspace({
   } = useContainerSamples(visible, showStats && !loading && !warning ? result : undefined, node);
   const blocked = !!(
     actionMenu ||
+    removing ||
     loading ||
     sampling ||
     pending ||
@@ -631,7 +646,7 @@ export function DockerWorkspace({
                 onMenu={setActionMenu}
                 sort={order}
                 changeSort={changeSort}
-                disabled={loading || !!warning}
+                disabled={!!warning}
                 active={active}
                 selectedIds={selectedIds}
                 checkItems={selectable ? checkItems : undefined}
@@ -679,6 +694,60 @@ export function DockerWorkspace({
           volumes={rows}
           close={() => setSnapshotsOpen(false)}
         />
+      )}
+      {removing && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) closeRemove();
+          }}
+        >
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="break-all">
+                {t('common.delete')} · {node && node.name + ' / '}
+                {removing.name}
+              </DialogTitle>
+              <DialogDescription>{t('containers.removeWarning')}</DialogDescription>
+            </DialogHeader>
+            {removing.running && (
+              <label className="flex cursor-pointer items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 size-4 accent-destructive"
+                  checked={force}
+                  onChange={(e) => setForce(e.target.checked)}
+                />
+                <span>
+                  {t('containers.forceRemove')}
+                  <span className="block text-xs text-muted-foreground">
+                    {t('containers.killHint')}
+                  </span>
+                </span>
+              </label>
+            )}
+            <DialogFooter>
+              <Button variant="outline" onClick={closeRemove}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={(removing.running && !force) || active?.ids.has(removing.target)}
+                onClick={() => {
+                  void submit({
+                    action: 'container.remove',
+                    target: removing.target,
+                    confirm: removing.target,
+                    ...(force ? { force: true } : {}),
+                  });
+                  closeRemove();
+                }}
+              >
+                {t('common.delete')}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
       {ports && (
         <ContainerPortsDialog

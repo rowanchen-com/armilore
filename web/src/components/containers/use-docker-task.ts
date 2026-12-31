@@ -52,13 +52,48 @@ export function useDockerTask(
 ) {
   const { t } = useI18n();
   const [task, setTask] = useState<DockerTask>();
-  const [active, setActive] = useState<{ action: string; ids: Set<string> }>();
+  const [active, setActive] = useState<{
+    action: string;
+    ids: Set<string>;
+    rows?: Map<string, string>;
+  }>();
+  const reservations = useRef(new Map<string, string>());
   const mounted = useRef(true);
-  const submitting = useRef(false);
   const request = useRef(0);
   const [lookup, checkActive] = useState(0);
   const owner = node ? 'node:' + node.id + ':docker' : 'docker';
   const onSettled = useEffectEvent(reload);
+  const local = !node;
+  function reserve(action: string, target: string, targets?: unknown) {
+    const ids = Array.isArray(targets)
+      ? targets.filter((id): id is string => typeof id === 'string')
+      : [target];
+    const scoped =
+      local &&
+      ['start', 'stop', 'restart', 'pause', 'unpause', 'kill', 'container.remove'].includes(action);
+    const key = scoped ? target : '';
+    const jobs = reservations.current;
+    if (jobs.has('') || jobs.has(key) || (!scoped && jobs.size)) return;
+    jobs.set(key, action);
+    function sync() {
+      if (!jobs.size) {
+        setActive(undefined);
+        return;
+      }
+      setActive(
+        scoped
+          ? { action, ids: new Set(jobs.keys()), rows: new Map(jobs) }
+          : { action, ids: new Set(ids) },
+      );
+    }
+    sync();
+    return () => {
+      jobs.delete(key);
+      sync();
+    };
+  }
+  const reserveResumed = useEffectEvent(reserve);
+
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -76,22 +111,33 @@ export function useDockerTask(
         signal,
         silent: true,
       });
-      const row = rows.find((item) => item.package === owner && item.status === 'running');
-      if (!row || signal.aborted || submitting.current || generation !== request.current) return;
-      submitting.current = true;
-      setActive({ action: row.action, ids: new Set([row.target]) });
-      setTask(row);
-      try {
-        await follow(row, () => signal.aborted, setTask);
-      } catch (err) {
-        if (!signal.aborted) setTask({ ...row, status: 'unknown', output: errorMessage(err) });
-      } finally {
-        submitting.current = false;
-        if (!signal.aborted) {
-          setActive(undefined);
-          onSettled([]);
-        }
-      }
+      if (signal.aborted || generation !== request.current) return;
+      await Promise.all(
+        rows
+          .filter((item) => item.package === owner && item.status === 'running')
+          .map(async (row) => {
+            const release = reserveResumed(row.action, row.target);
+            if (!release) return;
+            setTask(row);
+            try {
+              await follow(
+                row,
+                () => signal.aborted,
+                (next) => setTask((prev) => (prev?.id === row.id ? next : prev)),
+              );
+            } catch (err) {
+              if (!signal.aborted)
+                setTask((prev) =>
+                  prev?.id === row.id
+                    ? { ...row, status: 'unknown', output: errorMessage(err) }
+                    : prev,
+                );
+            } finally {
+              release();
+              if (!signal.aborted) onSettled([]);
+            }
+          }),
+      );
     }
     void resume().catch((err: unknown) => {
       if (!signal.aborted && generation === request.current) toast.warning(errorMessage(err));
@@ -100,14 +146,12 @@ export function useDockerTask(
   }, [owner, lookup]);
 
   async function submit(req: Operation, { upload, onQueued }: SubmitOptions = {}) {
-    if (submitting.current) return false;
+    const release = reserve(req.action, req.target, req.targets);
+    if (!release) {
+      toast.info(t('apps.status.busy'));
+      return false;
+    }
     request.current++;
-    submitting.current = true;
-    const ids = Array.isArray(req.targets) ? req.targets : [req.target];
-    setActive({
-      action: req.action,
-      ids: new Set(ids.filter((id): id is string => typeof id === 'string')),
-    });
     setTask(undefined);
     let queued: DockerTask | undefined;
     let failed: string[] = [];
@@ -143,7 +187,11 @@ export function useDockerTask(
       queued = { ...queued, action: req.action, target: queued.target || req.target };
       setTask(queued);
       onQueued?.(queued);
-      const state = await follow(queued, () => !mounted.current, setTask);
+      const state = await follow(
+        queued,
+        () => !mounted.current,
+        (next) => setTask((prev) => (prev?.id === next.id ? next : prev)),
+      );
       if (!state || !mounted.current) return false;
       if (state.status !== 'success') {
         if (req.action.startsWith('batch.') && state.batch) {
@@ -164,7 +212,7 @@ export function useDockerTask(
           );
         return false;
       }
-      toast.success(t('common.success'));
+      toast.success(req.target + ' · ' + t('apps.actionSuccess'));
       return true;
     } catch (err) {
       const msg = errorMessage(err);
@@ -175,8 +223,7 @@ export function useDockerTask(
       toast.error(msg);
       return false;
     } finally {
-      submitting.current = false;
-      setActive(undefined);
+      release();
       if (mounted.current && (!upload || queued)) reload(failed);
     }
   }

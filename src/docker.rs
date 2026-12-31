@@ -95,6 +95,7 @@ fn append_pairs(args: &mut Vec<String>, flag: &str, pairs: &[String]) -> Result<
 pub struct Action {
     pub action: String,
     pub target: String,
+    force: bool,
     platform: String,
     image_options: images::ImageOptions,
     value: String,
@@ -320,6 +321,7 @@ impl Action {
         }
         let fixed: &[&str] = match a {
             "start" | "stop" | "restart" | "pause" | "unpause" | "kill" => &["container", a, t],
+            "container.remove" if self.force => &["container", "rm", "--force", t],
             "container.remove" => &["container", "rm", t],
             "rename" => {
                 ensure!(valid_name(v), "invalid name");

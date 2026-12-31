@@ -148,13 +148,11 @@ function ReplacementForm({
   const [image, setImage] = useState(plan.image);
   const [start, setStart] = useState(false);
   const [pull, setPull] = useState(!/^(?:sha256:)?[a-f0-9]{12,64}$/i.test(plan.image));
-  const [confirmation, setConfirmation] = useState('');
   const [submitted, setSubmitted] = useState<number>();
   const current = task && task.id === submitted ? task : undefined;
   const cfg = configure ? plan.edits : undefined;
   const { issue, row, patch } = configurationPatch(cfg, draft, tools, !!node, !changeImage);
-  const ready =
-    confirmation === plan.name && !issue && (changeImage ? !!image.trim() : !!patch) && !pending;
+  const ready = !issue && (changeImage ? !!image.trim() : !!patch) && !pending;
   return (
     <div className="flex min-h-0 flex-col text-sm">
       <div className="min-h-0 overflow-y-auto overscroll-contain px-1">
@@ -172,20 +170,15 @@ function ReplacementForm({
                 revision: plan.revision,
                 pull_always: changeImage && pull,
                 start_after_replace: !plan.running && start,
-                confirm: confirmation,
+                confirm: plan.name,
                 ...patch,
               },
               { onQueued: (queued) => setSubmitted(queued.id) },
             );
             if (ok) close();
-            else setConfirmation('');
           }}
         >
-          <fieldset
-            disabled={pending}
-            className="grid min-w-0 gap-4 pb-1"
-            onChange={() => setConfirmation('')}
-          >
+          <fieldset disabled={pending} className="grid min-w-0 gap-4 pb-1">
             <div className="grid min-w-0 gap-2 rounded-lg border bg-muted/30 p-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                 <span className="break-all font-mono">{plan.image}</span>
@@ -218,7 +211,6 @@ function ReplacementForm({
                   checked={changeImage}
                   onCheckedChange={(value) => {
                     setChangeImage(value);
-                    setConfirmation('');
                   }}
                 />
               </label>
@@ -250,7 +242,6 @@ function ReplacementForm({
                     checked={pull}
                     onCheckedChange={(v) => {
                       setPull(v);
-                      setConfirmation('');
                     }}
                   />
                 </label>
@@ -264,7 +255,6 @@ function ReplacementForm({
                   checked={configure}
                   onCheckedChange={(value) => {
                     setConfigure(value);
-                    setConfirmation('');
                   }}
                 />
               </label>
@@ -278,7 +268,6 @@ function ReplacementForm({
                 issue={row}
                 change={(value) => {
                   setDraft(value);
-                  setConfirmation('');
                 }}
               />
             )}
@@ -290,7 +279,6 @@ function ReplacementForm({
                   checked={start}
                   onCheckedChange={(v) => {
                     setStart(v);
-                    setConfirmation('');
                   }}
                 />
               </label>
@@ -315,19 +303,8 @@ function ReplacementForm({
               {t(issue)}
             </p>
           )}
-          {!changeImage && !patch && !issue ? (
+          {!changeImage && !patch && !issue && (
             <p className="mt-3 text-sm text-muted-foreground">{t('containers.noChanges')}</p>
-          ) : (
-            <label className="mt-3 grid min-w-0 gap-1.5 break-all">
-              {t('common.typeToConfirm', { text: plan.name })}
-              <Input
-                autoComplete="off"
-                required
-                value={confirmation}
-                disabled={pending}
-                onChange={(e) => setConfirmation(e.target.value)}
-              />
-            </label>
           )}
         </form>
         {current && (

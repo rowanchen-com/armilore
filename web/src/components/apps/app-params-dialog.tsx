@@ -27,7 +27,6 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { AppDialog } from '@/components/apps/app-dialog';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/hooks/use-auth';
-import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import {
@@ -91,7 +90,6 @@ function AppParamsDialogBody({
 }) {
   const { locale, t } = useI18n();
   const { isAdmin } = useAuth();
-  const confirm = useConfirm();
   const navigate = useNavigate();
   const formId = useId();
 
@@ -230,13 +228,6 @@ function AppParamsDialogBody({
       setFormError(t('apps.composeEmpty'));
       return;
     }
-
-    const ok = await confirm({
-      title: t('apps.saveAndRebuild'),
-      description: rebuildWarning,
-      confirmText: t('apps.saveAndRebuild'),
-    });
-    if (!ok) return;
 
     setSubmitting(true);
     setFormError('');

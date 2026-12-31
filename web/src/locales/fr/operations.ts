@@ -91,6 +91,7 @@ export default {
   'containers.network': 'Nom du réseau',
   'containers.unchanged': 'Inchangé',
   'containers.newName': 'Nouveau nom',
+  'containers.forceRemove': 'Forcer la suppression du conteneur en cours',
   'containers.removeWarning': 'La suppression est irréversible. Vérifiez d’abord vos sauvegardes.',
   'containers.downWarning':
     'Supprime les conteneurs et réseaux du projet en conservant les volumes nommés et la configuration.',
@@ -612,6 +613,17 @@ export default {
   'jobs.next': 'Prochaine exécution',
   'jobs.last': 'Dernière exécution',
   'jobs.run': 'Exécuter maintenant',
+  'jobs.kind': 'Type de tâche',
+  'jobs.shell': 'Script shell',
+  'jobs.log_cleanup': 'Nettoyage des journaux',
+  'jobs.cert_renew': 'Renouvellement des certificats',
+  'jobs.shellHint':
+    'Exécution avec les droits du panneau pendant 30 minutes maximum. La sortie est enregistrée. Ne pas afficher de secrets.',
+  'jobs.cleanupDays': 'Conservation des journaux quotidiens du panneau (jours)',
+  'jobs.renewHint':
+    'Seuls les certificats ACME à renouveler avec renouvellement automatique activé sont mis en file.',
+  'jobs.removed': 'Planification supprimée',
+  'jobs.changed': 'Planification mise à jour',
   'jobs.backup': 'Sauvegarde',
   'jobs.verify': 'Vérifier',
   'jobs.check': 'Vérifier',

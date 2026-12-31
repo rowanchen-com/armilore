@@ -29,6 +29,7 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
         .route("/schedules/preview", post(preview))
         .route("/schedules/{id}/history", get(list_history))
         .route("/schedules/{id}/requests", get(requests))
+        .route("/schedules/{id}/script", get(editor::script))
         .route("/schedules/{id}/pause", put(pause_schedule))
         .route("/schedules/{id}", delete(delete_schedule))
         .route("/schedules/{id}/run", post(run_schedule))

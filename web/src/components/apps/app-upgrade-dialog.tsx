@@ -190,28 +190,23 @@ function AppUpgradeDialogBody({
       return;
     }
 
+    const risks = [
+      removed.length ? removalText : undefined,
+      ...(offline && preview.review
+        ? [
+            t(preview.review.running ? 'apps.archiveRunning' : 'apps.archiveStopped'),
+            preview.review.directory,
+            ...preview.review.extras.map((m) => backupMountLabel(t, m)),
+            t('apps.archiveScope'),
+          ]
+        : []),
+    ].filter(Boolean);
     if (
-      removed.length &&
+      risks.length &&
       !(await confirm({
         title: operationTitle,
-        description: removalText,
+        description: risks.join('\n'),
         confirmText: t(rebuild ? 'apps.rebuild' : 'apps.confirmUpgrade'),
-        destructive: true,
-      }))
-    )
-      return;
-    if (
-      offline &&
-      preview.review &&
-      !(await confirm({
-        title: t('apps.backupProject') + ' · ' + displayName,
-        description: [
-          t(preview.review.running ? 'apps.archiveRunning' : 'apps.archiveStopped'),
-          preview.review.directory,
-          ...preview.review.extras.map((m) => backupMountLabel(t, m)),
-          t('apps.archiveScope'),
-        ].join('\n'),
-        confirmText: t('apps.confirmUpgrade'),
         destructive: true,
       }))
     )

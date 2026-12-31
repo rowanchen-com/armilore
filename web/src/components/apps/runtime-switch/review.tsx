@@ -112,7 +112,6 @@ export function RuntimeReview({
           from: source.version,
           to: version,
         }),
-        typeToConfirm: version,
         confirmText: t('siteBatch.php'),
         destructive: true,
       });

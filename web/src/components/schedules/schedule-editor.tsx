@@ -7,7 +7,7 @@ import { FormSection } from '@/components/common/form-section';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { ProjectOption, type ProjectBackupPlan } from '@/components/backups/project-backup';
@@ -118,31 +118,35 @@ export function ScheduleEditor({
   const changed = original && !!plan.identity && plan.identity !== initial.directory_identity;
   const keepDisabled = original && !draft.enabled && !!initial.id && accepted !== plan.identity;
   const noSelection =
-    draft.action === 'http'
-      ? !draft.http_requests?.length
-      : directory
-        ? !keepDisabled && (!plan.identity || (changed && accepted !== plan.identity))
-        : compose
-          ? !draft.target || projectNotReady
-          : draft.action === 'object_backup' && draft.backup_scope === 'app'
-            ? !draft.target ||
-              projectNotReady ||
-              (draft.enabled && (!draft.install_id || !!draft.app_missing))
-            : draft.action === 'object_backup' && draft.backup_scope === 'database'
-              ? !draft.target ||
-                (!draft.whole_instance && !draft.database_name?.trim()) ||
-                (draft.enabled && !draft.expected)
-              : native
-                ? !draft.native_database ||
-                  (draft.enabled && draft.native_changed) ||
-                  (!draft.native_database.all && !draft.native_database.names.length)
-                : databases
-                  ? !draft.database_targets?.length ||
-                    draft.database_targets.some((entry) => !entry.all && !entry.names.length)
-                  : multiple &&
-                    draft.target !== 'all' &&
-                    !draft.selection?.website_ids.length &&
-                    !draft.selection?.website_group_ids.length;
+    draft.action === 'shell'
+      ? !draft.script?.trim()
+      : draft.action === 'log_cleanup'
+        ? !Number.isInteger(draft.retain) || draft.retain < 1 || draft.retain > 365
+        : draft.action === 'http'
+          ? !draft.http_requests?.length
+          : directory
+            ? !keepDisabled && (!plan.identity || (changed && accepted !== plan.identity))
+            : compose
+              ? !draft.target || projectNotReady
+              : draft.action === 'object_backup' && draft.backup_scope === 'app'
+                ? !draft.target ||
+                  projectNotReady ||
+                  (draft.enabled && (!draft.install_id || !!draft.app_missing))
+                : draft.action === 'object_backup' && draft.backup_scope === 'database'
+                  ? !draft.target ||
+                    (!draft.whole_instance && !draft.database_name?.trim()) ||
+                    (draft.enabled && !draft.expected)
+                  : native
+                    ? !draft.native_database ||
+                      (draft.enabled && draft.native_changed) ||
+                      (!draft.native_database.all && !draft.native_database.names.length)
+                    : databases
+                      ? !draft.database_targets?.length ||
+                        draft.database_targets.some((entry) => !entry.all && !entry.names.length)
+                      : multiple &&
+                        draft.target !== 'all' &&
+                        !draft.selection?.website_ids.length &&
+                        !draft.selection?.website_group_ids.length;
   const cloud = draft.action === 'object_backup' && (draft.storage_id ?? 0) > 0;
   const missingStorage = cloud && !targets.some((item) => item.id === draft.storage_id);
   const local = draft.local_retain ?? -1;
@@ -235,28 +239,35 @@ export function ScheduleEditor({
                     </p>
                   </div>
                 ) : (
-                  <Tabs
-                    className="max-w-full overflow-x-auto"
-                    value={draft.action}
-                    onValueChange={(action) =>
-                      edit({
-                        ...draft,
-                        action: action as JobAction,
-                        http_requests:
-                          action === 'http'
-                            ? (draft.http_requests ?? [emptyCall()])
-                            : draft.http_requests,
-                      })
-                    }
-                  >
-                    <TabsList className="w-full overflow-x-auto">
+                  <label className="block space-y-1.5">
+                    <span className="text-sm font-medium">{t('jobs.kind')}</span>
+                    <NativeSelect
+                      value={draft.action}
+                      onChange={(e) => {
+                        const action = e.target.value as JobAction;
+                        edit({
+                          ...draft,
+                          action,
+                          retain:
+                            action === 'log_cleanup'
+                              ? 30
+                              : draft.action === 'log_cleanup'
+                                ? 0
+                                : draft.retain,
+                          http_requests:
+                            action === 'http'
+                              ? (draft.http_requests ?? [emptyCall()])
+                              : draft.http_requests,
+                        });
+                      }}
+                    >
                       {JOB_ACTIONS.map((action) => (
-                        <TabsTrigger key={action} value={action}>
+                        <NativeSelectOption key={action} value={action}>
                           {t(`jobs.${action}`)}
-                        </TabsTrigger>
+                        </NativeSelectOption>
                       ))}
-                    </TabsList>
-                  </Tabs>
+                    </NativeSelect>
+                  </label>
                 )}
               </FormSection>
 
@@ -270,6 +281,41 @@ export function ScheduleEditor({
                 />
               </FormSection>
 
+              {draft.action === 'shell' && (
+                <FormSection>
+                  <label className="block space-y-1.5">
+                    <span className="text-sm font-medium">{t('jobs.shell')}</span>
+                    <Textarea
+                      spellCheck={false}
+                      required
+                      className="min-h-48 font-mono"
+                      value={draft.script ?? ''}
+                      onChange={(e) => edit({ ...draft, script: e.target.value })}
+                    />
+                  </label>
+                  <p className="text-sm text-muted-foreground">{t('jobs.shellHint')}</p>
+                </FormSection>
+              )}
+              {draft.action === 'log_cleanup' && (
+                <FormSection>
+                  <label className="block space-y-1.5">
+                    <span className="text-sm font-medium">{t('jobs.cleanupDays')}</span>
+                    <Input
+                      type="number"
+                      required
+                      min={1}
+                      max={365}
+                      value={draft.retain || ''}
+                      onChange={(e) => edit({ ...draft, retain: Number(e.target.value) })}
+                    />
+                  </label>
+                </FormSection>
+              )}
+              {draft.action === 'cert_renew' && (
+                <FormSection>
+                  <p className="text-sm text-muted-foreground">{t('jobs.renewHint')}</p>
+                </FormSection>
+              )}
               {draft.action === 'http' && (
                 <FormSection>
                   <HttpRequests

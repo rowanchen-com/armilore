@@ -144,7 +144,7 @@ pub(crate) fn dispatch(state: &AppState, job: Job) -> i64 {
     id
 }
 
-pub(crate) fn renew_due(state: &AppState) -> Result<()> {
+pub(crate) fn renew_due(state: &AppState) -> Result<usize> {
     let now = Timestamp::now().as_second();
     state.db.with_conn(|c| {
         let due = {
@@ -164,6 +164,7 @@ pub(crate) fn renew_due(state: &AppState) -> Result<()> {
             })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
         };
+        let mut count=0;
         for (order, last, time, retry) in due {
             // A restart during deployment must not strand a freshly issued
             // panel certificate for months. Retry once without contacting the CA.
@@ -176,10 +177,11 @@ pub(crate) fn renew_due(state: &AppState) -> Result<()> {
                 Ok(job) => {
                     tx.commit()?;
                     dispatch(state, job);
+                    count+=1;
                 }
                 Err(err) => tracing::warn!("ACME renewal skipped for order #{order}: {err}"),
             }
         }
-        Ok(())
+        Ok(count)
     })
 }

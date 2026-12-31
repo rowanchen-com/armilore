@@ -1,7 +1,7 @@
 import type { VolumeChoice } from './volume-switch';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { containerPorts, proxyPort } from '@/lib/docker/ports';
+import { containerPorts, proxyLink } from '@/lib/docker/ports';
 import { toast } from 'sonner';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
@@ -39,10 +39,12 @@ export function useDockerActions(
   node: AgentTarget | undefined,
   submit: (req: Operation) => Promise<boolean>,
   reload: () => void,
+  openPorts: (row: Row) => void,
 ) {
   const { t } = useI18n();
   const confirm = useConfirm();
   const navigate = useNavigate();
+  const [removing, setRemoving] = useState<{ target: string; name: string; running: boolean }>();
   const [imageOp, setImageOp] = useState<ImageOperation>();
   const [editor, setEditor] = useState<Editor>();
   const [detail, setDetail] = useState<Detail>();
@@ -131,7 +133,6 @@ export function useDockerActions(
               title: (node ? node.name + ' · ' : '') + label + ' · ' + name,
               description,
               destructive: danger,
-              typeToConfirm: danger ? name : undefined,
               confirmText: label,
             }))
           )
@@ -169,16 +170,18 @@ export function useDockerActions(
           });
         }
         if (!node && row.Ports) {
-          const ports = new Set(
-            containerPorts(row.Ports)
-              .map(proxyPort)
-              .filter((n) => n != null),
-          );
-          if (ports.size === 1) {
-            const [port] = ports;
+          const links = new Map<string, number>();
+          for (const mapping of containerPorts(row.Ports)) {
+            const link = proxyLink(mapping);
+            if (link) links.set(link.href, link.published);
+          }
+          if (links.size > 1) {
+            list.push({ label: t('containers.proxy'), run: () => openPorts(row) });
+          } else if (links.size === 1) {
+            const [[href, port]] = links;
             list.push({
               label: t('containers.proxy') + ' · ' + port,
-              run: () => navigate('/websites?proxyPort=' + port),
+              run: () => navigate(href),
             });
           }
         }
@@ -218,8 +221,24 @@ export function useDockerActions(
         if (!states.some((state) => row.State === state)) continue;
         if (basic && (!['start', 'stop', 'restart'].includes(action) || row.State === 'restarting'))
           continue;
-        if (action === 'remove') op('container.remove', key);
-        else op(action, key, basic || !['start', 'unpause'].includes(action), true);
+        if (action === 'remove') continue;
+        op(action, key, action === 'kill', true);
+      }
+      if (
+        !basic &&
+        row.ID &&
+        ['created', 'running', 'exited', 'dead', 'paused', 'restarting'].includes(row.State || '')
+      ) {
+        list.push({
+          label: t('common.delete'),
+          danger: true,
+          run: () =>
+            setRemoving({
+              target: id,
+              name,
+              running: ['running', 'paused', 'restarting'].includes(row.State || ''),
+            }),
+        });
       }
     } else if (tab === 'images') {
       list.push({
@@ -309,6 +328,8 @@ export function useDockerActions(
 
   return {
     actions,
+    removing,
+    setRemoving,
     volumeSwitch,
     setVolumeSwitch,
     commit,

@@ -33,21 +33,23 @@ import {
 
 interface Props {
   editing?: DbProfile;
+  initial?: SqlProfile;
   onClose: () => void;
   sqlOnly?: boolean;
   onSaved: (profile: SqlProfile, createdAt: number) => void;
 }
 
-export function ProfileDialog({ editing, onClose, onSaved, sqlOnly }: Props) {
+export function ProfileDialog({ editing, initial, onClose, onSaved, sqlOnly }: Props) {
   const { t } = useI18n();
   const base = useId();
   const fields = useRef<HTMLFieldSetElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   const [attempt, setAttempt] = useState<'save' | 'test'>();
-  const [name, setName] = useState(editing?.name ?? '');
+  const preset = editing ?? initial;
+  const [name, setName] = useState(preset?.name ?? '');
   const [connection, setConnection] = useState<Connection>(() =>
-    editing
-      ? connectionOf(editing)
+    preset
+      ? connectionOf(preset)
       : {
           engine: 'postgres',
           host: '127.0.0.1',
@@ -159,159 +161,162 @@ export function ProfileDialog({ editing, onClose, onSaved, sqlOnly }: Props) {
             saveButton.current?.click();
           }}
         >
-        <DialogBody className="space-y-4">
-          <FormSection>
-            <fieldset
-              ref={fields}
-              disabled={busy}
-              className="grid min-w-0 items-start gap-4 text-sm sm:grid-cols-2"
-            >
-              <label className="grid min-w-0 gap-1.5 font-medium">
-                {t('runtime.connectionName')}
-                <Input
-                  {...fieldProps('name')}
-                  autoFocus={!editing}
-                  disabled={!!editing}
-                  maxLength={128}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-                {errorHint('name')}
-              </label>
-              <label className="grid min-w-0 gap-1.5 font-medium">
-                {t('runtime.engine')}
-                <NativeSelect
-                  value={connection.engine}
-                  onChange={(e) => {
-                    const engine = e.target.value as Connection['engine'];
-                    changeTarget({
-                      engine,
-                      port: engines[engine].port,
-                      username: engines[engine].username,
-                    });
-                  }}
-                >
-                  {Object.entries(engines)
-                    .filter(([key]) => !sqlOnly || key !== 'redis')
-                    .map(([value, item]) => (
-                      <NativeSelectOption key={value} value={value}>
-                        {item.name}
-                      </NativeSelectOption>
-                    ))}
-                </NativeSelect>
-              </label>
-              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_6rem] items-start gap-3 sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_8rem]">
+          <DialogBody className="space-y-4">
+            <FormSection>
+              <fieldset
+                ref={fields}
+                disabled={busy}
+                className="grid min-w-0 items-start gap-4 text-sm sm:grid-cols-2"
+              >
                 <label className="grid min-w-0 gap-1.5 font-medium">
-                  {t('runtime.address')}
+                  {t('runtime.connectionName')}
                   <Input
-                    {...fieldProps('host')}
-                    autoFocus={!!editing}
-                    value={connection.host}
-                    onChange={(e) => changeTarget({ host: e.target.value })}
-                    maxLength={253}
-                    placeholder="127.0.0.1"
+                    {...fieldProps('name')}
+                    autoFocus={!editing}
+                    disabled={!!editing}
+                    maxLength={128}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
                   />
-                  {errorHint('host')}
+                  {errorHint('name')}
                 </label>
                 <label className="grid min-w-0 gap-1.5 font-medium">
-                  {t('dbops.port')}
-                  <Input
-                    {...fieldProps('port')}
-                    type="number"
-                    className="font-mono tabular-nums"
-                    value={connection.port || ''}
-                    onChange={(e) => changeTarget({ port: Number(e.target.value) })}
-                    min={1}
-                    max={65535}
-                  />
-                  {errorHint('port')}
+                  {t('runtime.engine')}
+                  <NativeSelect
+                    value={connection.engine}
+                    onChange={(e) => {
+                      const engine = e.target.value as Connection['engine'];
+                      changeTarget({
+                        engine,
+                        port: engines[engine].port,
+                        username: engines[engine].username,
+                      });
+                    }}
+                  >
+                    {Object.entries(engines)
+                      .filter(([key]) => !sqlOnly || key !== 'redis')
+                      .map(([value, item]) => (
+                        <NativeSelectOption key={value} value={value}>
+                          {item.name}
+                        </NativeSelectOption>
+                      ))}
+                  </NativeSelect>
                 </label>
-              </div>
-              <label className="grid min-w-0 gap-1.5 font-medium">
-                {t('runtime.username')}
-                <Input
-                  {...fieldProps('username')}
-                  autoComplete="off"
-                  value={connection.username}
-                  maxLength={128}
-                  placeholder={current.engine === 'redis' ? 'default' : undefined}
-                  onChange={(e) => changeTarget({ username: e.target.value })}
-                />
-                {errorHint('username')}
-              </label>
-              <div className="grid min-w-0 gap-1.5">
-                <label htmlFor={base + 'password'} className="font-medium">
-                  {t('runtime.password')}
-                </label>
-                <PasswordInput
-                  {...fieldProps('password')}
-                  autoComplete="new-password"
-                  disabled={clear}
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    setResult(undefined);
-                  }}
-                />
-                {errorHint('password')}
-              </div>
-              {editing && (
-                <div className="space-y-1.5 border-t border-border/70 pt-3 sm:col-span-2">
-                  <label className="flex cursor-pointer items-center gap-2 font-medium select-none">
-                    <input
-                      type="checkbox"
-                      className="size-4 shrink-0 accent-primary"
-                      checked={clear}
-                      onChange={(e) => {
-                        setClear(e.target.checked);
-                        setPassword('');
-                        setResult(undefined);
-                      }}
+                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_6rem] items-start gap-3 sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_8rem]">
+                  <label className="grid min-w-0 gap-1.5 font-medium">
+                    {t('runtime.address')}
+                    <Input
+                      {...fieldProps('host')}
+                      autoFocus={!!editing}
+                      value={connection.host}
+                      onChange={(e) => changeTarget({ host: e.target.value })}
+                      maxLength={253}
+                      placeholder="127.0.0.1"
                     />
-                    {t('sql.clear')}
+                    {errorHint('host')}
                   </label>
-                  {reuse && (
-                    <p className="pl-6 text-xs text-muted-foreground">{t('sql.keepPassword')}</p>
-                  )}
+                  <label className="grid min-w-0 gap-1.5 font-medium">
+                    {t('dbops.port')}
+                    <Input
+                      {...fieldProps('port')}
+                      type="number"
+                      className="font-mono tabular-nums"
+                      value={connection.port || ''}
+                      onChange={(e) => changeTarget({ port: Number(e.target.value) })}
+                      min={1}
+                      max={65535}
+                    />
+                    {errorHint('port')}
+                  </label>
                 </div>
-              )}
-            </fieldset>
-          </FormSection>
-          {result && (
-            <div
-              role="status"
-              className={
-                result.reachable
-                  ? 'flex items-center gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/5 px-3.5 py-2.5 text-sm text-foreground'
-                  : 'rounded-lg border border-destructive/35 bg-destructive/5 px-3.5 py-2.5 text-sm text-destructive'
-              }
+                <label className="grid min-w-0 gap-1.5 font-medium">
+                  {t('runtime.username')}
+                  <Input
+                    {...fieldProps('username')}
+                    autoComplete="off"
+                    value={connection.username}
+                    maxLength={128}
+                    placeholder={current.engine === 'redis' ? 'default' : undefined}
+                    onChange={(e) => changeTarget({ username: e.target.value })}
+                  />
+                  {errorHint('username')}
+                </label>
+                <div className="grid min-w-0 gap-1.5">
+                  <label htmlFor={base + 'password'} className="font-medium">
+                    {t('runtime.password')}
+                  </label>
+                  <PasswordInput
+                    {...fieldProps('password')}
+                    autoComplete="new-password"
+                    disabled={clear}
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setResult(undefined);
+                    }}
+                  />
+                  {errorHint('password')}
+                </div>
+                {editing && (
+                  <div className="space-y-1.5 border-t border-border/70 pt-3 sm:col-span-2">
+                    <label className="flex cursor-pointer items-center gap-2 font-medium select-none">
+                      <input
+                        type="checkbox"
+                        className="size-4 shrink-0 accent-primary"
+                        checked={clear}
+                        onChange={(e) => {
+                          setClear(e.target.checked);
+                          setPassword('');
+                          setResult(undefined);
+                        }}
+                      />
+                      {t('sql.clear')}
+                    </label>
+                    {reuse && (
+                      <p className="pl-6 text-xs text-muted-foreground">{t('sql.keepPassword')}</p>
+                    )}
+                  </div>
+                )}
+              </fieldset>
+            </FormSection>
+            {result && (
+              <div
+                role="status"
+                className={
+                  result.reachable
+                    ? 'flex items-center gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/5 px-3.5 py-2.5 text-sm text-foreground'
+                    : 'rounded-lg border border-destructive/35 bg-destructive/5 px-3.5 py-2.5 text-sm text-destructive'
+                }
+              >
+                {result.reachable && (
+                  <span
+                    className="size-2 shrink-0 rounded-full bg-emerald-500"
+                    aria-hidden="true"
+                  />
+                )}
+                {result.reachable
+                  ? t('sql.testSuccess', { ms: result.latency_ms })
+                  : t('sql.testFailed', { error: result.error || t('dbops.unavailable') })}
+              </div>
+            )}
+          </DialogBody>
+          <DialogFooter className="bg-muted/20">
+            <AsyncButton
+              variant="outline"
+              className="mr-auto"
+              disabled={busy}
+              onClick={() => submit(true)}
             >
-              {result.reachable && (
-                <span className="size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
-              )}
-              {result.reachable
-                ? t('sql.testSuccess', { ms: result.latency_ms })
-                : t('sql.testFailed', { error: result.error || t('dbops.unavailable') })}
-            </div>
-          )}
-        </DialogBody>
-        <DialogFooter className="bg-muted/20">
-          <AsyncButton
-            variant="outline"
-            className="mr-auto"
-            disabled={busy}
-            onClick={() => submit(true)}
-          >
-            <PlugsConnected className="size-4" />
-            {t('sql.testConnection')}
-          </AsyncButton>
-          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
-            {t('common.cancel')}
-          </Button>
-          <AsyncButton ref={saveButton} disabled={busy} onClick={() => submit(false)}>
-            {t('common.save')}
-          </AsyncButton>
-        </DialogFooter>
+              <PlugsConnected className="size-4" />
+              {t('sql.testConnection')}
+            </AsyncButton>
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
+              {t('common.cancel')}
+            </Button>
+            <AsyncButton ref={saveButton} disabled={busy} onClick={() => submit(false)}>
+              {t('common.save')}
+            </AsyncButton>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

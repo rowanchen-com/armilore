@@ -71,6 +71,7 @@ export interface ScheduleItem {
   target?: string;
   backup_scope?: string;
   http_requests?: HttpCall[];
+  script?: string;
   directory_excludes?: string;
   directory_identity?: string;
   database_name?: string;
@@ -103,7 +104,15 @@ export interface ScheduleItem {
 }
 
 /** Job actions the editor offers; each has a `jobs.<action>` label. */
-export const JOB_ACTIONS = ['backup', 'object_backup', 'verify', 'http'] as const;
+export const JOB_ACTIONS = [
+  'backup',
+  'object_backup',
+  'verify',
+  'http',
+  'shell',
+  'log_cleanup',
+  'cert_renew',
+] as const;
 export type JobAction = (typeof JOB_ACTIONS)[number];
 
 export const newJob = (): ScheduleItem => ({
@@ -162,6 +171,7 @@ export async function saveSchedule(row: ScheduleItem, targets: readonly StorageT
       action === 'object_backup' && (backup_scope === 'app' || backup_scope === 'compose')
         ? (row.project_revision ?? '')
         : '',
+    script: action === 'shell' ? row.script : undefined,
     http_requests:
       action === 'http'
         ? row.http_requests?.map((call) =>

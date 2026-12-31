@@ -39,7 +39,7 @@ export function RemoteDatabaseForm({
   const submitButton = useRef<HTMLButtonElement>(null);
   const [name, setName] = useState('');
   const [charset, setCharset] = useState('utf8mb4');
-  const [withAccount, enable] = useState(false);
+  const [withAccount, enable] = useState(true);
   const [draft, setDraft] = useState(emptyAccount);
   const mysql = profile.engine === 'mysql';
   const max = mysql ? 64 : 63;

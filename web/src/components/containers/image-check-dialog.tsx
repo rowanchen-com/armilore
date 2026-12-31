@@ -274,7 +274,7 @@ export function ImageCheckDialog({ rows, node, close, submit, pending, compose, 
             .map(([key, label, count]) => (
               <Button
                 size="xs"
-                variant={filter === key ? 'secondary' : 'ghost'}
+                variant="filter"
                 aria-pressed={filter === key}
                 key={key}
                 onClick={() => {

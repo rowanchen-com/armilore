@@ -24,6 +24,7 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
 
     axum::Router::new()
         .route("/databases/{id}/inventory", get(inventory))
+        .route("/databases/{id}/mysql", post(change_mysql))
         .route(
             "/database-profiles",
             get(list_db_profiles).post(save_db_profile),
@@ -266,14 +267,32 @@ pub async fn inventory(
     let pkg = native_package(&state, id)?;
     let (dir, script) =
         crate::catalog::runner::app_paths(&state, &pkg, Some(id)).map_err(ApiError::bad_request)?;
-    let mut data = crate::databases::inventory::load(&pkg, &dir, &script, &state.layout.root)
-        .await
-        .map_err(|err| ApiError::bad_request(err.to_string()))?;
+    let account_source = if crate::databases::diagnostics::native_engine(&pkg) == Some("mysql")
+        && pkg.inventory.as_ref().is_some_and(|v| {
+            v.account_columns
+                .iter()
+                .map(|column| column.key.as_str())
+                .eq(["user", "host", "access"])
+        }) {
+        Some(crate::databases::target::Target::Instance(id).resolve(&state)?)
+    } else {
+        None
+    };
+    let mut data = crate::databases::inventory::load(
+        &pkg,
+        &dir,
+        &script,
+        &state.layout.root,
+        account_source.as_ref(),
+    )
+    .await
+    .map_err(|err| ApiError::bad_request(err.to_string()))?;
     let linked = crate::databases::bindings::Bindings::for_instance(&state.db, id)?;
     data["sql_copy"] = json!(pkg.inventory.as_ref().is_some_and(|i| i.sql_copy));
     data["sql_import"] = json!(pkg.inventory.as_ref().is_some_and(|i| i.sql_import));
     let engine = crate::databases::diagnostics::native_engine(&pkg);
     data["diagnostics"] = json!(engine);
+    data["mysql_accounts"] = json!(account_source.is_some());
     if let Some(engine) = engine
         && data["sql_import"] == true
     {
@@ -294,4 +313,50 @@ pub async fn inventory(
     data["linked_accounts"] = json!(linked.accounts);
     data["linked_databases"] = json!(linked.databases);
     ok_value(data)
+}
+
+#[derive(Deserialize)]
+struct NativeMysqlRequest {
+    installed_at: i64,
+    change: crate::databases::accounts::native::Change,
+}
+
+async fn change_mysql(
+    State(state): State<AppState>,
+    Path((_entrance, id)): Path<(String, i64)>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Json(req): Json<NativeMysqlRequest>,
+) -> ApiResult {
+    super::finish_change(async move {
+        let _catalog = crate::catalog::checkout_lock().read().await;
+        let pinned = crate::databases::target::Target::Instance(id)
+            .pin(&state)
+            .await
+            .map_err(|e| ApiError::bad_request(e.to_string()))?;
+        let pkg = native_package(&state, id)?;
+        let change = req.change;
+        let action = change.action.id();
+        if pkg.installed_at != req.installed_at || !pkg.actions.iter().any(|a| a.id == action) {
+            return Err(ApiError::conflict(
+                "database installation or supported actions changed",
+            ));
+        }
+        let linked = crate::databases::bindings::Bindings::for_instance(&state.db, id)?;
+        if !change.user.is_empty() && linked.accounts.contains(&change.user) {
+            return Err(ApiError::conflict("account is used by a saved connection"));
+        }
+        let result = change.apply(&pinned.source).await;
+        state.db.log_operation(
+            "database",
+            action,
+            &format!("{} / {} / {}", pinned.name, change.database, change.user),
+            &user.username,
+            &client_ip(&headers),
+            if result.is_ok() { "success" } else { "failed" },
+        );
+        result.map_err(|e| ApiError::bad_request(e.to_string()))?;
+        ok_json(true)
+    })
+    .await
 }
