@@ -104,6 +104,7 @@ function SiteFormDialogBody({
     true,
     editing,
     spec?.fastcgi_pool,
+    domain,
   );
   const { engines, php, pool } = environment;
   const [saving, setSaving] = useState(false);
@@ -217,14 +218,14 @@ function SiteFormDialogBody({
         className={
           review
             ? 'flex max-h-[90dvh] max-w-3xl flex-col'
-            : 'max-h-[90dvh] max-w-[650px] overflow-y-auto'
+            : 'max-h-[90dvh] max-w-3xl overflow-y-auto'
         }
       >
         <DialogHeader>
           <DialogTitle>{editing ? t('web.editSite') : t('web.addSite')}</DialogTitle>
         </DialogHeader>
         {review && <SiteChangeReview review={review} />}
-        <fieldset hidden={!!review} disabled={saving} className="min-w-0 space-y-3.5">
+        <fieldset hidden={!!review} disabled={saving} className="min-w-0 space-y-5">
           <SiteDomainFields {...address.names} />
           {removedSource && (
             <p role="alert" className="text-xs text-destructive">
@@ -256,7 +257,7 @@ function SiteFormDialogBody({
             </div>
           </div>
           <div className={!editing && groups.length > 0 ? 'grid gap-3 sm:grid-cols-2' : undefined}>
-            <label className="grid min-w-0 gap-1.5 text-xs font-medium text-subtle-foreground">
+            <label className="grid min-w-0 gap-1.5 text-sm font-medium text-subtle-foreground">
               {t('web.siteName')}
               <Input
                 value={name}
@@ -267,7 +268,7 @@ function SiteFormDialogBody({
               {longName && <span className="text-destructive">{t('web.siteNameLength')}</span>}
             </label>
             {!editing && groups.length > 0 && (
-              <label className="grid min-w-0 gap-1.5 text-xs font-medium text-subtle-foreground">
+              <label className="grid min-w-0 gap-1.5 text-sm font-medium text-subtle-foreground">
                 {t('siteGroup.title')}
                 <GroupSelect groups={groups} value={group ?? newGroup} onChange={setGroup} />
               </label>
@@ -289,7 +290,7 @@ function SiteFormDialogBody({
                 <div className="space-y-1.5">
                   <Label
                     htmlFor={`${fieldId}-rundir`}
-                    className="text-xs font-medium text-subtle-foreground"
+                    className="text-sm font-medium text-subtle-foreground"
                   >
                     {t('web.runDir')}
                   </Label>
@@ -303,7 +304,7 @@ function SiteFormDialogBody({
                 <div className="space-y-1.5">
                   <Label
                     htmlFor={`${fieldId}-indexes`}
-                    className="text-xs font-medium text-subtle-foreground"
+                    className="text-sm font-medium text-subtle-foreground"
                   >
                     {t('web.indexes')}
                   </Label>
@@ -329,7 +330,7 @@ function SiteFormDialogBody({
             <div className="space-y-1.5">
               <Label
                 htmlFor={`${fieldId}-upstream`}
-                className="text-xs font-medium text-subtle-foreground"
+                className="text-sm font-medium text-subtle-foreground"
               >
                 {t('web.upstream')}
               </Label>

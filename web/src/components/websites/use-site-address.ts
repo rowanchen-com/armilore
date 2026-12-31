@@ -8,14 +8,16 @@ export function useSiteAddress(certs: CertItem[], elapsed: number, editing?: Web
   const { t } = useI18n();
   const spec = editing?.spec;
   const [domain, setDomain] = useState(editing?.primary_domain || '');
-  const [aliases, setAliases] = useState(spec?.aliases?.join(', ') || '');
+  const [aliasValues, setAliasValues] = useState<string[]>(
+    spec?.aliases?.length ? [...spec.aliases] : [''],
+  );
   const [certificate, setCertificate] = useState(
     spec?.certificate_id ? String(spec.certificate_id) : '',
   );
   const [redirect, setRedirect] = useState(Boolean(spec?.force_https));
   const primary = normalizeCertificateName(domain);
-  const aliasList = aliases
-    .split(/[,\s，]+/)
+  const aliasList = aliasValues
+    .flatMap((value) => value.split(/[,\s，]+/))
     .filter(Boolean)
     .map(normalizeCertificateName);
   const selection = siteCertificate(certs, elapsed, primary, aliasList, certificate);
@@ -36,7 +38,14 @@ export function useSiteAddress(certs: CertItem[], elapsed: number, editing?: Web
   }
   return {
     primary,
-    names: { domain, setDomain, aliases, setAliases, invalidDomain, aliasError },
+    names: {
+      domain,
+      setDomain,
+      aliasValues,
+      setAliasValues,
+      invalidDomain,
+      aliasError,
+    },
     tls: { selection, certificate, setCertificate, redirect, setRedirect },
     valid: !!primary && !invalidDomain && !aliasError && !selection.certificateBlocked,
     confirmStaging: selection.staging

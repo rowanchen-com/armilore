@@ -22,8 +22,10 @@ export function useSiteEnvironment(
   active = true,
   editing?: Website,
   previousPool?: string,
+  siteDomain?: string,
 ) {
-  const [directory, setDirectory] = useState('');
+  const [directory, setDirectoryValue] = useState('');
+  const [directoryTouched, setDirectoryTouched] = useState(false);
   const [php, setPhp] = useState(previous || undefined);
   const [pool, setPool] = useState(previousPool || '');
   const [engines, setEngines] = useState<Engines>();
@@ -31,6 +33,10 @@ export function useSiteEnvironment(
   const [runtimeOptions, setRuntimeOptions] = useState<FastCgiRuntime[]>([]);
   const [error, setError] = useState('');
   const [revision, refresh] = useState(0);
+  const setDirectory = (value: string) => {
+    setDirectoryTouched(true);
+    setDirectoryValue(value);
+  };
   useEffect(() => {
     if (!active) return;
     const onFocus = () => refresh((n) => n + 1);
@@ -61,7 +67,13 @@ export function useSiteEnvironment(
       live = false;
     };
   }, [active, phpSite, revision]);
-  const folder = directory.trim();
+  const suggestedDirectory = siteDomain
+    ?.trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_.-]+/g, '-')
+    .replace(/^[.-]+|[.-]+$/g, '');
+  const visibleDirectory = !editing && !directoryTouched ? suggestedDirectory || '' : directory;
+  const folder = visibleDirectory.trim();
   const validDirectory = !folder || /^[a-z0-9_][a-z0-9_.-]{0,254}$/i.test(folder);
   const parent = engines?.sites_dir;
   const prefix = parent && parent + '/';
@@ -102,7 +114,7 @@ export function useSiteEnvironment(
     engineName: selectedEngine?.name || editing?.provider_name || expected?.package,
     selectEngine: (id: number) => setChosen(options.find((item) => item.install_id === id)),
     missingFastCgi,
-    directory,
+    directory: visibleDirectory,
     setDirectory,
     prefix,
     newRoot,

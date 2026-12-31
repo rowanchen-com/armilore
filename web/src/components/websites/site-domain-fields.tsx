@@ -1,4 +1,6 @@
+import { Plus, X } from '@phosphor-icons/react';
 import { useId } from 'react';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useI18n } from '@/hooks/use-i18n';
@@ -13,8 +15,8 @@ type Props = ReturnType<typeof useSiteAddress>['names'] & {
 export function SiteDomainFields({
   domain,
   setDomain,
-  aliases,
-  setAliases,
+  aliasValues,
+  setAliasValues,
   invalidDomain,
   aliasError,
   placeholder = 'example.com',
@@ -24,9 +26,9 @@ export function SiteDomainFields({
   const { t } = useI18n();
   const id = useId();
   return (
-    <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+    <div className="grid min-w-0 gap-4">
       <div className="min-w-0 space-y-1.5">
-        <Label htmlFor={id + '-domain'} className="text-xs font-medium text-subtle-foreground">
+        <Label htmlFor={id + '-domain'} className="text-sm font-medium text-subtle-foreground">
           {t('web.domain')}
         </Label>
         <Input
@@ -47,19 +49,52 @@ export function SiteDomainFields({
           </p>
         )}
       </div>
-      <div className="min-w-0 space-y-1.5">
-        <Label htmlFor={id + '-aliases'} className="text-xs font-medium text-subtle-foreground">
-          {t('web.aliases')}
-        </Label>
-        <Input
-          id={id + '-aliases'}
-          value={aliases}
-          autoComplete="off"
-          onChange={(e) => setAliases(e.target.value)}
-          placeholder="www.example.com, blog.example.com"
-          aria-invalid={!!aliasError}
-          aria-describedby={aliasError ? id + '-aliases-error' : undefined}
-        />
+      <div className="min-w-0 space-y-2">
+        <div className="flex items-center justify-between gap-3">
+          <Label className="text-sm font-medium text-subtle-foreground">{t('web.aliases')}</Label>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-8 shrink-0 gap-1.5"
+            onClick={() => setAliasValues((values) => [...values, ''])}
+          >
+            <Plus className="size-3.5" />
+            {t('common.create')}
+          </Button>
+        </div>
+        <div className="grid gap-2">
+          {aliasValues.map((value, index) => (
+            <div key={`${id}-alias-${index}`} className="flex min-w-0 items-center gap-2">
+              <Input
+                id={`${id}-alias-${index}`}
+                value={value}
+                autoComplete="off"
+                onChange={(e) =>
+                  setAliasValues((values) =>
+                    values.map((item, current) => (current === index ? e.target.value : item)),
+                  )
+                }
+                placeholder={index === 0 ? 'www.example.com' : 'blog.example.com'}
+                aria-invalid={!!aliasError}
+                aria-describedby={aliasError ? id + '-aliases-error' : undefined}
+              />
+              {aliasValues.length > 1 && (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-9 shrink-0 text-muted-foreground hover:text-destructive"
+                  aria-label={t('common.delete')}
+                  title={t('common.delete')}
+                  onClick={() => setAliasValues((values) => values.filter((_, i) => i !== index))}
+                >
+                  <X className="size-4" />
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
         {aliasError && (
           <p id={id + '-aliases-error'} className="text-xs wrap-anywhere text-destructive">
             {aliasError}

@@ -43,11 +43,11 @@ export function SiteCloneDialog({ source, certs, elapsed, onClose, onQueued }: P
   const link = source.spec?.database;
   const { profiles } = useSqlProfiles(!!link);
   const profile = profiles.find((item) => item.name === link?.profile);
-  const previous = source.spec?.php;
-  const environment = useSiteEnvironment(phpSite, previous);
-  const { php, pool } = environment;
   const address = useSiteAddress(certs, elapsed);
   const domain = address.primary;
+  const previous = source.spec?.php;
+  const environment = useSiteEnvironment(phpSite, previous, true, undefined, undefined, domain);
+  const { php, pool } = environment;
   const [remark, setRemark] = useState('');
   const [settings, setSettings] = useState(!source.custom_config);
   const [files, setFiles] = useState(!proxy);
@@ -131,7 +131,7 @@ export function SiteCloneDialog({ source, certs, elapsed, onClose, onQueued }: P
         if (!next && !submitting) onClose();
       }}
     >
-      <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[640px]">
+      <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
         <DialogHeader className="border-b px-5 py-4">
           <DialogTitle>{t('clone.title')}</DialogTitle>
           <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
