@@ -4,6 +4,7 @@ import { DockerIcon } from '@/components/containers/docker-icon';
 import { Card } from '@/components/ui/card';
 import { useI18n } from '@/hooks/use-i18n';
 import { dockerSystem } from '@/lib/docker/api';
+import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
 import type { AgentTarget } from '@/lib/agent-target';
 import type { containerCounts, DockerResource, PruneAction } from '@/lib/docker/resources';
 import { DockerDiskUsage } from './docker-disk-usage';
@@ -33,6 +34,10 @@ type Props = {
   pending: boolean;
 };
 
+function overviewKey(node?: AgentTarget) {
+  return `docker:overview:${node ? `${node.id}:${node.binding}` : 'local'}`;
+}
+
 export function DockerOverview({
   node,
   revision,
@@ -43,14 +48,19 @@ export function DockerOverview({
   pending,
 }: Props) {
   const { t } = useI18n();
-  const [data, setData] = useState<Overview>();
+  const [data, setData] = useState<Overview | undefined>(() =>
+    getCachedResponse<Overview>(overviewKey(node)),
+  );
   const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     dockerSystem<Overview>('overview', node, signal)
       .then((v) => {
-        if (!signal.aborted) setData(v);
+        if (!signal.aborted) {
+          if (v?.available) setCachedResponse(overviewKey(node), v);
+          setData(v);
+        }
       })
       .catch(() => {
         if (!signal.aborted) setData(undefined);

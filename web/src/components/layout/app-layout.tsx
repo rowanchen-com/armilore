@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See NOTICE in the repository root for attribution under AGPL section 7(b).
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowSquareOut } from '@phosphor-icons/react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 
 import { CommandPalette } from '@/components/layout/command-palette';
 import { AppHeader } from '@/components/layout/app-header';
 import { AppSidebar } from '@/components/layout/app-sidebar';
+import { SuspenseProgress } from '@/components/layout/top-progress-bar';
 import { VersionDialog } from '@/components/layout/version-dialog';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { getVisibleNavGroups, isNavPathActive, NAV_GROUPS } from '@/config/navigation';
@@ -20,6 +21,9 @@ import { cn } from '@/lib/utils';
 import { PageRefreshContext } from '@/hooks/use-page-refresh';
 import { useNodeDirectory } from '@/hooks/use-node-directory';
 import { agentPath, isAgentTarget, isControllerPath } from '@/lib/agent-target';
+import { startIdleRoutePrefetch } from '@/lib/route-preload';
+import { clearQueryCache } from '@/lib/query-cache';
+import { pulseRouteProgress } from '@/lib/top-progress';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
@@ -116,6 +120,19 @@ function PanelLayout() {
       .join(' | ');
   }, [pageTitle, remote, selected?.name, branding.name]);
 
+  useEffect(() => {
+    startIdleRoutePrefetch(isAdmin);
+  }, [isAdmin]);
+
+  const lastRouteKey = useRef<string | null>(null);
+  useEffect(() => {
+    const nextKey = JSON.stringify([viewKey, refreshSeed]);
+    if (lastRouteKey.current !== null && lastRouteKey.current !== nextKey) {
+      pulseRouteProgress();
+    }
+    lastRouteKey.current = nextKey;
+  }, [viewKey, refreshSeed]);
+
   const isTopMode = layout === 'top' && !mobile;
   const isInsetMode = !isTopMode && !mobile;
 
@@ -175,27 +192,14 @@ function PanelLayout() {
               topNavMode={isTopMode}
               onOpenMenu={() => setDrawerOpen(true)}
               onOpenSearch={() => setSearchOpen(true)}
-              onRefresh={() => setRefreshSeed((seed) => seed + 1)}
+              onRefresh={() => {
+                clearQueryCache();
+                setRefreshSeed((seed) => seed + 1);
+              }}
             />
 
             <div className="relative flex min-h-0 flex-1 flex-col">
-              <div
-                key={JSON.stringify([viewKey, refreshSeed])}
-                aria-hidden
-                className="pointer-events-none absolute inset-x-0 top-0 z-30 h-0.5 origin-left animate-route-progress bg-primary motion-reduce:hidden"
-              />
-              <Suspense
-                key={location.pathname}
-                fallback={
-                  <div
-                    role="status"
-                    aria-live="polite"
-                    className="flex min-h-48 items-center justify-center text-sm text-muted-foreground"
-                  >
-                    {t('common.loading')}
-                  </div>
-                }
-              >
+              <Suspense fallback={<SuspenseProgress label={t('common.loading')} />}>
                 <main className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-workspace p-page [scrollbar-gutter:stable]">
                   <div key={viewKey} className="page-view w-full">
                     {!remote ? (

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentTarget } from '@/lib/agent-target';
 import { errorMessage } from '@/lib/api';
+import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
 import { containerCounts, type DockerResource, type DockerRow } from '@/lib/docker/resources';
 import { dockerList, dockerSystem, type DockerList } from '@/lib/docker/api';
 
@@ -12,8 +13,28 @@ interface Snapshot {
   warning?: string;
 }
 
+function dockerScopeKey(node?: AgentTarget) {
+  return node ? `${node.id}:${node.binding}` : 'local';
+}
+
+function dockerListKey(tab: DockerResource, node?: AgentTarget) {
+  return `docker:list:${dockerScopeKey(node)}:${tab}`;
+}
+
+function dockerCountsKey(node?: AgentTarget) {
+  return `docker:counts:${dockerScopeKey(node)}`;
+}
+
 export function useDockerInventory(tab: DockerResource, refresh: number, node?: AgentTarget) {
-  const [snapshot, setSnapshot] = useState<Snapshot>();
+  const [snapshot, setSnapshot] = useState<Snapshot | undefined>(() => {
+    const cached = getCachedResponse<DockerList>(dockerListKey(tab, node));
+    if (!cached) return undefined;
+    const cachedCounts =
+      (cached.available && cached.containers ? containerCounts(cached.containers) : undefined) ??
+      getCachedResponse<ReturnType<typeof containerCounts>>(dockerCountsKey(node));
+    return { kind: tab, result: cached, refresh, counts: cachedCounts };
+  });
+  const lastRefreshRef = useRef(refresh);
   const loading = snapshot?.kind !== tab || snapshot.refresh !== refresh;
   const result = snapshot?.kind === tab ? snapshot.result : undefined;
   const counts = snapshot?.refresh === refresh ? snapshot.counts : undefined;
@@ -30,6 +51,10 @@ export function useDockerInventory(tab: DockerResource, refresh: number, node?: 
           if (signal.aborted) return;
           const fresh =
             res.available && res.containers ? containerCounts(res.containers) : undefined;
+          if (res.available) {
+            setCachedResponse(dockerListKey(tab, node), res);
+            if (fresh) setCachedResponse(dockerCountsKey(node), fresh);
+          }
           setSnapshot((prev) => {
             if (background && (prev?.kind !== tab || prev.refresh !== refresh)) return prev;
             if (background && !res.available && prev) {
@@ -48,9 +73,29 @@ export function useDockerInventory(tab: DockerResource, refresh: number, node?: 
 
   useEffect(() => {
     const controller = new AbortController();
-    void read(controller.signal, false);
+    const manualRefresh = refresh !== lastRefreshRef.current;
+    lastRefreshRef.current = refresh;
+    const cached = manualRefresh ? undefined : getCachedResponse<DockerList>(dockerListKey(tab, node));
+    if (cached) {
+      const cachedCounts =
+        (cached.available && cached.containers ? containerCounts(cached.containers) : undefined) ??
+        getCachedResponse<ReturnType<typeof containerCounts>>(dockerCountsKey(node));
+      setSnapshot((prev) =>
+        prev?.kind === tab && prev.refresh === refresh && prev.result === cached
+          ? prev
+          : {
+              kind: tab,
+              result: cached,
+              refresh,
+              counts: cachedCounts ?? (prev?.refresh === refresh ? prev.counts : undefined),
+            },
+      );
+      void read(controller.signal, true);
+    } else {
+      void read(controller.signal, false);
+    }
     return () => controller.abort();
-  }, [read]);
+  }, [node, read, refresh, tab]);
 
   // A refresh outside the containers tab has no ps rows to count. Read just
   // State and Status once, then reuse the summary for this inventory revision.
@@ -67,6 +112,7 @@ export function useDockerInventory(tab: DockerResource, refresh: number, node?: 
       .then((states) => {
         if (controller.signal.aborted) return;
         const counts = containerCounts(states);
+        setCachedResponse(dockerCountsKey(node), counts);
         setSnapshot((prev) =>
           prev?.refresh === refresh && !prev.counts ? { ...prev, counts } : prev,
         );

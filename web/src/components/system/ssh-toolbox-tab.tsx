@@ -13,6 +13,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, apiRequest, errorMessage } from '@/lib/api';
+import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
 
 interface SshView {
   port: number;
@@ -25,25 +26,27 @@ interface SshView {
 
 export function SshToolboxTab() {
   const { t } = useI18n();
-  const [port, setPort] = useState('');
-  const [rootLogin, setRootLogin] = useState('');
-  const [passAuth, setPassAuth] = useState(true);
-  const [pubAuth, setPubAuth] = useState(true);
-  const [maxTries, setMaxTries] = useState('');
-  const [keys, setKeys] = useState<string[]>([]);
+  const warm = getCachedResponse<SshView>('/toolbox/ssh');
+  const [port, setPort] = useState(() => (warm ? String(warm.port) : ''));
+  const [rootLogin, setRootLogin] = useState(() => warm?.permit_root_login ?? '');
+  const [passAuth, setPassAuth] = useState(() => warm?.password_auth ?? true);
+  const [pubAuth, setPubAuth] = useState(() => warm?.pubkey_auth ?? true);
+  const [maxTries, setMaxTries] = useState(() => (warm ? String(warm.max_auth_tries) : ''));
+  const [keys, setKeys] = useState<string[]>(() => warm?.authorized_keys ?? []);
   const [newKey, setNewKey] = useState('');
   const [loadError, setLoadError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => warm === undefined);
 
   const editable = !loading && !loadError;
   const validPort = Number.isInteger(+port) && +port > 0 && +port <= 65535;
   const validTries = Number.isInteger(+maxTries) && +maxTries > 0 && +maxTries <= 20;
   const canSave = editable && validPort && validTries && !!rootLogin && (passAuth || pubAuth);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
-      const res = await api.get<SshView>('/toolbox/ssh');
+      const res = await api.get<SshView>('/toolbox/ssh', silent);
+      setCachedResponse('/toolbox/ssh', res);
       setPort(String(res.port));
       setRootLogin(res.permit_root_login);
       setPassAuth(res.password_auth);
@@ -54,15 +57,16 @@ export function SshToolboxTab() {
     } catch (e) {
       const message = errorMessage(e);
       setLoadError(message);
-      toast.error(message);
+      if (!silent) toast.error(message);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    const hasWarm = getCachedResponse<SshView>('/toolbox/ssh') !== undefined;
     queueMicrotask(() => {
-      void load();
+      void load(hasWarm);
     });
   }, [load]);
 
@@ -86,7 +90,7 @@ export function SshToolboxTab() {
     if (!newKey.trim()) return;
     try {
       await api.post('/toolbox/ssh/keys', { key: newKey.trim() });
-      toast.success(t('common.create'));
+      toast.success(t('common.success'));
       setNewKey('');
       await load();
     } catch (e) {
@@ -218,7 +222,7 @@ export function SshToolboxTab() {
                           method: 'DELETE',
                           body: JSON.stringify({ key: k }),
                         });
-                        toast.success(t('common.delete'));
+                        toast.success(t('common.success'));
                         await load();
                       } catch (e) {
                         toast.error(errorMessage(e));

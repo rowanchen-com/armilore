@@ -64,7 +64,7 @@ export function SiteToolbar({
     <>
       <div className="flex flex-wrap items-center gap-2 border-b px-card pt-1 pb-card">
         <SearchField
-          className="basis-full sm:w-auto sm:max-w-sm sm:basis-60 sm:flex-1"
+          className="basis-full sm:w-auto sm:max-w-xs sm:basis-56 sm:flex-1"
           label={t('web.filter')}
           value={filter}
           onChange={(value) => {
@@ -107,14 +107,59 @@ export function SiteToolbar({
         )}
         {isAdmin && (
           <>
-            <Button variant="outline" disabled={locked} onClick={manageGroups}>
+            <Button size="sm" variant="outline" disabled={locked} onClick={manageGroups}>
               {t('siteGroup.manage')}
             </Button>
-            <Button variant="outline" disabled={locked} onClick={() => batches.setDraft([])}>
+            <Button size="sm" variant="outline" disabled={locked} onClick={() => batches.setDraft([])}>
               {t('siteBatch.create')}
             </Button>
-            {directories.length > 0 && (
+            {group && selected === 0 && (
               <AsyncButton
+                size="sm"
+                variant="outline"
+                disabled={locked}
+                onClick={async () => {
+                  const initial = siteBackupJob([], group.id);
+                  initial.name = [t('bk.schedule'), group.name].join(' · ').slice(0, 100);
+                  const targets = await api.get<StorageTarget[]>('/backup-targets');
+                  setPlan({ initial, targets });
+                }}
+              >
+                {t('bk.schedule')}
+                <span className="max-w-32 truncate" title={group.name}>
+                  {' '}
+                  · {group.name}
+                </span>
+              </AsyncButton>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              className="sm:ml-auto"
+              onClick={() => batches.openReport(batches.running?.id)}
+            >
+              {batches.running && <Spinner className="size-3.5" />}
+              {t('siteBatch.history')}
+              {batches.running &&
+                ' #' + batches.running.id + ' · ' + (batches.running.progress ?? 0) + '%'}
+            </Button>
+            {batches.loadError && (
+              <Button size="sm" variant="link" onClick={batches.refresh}>
+                {t('common.refresh')}
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+      {isAdmin && selected > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-primary/25 bg-primary/5 px-card py-2.5 text-sm">
+          <Button size="sm" disabled={locked} onClick={() => batches.setDraft(batches.selected)}>
+            {t('siteBatch.title')} ({selected})
+          </Button>
+          {directories.length > 0 && (
+            <>
+              <AsyncButton
+                size="sm"
                 variant="outline"
                 disabled={locked}
                 onClick={async () => {
@@ -128,85 +173,63 @@ export function SiteToolbar({
               >
                 {t('jobs.backUpNow')} ({directories.length})
               </AsyncButton>
-            )}
-            {backup && (
-              <ManualBackupDialog
-                {...backup}
-                close={() => setBackup(undefined)}
-                onSubmitted={(id) => {
-                  setBackup(undefined);
-                  batches.selectAll(false);
-                  jobs.submitted({ task_id: id });
-                }}
-              />
-            )}
-            {jobs.dialog}
-            {(directories.length > 0 || group) && (
               <AsyncButton
+                size="sm"
                 variant="outline"
                 disabled={locked}
                 onClick={async () => {
                   const initial = siteBackupJob(
                     directories.map((s) => s.id),
-                    group?.id,
+                    undefined,
                   );
-                  initial.name = [t('bk.schedule'), group?.name ?? directories[0]?.primary_domain]
+                  initial.name = [t('bk.schedule'), directories[0]?.primary_domain]
                     .join(' · ')
                     .slice(0, 100);
                   const targets = await api.get<StorageTarget[]>('/backup-targets');
                   setPlan({ initial, targets });
                 }}
               >
-                {t('bk.schedule')}
-                {group ? (
-                  <span className="max-w-32 truncate" title={group.name}>
-                    {' '}
-                    · {group.name}
-                  </span>
-                ) : (
-                  ' (' + directories.length + ')'
-                )}
+                {t('bk.schedule')} ({directories.length})
               </AsyncButton>
-            )}
-            {plan && (
-              <ScheduleEditor
-                initial={plan.initial}
-                targets={plan.targets}
-                close={() => setPlan(undefined)}
-                onSaved={() => {
-                  batches.selectAll(false);
-                  void reload();
-                  toast.success(t('bk.scheduleSaved'));
-                }}
-              />
-            )}
-            {selected > 0 && (
-              <>
-                <Button disabled={locked} onClick={() => batches.setDraft(batches.selected)}>
-                  {t('siteBatch.title')} ({selected})
-                </Button>
-                {selected === 100 && (
-                  <span className="text-xs text-muted-foreground">{t('siteBatch.limit')}</span>
-                )}
-                <Button variant="ghost" onClick={() => batches.selectAll(false)}>
-                  {t('common.cancel')}
-                </Button>
-              </>
-            )}
-            <Button variant="outline" onClick={() => batches.openReport(batches.running?.id)}>
-              {batches.running && <Spinner className="size-3.5" />}
-              {t('siteBatch.history')}
-              {batches.running &&
-                ' #' + batches.running.id + ' · ' + (batches.running.progress ?? 0) + '%'}
-            </Button>
-            {batches.loadError && (
-              <Button variant="link" onClick={batches.refresh}>
-                {t('common.refresh')}
-              </Button>
-            )}
-          </>
-        )}
-      </div>
+            </>
+          )}
+          {selected === 100 && (
+            <span className="text-xs text-muted-foreground">{t('siteBatch.limit')}</span>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            className="ml-auto"
+            onClick={() => batches.selectAll(false)}
+          >
+            {t('common.cancel')}
+          </Button>
+        </div>
+      )}
+      {backup && (
+        <ManualBackupDialog
+          {...backup}
+          close={() => setBackup(undefined)}
+          onSubmitted={(id) => {
+            setBackup(undefined);
+            batches.selectAll(false);
+            jobs.submitted({ task_id: id });
+          }}
+        />
+      )}
+      {jobs.dialog}
+      {plan && (
+        <ScheduleEditor
+          initial={plan.initial}
+          targets={plan.targets}
+          close={() => setPlan(undefined)}
+          onSaved={() => {
+            batches.selectAll(false);
+            void reload();
+            toast.success(t('bk.scheduleSaved'));
+          }}
+        />
+      )}
       {isAdmin && batches.loadError && (
         <p role="alert" className="px-3.5 py-2 text-xs text-destructive">
           {batches.loadError}

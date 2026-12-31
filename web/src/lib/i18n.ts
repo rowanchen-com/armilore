@@ -1,4 +1,5 @@
-import type source from '@/locales/zh-CN';
+import zhCNBundle from '@/locales/zh-CN';
+import enBundle from '@/locales/en';
 import zhCN from '@/locales/zh-CN/common';
 import zhTW from '@/locales/zh-TW/common';
 import en from '@/locales/en/common';
@@ -9,11 +10,12 @@ import fr from '@/locales/fr/common';
 import ru from '@/locales/ru/common';
 import vi from '@/locales/vi/common';
 
-// Only native names and the small common namespace are needed before startup.
+// Bundle the two core languages (zh-CN and en) eagerly so startup has zero blocking
+// locale round-trip and Chinese <-> English switching is instant (0ms).
 export const LANGUAGES = {
-  'zh-CN': { common: zhCN, load: () => import('@/locales/zh-CN') },
+  'zh-CN': { common: zhCN, load: () => Promise.resolve({ default: zhCNBundle }) },
   'zh-TW': { common: zhTW, load: () => import('@/locales/zh-TW') },
-  en: { common: en, load: () => import('@/locales/en') },
+  en: { common: en, load: () => Promise.resolve({ default: enBundle }) },
   ja: { common: ja, load: () => import('@/locales/ja') },
   ko: { common: ko, load: () => import('@/locales/ko') },
   de: { common: de, load: () => import('@/locales/de') },
@@ -25,7 +27,7 @@ export const LANGUAGES = {
 export type Locale = keyof typeof LANGUAGES;
 export type LanguagePreference = Locale | 'auto';
 export const DEFAULT_LOCALE: Locale = 'zh-CN';
-export type MessageKey = keyof typeof source;
+export type MessageKey = keyof typeof zhCNBundle;
 type MessageParams = Record<string, string | number>;
 export type Translate = (key: MessageKey, params?: MessageParams) => string;
 
@@ -55,8 +57,15 @@ export function browserLanguage(fallback: Locale): Locale {
   return fallback;
 }
 
-const messages = new Map<Locale, Record<MessageKey, string>>();
+const messages = new Map<Locale, Record<MessageKey, string>>([
+  ['zh-CN', zhCNBundle],
+  ['en', enBundle],
+]);
 const localeLoads = new Map<Locale, Promise<void>>();
+
+export function hasLocaleLoaded(locale: Locale): boolean {
+  return messages.has(locale);
+}
 
 export async function loadLocale(locale: Locale) {
   if (messages.has(locale)) return;
@@ -79,6 +88,13 @@ export async function loadLocale(locale: Locale) {
 export function preloadLocale(locale: Locale) {
   if (messages.has(locale)) return;
   void loadLocale(locale).catch(() => undefined);
+}
+
+/** Warm all remaining dictionaries in parallel when opening the language menu. */
+export function preloadAllLocales() {
+  for (const code of Object.keys(LANGUAGES) as Locale[]) {
+    preloadLocale(code);
+  }
 }
 
 export function translate(locale: Locale, key: MessageKey, params?: MessageParams): string {

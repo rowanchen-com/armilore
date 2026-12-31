@@ -15,6 +15,7 @@ import {
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { formatBytes } from '@/lib/format';
+import { getCachedResponse } from '@/lib/query-cache';
 import { UsageBar } from './storage/usage-bar';
 
 /** The parts of `GET /system/info` this page reads. */
@@ -32,7 +33,9 @@ interface SystemSnapshot {
 
 export function OverviewTab() {
   const { t } = useI18n();
-  const [snap, setSnap] = useState<SystemSnapshot>();
+  const [snap, setSnap] = useState<SystemSnapshot | undefined>(() =>
+    getCachedResponse<SystemSnapshot>('/system/info'),
+  );
   const { loading, loadError, refresh } = usePolling(
     useCallback(async (read: PollFetcher) => {
       setSnap(await read<SystemSnapshot>('/system/info'));

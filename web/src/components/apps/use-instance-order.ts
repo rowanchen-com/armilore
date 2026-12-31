@@ -36,7 +36,7 @@ export function useInstanceOrder(installed: InstalledAppInstance[], loadAll: () 
         })),
       });
       await loadAll();
-      toast.success(t('common.save'));
+      toast.success(t('common.success'));
       setSortMode(false);
       setSortDraft([]);
     } catch (err) {

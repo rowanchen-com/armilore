@@ -10,6 +10,7 @@ import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { MetricArchive } from '@/components/monitor/metric-archive';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Spinner } from '@/components/ui/spinner';
 import {
   Table,
   TableBody,
@@ -22,6 +23,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
 import { formatBytes, formatPercent } from '@/lib/format';
+import { getCachedResponse } from '@/lib/query-cache';
 
 import type { DeviceRates } from '@/lib/monitor/metrics';
 
@@ -52,7 +54,9 @@ export function MonitorPage() {
   const { isAdmin } = useAuth();
   const [params, setParams] = useSearchParams();
   const alerts = params.get('tab') === 'alerts';
-  const [snap, setSnap] = useState<SystemSnap | null>(null);
+  const [snap, setSnap] = useState<SystemSnap | null>(
+    () => getCachedResponse<SystemSnap>('/system/info') ?? null,
+  );
   const loadSnap = useCallback(async (read: PollFetcher) => {
     setSnap(await read<SystemSnap>('/system/info'));
   }, []);
@@ -216,8 +220,12 @@ export function MonitorPage() {
           </>
         ) : (
           snapshot.loading && (
-            <div role="status" className="py-4 text-center text-sm text-muted-foreground">
-              {t('common.loading')}
+            <div
+              role="status"
+              className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground"
+            >
+              <Spinner className="size-4 text-primary/80" />
+              <span>{t('common.loading')}</span>
             </div>
           )
         )}

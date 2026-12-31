@@ -24,7 +24,9 @@ import {
 } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePageRefresh } from '@/hooks/use-page-refresh';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
+import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
 import { formatBytes, formatTimestamp } from '@/lib/format';
 
 interface BackupFile {
@@ -33,6 +35,12 @@ interface BackupFile {
   registered: boolean;
   revision: string;
   modified: number;
+}
+
+interface BackupsResponse {
+  dir: string;
+  items: BackupFile[];
+  root: string;
 }
 
 export function BackupsPage() {
@@ -55,11 +63,12 @@ export function BackupsPage() {
         : requestedTab === 'cloud'
           ? 'cloud'
           : 'snapshots';
-  const [dir, setDir] = useState('');
+  const initialBackups = getCachedResponse<BackupsResponse>('/backups');
+  const [dir, setDir] = useState(() => initialBackups?.dir ?? '');
   const [keepAgents, setKeepAgents] = useState(false);
   const [working, setWorking] = useState(false);
   const [verified, setVerified] = useState<{ name: string; sha: string; restore: boolean }>();
-  const [root, setRoot] = useState('');
+  const [root, setRoot] = useState(() => initialBackups?.root ?? '');
   const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'";
   const command = verified
     ? 'armilore restore --root ' +
@@ -71,30 +80,42 @@ export function BackupsPage() {
       ' --confirm' +
       (keepAgents ? ' --keep-agents' : '')
     : '';
-  const [items, setItems] = useState<BackupFile[]>([]);
+  const [items, setItems] = useState<BackupFile[]>(() => initialBackups?.items ?? []);
+  const [loading, setLoading] = useState(() => initialBackups === undefined);
   const [loadError, setLoadError] = useState('');
 
-  const load = useCallback(
-    () =>
-      api
-        .get<{ dir: string; items: BackupFile[]; root: string }>('/backups')
-        .then((res) => {
-          setDir(res.dir);
-          setRoot(res.root);
-          setItems(res.items || []);
-          setLoadError('');
-        })
-        .catch((err: unknown) => {
-          const message = errorMessage(err);
-          setLoadError(message);
-          toast.error(message);
-        }),
-    [],
-  );
+  const load = useCallback((silent = false) => {
+    if (!silent) setLoading(true);
+    return api
+      .get<BackupsResponse>('/backups', silent)
+      .then((res) => {
+        setCachedResponse('/backups', res);
+        setDir(res.dir);
+        setRoot(res.root);
+        setItems(res.items || []);
+        setLoadError('');
+      })
+      .catch((err: unknown) => {
+        const message = errorMessage(err);
+        setLoadError(message);
+        if (!silent) toast.error(message);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, []);
 
   useEffect(() => {
-    if (tab === 'snapshots') void load();
+    if (tab !== 'snapshots') return;
+    const warm = getCachedResponse<BackupsResponse>('/backups') !== undefined;
+    queueMicrotask(() => {
+      void load(warm);
+    });
   }, [load, tab]);
+
+  usePageRefresh(() => {
+    if (tab === 'snapshots') void load(false);
+  });
 
   async function reportError(err: unknown) {
     if (err instanceof ApiRequestError && [404, 409].includes(err.status)) {
@@ -224,7 +245,7 @@ export function BackupsPage() {
                 {items.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={4} className="py-10 text-center text-muted-foreground">
-                      {t('common.empty')}
+                      {t(loading ? 'common.loading' : 'common.empty')}
                     </TableCell>
                   </TableRow>
                 ) : (

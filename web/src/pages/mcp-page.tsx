@@ -23,12 +23,15 @@ import {
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { api, errorMessage } from '@/lib/api';
+import { getCachedResponse } from '@/lib/query-cache';
 import { describeTool, mcpClientConfig, type McpData, type McpKey } from '@/lib/auth/mcp';
 import { formatTimestamp } from '@/lib/format';
 
 export function McpPage() {
   const { t } = useI18n();
-  const [data, setData] = useState<McpData>();
+  const [data, setData] = useState<McpData | undefined>(() =>
+    getCachedResponse<McpData>('/mcp'),
+  );
   const [modal, setModal] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [togglingKeyId, setTogglingKeyId] = useState<number | null>(null);

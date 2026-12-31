@@ -8,32 +8,40 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
+import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
 
 import { seriesLabel, type DistroProfile } from '@/lib/distro';
 
 export function DistroTab() {
   const { t } = useI18n();
-  const [distro, setDistro] = useState<DistroProfile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [distro, setDistro] = useState<DistroProfile | null>(
+    () => getCachedResponse<DistroProfile>('/system/distro') ?? null,
+  );
+  const [loading, setLoading] = useState(
+    () => getCachedResponse<DistroProfile>('/system/distro') === undefined,
+  );
   const [loadError, setLoadError] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
-      setDistro(await api.get<DistroProfile>('/system/distro'));
+      const next = await api.get<DistroProfile>('/system/distro', silent);
+      setCachedResponse('/system/distro', next);
+      setDistro(next);
       setLoadError('');
     } catch (e) {
       const message = errorMessage(e);
       setLoadError(message);
-      toast.error(message);
+      if (!silent) toast.error(message);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    const warm = getCachedResponse<DistroProfile>('/system/distro') !== undefined;
     queueMicrotask(() => {
-      void load();
+      void load(warm);
     });
   }, [load]);
 

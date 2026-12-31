@@ -1,4 +1,6 @@
 import { DEFAULT_LOCALE, matchLocale, translate, type Locale, type MessageKey } from '@/lib/i18n';
+import { clearQueryCache } from '@/lib/query-cache';
+import { beginTopProgress } from '@/lib/top-progress';
 
 export function getBasePath(): string {
   const baseEl = document.querySelector('base');
@@ -149,27 +151,35 @@ export function errorMessage(err: unknown): string {
 
 async function request(
   path: string,
-  options: RequestInit & { silent?: boolean } = {},
+  options: RequestInit & { silent?: boolean; trackProgress?: boolean } = {},
 ): Promise<Response> {
-  const { silent, headers, ...rest } = options;
-  const res = await fetch(apiUrl(path), {
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      'Accept-Language': requestLocale,
-      ...(headers || {}),
-    },
-    ...rest,
-  }).catch((err: unknown) => {
-    if (err instanceof TypeError && !rest.signal?.aborted) {
-      throw new ApiRequestError(0, translate(requestLocale, 'common.networkError'));
+  const { silent, trackProgress, headers, ...rest } = options;
+  const method = (rest.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') clearQueryCache();
+  const stopProgress = (trackProgress ?? !silent) ? beginTopProgress() : undefined;
+  try {
+    const res = await fetch(apiUrl(path), {
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept-Language': requestLocale,
+        ...(headers || {}),
+      },
+      ...rest,
+    }).catch((err: unknown) => {
+      if (err instanceof TypeError && !rest.signal?.aborted) {
+        throw new ApiRequestError(0, translate(requestLocale, 'common.networkError'));
+      }
+      throw err;
+    });
+    if (res.status === 401 && !silent && !isCredentialCheck(path, rest.method)) {
+      clearQueryCache();
+      unauthorizedHandler?.();
     }
-    throw err;
-  });
-  if (res.status === 401 && !silent && !isCredentialCheck(path, rest.method)) {
-    unauthorizedHandler?.();
+    return res;
+  } finally {
+    stopProgress?.();
   }
-  return res;
 }
 
 // Use the same session handling as JSON routes. Keep the payload itself
@@ -185,7 +195,7 @@ export function attachmentHeaders(path: string) {
 
 export async function apiRequest<T>(
   path: string,
-  options: RequestInit & { silent?: boolean } = {},
+  options: RequestInit & { silent?: boolean; trackProgress?: boolean } = {},
 ): Promise<T> {
   const res = await request(path, options);
   return decodeResponse<T>(res.status, await res.text());
@@ -258,6 +268,7 @@ export function apiUpload<T>(
   signal: AbortSignal,
   onProgress: (bytes: number) => void,
 ): Promise<T> {
+  clearQueryCache();
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
     const xhr = new XMLHttpRequest();

@@ -47,8 +47,8 @@ export function QuickAppsCard({
   const canPin = isAdmin && installedCount > 0;
   return (
     <>
-      <Card className="flex flex-1 flex-col">
-        <CardHeader>
+      <Card className="flex flex-col">
+        <CardHeader className="pb-2.5">
           <CardTitle>{t('dash.quickApps')}</CardTitle>
           {canPin && visibleApps.length > 0 && (
             <button
@@ -61,15 +61,15 @@ export function QuickAppsCard({
             </button>
           )}
         </CardHeader>
-        <CardContent className="flex flex-1 flex-col">
+        <CardContent className="flex flex-col">
           {loading ? (
-            <div className="flex min-h-24 flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
+            <div className="flex min-h-20 items-center justify-center gap-2 text-xs text-muted-foreground">
               <Spinner className="size-4" />
               {t('common.loading')}
             </div>
           ) : visibleApps.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 py-6">
-              <p className="text-center text-sm text-muted-foreground">
+            <div className="flex flex-col items-center justify-center gap-2.5 py-4">
+              <p className="text-center text-xs text-muted-foreground">
                 {t(installedCount ? 'dash.quickAppsUnpinned' : 'dash.quickAppsNoInstalled')}
               </p>
               {canPin ? (
@@ -83,7 +83,7 @@ export function QuickAppsCard({
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {visibleApps.map((app) => {
                 const showSlug = Boolean(
                   app.instance_name &&

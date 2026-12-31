@@ -17,6 +17,7 @@ import {
 import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, apiRequest, apiUrl, errorMessage } from '@/lib/api';
+import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
 import { snapshotUrl, type Entry, type History } from '@/lib/apps/config-history';
 import { formatBytes, formatTimestamp } from '@/lib/format';
 
@@ -39,19 +40,25 @@ async function download(row: Entry) {
 export function ConfigSnapshotsTab() {
   const { t } = useI18n();
   const confirm = useConfirm();
-  const [data, setData] = useState<History>();
+  const [data, setData] = useState<History | undefined>(() =>
+    getCachedResponse<History>('/config-snapshots'),
+  );
   const [filter, setFilter] = useState('');
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(20);
-  const [busy, setBusy] = useState(true);
+  const [busy, setBusy] = useState(
+    () => getCachedResponse<History>('/config-snapshots') === undefined,
+  );
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    apiRequest<History>('/config-snapshots', { signal })
+    const warm = reload === 0 && getCachedResponse<History>('/config-snapshots') !== undefined;
+    apiRequest<History>('/config-snapshots', { signal, silent: warm })
       .then((result) => {
         if (!signal.aborted) {
+          setCachedResponse('/config-snapshots', result);
           setData(result);
           setError('');
         }

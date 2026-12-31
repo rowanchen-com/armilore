@@ -1,9 +1,10 @@
-import { lazy, type ComponentType, type ReactNode } from 'react';
+import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import { IconContext } from '@phosphor-icons/react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 
 import { AppLayout } from '@/components/layout/app-layout';
 import { AdminOnly, GuestOnly, RequireAuth } from '@/components/layout/route-guards';
+import { SuspenseProgress, TopProgressBar } from '@/components/layout/top-progress-bar';
 import { Toaster } from '@/components/ui/sonner';
 import { getBasePath } from '@/lib/api';
 import { AuthProvider } from '@/providers/auth-provider';
@@ -16,8 +17,9 @@ function lazyPage<K extends string>(load: () => Promise<Record<K, ComponentType>
   return lazy(async () => ({ default: (await load())[name] }));
 }
 
+import { DashboardPage } from '@/pages/dashboard-page';
+
 const LoginPage = lazyPage(() => import('@/pages/login-page'), 'LoginPage');
-const DashboardPage = lazyPage(() => import('@/pages/dashboard-page'), 'DashboardPage');
 const AppsPage = lazyPage(() => import('@/pages/apps-page'), 'AppsPage');
 const MonitorPage = lazyPage(() => import('@/pages/monitor-page'), 'MonitorPage');
 const WebsitesPage = lazyPage(() => import('@/pages/websites-page'), 'WebsitesPage');
@@ -45,7 +47,9 @@ function AppRoutes() {
           path="/login"
           element={
             <GuestOnly>
-              <LoginPage />
+              <Suspense fallback={<SuspenseProgress />}>
+                <LoginPage />
+              </Suspense>
             </GuestOnly>
           }
         />
@@ -88,7 +92,8 @@ export function App() {
         <AuthProvider>
           <I18nProvider>
             <ConfirmProvider>
-              <Toaster position="bottom-left" richColors />
+              <TopProgressBar />
+              <Toaster position="top-center" richColors />
               <AppRoutes />
             </ConfirmProvider>
           </I18nProvider>

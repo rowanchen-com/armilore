@@ -1,3 +1,4 @@
+import { startTransition } from 'react';
 import {
   ArrowsClockwise,
   Check,
@@ -28,6 +29,7 @@ import { getVisibleNavGroups, isNavPathActive, type NavItem } from '@/config/nav
 import { LAYOUTS } from '@/config/appearance';
 import { useTheme } from '@/hooks/use-theme';
 import { useTargetPath, type AgentTarget } from '@/lib/agent-target';
+import { preloadRoute } from '@/lib/route-preload';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 
@@ -228,8 +230,13 @@ export function AppHeader({
                     key={group.labelKey}
                     aria-current={isCurrentGroup ? 'true' : undefined}
                     type="button"
+                    onMouseEnter={() => preloadRoute(firstTarget)}
+                    onFocus={() => preloadRoute(firstTarget)}
                     onClick={() => {
-                      if (!isCurrentGroup) navigate(targetPath(firstTarget));
+                      if (!isCurrentGroup) {
+                        preloadRoute(firstTarget);
+                        startTransition(() => navigate(targetPath(firstTarget)));
+                      }
                     }}
                     className={cn(
                       'shrink-0 cursor-pointer rounded-[8px] px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
@@ -261,7 +268,13 @@ export function AppHeader({
                   key={item.path}
                   aria-current={active ? 'page' : undefined}
                   type="button"
-                  onClick={() => navigate(targetPath(item.path))}
+                  onMouseEnter={() => preloadRoute(item.path)}
+                  onFocus={() => preloadRoute(item.path)}
+                  onPointerDown={() => preloadRoute(item.path)}
+                  onClick={() => {
+                    preloadRoute(item.path);
+                    startTransition(() => navigate(targetPath(item.path)));
+                  }}
                   className={cn(
                     'relative inline-flex h-full shrink-0 cursor-pointer items-center gap-2 px-3 text-sm font-medium transition-colors',
                     active

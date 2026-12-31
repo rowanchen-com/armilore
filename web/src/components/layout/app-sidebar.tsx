@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { startTransition, useState } from 'react';
 import { SidebarSimple, X } from '@phosphor-icons/react';
 import { useLocation, useNavigate } from 'react-router';
 
 import armiloreLogo from '@/assets/armilore.svg';
 import { getVisibleNavGroups, isNavPathActive, type NavItem } from '@/config/navigation';
 import { useTargetPath } from '@/lib/agent-target';
+import { preloadRoute } from '@/lib/route-preload';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -45,7 +46,10 @@ export function AppSidebar({
 
   const go = (path: string) => {
     setHint(undefined);
-    navigate(targetPath(path));
+    preloadRoute(path);
+    startTransition(() => {
+      navigate(targetPath(path));
+    });
     onNavigate?.();
   };
 
@@ -60,6 +64,9 @@ export function AppSidebar({
         aria-current={active ? 'page' : undefined}
         aria-label={label}
         data-active={active}
+        onMouseEnter={() => preloadRoute(item.path)}
+        onFocus={() => preloadRoute(item.path)}
+        onPointerDown={() => preloadRoute(item.path)}
         onClick={() => go(item.path)}
         className="group/nav relative flex min-h-control min-w-0 flex-1 cursor-pointer items-center overflow-hidden rounded-[9px] text-left text-sm font-medium text-subtle-foreground transition-colors duration-150 hover:bg-black/[0.045] hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary data-[active=true]:bg-card data-[active=true]:font-semibold data-[active=true]:text-foreground data-[active=true]:shadow-[0_1px_3px_rgba(16,18,24,0.07),0_0_0_1px_rgba(16,18,24,0.04)] dark:hover:bg-white/[0.05] dark:data-[active=true]:bg-accent dark:data-[active=true]:text-foreground dark:data-[active=true]:shadow-none dark:data-[active=true]:ring-1 dark:data-[active=true]:ring-white/[0.08]"
       >

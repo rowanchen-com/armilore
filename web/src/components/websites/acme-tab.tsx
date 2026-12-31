@@ -86,7 +86,7 @@ export function AcmeTab({ isAdmin, sites, onCertificatesChanged }: Props) {
         eab_kid: eabKid.trim(),
         eab_hmac: eabHmac.trim(),
       });
-      toast.success(t('common.create'));
+      toast.success(t('common.success'));
       changeAccountDialog(false);
       refresh();
     } catch (e) {

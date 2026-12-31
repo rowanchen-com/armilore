@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import armiloreLogo from '@/assets/armilore.svg';
 import { AuthContext, type Branding, type SessionState } from '@/hooks/use-auth';
 import { api, onUnauthorized } from '@/lib/api';
+import { clearQueryCache } from '@/lib/query-cache';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SessionState | null>(null);
@@ -50,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => onUnauthorized(() => setSession(null)), []);
 
   const logout = useCallback(async () => {
+    clearQueryCache();
     try {
       await api.post('/auth/logout', {});
     } catch {

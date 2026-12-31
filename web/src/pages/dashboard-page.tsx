@@ -1,11 +1,15 @@
 import { taskAction, taskTarget } from '@/lib/tasks/actions';
 import { lazy, Suspense, useCallback, useRef, useState } from 'react';
 import {
+  BellRinging,
   CaretRight as ChevronRight,
   ClockClockwise as Clock,
   Database,
-  HardDrives,
+  Eye,
+  EyeSlash as EyeOff,
+  FloppyDisk as Save,
   GlobeHemisphereEast as Globe,
+  HardDrives,
   Storefront as Store,
   WarningCircle,
 } from '@phosphor-icons/react';
@@ -16,18 +20,24 @@ import { DockerIcon } from '@/components/containers/docker-icon';
 import { HostStatusCard } from '@/components/dashboard/host-status-card';
 import { QuickAppsCard } from '@/components/dashboard/quick-apps-card';
 import { RealtimeChartCard } from '@/components/dashboard/realtime-chart-card';
-import { SystemInfoCard } from '@/components/dashboard/system-info-card';
 import { presets, type ChartTab, type Range } from '@/lib/monitor/metrics';
 import type { OverviewData } from '@/components/dashboard/types';
+import { AsyncButton } from '@/components/common/async-button';
+import { CopyButton } from '@/components/common/copy-button';
 import { StatusBadge } from '@/components/common/status-badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { useTheme } from '@/hooks/use-theme';
 import { api, errorMessage } from '@/lib/api';
 import { formatTimestamp, formatUptime } from '@/lib/format';
+import { getCachedResponse } from '@/lib/query-cache';
+import { preloadRoute } from '@/lib/route-preload';
 
 type Metrics = Pick<OverviewData, 'open_alerts' | 'range' | 'snapshot' | 'history'> & {
   incremental: boolean;
@@ -43,15 +53,19 @@ export function DashboardPage() {
   const { isAdmin } = useAuth();
   const navigate = useNavigate();
 
-  const [data, setData] = useState<OverviewData | null>(null);
+  const initialOverview = getCachedResponse<OverviewData>('/overview?range=15m');
+  const [data, setData] = useState<OverviewData | null>(() => initialOverview ?? null);
   const [range, setRange] = useState<Range>('15m');
   const [chartTab, setChartTab] = useState<ChartTab>('cpuMem');
   const [selectedTask, setSelectedTask] = useState<{ id: number; title: string } | null>(null);
-  const [memo, setMemo] = useState('');
+  const [hideIp, setHideIp] = useState(false);
+  const [sideTab, setSideTab] = useState<'tasks' | 'memo'>(isAdmin ? 'tasks' : 'memo');
+  const [memo, setMemo] = useState(() => initialOverview?.memo ?? '');
   const [memoChanged, setMemoChanged] = useState(false);
   const memoDirty = useRef(false);
   const memoRevision = useRef(0);
   const cursor = useRef<{ range: Range; updatedAt: number; since?: number } | null>(null);
+
   const loadOverview = useCallback(
     async (read: PollFetcher) => {
       const previous = cursor.current;
@@ -110,7 +124,7 @@ export function DashboardPage() {
         memoDirty.current = false;
         setMemoChanged(false);
       }
-      toast.success(t('common.save'));
+      toast.success(t('common.success'));
     } catch (err) {
       toast.error(errorMessage(err));
     }
@@ -121,7 +135,7 @@ export function DashboardPage() {
   const cpuPct = latestSample?.cpu;
   const memPct = snap?.memory.used_percent;
   const loadPct = snap ? (snap.load.load1 / Math.max(1, snap.cpu.cores)) * 100 : undefined;
-  const uptimeLabel = snap ? formatUptime(snap.host.uptime, t) : '—';
+  const openAlerts = data?.open_alerts ?? 0;
 
   const kpis = [
     {
@@ -174,93 +188,148 @@ export function DashboardPage() {
     </div>
   );
   if (!data && retry) return retry;
-  const osLabel = snap
-    ? [snap.host.platform, snap.host.platform_version, snap.host.kernel_arch]
-        .filter(Boolean)
-        .join(' · ')
-    : '';
+
+  const osText = snap ? `${snap.host.platform} ${snap.host.platform_version}`.trim() : '';
+  const ipText = hideIp ? '•••.•••.•••.•••' : snap?.host.ips?.[0] || '—';
+  const hostSummary = `${snap?.host.hostname || ''} | ${osText} | ${snap?.host.kernel_version || ''} | ${snap?.host.ips?.[0] || ''}`;
+  const activeSideTab = isAdmin ? sideTab : 'memo';
 
   return (
-    <div className="overview space-y-grid tabular-nums" aria-busy={!data}>
-      {/* Band 1: Host Identity & Asset Overview KPIs */}
+    <div className="overview space-y-3.5 tabular-nums" aria-busy={!data}>
+      {/* Unified Top Card: Host + System Info + KPI Strip + Circular Ring Gauges */}
       <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 px-card py-3.5">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <HardDrives className="size-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate text-title font-semibold text-foreground" title={snap?.host.hostname}>
-                  {snap?.host.hostname || '—'}
-                </h2>
-                {osLabel && (
-                  <span className="hidden rounded-md border border-border/80 bg-muted/45 px-2 py-0.5 text-xs text-muted-foreground sm:inline-block">
-                    {osLabel}
-                  </span>
-                )}
-              </div>
-              <p
-                className="mt-0.5 truncate text-xs text-muted-foreground"
-                title={`${t('dash.uptime')} ${uptimeLabel}`}
+        {/* Compact Host & System Info Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border/80 px-card py-2.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+            <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+              <HardDrives className="size-4" />
+            </span>
+            <h2
+              className="truncate text-sm font-semibold text-foreground"
+              title={snap?.host.hostname}
+            >
+              {snap?.host.hostname || '—'}
+            </h2>
+            {osText && (
+              <span className="rounded bg-muted/65 px-1.5 py-0.5 text-muted-foreground">
+                {osText}
+              </span>
+            )}
+            {snap?.host.kernel_arch && (
+              <span className="hidden rounded bg-muted/65 px-1.5 py-0.5 font-mono text-muted-foreground sm:inline-block">
+                {snap.host.kernel_arch}
+              </span>
+            )}
+            {snap?.host.kernel_version && (
+              <span
+                className="hidden max-w-44 truncate font-mono text-muted-foreground 2xl:inline-block"
+                title={`${t('dash.kernel')}: ${snap.host.kernel_version}`}
               >
-                {t('dash.uptime')} {snap ? formatUptime(snap.host.uptime, t, 2) : '—'}
-              </p>
-            </div>
+                {snap.host.kernel_version}
+              </span>
+            )}
+            <span className="hidden h-3 w-px bg-border sm:inline-block" aria-hidden />
+            <span className="inline-flex items-center gap-1 font-mono text-muted-foreground">
+              <span>{ipText}</span>
+              <button
+                type="button"
+                onClick={() => setHideIp((v) => !v)}
+                aria-label={t('dash.toggleIp')}
+                title={t('dash.toggleIp')}
+                className="inline-flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                {hideIp ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+              </button>
+              <CopyButton variant="ghost" size="icon-xs" text={hostSummary} />
+            </span>
+            <span className="hidden h-3 w-px bg-border md:inline-block" aria-hidden />
+            <span className="hidden text-muted-foreground md:inline">
+              {t('dash.uptime')} {snap ? formatUptime(snap.host.uptime, t, 2) : '—'}
+            </span>
+            {snap && (
+              <>
+                <span className="hidden h-3 w-px bg-border xl:inline-block" aria-hidden />
+                <span className="hidden text-muted-foreground xl:inline">
+                  {t('dash.procs')} {snap.host.procs}
+                </span>
+              </>
+            )}
+            {openAlerts > 0 && (
+              <button
+                type="button"
+                onClick={() => navigate('/monitor?tab=alerts&status=open')}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-destructive/25 bg-destructive/8 px-2 py-0.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/15"
+                aria-label={t('mon.openCount', { n: openAlerts })}
+                title={t('mon.openCount', { n: openAlerts })}
+              >
+                <BellRinging className="size-3" />
+                <span>{openAlerts}</span>
+              </button>
+            )}
           </div>
-          <button type="button" onClick={() => navigate('/system')} className="overview-action">
-            <span>{t('nav.system')}</span>
-            <ChevronRight weight="bold" className="size-3" />
-          </button>
+          <div className="flex shrink-0 items-center gap-3">
+            <button
+              type="button"
+              onMouseEnter={() => preloadRoute('/monitor')}
+              onClick={() => navigate('/monitor')}
+              className="overview-action"
+            >
+              <span>{t('nav.monitor')}</span>
+              <ChevronRight weight="bold" className="size-3" />
+            </button>
+            <button
+              type="button"
+              onMouseEnter={() => preloadRoute('/system')}
+              onClick={() => navigate('/system')}
+              className="overview-action"
+            >
+              <span>{t('nav.system')}</span>
+              <ChevronRight weight="bold" className="size-3" />
+            </button>
+          </div>
         </div>
+
+        {/* Compact Single-Row KPI Strip */}
         <div
           className={
             kpis.length >= 5
-              ? 'grid grid-cols-2 divide-border/70 sm:grid-cols-3 lg:grid-cols-5 lg:divide-x'
-              : 'grid grid-cols-2 divide-x divide-border/70'
+              ? 'grid grid-cols-2 divide-border/70 border-b border-border/80 sm:grid-cols-3 lg:grid-cols-5 lg:divide-x'
+              : 'grid grid-cols-2 divide-x divide-border/70 border-b border-border/80'
           }
         >
           {kpis.map(({ path, icon: Icon, label, value }) => (
             <button
               key={path}
               type="button"
+              onMouseEnter={() => preloadRoute(path)}
               onClick={() => navigate(path)}
               title={label}
-              className="group flex min-w-0 cursor-pointer flex-col justify-between gap-2.5 border-b border-border/70 px-card py-4 text-left transition-colors hover:bg-muted/45 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring lg:border-b-0"
+              className="group flex min-w-0 cursor-pointer items-center justify-between gap-2 border-b border-border/60 px-card py-2.5 text-left transition-colors hover:bg-muted/45 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring lg:border-b-0"
             >
-              <div className="flex w-full min-w-0 items-center justify-between gap-2">
-                <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-subtle-foreground transition-colors group-hover:text-foreground">
-                  <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-muted/80 text-subtle-foreground transition-colors group-hover:bg-primary/10 group-hover:text-primary">
-                    <Icon className="size-4" />
-                  </span>
-                  <span className="truncate">{label}</span>
-                </span>
-                <ChevronRight
-                  weight="bold"
-                  className="size-3.5 shrink-0 text-muted-foreground/50 opacity-0 transition-all group-hover:translate-x-0.5 group-hover:text-primary group-hover:opacity-100"
-                />
-              </div>
-              <strong className="text-kpi font-semibold tracking-tight text-foreground">
+              <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-subtle-foreground transition-colors group-hover:text-foreground">
+                <Icon className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
+                <span className="truncate">{label}</span>
+              </span>
+              <strong className="shrink-0 text-lg font-semibold tracking-tight text-foreground transition-colors group-hover:text-primary">
                 {value}
               </strong>
             </button>
           ))}
         </div>
+
+        {/* Classic Circular Ring Resource Gauges */}
+        <HostStatusCard
+          snap={snap}
+          cpuPct={cpuPct}
+          memPct={memPct}
+          loadPct={loadPct}
+          dark={dark}
+          onSelect={setChartTab}
+        />
       </Card>
 
-      {/* Band 2: Full-Width Live Resource Status */}
-      <HostStatusCard
-        openAlerts={data?.open_alerts ?? 0}
-        snap={snap}
-        cpuPct={cpuPct}
-        memPct={memPct}
-        loadPct={loadPct}
-        dark={dark}
-        onSelect={setChartTab}
-      />
-
-      {/* Band 3: Realtime Telemetry Chart + System Info / Memo */}
-      <div className="grid grid-cols-1 items-stretch gap-grid xl:grid-cols-12">
+      {/* Bottom Row: Left 8-col Realtime Chart + Right 4-col Quick Apps & Recent Tasks/Memo */}
+      <div className="grid grid-cols-1 items-stretch gap-3.5 xl:grid-cols-12">
         <div className="flex min-w-0 flex-col xl:col-span-8">
           <RealtimeChartCard
             error={retry}
@@ -275,26 +344,8 @@ export function DashboardPage() {
             onTabChange={setChartTab}
           />
         </div>
-        <div className="flex min-w-0 flex-col xl:col-span-4">
-          <SystemInfoCard
-            snap={snap}
-            isAdmin={isAdmin}
-            memo={memo}
-            dirty={memoChanged}
-            onMemoChange={(next) => {
-              setMemo(next);
-              memoDirty.current = true;
-              setMemoChanged(true);
-              memoRevision.current += 1;
-            }}
-            onSaveMemo={handleSaveMemo}
-          />
-        </div>
-      </div>
 
-      {/* Band 4: Quick Apps Grid + Recent Tasks */}
-      <div className="grid grid-cols-1 items-stretch gap-grid lg:grid-cols-12">
-        <div className={isAdmin ? 'flex min-w-0 flex-col lg:col-span-7' : 'flex min-w-0 flex-col lg:col-span-12'}>
+        <div className="flex min-w-0 flex-col gap-3.5 xl:col-span-4">
           <QuickAppsCard
             apps={data?.quick_apps ?? []}
             installedCount={data?.summary.installed_apps ?? 0}
@@ -302,57 +353,120 @@ export function DashboardPage() {
             loading={!data}
             onRefresh={refreshOverview}
           />
-        </div>
 
-        {isAdmin && (
-          <Card className="flex min-w-0 flex-col lg:col-span-5">
-            <CardHeader>
-              <CardTitle>{t('dash.recentTasks')}</CardTitle>
-              <button type="button" onClick={() => navigate('/tasks')} className="overview-action">
-                {t('common.viewAll')} <ChevronRight weight="bold" className="size-3" />
-              </button>
-            </CardHeader>
-            <CardContent className="flex flex-1 flex-col">
-              {data?.recent_tasks.length ? (
-                <ol className="divide-y divide-border/70">
-                  {data.recent_tasks.map((task) => {
-                    const timestamp = formatTimestamp(task.created_at);
-                    const action = taskAction(task.action, t);
-                    const title =
-                      task.package === 'appstore'
-                        ? action
-                        : [action, taskTarget(task, t)].filter(Boolean).join(' ');
-                    return (
-                      <li key={task.id} className="flex min-w-0 py-1 first:pt-0 last:pb-0">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedTask({ id: task.id, title })}
-                          className="-mx-2 flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md px-2 text-left transition-colors hover:bg-muted/60"
-                        >
-                          <time
-                            className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
-                            title={timestamp}
-                          >
-                            {timestamp.slice(5, 16)}
-                          </time>
-                          <span className="flex-1 truncate text-sm text-foreground" title={title}>
-                            {title}
-                          </span>
-                          <StatusBadge status={task.status} />
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ol>
+          <Card className="flex min-w-0 flex-1 flex-col">
+            <CardHeader className="pb-2.5">
+              {isAdmin ? (
+                <Tabs
+                  value={activeSideTab}
+                  onValueChange={(v) => setSideTab(v as 'tasks' | 'memo')}
+                >
+                  <TabsList className="h-8">
+                    <TabsTrigger value="tasks" className="px-2.5 text-xs">
+                      {t('dash.recentTasks')}
+                    </TabsTrigger>
+                    <TabsTrigger value="memo" className="px-2.5 text-xs">
+                      {t('dash.memo')}
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
               ) : (
-                <p className="my-auto py-8 text-center text-sm text-muted-foreground">
-                  {t(data ? 'common.empty' : 'common.loading')}
-                </p>
+                <CardTitle>{t('dash.memo')}</CardTitle>
+              )}
+              {isAdmin && activeSideTab === 'tasks' && (
+                <button
+                  type="button"
+                  onMouseEnter={() => preloadRoute('/tasks')}
+                  onClick={() => navigate('/tasks')}
+                  className="overview-action"
+                >
+                  {t('common.viewAll')} <ChevronRight weight="bold" className="size-3" />
+                </button>
+              )}
+              {isAdmin && activeSideTab === 'memo' && (
+                <AsyncButton size="xs" disabled={!memoChanged} onClick={handleSaveMemo}>
+                  <Save className="size-3" />
+                  {t('common.save')}
+                </AsyncButton>
+              )}
+            </CardHeader>
+            <CardContent className="flex flex-1 flex-col pt-0">
+              {activeSideTab === 'tasks' && isAdmin ? (
+                data?.recent_tasks.length ? (
+                  <ol className="divide-y divide-border/70">
+                    {data.recent_tasks.slice(0, 5).map((task) => {
+                      const timestamp = formatTimestamp(task.created_at);
+                      const action = taskAction(task.action, t);
+                      const title =
+                        task.package === 'appstore'
+                          ? action
+                          : [action, taskTarget(task, t)].filter(Boolean).join(' ');
+                      return (
+                        <li key={task.id} className="flex min-w-0 py-0.5 first:pt-0 last:pb-0">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedTask({ id: task.id, title })}
+                            className="-mx-2 flex min-h-8.5 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md px-2 text-left transition-colors hover:bg-muted/60"
+                          >
+                            <time
+                              className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
+                              title={timestamp}
+                            >
+                              {timestamp.slice(5, 16)}
+                            </time>
+                            <span className="flex-1 truncate text-xs text-foreground" title={title}>
+                              {title}
+                            </span>
+                            <StatusBadge status={task.status} />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                ) : (
+                  <p className="my-auto py-6 text-center text-xs text-muted-foreground">
+                    {t(data ? 'common.empty' : 'common.loading')}
+                  </p>
+                )
+              ) : (
+                <div className="flex min-h-0 flex-1 flex-col gap-2">
+                  {!isAdmin && (
+                    <Alert variant="warning" className="text-xs text-subtle-foreground">
+                      <AlertDescription>{t('dash.memoReadOnly')}</AlertDescription>
+                    </Alert>
+                  )}
+                  <Textarea
+                    value={memo}
+                    readOnly={!isAdmin}
+                    onChange={(e) => {
+                      if (isAdmin) {
+                        setMemo(e.target.value);
+                        memoDirty.current = true;
+                        setMemoChanged(true);
+                        memoRevision.current += 1;
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (
+                        isAdmin &&
+                        memoChanged &&
+                        (e.ctrlKey || e.metaKey) &&
+                        e.key.toLowerCase() === 's'
+                      ) {
+                        e.preventDefault();
+                        void handleSaveMemo();
+                      }
+                    }}
+                    placeholder={t('dash.memoPlaceholder')}
+                    className="min-h-[120px] flex-1 resize-none text-sm"
+                  />
+                </div>
               )}
             </CardContent>
           </Card>
-        )}
+        </div>
       </div>
+
       {isAdmin && selectedTask && (
         <Suspense fallback={null}>
           <TaskLogDialog

@@ -84,19 +84,3 @@
   background: var(--success);
   border-radius: 50%;
 }
-.meter-track {
-  display: block;
-  width: 100%;
-  height: 6px;
-  background: var(--accent);
-  border-radius: 999px;
-  overflow: hidden;
-}
-.meter-track > span {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  transition:
-    width 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
-    background-color 0.25s;
-}

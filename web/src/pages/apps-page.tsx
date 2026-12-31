@@ -548,22 +548,23 @@ export function AppsPage() {
                       {desc}
                     </p>
                   </div>
-                  <div className="mt-4 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t pt-3">
-                    <span className="text-sm text-muted-foreground">{deployLabel}</span>
-                    <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">
+                  <div className="mt-3.5 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t pt-2.5">
+                    <span className="text-xs text-muted-foreground">{deployLabel}</span>
+                    <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-1.5">
                       {app.installed && (
-                        <Button variant="outline" onClick={() => managePackage(app.id)}>
+                        <Button size="sm" variant="outline" onClick={() => managePackage(app.id)}>
                           {t('apps.manage')}
                         </Button>
                       )}
                       {(!app.installed || multi) &&
                         (app.unavailable ? (
-                          <Button variant="outline" onClick={() => setDetailId(app.id)}>
+                          <Button size="sm" variant="outline" onClick={() => setDetailId(app.id)}>
                             {t('apps.requirements')}
                           </Button>
                         ) : (
                           <Button
-                            variant="outline"
+                            size="sm"
+                            variant={app.installed ? 'outline' : 'default'}
                             disabled={!isAdmin}
                             title={!isAdmin ? t('apps.adminOnly') : undefined}
                             onClick={() => setInstallId(app.id)}

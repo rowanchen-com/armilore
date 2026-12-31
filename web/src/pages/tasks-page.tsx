@@ -9,7 +9,7 @@ import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { NativeSelect } from '@/components/ui/native-select';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import {
   Table,
   TableBody,
@@ -27,6 +27,7 @@ import {
   taskStatusLabels as statusLabels,
 } from '@/lib/tasks/actions';
 import { formatTimestamp } from '@/lib/format';
+import { getCachedResponse } from '@/lib/query-cache';
 
 type StatusFilter = keyof typeof statusLabels;
 interface Page {
@@ -36,9 +37,22 @@ interface Page {
 }
 const statuses = Object.keys(statusLabels) as StatusFilter[];
 
+function buildTasksPage(path: string, items: TaskSummary[]): Page {
+  const finished = items.filter((item) => item.status !== 'running');
+  const last = finished[99];
+  const next =
+    finished.length > 100 && last
+      ? '&before_id=' + last.id + '&before_time=' + (last.finished_at ?? 0)
+      : undefined;
+  return { path, items: next ? items.slice(0, -1) : items, next };
+}
+
 export function TasksPage() {
   const { t } = useI18n();
-  const [page, setPage] = useState<Page>();
+  const [page, setPage] = useState<Page | undefined>(() => {
+    const cached = getCachedResponse<TaskSummary[]>('/tasks?view=history');
+    return cached ? buildTasksPage('/tasks?view=history', cached) : undefined;
+  });
   const [cursors, setCursors] = useState<string[]>([]);
   const [detail, setDetail] = useState<TaskSummary | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -60,13 +74,7 @@ export function TasksPage() {
         if (matching.length) url += '&actions=' + encodeURIComponent(JSON.stringify(matching));
       }
       const items = await read<TaskSummary[]>(url);
-      const finished = items.filter((item) => item.status !== 'running');
-      const last = finished[99];
-      const next =
-        finished.length > 100 && last
-          ? '&before_id=' + last.id + '&before_time=' + (last.finished_at ?? 0)
-          : undefined;
-      setPage({ path, items: next ? items.slice(0, -1) : items, next });
+      setPage(buildTasksPage(path, items));
     },
     [path, term, t],
   );
@@ -96,9 +104,9 @@ export function TasksPage() {
               onChange={(event) => filterStatus(event.target.value as StatusFilter)}
             >
               {statuses.map((status) => (
-                <option key={status} value={status}>
+                <NativeSelectOption key={status} value={status}>
                   {t(statusLabels[status])}
-                </option>
+                </NativeSelectOption>
               ))}
             </NativeSelect>
             <Tabs

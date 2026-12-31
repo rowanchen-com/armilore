@@ -208,7 +208,7 @@ export function FileEditorDialog({
       savedDoc.current = fileDocument(saved);
       const unchanged = view.current && !changed(view.current.state, savedDoc.current);
       setDirty(!unchanged);
-      toast.success(t('common.save'));
+      toast.success(t('common.success'));
       onSaved();
       if (closeAfter && unchanged) onClose();
     } catch (error) {

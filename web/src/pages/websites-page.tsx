@@ -75,6 +75,7 @@ import { profileDatabaseLink } from '@/lib/databases/profiles';
 import { runtimeLabel } from '@/lib/apps/fastcgi';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, apiRequest, errorMessage } from '@/lib/api';
+import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
 import { formatTimestamp } from '@/lib/format';
 
 function SiteCertificate({
@@ -132,9 +133,14 @@ export function WebsitesPage() {
       : requestedTab === 'certs' || (requestedTab === 'acme' && isAdmin)
         ? requestedTab
         : 'sites';
-  const [sites, setSites] = useState<Website[]>([]);
-  const [certs, setCerts] = useState<CertItem[]>([]);
-  const [certsLoadedAt, setCertsLoadedAt] = useState(0);
+  const cachedSites = getCachedResponse<Website[]>('/websites');
+  const cachedCerts = getCachedResponse<CertItem[]>('/certificates');
+  const cachedGroups = getCachedResponse<SiteGroup[]>('/websites/groups');
+  const hasWarmCache =
+    cachedSites !== undefined && cachedCerts !== undefined && cachedGroups !== undefined;
+  const [sites, setSites] = useState<Website[]>(() => cachedSites ?? []);
+  const [certs, setCerts] = useState<CertItem[]>(() => cachedCerts ?? []);
+  const [certsLoadedAt, setCertsLoadedAt] = useState(() => (hasWarmCache ? Date.now() : 0));
   const elapsed = useCertificateElapsed(certsLoadedAt);
   const certById = new Map(certs.map((c) => [c.id, c]));
   const domainQuery = params.get('domain') ?? '';
@@ -142,7 +148,7 @@ export function WebsitesPage() {
   const filter = searchDraft.domainQuery === domainQuery ? searchDraft.value : domainQuery;
   const setFilter = (value: string) => setSearchDraft({ domainQuery, value });
   const [category, setCategory] = useState('all');
-  const [groups, setGroups] = useState<SiteGroup[]>([]);
+  const [groups, setGroups] = useState<SiteGroup[]>(() => cachedGroups ?? []);
   const [groupFilter, setGroupFilter] = useState(-1);
   const [managingGroups, setManagingGroups] = useState(false);
   const groupNames = new Map(groups.map((g) => [g.id, g.name]));
@@ -159,46 +165,56 @@ export function WebsitesPage() {
   const [previewText, setPreviewText] = useState<string | null>(null);
   const [siteBusy, setSiteBusy] = useState<SiteBusy | null>(null);
   const [loadError, setLoadError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !hasWarmCache);
 
   // A task may finish while an earlier list refresh is still in flight.
   const request = useRef<AbortController | null>(null);
   const cancelLoad = useCallback(() => request.current?.abort(), []);
-  const load = useCallback(() => {
-    cancelLoad();
-    setLoading(true);
-    const controller = new AbortController();
-    request.current = controller;
-    const { signal } = controller;
-    return Promise.all([
-      apiRequest<Website[]>('/websites', { signal }),
-      apiRequest<CertItem[]>('/certificates', { signal }),
-      apiRequest<SiteGroup[]>('/websites/groups', { signal }),
-    ])
-      .then(([sites, certs, groups]) => {
-        if (signal.aborted) return;
-        setGroups(groups);
-        setGroupFilter((prev) => (prev > 0 && !groups.some((g) => g.id === prev) ? -1 : prev));
-        setSites(sites);
-        setCerts(certs);
-        setCertsLoadedAt(Date.now());
-        setLoadError('');
-      })
-      .catch((error: unknown) => {
-        if (!signal.aborted) {
-          const message = errorMessage(error);
-          setLoadError(message);
-          toast.error(message);
-        }
-      })
-      .finally(() => {
-        if (!signal.aborted) setLoading(false);
-      });
-  }, [cancelLoad]);
+  const load = useCallback(
+    (silent = false) => {
+      cancelLoad();
+      if (!silent) setLoading(true);
+      const controller = new AbortController();
+      request.current = controller;
+      const { signal } = controller;
+      return Promise.all([
+        apiRequest<Website[]>('/websites', { signal, silent }),
+        apiRequest<CertItem[]>('/certificates', { signal, silent }),
+        apiRequest<SiteGroup[]>('/websites/groups', { signal, silent }),
+      ])
+        .then(([sites, certs, groups]) => {
+          if (signal.aborted) return;
+          setCachedResponse('/websites', sites);
+          setCachedResponse('/certificates', certs);
+          setCachedResponse('/websites/groups', groups);
+          setGroups(groups);
+          setGroupFilter((prev) => (prev > 0 && !groups.some((g) => g.id === prev) ? -1 : prev));
+          setSites(sites);
+          setCerts(certs);
+          setCertsLoadedAt(Date.now());
+          setLoadError('');
+        })
+        .catch((error: unknown) => {
+          if (!signal.aborted) {
+            const message = errorMessage(error);
+            setLoadError(message);
+            if (!silent) toast.error(message);
+          }
+        })
+        .finally(() => {
+          if (!signal.aborted) setLoading(false);
+        });
+    },
+    [cancelLoad],
+  );
   useEffect(() => {
     let active = true;
+    const warm =
+      getCachedResponse<Website[]>('/websites') !== undefined &&
+      getCachedResponse<CertItem[]>('/certificates') !== undefined &&
+      getCachedResponse<SiteGroup[]>('/websites/groups') !== undefined;
     queueMicrotask(() => {
-      if (active) void load();
+      if (active) void load(warm);
     });
     return () => {
       active = false;
@@ -206,7 +222,8 @@ export function WebsitesPage() {
     };
   }, [load, cancelLoad]);
 
-  usePageRefresh(load);
+  const reloadSites = useCallback(() => load(false), [load]);
+  usePageRefresh(reloadSites);
   function closeSite() {
     setSiteModalOpen(false);
     setEditing(undefined);

@@ -16,6 +16,7 @@ import {
   LANGUAGES,
   LOCALE_OPTIONS,
   browserLanguage,
+  hasLocaleLoaded,
   loadLocale,
   matchLocale,
   translate,
@@ -54,12 +55,22 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [fallback],
   );
   const [requested, setRequested] = useState(() => choose(readPreference()));
-  const [active, setActive] = useState<typeof requested | null>(null);
+  // Synchronously ready at t=0 for eagerly bundled locales (zh-CN, en) — zero startup wait!
+  const [active, setActive] = useState<typeof requested | null>(() =>
+    hasLocaleLoaded(requested.locale) ? requested : null,
+  );
   const [failed, setFailed] = useState(false);
+
   const setLocale = useCallback(
     (preference: LanguagePreference) => {
       setFailed(false);
       const next = choose(preference, true);
+      if (hasLocaleLoaded(next.locale)) {
+        if (next.persist) savePreference(next.preference);
+        setRequested(next);
+        setActive(next);
+        return;
+      }
       setRequested((previous) =>
         !failed && previous.preference === next.preference && previous.locale === next.locale
           ? previous
@@ -88,12 +99,16 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   // Keep forms, transfers and terminals mounted. A slower previous selection cannot win.
   useEffect(() => {
     if (requested === active) return;
+    if (hasLocaleLoaded(requested.locale)) {
+      if (requested.persist) savePreference(requested.preference);
+      startTransition(() => setActive(requested));
+      return;
+    }
     let current = true;
     void loadLocale(requested.locale).then(
       () => {
         if (!current) return;
         if (requested.persist) savePreference(requested.preference);
-        // Repaint the translated tree without blocking the menu or in-progress input.
         if (active) startTransition(() => setActive(requested));
         else setActive(requested);
       },

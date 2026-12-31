@@ -2,16 +2,14 @@ import {
   ArrowCircleUp,
   ArrowSquareOut,
   ArrowsClockwise,
-  DownloadSimple,
+  CheckCircle,
 } from '@phosphor-icons/react';
-import { formatBytes } from '@/lib/format';
-import { usePanelUpdate } from './use-panel-update';
-import { UpgradeProgress } from './upgrade-progress';
 import { Link } from 'react-router';
 
-import { Button } from '@/components/ui/button';
-import { Spinner } from '@/components/ui/spinner';
+import { CollapsibleSection } from '@/components/common/form-section';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -19,8 +17,21 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { useI18n } from '@/hooks/use-i18n';
+import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/hooks/use-auth';
+import { useI18n } from '@/hooks/use-i18n';
+import { formatBytes } from '@/lib/format';
+import { UpgradeProgress } from './upgrade-progress';
+import { usePanelUpdate } from './use-panel-update';
+
+/** Strip internal HTML comments and CI download boilerplate from release notes for end users. */
+function cleanReleaseNotes(raw: string): string {
+  const withoutDownloads = raw.split('<!-- armilore-downloads -->')[0] ?? raw;
+  return withoutDownloads
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/^\s*Linux amd64 \/ arm64 ·.*$/m, '')
+    .trim();
+}
 
 export function VersionDialog() {
   const state = usePanelUpdate();
@@ -59,7 +70,7 @@ export function VersionDialog() {
         )}
       </button>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-[52rem] p-5 sm:p-7">
+        <DialogContent className="max-w-lg p-5 sm:p-6">
           {open && <VersionDetails {...state} />}
         </DialogContent>
       </Dialog>
@@ -93,10 +104,20 @@ function VersionDetails({
   const { isAdmin } = useAuth();
   const repo = 'https://github.com/rowanchen-com/armilore';
   const link = 'inline-flex items-center gap-1 text-primary hover:underline';
+  const cleanNotes = update?.notes ? cleanReleaseNotes(update.notes) : '';
+  const canUpgradeNow = Boolean(
+    isAdmin &&
+      info?.can_upgrade &&
+      update?.has_update &&
+      update.target &&
+      !hostUnsupported &&
+      !tracking,
+  );
+
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="text-xl">{t('set.updateTitle')}</DialogTitle>
+        <DialogTitle>{t('set.updateTitle')}</DialogTitle>
         <DialogDescription>
           {info
             ? t(info.channel === 'local' ? 'set.localHelp' : 'set.checkHelp')
@@ -105,274 +126,234 @@ function VersionDetails({
               : !failed && t('common.loading')}
         </DialogDescription>
       </DialogHeader>
-      <div className="space-y-5 text-sm">
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-muted/40 p-5">
-          <div>
-            <div className="mb-1 text-muted-foreground">{t('set.currentVersion')}</div>
-            <div className="flex items-center gap-3">
-              <span className="text-2xl font-semibold tabular-nums">v{installed}</span>
-              {info && (
-                <Badge variant="outline">
-                  {t(info.channel === 'stable' ? 'set.stable' : 'set.localBuild')}
+
+      <div className="space-y-4 text-sm">
+        {/* Clean User-Facing Version Status Hero */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/30 p-4">
+          <div className="space-y-1">
+            <div className="text-xs text-muted-foreground">{t('set.currentVersion')}</div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-2xl font-semibold tracking-tight tabular-nums">
+                v{installed}
+              </span>
+              {update ? (
+                <Badge variant={update.has_update ? 'default' : 'success'} dot>
+                  {update.has_update
+                    ? `${t('set.updateAvailable')} · v${update.latest}`
+                    : t('set.upToDate')}
                 </Badge>
+              ) : (
+                info && (
+                  <Badge variant="secondary">
+                    {t(info.channel === 'stable' ? 'set.stable' : 'set.localBuild')}
+                  </Badge>
+                )
               )}
             </div>
+            {update?.published_at && (
+              <p className="text-xs text-muted-foreground tabular-nums">
+                {t('set.publishedAt')} {new Date(update.published_at).toLocaleString(locale)}
+              </p>
+            )}
           </div>
-          {info?.channel !== 'local' && (
-            <Button
-              disabled={startingUpgrade || (connection !== 'offline' && (checking || tracking))}
-              aria-busy={checking}
-              onClick={retry}
-            >
-              {checking ? <Spinner /> : <ArrowsClockwise />}
-              {t(checking ? 'common.loading' : failed ? 'set.checkUpdate' : 'common.refresh')}
-            </Button>
-          )}
+
+          <div className="flex items-center gap-2">
+            {canUpgradeNow ? (
+              <Button disabled={upgradeBlocked} onClick={() => void startUpgrade()}>
+                {startingUpgrade ? <Spinner /> : <ArrowCircleUp />}
+                {t('set.installUpdate')}
+              </Button>
+            ) : (
+              info?.channel !== 'local' && (
+                <Button
+                  variant={update && !update.has_update ? 'outline' : 'default'}
+                  disabled={startingUpgrade || (connection !== 'offline' && (checking || tracking))}
+                  aria-busy={checking}
+                  onClick={retry}
+                >
+                  {checking ? <Spinner /> : <ArrowsClockwise />}
+                  {t(checking ? 'common.loading' : 'set.checkUpdate')}
+                </Button>
+              )
+            )}
+          </div>
         </div>
-        {info && (
-          <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 [&_dt]:mb-1 [&_dt]:text-muted-foreground [&_dd]:font-medium">
-            <div>
-              <dt>{t('set.environment')}</dt>
-              <dd>
-                {info.os} / {info.runtime}
-              </dd>
-            </div>
-            <div>
-              <dt>{t('set.builtAt')}</dt>
-              <dd>{info.built_at ? new Date(info.built_at).toLocaleString(locale) : '—'}</dd>
-            </div>
-            <div>
-              <dt>{t('set.buildId')}</dt>
-              <dd>
-                {info.build_id ? (
-                  <a
-                    className={link}
-                    href={`${repo}/actions/runs/${info.build_id}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    #{info.build_id}
-                    <ArrowSquareOut />
-                  </a>
-                ) : (
-                  '—'
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>{t('set.commit')}</dt>
-              <dd>
-                {info.commit ? (
-                  <a
-                    className={link}
-                    href={`${repo}/commit/${info.commit}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {info.commit.slice(0, 12)}
-                    <ArrowSquareOut />
-                  </a>
-                ) : (
-                  '—'
-                )}
-              </dd>
-            </div>
-          </dl>
-        )}
+
+        {/* Status / Warning Callouts */}
         {failed && (
-          <p role="alert" className="text-destructive">
-            {t('set.updateCheckFailed')}
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription>{t('set.updateCheckFailed')}</AlertDescription>
+          </Alert>
         )}
+
         {unconfirmed && (
-          <div className="rounded-lg border bg-muted/40 p-3" role="alert">
-            {t('set.updateUnknown')}
-          </div>
+          <Alert variant="warning">
+            <AlertDescription>{t('set.updateUnknown')}</AlertDescription>
+          </Alert>
         )}
+
+        {connection === 'offline' && (
+          <Alert variant="warning">
+            <AlertDescription>{t('set.updateTimeout')}</AlertDescription>
+          </Alert>
+        )}
+
+        {hostUnsupported && (
+          <Alert variant="warning">
+            <AlertDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span>{t('sysx.hostUnsupported')}</span>
+              <Link className={link} to="/system?tab=distro" onClick={() => onOpenChange(false)}>
+                {t('sysx.matrixLabel')}
+              </Link>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {upgradeError && (
+          <Alert variant="destructive">
+            <AlertDescription>{upgradeError}</AlertDescription>
+          </Alert>
+        )}
+
+        {/* Upgrade Guard Notices (only when update is available and blocked/low space) */}
+        {canUpgradeNow && (upgrade?.restart_required || tasksRunning || lowSpace) && (
+          <Alert variant={lowSpace ? 'destructive' : 'warning'}>
+            <AlertDescription className="space-y-1.5 text-xs">
+              {upgrade?.restart_required ? (
+                <p>{t('set.updateRestartRequired')}</p>
+              ) : tasksRunning ? (
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span>{t('set.updateTasksRunning', { count: upgrade?.running_tasks ?? 0 })}</span>
+                  <Link className={link} to="/tasks" onClick={() => onOpenChange(false)}>
+                    {t('nav.tasks')}
+                  </Link>
+                </p>
+              ) : (
+                update?.space && (
+                  <div className="space-y-1">
+                    <p className="font-medium">{t('set.updateSpaceLow')}</p>
+                    <p className="tabular-nums">
+                      {t('set.updateSpace', {
+                        path: update.space.path,
+                        required: formatBytes(update.space.required),
+                        available: formatBytes(update.space.available),
+                      })}
+                    </p>
+                  </div>
+                )
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {/* Live Upgrade Progress */}
         {isAdmin && upgrade && (!unconfirmed || upgrade.running) && (
           <UpgradeProgress job={upgrade} connection={connection} />
         )}
+
+        {tracking && !upgrade && connection !== 'offline' && (
+          <p className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
+            <Spinner className="size-3.5" />
+            {t(startingUpgrade ? 'set.updateRunning' : 'set.updateReconnect')}
+          </p>
+        )}
+
+        {changed && !tracking && (
+          <Alert variant="success">
+            <CheckCircle className="size-4" />
+            <AlertDescription className="flex w-full flex-wrap items-center justify-between gap-2">
+              <span>{t('set.updateRefreshHint')}</span>
+              <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+                {t('set.updateRefreshPage')}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+
         {isAdmin && (unconfirmed || upgrade?.id) && (
           <Link
-            className={link}
+            className={`${link} text-xs`}
             to="/logs?sub=system&file=panel-update.log"
             onClick={() => onOpenChange(false)}
           >
             {t('logs.act.viewLogs')} · panel-update.log
           </Link>
         )}
-        {connection === 'offline' && (
-          <div
-            className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/40 p-3"
-            role="alert"
-          >
-            <p className="min-w-0 flex-1 basis-52">{t('set.updateTimeout')}</p>
-          </div>
-        )}
-        {tracking && !upgrade && connection !== 'offline' && (
-          <p className="flex items-center gap-2 text-muted-foreground" role="status">
-            <Spinner />
-            {t(startingUpgrade ? 'set.updateRunning' : 'set.updateReconnect')}
-          </p>
-        )}
-        {changed && !tracking && (
-          <div
-            className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/40 p-3"
-            role="status"
-          >
-            <p className="min-w-0 flex-1 basis-52">{t('set.updateRefreshHint')}</p>
-            <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
-              {t('set.updateRefreshPage')}
-            </Button>
-          </div>
-        )}
-        {hostUnsupported && (
-          <div
-            role="status"
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-muted/40 p-3 text-sm"
-          >
-            {t('sysx.hostUnsupported')}
-            <Link className={link} to="/system?tab=distro" onClick={() => onOpenChange(false)}>
-              {t('sysx.matrixLabel')}
-            </Link>
-          </div>
-        )}
-        {upgradeError && (
-          <p role="alert" className="text-destructive">
-            {upgradeError}
-          </p>
-        )}
-        {update && (
-          <section className="space-y-3 border-t pt-4">
-            <div className="flex flex-wrap items-center gap-3" role="status">
-              <strong className="text-base">
-                {t('set.latestVersion')} v{update.latest}
-              </strong>
-              {update.build_id && (
-                <a
-                  className={link}
-                  href={repo + '/actions/runs/' + update.build_id}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  #{update.build_id}
-                  <ArrowSquareOut />
-                </a>
-              )}
-              {update.commit && (
-                <a
-                  className={link}
-                  href={repo + '/commit/' + update.commit}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {update.commit.slice(0, 12)}
-                  <ArrowSquareOut />
-                </a>
-              )}
-              <Badge variant={update.has_update ? 'default' : 'success'}>
-                {t(update.has_update ? 'set.updateAvailable' : 'set.upToDate')}
-              </Badge>
+
+        {/* Human-Readable Release Notes */}
+        {cleanNotes && (
+          <div className="space-y-1.5">
+            <h3 className="text-xs font-semibold text-muted-foreground">{t('set.releaseNotes')}</h3>
+            <div className="max-h-44 overflow-y-auto rounded-lg border border-border/80 bg-muted/20 p-3 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-foreground">
+              {cleanNotes}
             </div>
-            {update.published_at && (
-              <p className="text-muted-foreground">
-                {t('set.publishedAt')} {new Date(update.published_at).toLocaleString(locale)}
-              </p>
-            )}
-            {update.notes && (
+          </div>
+        )}
+
+        {/* Technical Build Info — tucked cleanly out of sight for normal users */}
+        {info && (
+          <CollapsibleSection
+            title={t('set.environment')}
+            summary={`${info.os} / ${info.runtime}`}
+            bodyClassName="p-3.5"
+          >
+            <dl className="grid gap-x-4 gap-y-2.5 text-xs sm:grid-cols-2 [&_dt]:mb-0.5 [&_dt]:text-muted-foreground [&_dd]:font-medium">
               <div>
-                <h3 className="mb-1 font-semibold">{t('set.releaseNotes')}</h3>
-                <p className="max-h-48 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere]">
-                  {update.notes}
-                </p>
+                <dt>{t('set.environment')}</dt>
+                <dd>
+                  {info.os} / {info.runtime}
+                </dd>
               </div>
-            )}
-            {update.assets.length > 0 && (
-              <>
-                <h3 className="font-semibold">{t('set.releaseFiles')}</h3>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {update.assets.map((asset) => (
+              <div>
+                <dt>{t('set.builtAt')}</dt>
+                <dd className="tabular-nums">
+                  {info.built_at ? new Date(info.built_at).toLocaleString(locale) : '—'}
+                </dd>
+              </div>
+              {info.build_id && (
+                <div>
+                  <dt>{t('set.buildId')}</dt>
+                  <dd className="font-mono">
                     <a
-                      key={asset.name}
-                      title={asset.digest ?? undefined}
-                      className="flex items-center justify-between gap-1 rounded-lg border px-3 py-2 hover:bg-accent"
-                      href={`${repo}/releases/download/v${update.latest}/${asset.name}`}
+                      className={link}
+                      href={`${repo}/actions/runs/${info.build_id}`}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      <span className="flex items-center gap-2 break-all">
-                        <DownloadSimple className="shrink-0" />
-                        {asset.name}
-                      </span>
-                      <span className="shrink-0 text-muted-foreground">
-                        {formatBytes(asset.size)}
-                      </span>
+                      #{info.build_id}
+                      <ArrowSquareOut className="size-3" />
                     </a>
-                  ))}
-                </div>
-              </>
-            )}
-            {isAdmin &&
-              info?.can_upgrade &&
-              update.has_update &&
-              update.target &&
-              !hostUnsupported &&
-              !tracking && (
-                <div className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
-                  <Button disabled={upgradeBlocked} onClick={() => void startUpgrade()}>
-                    {startingUpgrade ? <Spinner /> : <ArrowsClockwise />}
-                    {t('set.installUpdate')}
-                  </Button>
-                  {upgrade?.restart_required ? (
-                    <span role="status">{t('set.updateRestartRequired')}</span>
-                  ) : tasksRunning ? (
-                    <span role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      {t('set.updateTasksRunning', { count: upgrade?.running_tasks ?? 0 })}
-                      <Link className={link} to="/tasks" onClick={() => onOpenChange(false)}>
-                        {t('nav.tasks')}
-                      </Link>
-                    </span>
-                  ) : (
-                    update.space && (
-                      <div
-                        className="min-w-0 flex-1 basis-56 space-y-1 text-sm tabular-nums [overflow-wrap:anywhere]"
-                        role="status"
-                      >
-                        {lowSpace && (
-                          <p className="font-medium text-destructive">{t('set.updateSpaceLow')}</p>
-                        )}
-                        <p>
-                          {t('set.updateSpace', {
-                            path: update.space.path,
-                            required: formatBytes(update.space.required),
-                            available: formatBytes(update.space.available),
-                          })}
-                        </p>
-                      </div>
-                    )
-                  )}
-                  {lowSpace && !tasksRunning && !upgrade?.restart_required && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={checking || startingUpgrade}
-                      onClick={retry}
-                    >
-                      <ArrowsClockwise className="size-4" />
-                      {t('common.refresh')}
-                    </Button>
-                  )}
+                  </dd>
                 </div>
               )}
-          </section>
+              {info.commit && (
+                <div>
+                  <dt>{t('set.commit')}</dt>
+                  <dd className="font-mono">
+                    <a
+                      className={link}
+                      href={`${repo}/commit/${info.commit}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {info.commit.slice(0, 12)}
+                      <ArrowSquareOut className="size-3" />
+                    </a>
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </CollapsibleSection>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+
+        {/* Subtle Footer */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/80 pt-3 text-xs text-muted-foreground">
           <a href={repo + '/releases'} className={link} target="_blank" rel="noopener noreferrer">
             {t('set.releasePage')}
-            <ArrowSquareOut />
+            <ArrowSquareOut className="size-3.5" />
           </a>
           {checkedAt && (
-            <span className="text-muted-foreground">
+            <span className="tabular-nums">
               {t('set.checkedAt')} {checkedAt.toLocaleString(locale)}
             </span>
           )}

@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
+import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
 import { validMemberName, validPassword, MEMBER_PASSWORD } from '@/lib/auth/credentials';
 
 interface Member {
@@ -52,8 +53,12 @@ export function MembersSettingsTab() {
   const fieldId = useId();
   const createButton = useRef<HTMLButtonElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
-  const [members, setMembers] = useState<Member[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [members, setMembers] = useState<Member[]>(
+    () => getCachedResponse<Member[]>('/members') ?? [],
+  );
+  const [loading, setLoading] = useState(
+    () => getCachedResponse<Member[]>('/members') === undefined,
+  );
   const [loadError, setLoadError] = useState('');
 
   const [newMemberOpen, setNewMemberOpen] = useState(false);
@@ -69,16 +74,17 @@ export function MembersSettingsTab() {
   const [editPassword, setEditPassword] = useState('');
   const [editResetMfa, setEditResetMfa] = useState(false);
 
-  const loadMembers = useCallback(async () => {
-    setLoading(true);
+  const loadMembers = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
-      const res = await api.get<Member[]>('/members');
+      const res = await api.get<Member[]>('/members', silent);
+      setCachedResponse('/members', res || []);
       setMembers(res || []);
       setLoadError('');
     } catch (err: unknown) {
       const message = errorMessage(err);
       setLoadError(message);
-      toast.error(message);
+      if (!silent) toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -86,8 +92,9 @@ export function MembersSettingsTab() {
 
   useEffect(() => {
     let active = true;
+    const warm = getCachedResponse<Member[]>('/members') !== undefined;
     queueMicrotask(() => {
-      if (active) void loadMembers();
+      if (active) void loadMembers(warm);
     });
     return () => {
       active = false;

@@ -113,11 +113,10 @@ export function NodesPage() {
     try {
       if (editing) {
         await api.put(`/nodes/${editing.id}`, payload);
-        toast.success(t('common.save'));
       } else {
         await api.post('/nodes', payload);
-        toast.success(t('common.create'));
       }
+      toast.success(t('common.success'));
       setOpen(false);
       setEditing(null);
       await load();

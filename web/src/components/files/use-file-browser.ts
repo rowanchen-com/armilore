@@ -18,6 +18,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useSta
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { apiRequest, ApiRequestError, errorMessage } from '@/lib/api';
+import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
 import type { EditingFile, FileEntry, FileListResponse, FileMatch, PreviewPosition } from './types';
 
 const HIDDEN_KEY = 'armilore_files_show_hidden';
@@ -114,38 +115,71 @@ export function useFileBrowser() {
         anchor: view.anchor,
         side: view.side,
       });
-      return apiRequest<FileListResponse>('/files?' + params, { signal })
+      const url = '/files?' + params;
+      const applyCommitted = (next: FileListResponse) => {
+        active.path = next.path;
+        if (active.view.sort !== view.sort) applySort(view.sort, !change);
+        if (!change && requested && view.hidden !== active.view.hidden) {
+          localStorage.setItem(HIDDEN_KEY, view.hidden ? '1' : '0');
+        }
+        const committed: DirectoryView = {
+          ...view,
+          hidden: view.hidden || !!next.located?.split(/[\\/]/).at(-1)?.startsWith('.'),
+          anchor: next.entries[0]?.name ?? '',
+          side: 'at',
+        };
+        active.view = committed;
+        setShowHidden(committed.hidden);
+        setFilterValue(view.filter);
+        setListing(next);
+        setFailure(null);
+        restorePosition.current = mode !== 'refresh';
+        const top = restorePosition.current ? browserRoot.current?.closest('main')?.scrollTop : 0;
+        setTabs((old) => commitDirectory(old, next.path, committed, mode, top ?? 0, change));
+        const partial = !!next.start || !!next.more;
+        if (change) restoreDirectory(change.target.selection, next.entries, partial);
+        else if (retain === null) reconcileSelection(next.entries, partial, next.start ?? 0);
+        else
+          resetDirectory(
+            mode === 'refresh',
+            next.entries,
+            next.located ? [next.located] : retain,
+          );
+        if (mode !== 'refresh') setReading('');
+      };
+
+      const cached = mode !== 'refresh' ? getCachedResponse<FileListResponse>(url) : undefined;
+      if (cached) {
+        applyCommitted(cached);
+        active.navigating = false;
+        setLoading(false);
+        return apiRequest<FileListResponse>(url, { signal, silent: true })
+          .then((fresh) => {
+            if (signal.aborted) return;
+            setCachedResponse(url, fresh);
+            active.path = fresh.path;
+            setListing(fresh);
+            const partial = !!fresh.start || !!fresh.more;
+            reconcileSelection(fresh.entries, partial, fresh.start ?? 0);
+          })
+          .catch(() => {
+            // Keep the cached listing visible on silent revalidation failure.
+          })
+          .finally(() => {
+            if (!signal.aborted) {
+              active.list = undefined;
+              const refreshQueued = active.refreshQueued;
+              active.refreshQueued = undefined;
+              refreshQueued?.();
+            }
+          });
+      }
+
+      return apiRequest<FileListResponse>(url, { signal })
         .then((next) => {
           if (signal.aborted) return;
-          active.path = next.path;
-          if (active.view.sort !== view.sort) applySort(view.sort, !change);
-          if (!change && requested && view.hidden !== active.view.hidden) {
-            localStorage.setItem(HIDDEN_KEY, view.hidden ? '1' : '0');
-          }
-          const committed: DirectoryView = {
-            ...view,
-            hidden: view.hidden || !!next.located?.split(/[\\/]/).at(-1)?.startsWith('.'),
-            anchor: next.entries[0]?.name ?? '',
-            side: 'at',
-          };
-          active.view = committed;
-          setShowHidden(committed.hidden);
-          setFilterValue(view.filter);
-          setListing(next);
-          setFailure(null);
-          restorePosition.current = mode !== 'refresh';
-          const top = restorePosition.current ? browserRoot.current?.closest('main')?.scrollTop : 0;
-          setTabs((old) => commitDirectory(old, next.path, committed, mode, top ?? 0, change));
-          const partial = !!next.start || !!next.more;
-          if (change) restoreDirectory(change.target.selection, next.entries, partial);
-          else if (retain === null) reconcileSelection(next.entries, partial, next.start ?? 0);
-          else
-            resetDirectory(
-              mode === 'refresh',
-              next.entries,
-              next.located ? [next.located] : retain,
-            );
-          if (mode !== 'refresh') setReading('');
+          setCachedResponse(url, next);
+          applyCommitted(next);
         })
         .catch((err: unknown) => {
           if (!signal.aborted) {

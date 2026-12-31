@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest, errorMessage } from '@/lib/api';
+import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
 import type { HostNode } from '@/lib/agent-target';
 
 export interface NodeDirectory {
@@ -15,10 +16,13 @@ export function useNodeDirectory(
   scope: string,
   refreshSeed: number,
 ): NodeDirectory {
-  const [directory, setDirectory] = useState<Omit<NodeDirectory, 'reload'>>({
-    nodes: [],
-    loading: enabled,
-    error: '',
+  const [directory, setDirectory] = useState<Omit<NodeDirectory, 'reload'>>(() => {
+    const cached = enabled ? getCachedResponse<HostNode[]>('/nodes') : undefined;
+    return {
+      nodes: cached ?? [],
+      loading: enabled && cached === undefined,
+      error: '',
+    };
   });
   const request = useRef<AbortController | null>(null);
   const fetchDirectory = useCallback(() => {
@@ -32,7 +36,10 @@ export function useNodeDirectory(
     })
       .then(
         (nodes) => {
-          if (!controller.signal.aborted) setDirectory({ nodes, loading: false, error: '' });
+          if (!controller.signal.aborted) {
+            setCachedResponse('/nodes', nodes);
+            setDirectory({ nodes, loading: false, error: '' });
+          }
         },
         (err: unknown) => {
           if (!controller.signal.aborted)

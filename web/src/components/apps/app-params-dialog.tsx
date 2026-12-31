@@ -182,7 +182,7 @@ function AppParamsDialogBody({
       setConfig((prev) => (prev ? { ...prev, web_ui: nextUrl } : prev));
       setEditingWebUI(false);
       await onUpdated();
-      toast.success(t('common.save'));
+      toast.success(t('common.success'));
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {

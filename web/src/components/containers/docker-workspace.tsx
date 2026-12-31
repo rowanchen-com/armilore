@@ -31,6 +31,8 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useDockerActions } from './use-docker-actions';
 import {
   Package as Boxes,
+  CaretDown,
+  Cloud,
   Database,
   GearSix,
   Stack as Layers3,
@@ -52,6 +54,12 @@ import { DaemonConfigDialog } from '@/components/containers/daemon-config-dialog
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DockerSetup } from './docker-setup';
@@ -297,23 +305,32 @@ export function DockerWorkspace({
               </Badge>
             )}
             {!node && (
-              <>
-                <Button
-                  variant="outline"
-                  disabled={!result?.writable || pending}
-                  onClick={() => setRegistries(true)}
-                >
-                  {t('dk.registry')}
-                </Button>
-                <Button variant="outline" onClick={() => setTemplatesOpen(true)}>
-                  <Boxes className="size-4" />
-                  {t('dk.templates')}
-                </Button>
-                <Button variant="outline" onClick={() => setDaemonOpen(true)}>
-                  <GearSix className="size-4" />
-                  {t('dk.daemonConfig')}
-                </Button>
-              </>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm">
+                    <GearSix className="size-4" />
+                    {t('dk.daemonConfig')}
+                    <CaretDown weight="bold" className="size-3 text-muted-foreground" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    disabled={!result?.writable || pending}
+                    onSelect={() => setRegistries(true)}
+                  >
+                    <Cloud />
+                    {t('dk.registry')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setTemplatesOpen(true)}>
+                    <Boxes />
+                    {t('dk.templates')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setDaemonOpen(true)}>
+                    <GearSix />
+                    {t('dk.daemonConfig')}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
             <RefreshButton compact loading={loading} onClick={reload} />
             {(!node || result?.writable) && (

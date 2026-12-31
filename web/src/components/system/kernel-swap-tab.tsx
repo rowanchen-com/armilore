@@ -90,7 +90,7 @@ export function KernelSwapTab() {
       if (kernel) setKernelEdits({});
       else setHostEdits({});
       hostPoll.refresh();
-      toast.success(t('common.save'));
+      toast.success(t('common.success'));
     } finally {
       setSaving(false);
     }
@@ -100,7 +100,7 @@ export function KernelSwapTab() {
     setSaving(true);
     try {
       await api.post('/toolbox/swap', { size_mb: sizeMb });
-      toast.success(t('common.save'));
+      toast.success(t('common.success'));
       hostPoll.refresh();
     } finally {
       setSaving(false);

@@ -110,7 +110,13 @@ export async function dockerList(
   signal?: AbortSignal,
   background = false,
 ): Promise<DockerList> {
-  if (!node) return apiRequest<DockerList>('/containers?kind=' + kind, { silent: true, signal });
+  if (!node) {
+    return apiRequest<DockerList>('/containers?kind=' + kind, {
+      silent: true,
+      trackProgress: !background,
+      signal,
+    });
+  }
   const { items, ...info } = await agentCall<AgentList>(
     node,
     'docker.list',

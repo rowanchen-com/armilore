@@ -70,5 +70,3 @@ export interface OverviewData {
   recent_tasks: RecentTaskItem[];
   memo: string;
 }
-
-export type InfoTab = 'info' | 'memo';

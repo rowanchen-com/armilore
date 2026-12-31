@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
+import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
 import { validDomain, validListener } from '@/lib/network';
 import { PanelCertificate } from './panel-certificate';
 import { PasswordMfaCard } from './password-mfa-card';
@@ -29,15 +30,21 @@ interface AccessState extends PanelAccessConfig {
 
 export function AccessSettingsTab() {
   const { t } = useI18n();
-  const [initial, setInitial] = useState<AccessState>();
+  const [initial, setInitial] = useState<AccessState | undefined>(() =>
+    getCachedResponse<AccessState>('/panel/access'),
+  );
   const [failure, setFailure] = useState('');
   const [attempt, retry] = useState(0);
 
   useEffect(() => {
     let active = true;
-    void api.get<AccessState>('/panel/access').then(
+    const warm = attempt === 0 && getCachedResponse<AccessState>('/panel/access') !== undefined;
+    void api.get<AccessState>('/panel/access', warm).then(
       (config) => {
-        if (active) setInitial(config);
+        if (active) {
+          setCachedResponse('/panel/access', config);
+          setInitial(config);
+        }
       },
       (error: unknown) => {
         if (active) setFailure(errorMessage(error));

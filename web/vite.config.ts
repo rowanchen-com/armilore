@@ -46,6 +46,7 @@ export default defineConfig({
             },
             { name: 'echarts', test: /[\\/]node_modules[\\/](echarts|zrender)[\\/]/ },
             { name: 'xterm', test: /[\\/]node_modules[\\/]@xterm[\\/]/ },
+            { name: 'codemirror', test: /[\\/]node_modules[\\/](@codemirror|@lezer|codemirror)[\\/]/ },
           ],
         },
       },

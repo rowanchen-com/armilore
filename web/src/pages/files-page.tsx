@@ -30,6 +30,7 @@ import {
   FolderPlus,
   LockKey,
   MagnifyingGlass,
+  Plus,
   PushPin,
   TerminalWindow,
   UploadSimple,
@@ -381,6 +382,19 @@ export function FilesPage() {
                   refresh={refresh}
                   loading={busy}
                 />
+                <AsyncButton
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={!directory || favorites.loading || !!favorites.loadError}
+                  aria-label={t(currentFavorite ? 'fsx.unpinFavorite' : 'fsx.pinFavorite')}
+                  title={t(currentFavorite ? 'fsx.unpinFavorite' : 'fsx.pinFavorite')}
+                  className={cn(currentFavorite && 'text-primary')}
+                  onClick={() =>
+                    currentFavorite ? favorites.remove(currentFavorite) : favorites.save(directory)
+                  }
+                >
+                  <PushPin weight={currentFavorite ? 'fill' : 'regular'} className="size-4" />
+                </AsyncButton>
                 {tabs.items.length === 1 && (
                   <AddDirectoryTab tabs={tabs} disabled={busy || !directory} />
                 )}
@@ -457,24 +471,29 @@ export function FilesPage() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!directory}
-                onClick={() => openDialog('create')}
-              >
-                <FilePlus className="size-4" />
-                {t('fs.create')}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!directory}
-                onClick={() => openDialog('mkdir')}
-              >
-                <FolderPlus className="size-4" />
-                {t('fs.mkdir')}
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" disabled={!directory}>
+                    <Plus weight="bold" className="size-3.5" />
+                    {t('common.create')}
+                    <CaretDown weight="bold" className="size-3 text-muted-foreground" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuItem onSelect={() => openDialog('create')}>
+                    <FilePlus />
+                    {t('fs.create')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => openDialog('mkdir')}>
+                    <FolderPlus />
+                    {t('fs.mkdir')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setFetchOpen(true)}>
+                    <CloudArrowDown />
+                    {t('fsx.remoteFetch')}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <Button
                 variant="outline"
                 size="sm"
@@ -489,32 +508,17 @@ export function FilesPage() {
                 variant="outline"
                 size="sm"
                 disabled={!directory}
-                onClick={() => setFetchOpen(true)}
-              >
-                <CloudArrowDown className="size-4" />
-                {t('fsx.remoteFetch')}
-              </Button>
-              <AsyncButton
-                variant="outline"
-                size="sm"
-                disabled={!directory || favorites.loading || !!favorites.loadError}
-                onClick={() =>
-                  currentFavorite ? favorites.remove(currentFavorite) : favorites.save(directory)
-                }
-              >
-                <PushPin className="size-4" />
-                {t(currentFavorite ? 'fsx.unpinFavorite' : 'fsx.pinFavorite')}
-              </AsyncButton>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!directory}
                 onClick={() => navigate('/terminal?cwd=' + encodeURIComponent(directory))}
               >
                 <TerminalWindow className="size-4" />
                 {t('term.openHere')}
               </Button>
-              <Button variant="outline" size="sm" onClick={() => setRecoveryOpen(true)}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="sm:ml-auto"
+                onClick={() => setRecoveryOpen(true)}
+              >
                 <Trash className="size-4" />
                 {t('fs.bin')}
               </Button>
