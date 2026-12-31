@@ -22,6 +22,7 @@ import { Switch } from '@/components/ui/switch';
 import { SiteTypeField, type SiteType } from './site-type-field';
 import { SiteProxyField } from './site-proxy-field';
 import { SiteStreamField } from './site-stream-field';
+import { newStreamUpstream, streamNumberFields, validStreamNumber } from './site-stream';
 import type { ProxyTarget } from './proxy-targets';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { SiteDeploymentField } from './site-deployment-field';
@@ -156,20 +157,8 @@ function SiteFormDialogBody({
   const [streamAlgorithm, setStreamAlgorithm] = useState<StreamAlgorithm>(
     editing?.spec?.stream_algorithm || 'default',
   );
-  const [streamUpstreams, setStreamUpstreams] = useState<StreamUpstream[]>(
-    editing?.spec?.stream_upstreams?.length
-      ? editing.spec.stream_upstreams
-      : [
-          {
-            server: '',
-            weight: 1,
-            strategy: 'primary',
-            max_fails: 3,
-            fail_timeout: 10,
-            fail_timeout_unit: 's',
-            max_conns: 0,
-          },
-        ],
+  const [streamUpstreams, setStreamUpstreams] = useState<StreamUpstream[]>(() =>
+    spec?.stream_upstreams?.length ? spec.stream_upstreams : [newStreamUpstream()],
   );
   const [deploymentTargetKey, setDeploymentTargetKey] = useState(
     editing?.spec?.deployment_target_key || '',
@@ -205,10 +194,7 @@ function SiteFormDialogBody({
       streamUpstreams.some(
         (item) =>
           !/^\[?[A-Za-z0-9_.:-]+\]?:\d+$/.test(item.server.trim()) ||
-          item.weight < 1 ||
-          item.max_fails < 0 ||
-          item.fail_timeout < 1 ||
-          item.max_conns < 0,
+          streamNumberFields.some((field) => !validStreamNumber(item[field.key], field)),
       ));
   const { indexes, rewrite } = documents[storedType] ?? { indexes: '', rewrite: 'none' };
   function setDocumentOptions(patch: Partial<{ indexes: string; rewrite: string }>) {

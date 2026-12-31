@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { AsyncButton } from '@/components/common/async-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
@@ -99,19 +100,20 @@ export function WebEngineControl() {
       ) : engine ? (
         <>
           {engines.length > 1 ? (
-            <select
-              className="h-control min-w-40 rounded-md border border-border-strong bg-card px-2 text-sm"
+            <NativeSelect
+              wrapperClassName="w-auto max-w-full"
+              className="min-w-40"
               aria-label={t('web.engine')}
               disabled={working}
               value={engine.install_id}
               onChange={(event) => setSelectedId(Number(event.target.value))}
             >
               {engines.map((item) => (
-                <option key={item.install_id} value={item.install_id}>
+                <NativeSelectOption key={item.install_id} value={item.install_id}>
                   {item.name}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           ) : (
             <span className="min-w-0 truncate font-medium" title={engine.name}>
               {engine.name}

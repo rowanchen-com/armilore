@@ -5,16 +5,55 @@ use rusqlite::{Connection, TransactionBehavior, params};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-// SQLite file identifier for the Armilore 0.0.1 data format. Opening an
-// existing file never changes its schema, and pre-release databases use a
-// different identifier so they cannot be mistaken for the first stable format.
+// Test builds can share this identifier even when their schemas differ.
 const APPLICATION_ID: i32 = 0x4152_4d31;
+const SCHEMA: &str = include_str!("db/schema.sql");
 
 pub(crate) fn require_panel_database(conn: &Connection) -> Result<()> {
     let id: i32 = conn.pragma_query_value(None, "application_id", |row| row.get(0))?;
     ensure!(
         id == APPLICATION_ID,
         "unsupported database format; use a fresh Armilore data directory"
+    );
+    Ok(())
+}
+
+// Check the affected tables at startup, before session cleanup or background jobs.
+fn check_startup_schema(conn: &Connection) -> Result<()> {
+    let (library, scripts, schedules): (bool, bool, String) = conn.query_row(
+        "SELECT
+            (SELECT count(*) = 3 FROM pragma_table_info('terminal_libraries')
+             WHERE name IN ('user_id', 'revision', 'payload')),
+            (SELECT count(*) = 2 FROM pragma_table_info('schedule_scripts')
+             WHERE name IN ('schedule_id', 'payload')),
+            COALESCE((SELECT sql FROM main.sqlite_schema
+                      WHERE type = 'table' AND name = 'schedules'), '')",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )?;
+    let mut mismatches = Vec::new();
+    if !library {
+        mismatches.push("terminal_libraries");
+    }
+    if !scripts {
+        mismatches.push("schedule_scripts");
+    }
+    let compact: String = schedules.split_ascii_whitespace().collect();
+    let actions = compact
+        .split_once("CHECK(actionIN(")
+        .and_then(|(_, tail)| tail.split_once(')'))
+        .map_or("", |(values, _)| values);
+    if ["'shell'", "'log_cleanup'", "'cert_renew'"]
+        .iter()
+        .any(|action| !actions.contains(*action))
+    {
+        mismatches.push("schedules.action CHECK");
+    }
+    ensure!(
+        mismatches.is_empty(),
+        "Armilore database schema mismatch ({}). Earlier test databases are not migrated. \
+         Use the matching build or start with a fresh data directory.",
+        mismatches.join(", ")
     );
     Ok(())
 }
@@ -26,8 +65,9 @@ fn initialize(conn: &mut Connection) -> Result<()> {
         .exists([])?
     {
         require_panel_database(&tx)?;
+        check_startup_schema(&tx)?;
     } else {
-        tx.execute_batch(include_str!("db/schema.sql"))?;
+        tx.execute_batch(SCHEMA)?;
         tx.pragma_update(None, "application_id", APPLICATION_ID)?;
     }
     tx.commit()?;
@@ -186,5 +226,35 @@ pub fn classify_ip_location(ip_raw: &str) -> String {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn current_schema_reopens_and_missing_tables_are_not_recreated() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        initialize(&mut conn)?;
+        initialize(&mut conn)?;
+        conn.execute_batch("DROP TABLE terminal_libraries; DROP TABLE schedule_scripts;")?;
+        let error = initialize(&mut conn).unwrap_err().to_string();
+        assert!(error.contains("terminal_libraries"));
+        assert!(error.contains("schedule_scripts"));
+        assert!(!conn.prepare(
+            "SELECT 1 FROM sqlite_schema WHERE name IN ('terminal_libraries', 'schedule_scripts')"
+        )?.exists([])?);
+        Ok(())
+    }
+
+    #[test]
+    fn old_action_constraint_fails_even_when_both_tables_exist() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        conn.execute_batch(&SCHEMA.replace(",'shell','log_cleanup','cert_renew'", ""))?;
+        conn.pragma_update(None, "application_id", APPLICATION_ID)?;
+        let error = initialize(&mut conn).unwrap_err().to_string();
+        assert!(error.contains("schedules.action CHECK"));
+        Ok(())
     }
 }

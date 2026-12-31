@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Plus, Trash } from '@phosphor-icons/react';
 
 import { FormField } from '@/components/common/form-section';
@@ -6,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/hooks/use-i18n';
+import { newStreamUpstream, streamNumberFields, validStreamNumber } from './site-stream';
 import type { StreamAlgorithm, StreamUpstream } from './types';
 
 export function SiteStreamField({
@@ -40,15 +42,16 @@ export function SiteStreamField({
   invalidUpstreams: boolean;
 }) {
   const { t } = useI18n();
+  const id = useId();
   const patchUpstream = (index: number, patch: Partial<StreamUpstream>) =>
     onUpstreamsChange(
       upstreams.map((item, current) => (current === index ? { ...item, ...patch } : item)),
     );
   return (
     <div className="space-y-4">
-      <FormField label={t('web.streamName')} htmlFor="stream-name" required>
+      <FormField label={t('web.streamName')} htmlFor={`${id}-name`} required>
         <Input
-          id="stream-name"
+          id={`${id}-name`}
           value={name}
           placeholder={t('web.streamNamePlaceholder')}
           onChange={(event) => onNameChange(event.target.value)}
@@ -57,12 +60,12 @@ export function SiteStreamField({
       <div className="grid min-w-0 items-start gap-4 sm:grid-cols-2">
         <FormField
           label={t('web.streamPorts')}
-          htmlFor="stream-ports"
+          htmlFor={`${id}-ports`}
           required
           error={invalidPorts ? t('web.invalidStreamPorts') : undefined}
         >
           <Input
-            id="stream-ports"
+            id={`${id}-ports`}
             value={ports}
             inputMode="numeric"
             placeholder="3306, 5432"
@@ -70,9 +73,9 @@ export function SiteStreamField({
             onChange={(event) => onPortsChange(event.target.value)}
           />
         </FormField>
-        <FormField label={t('web.streamAlgorithm')} htmlFor="stream-algorithm">
+        <FormField label={t('web.streamAlgorithm')} htmlFor={`${id}-algorithm`}>
           <NativeSelect
-            id="stream-algorithm"
+            id={`${id}-algorithm`}
             value={algorithm}
             onChange={(event) => onAlgorithmChange(event.target.value as StreamAlgorithm)}
           >
@@ -112,20 +115,7 @@ export function SiteStreamField({
             variant="outline"
             size="sm"
             disabled={upstreams.length >= 64}
-            onClick={() =>
-              onUpstreamsChange([
-                ...upstreams,
-                {
-                  server: '',
-                  weight: 1,
-                  strategy: 'primary',
-                  max_fails: 3,
-                  fail_timeout: 10,
-                  fail_timeout_unit: 's',
-                  max_conns: 0,
-                },
-              ])
-            }
+            onClick={() => onUpstreamsChange([...upstreams, newStreamUpstream()])}
           >
             <Plus /> {t('web.streamAddUpstream')}
           </Button>
@@ -143,7 +133,7 @@ export function SiteStreamField({
               />
               <NativeSelect
                 aria-label={t('web.streamStrategy')}
-                className="w-28"
+                wrapperClassName="w-28 shrink-0"
                 value={upstream.strategy}
                 onChange={(event) =>
                   patchUpstream(index, {
@@ -171,61 +161,58 @@ export function SiteStreamField({
               </Button>
             </div>
             <div className="grid min-w-0 gap-3 sm:grid-cols-4">
-              <FormField label={t('web.streamWeight')}>
-                <Input
-                  type="number"
-                  min={1}
-                  value={upstream.weight}
-                  onChange={(event) => patchUpstream(index, { weight: Number(event.target.value) })}
-                />
-              </FormField>
-              <FormField label={t('web.streamMaxFails')}>
-                <Input
-                  type="number"
-                  min={0}
-                  value={upstream.max_fails}
-                  onChange={(event) =>
-                    patchUpstream(index, { max_fails: Number(event.target.value) })
-                  }
-                />
-              </FormField>
-              <FormField label={t('web.streamFailTimeout')}>
-                <div className="flex min-w-0">
-                  <Input
-                    type="number"
-                    min={1}
-                    className="min-w-0 flex-1 rounded-r-none"
-                    value={upstream.fail_timeout}
-                    onChange={(event) =>
-                      patchUpstream(index, { fail_timeout: Number(event.target.value) })
-                    }
-                  />
-                  <NativeSelect
-                    aria-label={t('web.streamFailTimeout')}
-                    className="w-16 rounded-l-none bg-muted px-1"
-                    value={upstream.fail_timeout_unit}
-                    onChange={(event) =>
-                      patchUpstream(index, {
-                        fail_timeout_unit: event.target.value as 's' | 'm' | 'h',
-                      })
-                    }
+              {streamNumberFields.map((field) => {
+                const { key, label, min, max } = field;
+                const fieldId = `${id}-${index}-${key}`;
+                const value = upstream[key];
+                const invalid = !validStreamNumber(value, field);
+                return (
+                  <FormField
+                    key={key}
+                    label={t(label)}
+                    htmlFor={fieldId}
+                    error={invalid ? `${min} – ${max}` : undefined}
+                    errorId={`${fieldId}-error`}
                   >
-                    <NativeSelectOption value="s">s</NativeSelectOption>
-                    <NativeSelectOption value="m">m</NativeSelectOption>
-                    <NativeSelectOption value="h">h</NativeSelectOption>
-                  </NativeSelect>
-                </div>
-              </FormField>
-              <FormField label={t('web.streamMaxConns')}>
-                <Input
-                  type="number"
-                  min={0}
-                  value={upstream.max_conns}
-                  onChange={(event) =>
-                    patchUpstream(index, { max_conns: Number(event.target.value) })
-                  }
-                />
-              </FormField>
+                    <div className="flex min-w-0">
+                      <Input
+                        id={fieldId}
+                        type="number"
+                        inputMode="numeric"
+                        required
+                        min={min}
+                        max={max}
+                        step={1}
+                        className={key === 'fail_timeout' ? 'flex-1 rounded-r-none' : undefined}
+                        value={Number.isNaN(value) ? '' : value}
+                        aria-invalid={invalid}
+                        aria-describedby={invalid ? `${fieldId}-error` : undefined}
+                        onChange={(event) =>
+                          patchUpstream(index, { [key]: event.currentTarget.valueAsNumber })
+                        }
+                      />
+                      {key === 'fail_timeout' && (
+                        <NativeSelect
+                          aria-label={t('web.streamFailTimeout')}
+                          wrapperClassName="w-16 shrink-0"
+                          className="rounded-l-none bg-muted pl-2"
+                          value={upstream.fail_timeout_unit}
+                          onChange={(event) =>
+                            patchUpstream(index, {
+                              fail_timeout_unit: event.target
+                                .value as StreamUpstream['fail_timeout_unit'],
+                            })
+                          }
+                        >
+                          <NativeSelectOption value="s">s</NativeSelectOption>
+                          <NativeSelectOption value="m">m</NativeSelectOption>
+                          <NativeSelectOption value="h">h</NativeSelectOption>
+                        </NativeSelect>
+                      )}
+                    </div>
+                  </FormField>
+                );
+              })}
             </div>
           </div>
         ))}
