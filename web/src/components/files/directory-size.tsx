@@ -1,88 +1,75 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
-import { apiRequest } from '@/lib/api';
+import { apiRequest, ApiRequestError, errorMessage } from '@/lib/api';
 import { formatBytes } from '@/lib/format';
-import type { FileEntry } from './types';
+import type { MeasuredSize } from './use-file-list';
 
-import type { MeasuredSize as Size } from './use-file-list';
-const waiting = new Set<() => Promise<void>>();
-let active = 0;
-function drain() {
-  while (active < 2 && waiting.size) {
-    const next = waiting.values().next().value!;
-    waiting.delete(next);
-    active++;
-    void next().finally(() => {
-      active--;
-      drain();
-    });
-  }
+interface Props {
+  path: string;
+  size?: MeasuredSize | null;
+  onMeasured: (size: MeasuredSize) => void;
+  onDetails?: () => void;
 }
 
-export function DirectorySize({
-  entry,
-  onDetails,
-  size,
-  measure,
-}: {
-  entry: FileEntry;
-  onDetails: () => void;
-  size: Size | null | undefined;
-  measure: (entry: FileEntry, size: Size | null) => void;
-}) {
+export function DirectorySize({ path, size, onMeasured, onDetails }: Props) {
   const { t } = useI18n();
-  const ref = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (size !== undefined) return;
-    let delay: number | undefined;
-    let request: AbortController | undefined;
-    const calculate = async () => {
-      request = new AbortController();
-      const { signal } = request;
-      try {
-        const result = await apiRequest<Size>(
-          `/files/size?path=${encodeURIComponent(entry.path)}`,
-          { silent: true, signal },
+  const [busy, setBusy] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => request.current?.abort(), []);
+
+  async function calculate() {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    try {
+      const result = await apiRequest<MeasuredSize>('/files/size?path=' + encodeURIComponent(path), {
+        silent: true,
+        signal: controller.signal,
+      });
+      if (!controller.signal.aborted) onMeasured(result);
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        toast.error(
+          err instanceof ApiRequestError && err.status === 429
+            ? t('fs.inspectBusy')
+            : errorMessage(err),
         );
-        if (!signal.aborted) measure(entry, result);
-      } catch {
-        if (!signal.aborted) measure(entry, null);
       }
-    };
-    const cancel = () => {
-      window.clearTimeout(delay);
-      waiting.delete(calculate);
-      request?.abort();
-      request = undefined;
-    };
-    // Rows passed over during fast scrolling shouldn't walk an entire subtree.
-    const observer = new IntersectionObserver((records) => {
-      cancel();
-      if (!records.at(-1)?.isIntersecting) return;
-      delay = window.setTimeout(() => {
-        waiting.add(calculate);
-        drain();
-      }, 150);
-    });
-    observer.observe(ref.current!);
-    return () => {
-      observer.disconnect();
-      cancel();
-    };
-  }, [entry, size, measure]);
+    } finally {
+      request.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  const label = size ? (size.truncated ? '≥ ' : '') + formatBytes(size.bytes) : t('fs.calculate');
+  const title = size?.truncated ? t('fs.partial') : undefined;
+  if (size && !onDetails) return <span title={title}>{label}</span>;
   return (
     <button
-      ref={ref}
       type="button"
-      className="cursor-pointer text-primary hover:underline"
-      title={t(size?.truncated ? 'fs.partial' : 'fsx.dirSize')}
-      onClick={onDetails}
+      className="inline-flex cursor-pointer items-center gap-1 text-(--link) hover:underline disabled:cursor-wait"
+      title={title ?? t(size ? 'fs.properties' : 'fsx.dirSize')}
+      aria-label={label + ' · ' + path}
+      aria-busy={busy}
+      disabled={busy}
+      onClick={size ? onDetails : calculate}
     >
-      {size
-        ? (size.truncated ? '≥ ' : '') + formatBytes(size.bytes)
-        : size === null
-          ? t('fsx.dirSize')
-          : '…'}
+      {busy && <Spinner className="size-3.5" />}
+      {label}
     </button>
+  );
+}
+
+export function CurrentDirectorySize({ path }: { path: string }) {
+  const { t } = useI18n();
+  const [size, setSize] = useState<MeasuredSize>();
+  return (
+    <span className="inline-flex items-center gap-1.5 border-l pl-2" aria-live="polite">
+      {t('fs.currentDirectorySize')} ·
+      <DirectorySize path={path} size={size} onMeasured={setSize} />
+    </span>
   );
 }

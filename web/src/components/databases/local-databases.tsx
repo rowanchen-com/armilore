@@ -157,7 +157,11 @@ export function LocalDatabases() {
     refresh,
     loading,
     loadError: failure,
-  } = usePolling(loadInstances, { pollMs: 0, delayMs: 0 });
+  } = usePolling(loadInstances, {
+    trackProgress: false,
+    pollMs: 0,
+    delayMs: 0,
+  });
   function reload() {
     refresh();
     bumpRevision((n) => n + 1);

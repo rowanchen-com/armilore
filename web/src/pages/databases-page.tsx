@@ -107,7 +107,11 @@ function RemoteConnections() {
     refresh,
     loading,
     loadError: failure,
-  } = usePolling(readProfiles, { pollMs: 0, delayMs: 0 });
+  } = usePolling(readProfiles, {
+    trackProgress: true,
+    pollMs: 0,
+    delayMs: 0,
+  });
 
   const [query, setQuery] = useState('');
   const term = query.trim().toLowerCase();

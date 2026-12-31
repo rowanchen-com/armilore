@@ -74,6 +74,7 @@ export function BackupsPage() {
     [snapshots],
   );
   const { loading, loadError, refresh } = usePolling(readSnapshots, {
+    trackProgress: true,
     pollMs: 0,
     paused: !snapshots,
   });

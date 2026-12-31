@@ -132,6 +132,8 @@ export default {
   'fs.skip': '이름이 같은 항목 건너뛰기',
   'fs.keepBoth': '자동으로 이름을 바꿔 둘 다 유지',
   'fs.open': '열기',
+  'fs.calculate': '계산',
+  'fs.currentDirectorySize': '현재 디렉터리 크기',
   'fs.range': '전체 {total}개 중 {first}~{last}번째',
   'fs.queuedCopy': '복사 대기 {count}개',
   'fs.queuedMove': '이동 대기 {count}개',

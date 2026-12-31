@@ -172,8 +172,13 @@ export function SchedulesPage() {
   const {
     loadError: error,
     refresh,
+    refreshSilent,
     loading,
-  } = usePolling(readSchedules, { delayMs: 0, pollMs: 10000 });
+  } = usePolling(readSchedules, {
+    trackProgress: true,
+    delayMs: 0,
+    pollMs: 10000,
+  });
   const storage = usePolling(readStorage, { delayMs: 0, pollMs: 0 });
 
   async function openSchedule(item: StoredSchedule, copy = false) {
@@ -597,7 +602,7 @@ export function SchedulesPage() {
           errorsOnly={history.errors}
           onClose={() => {
             setHistory(undefined);
-            refresh();
+            void refreshSilent();
           }}
         />
       )}
@@ -606,9 +611,9 @@ export function SchedulesPage() {
         title={log?.title}
         onClose={() => {
           setLog(undefined);
-          refresh();
+          void refreshSilent();
         }}
-        onCompleted={refresh}
+        onCompleted={refreshSilent}
       />
       {draft && (
         <ScheduleEditor

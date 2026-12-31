@@ -29,7 +29,7 @@ export function CertificatePemFields({ cert, privateKey, onCert, onKey, allowImp
           <div className="flex items-center justify-between gap-2">
             <Label htmlFor={id + name}>{label}</Label>
             {allowImport && (
-              <label className="cursor-pointer rounded text-xs text-(--link) hover:underline focus-within:ring-2">
+              <label className="-mx-1 cursor-pointer rounded px-1 text-xs text-(--link) ring-offset-2 hover:underline has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
                 {t('cert.importFile')}
                 <input
                   className="sr-only"

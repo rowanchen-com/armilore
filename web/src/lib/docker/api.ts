@@ -102,18 +102,21 @@ type AgentList = Omit<DockerList, 'writable'> & {
   compose_manage?: boolean;
 };
 
+export type DockerListMode = 'local' | 'background' | 'page';
+
 // A node selection is binding. Even option lists in editors must never use
 // the controller's Docker daemon as a fallback for a failed agent request.
 export async function dockerList(
   kind: DockerResource,
   node?: AgentTarget,
   signal?: AbortSignal,
-  background = false,
+  mode: DockerListMode = 'local',
 ): Promise<DockerList> {
+  const background = mode === 'background';
   if (!node) {
     return apiRequest<DockerList>('/containers?kind=' + kind, {
-      silent: true,
-      trackProgress: !background,
+      silent: mode !== 'page',
+      trackProgress: mode === 'page',
       signal,
     });
   }

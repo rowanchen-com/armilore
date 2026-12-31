@@ -20,11 +20,13 @@ export function usePolling(
     delayMs?: number;
     timeoutMs?: number;
     refreshKey?: number;
+    /** Only primary page data should opt in. Dialogs and nested controls stay local. */
+    trackProgress?: boolean;
   },
 ) {
   const activeRequest = useRef<AbortController | null>(null);
   const poll = useRef<AbortController | null>(null);
-  const bypassCacheRef = useRef(false);
+  const pendingRefresh = useRef<'local' | 'page' | null>(null);
   const lastRefreshKey = useRef(options.refreshKey);
   // The first request runs immediately; mark pending so empty states don't flash before data arrives.
   const [loading, setLoading] = useState(true);
@@ -32,11 +34,12 @@ export function usePolling(
   const [refreshTick, setRefreshTick] = useState(0);
 
   const execute = useCallback(
-    async (
-      silent: boolean,
+    async ({
+      silent = false,
       allowCache = false,
-      trigger: 'load' | 'poll' = 'load',
-    ): Promise<boolean> => {
+      polling = false,
+      trackProgress = false,
+    } = {}): Promise<boolean> => {
       if (silent && activeRequest.current) return false;
       activeRequest.current?.abort();
       const controller = new AbortController();
@@ -57,6 +60,7 @@ export function usePolling(
         const data = await apiRequest<T>(path, {
           method: 'GET',
           silent,
+          trackProgress,
           signal,
         });
         signal.throwIfAborted();
@@ -64,7 +68,7 @@ export function usePolling(
         return data;
       };
       try {
-        await run(read, signal, silent, trigger);
+        await run(read, signal, silent, polling ? 'poll' : 'load');
         if (!controller.signal.aborted) setFailure(undefined);
       } catch (err) {
         if (!controller.signal.aborted) setFailure({ run, message: errorMessage(err) });
@@ -80,22 +84,27 @@ export function usePolling(
   useEffect(() => {
     let active = true;
     const delay = options.delayMs ?? 0;
-    const useCache = !bypassCacheRef.current && lastRefreshKey.current === options.refreshKey;
+    // Only the header initiates a full-page refresh. Editor callbacks sync locally.
+    const refresh = pendingRefresh.current;
+    const sync = refresh !== null || lastRefreshKey.current !== options.refreshKey;
     lastRefreshKey.current = options.refreshKey;
-    bypassCacheRef.current = false;
+    pendingRefresh.current = null;
 
     const start = async () => {
       if (!active) return;
       setLoading(true);
       let hitCache = false;
       try {
-        hitCache = await execute(false, useCache);
+        hitCache = await execute({
+          allowCache: !sync,
+          trackProgress: (!sync || refresh === 'page') && options.trackProgress,
+        });
       } finally {
         if (active) setLoading(false);
       }
       // If we painted instantly from cache, silently revalidate fresh data from server right away.
       if (active && hitCache) {
-        void execute(true, false);
+        void execute({ silent: true });
       }
     };
 
@@ -117,13 +126,13 @@ export function usePolling(
       activeRequest.current?.abort();
       activeRequest.current = null;
     };
-  }, [execute, refreshTick, options.delayMs, options.refreshKey]);
+  }, [execute, refreshTick, options.delayMs, options.refreshKey, options.trackProgress]);
 
   useEffect(() => {
     if (options.pollMs <= 0 || options.paused) return;
     const pollVisible = () => {
       if (document.hidden) poll.current?.abort();
-      else void execute(true, false, 'poll');
+      else void execute({ silent: true, polling: true });
     };
     const id = window.setInterval(pollVisible, options.pollMs);
     document.addEventListener('visibilitychange', pollVisible);
@@ -135,17 +144,28 @@ export function usePolling(
   }, [options.pollMs, options.paused, execute]);
 
   const refresh = useCallback(() => {
-    bypassCacheRef.current = true;
+    pendingRefresh.current = 'local';
     setRefreshTick((n) => n + 1);
   }, []);
   usePageRefresh(() => {
-    if (!options.paused) refresh();
+    if (options.paused) return;
+    pendingRefresh.current = 'page';
+    setRefreshTick((n) => n + 1);
   });
-  const refreshNow = useCallback(() => {
-    bypassCacheRef.current = true;
-    return execute(false, false).then(() => undefined);
-  }, [execute]);
+  // Imperative refreshes bypass the cache and supersede stale in-flight reads.
+  // Keep a full fetch and session handling even when the UI stays quiet.
+  const refreshSilent = useCallback(() => execute().then(() => undefined), [execute]);
+  const refreshNow = useCallback(
+    () => execute({ trackProgress: options.trackProgress }).then(() => undefined),
+    [execute, options.trackProgress],
+  );
 
   // Never display a previous resource's error while the next request is debounced.
-  return { loading, loadError: failure?.run === run ? failure.message : '', refresh, refreshNow };
+  return {
+    loading,
+    loadError: failure?.run === run ? failure.message : '',
+    refresh,
+    refreshNow,
+    refreshSilent,
+  };
 }

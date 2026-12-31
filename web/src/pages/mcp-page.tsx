@@ -38,7 +38,8 @@ export function McpPage() {
   const load = useCallback(async (read: PollFetcher) => {
     setData(await read<McpData>('/mcp'));
   }, []);
-  const { loading, loadError, refresh, refreshNow } = usePolling(load, {
+  const { loading, loadError, refresh, refreshSilent } = usePolling(load, {
+    trackProgress: true,
     delayMs: 0,
     pollMs: 30000,
     paused: modal || toggling || togglingKeyId !== null,
@@ -52,7 +53,7 @@ export function McpPage() {
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
-      await refreshNow();
+      await refreshSilent();
       setToggling(false);
     }
   }
@@ -66,7 +67,7 @@ export function McpPage() {
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
-      await refreshNow();
+      await refreshSilent();
       setTogglingKeyId(null);
     }
   }

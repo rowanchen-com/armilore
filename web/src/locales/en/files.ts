@@ -128,6 +128,8 @@ export default {
   'fs.skip': 'Skip conflicts',
   'fs.keepBoth': 'Rename and keep both',
   'fs.open': 'Open',
+  'fs.calculate': 'Calculate',
+  'fs.currentDirectorySize': 'Current directory size',
   'fs.range': '{first}–{last} of {total} items',
   'fs.queuedCopy': 'To copy: {count}',
   'fs.queuedMove': 'To move: {count}',

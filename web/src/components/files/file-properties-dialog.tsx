@@ -50,7 +50,11 @@ export function FilePropertiesDialog({ entry, cached, measure, onClose }: Props)
     },
     [entry.path],
   );
-  const { loading, loadError, refresh } = usePolling(load, { pollMs: 0, delayMs: 0 });
+  const { loading, loadError, refresh } = usePolling(load, {
+    trackProgress: false,
+    pollMs: 0,
+    delayMs: 0,
+  });
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-lg">

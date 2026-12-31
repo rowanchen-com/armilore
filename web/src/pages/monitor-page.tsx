@@ -61,6 +61,7 @@ export function MonitorPage() {
     setSnap(await read<SystemSnap>('/system/info'));
   }, []);
   const snapshot = usePolling(loadSnap, {
+    trackProgress: true,
     // The alert form needs the device list once, not live process rankings.
     pollMs: 5000,
     paused: alerts,

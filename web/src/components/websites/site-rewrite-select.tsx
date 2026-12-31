@@ -35,7 +35,11 @@ export function SiteRewriteSelect({ kind, value, label, onChange, content, onEdi
   const readPresets = useCallback(async (read: PollFetcher) => {
     setAll(await read<Preset[]>('/websites/presets'));
   }, []);
-  const { loadError, refresh, loading } = usePolling(readPresets, { pollMs: 0, delayMs: 0 });
+  const { loadError, refresh, loading } = usePolling(readPresets, {
+    trackProgress: false,
+    pollMs: 0,
+    delayMs: 0,
+  });
   const choices = all.filter((item) => item.kind === 'all' || item.kind === kind);
   const current = labels.get(value);
   const snippet = choices.find((item) => item.id === value)?.snippet;

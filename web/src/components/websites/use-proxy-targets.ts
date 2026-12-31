@@ -19,7 +19,7 @@ interface Options {
 }
 
 async function readSource(source: Source, signal: AbortSignal, silent: boolean): Promise<Options> {
-  const options = { signal, silent };
+  const options = { signal, silent, trackProgress: false };
   if (source === 'apps') {
     return {
       targets: appTargets(await apiRequest<InstalledAppInstance[]>('/apps/installed', options)),
@@ -28,7 +28,7 @@ async function readSource(source: Source, signal: AbortSignal, silent: boolean):
   if (source === 'projects') {
     return { targets: projectTargets(await apiRequest<DaemonItem[]>('/toolbox/daemons', options)) };
   }
-  const docker = await dockerList('containers', undefined, signal, silent);
+  const docker = await dockerList('containers', undefined, signal);
   if (!docker.available) return { targets: [], error: 'containers.dockerUnavailable' };
   if (docker.error) return { targets: [], error: 'web.proxyLoadFailed' };
   return { targets: containerTargets(docker.containers ?? []) };

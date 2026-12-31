@@ -163,6 +163,7 @@ function TaskLogBody({
     [taskId],
   );
   const { loadError, refresh, loading } = usePolling(fetchTask, {
+    trackProgress: false,
     pollMs: done ? 0 : retryDelay,
     delayMs: 0,
   });

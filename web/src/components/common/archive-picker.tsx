@@ -12,7 +12,7 @@ export function ArchivePicker({
   onSelect: (file: File) => void;
 }) {
   return (
-    <label className="relative flex min-w-0 cursor-pointer items-center justify-between gap-3 rounded-md border border-dashed bg-muted/20 px-4 py-3 transition-colors hover:border-primary focus-within:ring-2 focus-within:ring-ring">
+    <label className="relative flex min-w-0 cursor-pointer items-center justify-between gap-3 rounded-md border border-dashed bg-muted/20 px-4 py-3 transition-colors hover:border-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
       <input
         type="file"
         className="absolute inset-0 size-full cursor-pointer opacity-0"

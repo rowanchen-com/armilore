@@ -118,6 +118,8 @@ export default {
   'fs.skip': '跳过重名项',
   'fs.keepBoth': '自动改名，保留两份',
   'fs.open': '打开',
+  'fs.calculate': '计算',
+  'fs.currentDirectorySize': '当前目录大小',
   'fs.range': '第 {first}–{last} 项，共 {total} 项',
   'fs.queuedCopy': '待复制 {count} 项',
   'fs.queuedMove': '待移动 {count} 项',

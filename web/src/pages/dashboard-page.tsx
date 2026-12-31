@@ -116,7 +116,11 @@ export function DashboardPage() {
     },
     [range],
   );
-  const { loadError, refresh } = usePolling(loadOverview, { delayMs: 0, pollMs: 5000 });
+  const { loadError, refresh } = usePolling(loadOverview, {
+    trackProgress: true,
+    delayMs: 0,
+    pollMs: 5000,
+  });
   const refreshOverview = useCallback(() => {
     cursor.current = null;
     refresh();

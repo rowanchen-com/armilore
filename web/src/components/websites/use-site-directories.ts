@@ -15,7 +15,10 @@ export function useSiteDirectories(parentId: number | undefined, directory: stri
     },
     [parentId, path],
   );
-  const { loading, loadError, refresh } = usePolling(load, { pollMs: 0 });
+  const { loading, loadError, refresh } = usePolling(load, {
+    trackProgress: false,
+    pollMs: 0,
+  });
   const names =
     entries?.id === parentId
       ? entries?.names

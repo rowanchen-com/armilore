@@ -43,7 +43,7 @@ export function CapabilityAppsCard({ title, groups, instanceActions }: Capabilit
     refreshing,
     loadError,
     handleRefresh,
-  } = useAppCatalog();
+  } = useAppCatalog({ trackProgress: false });
 
   const [installId, setInstallId] = useState<string | null>(null);
   const [workbenchInstallId, setWorkbenchInstallId] = useState<number | null>(null);

@@ -139,6 +139,8 @@ export default {
   'fs.skip': 'Namenskonflikte überspringen',
   'fs.keepBoth': 'Umbenennen und beide behalten',
   'fs.open': 'Öffnen',
+  'fs.calculate': 'Berechnen',
+  'fs.currentDirectorySize': 'Größe des aktuellen Verzeichnisses',
   'fs.range': '{first}–{last} von {total} Elementen',
   'fs.queuedCopy': 'Zu kopieren · {count}',
   'fs.queuedMove': 'Zu verschieben · {count}',

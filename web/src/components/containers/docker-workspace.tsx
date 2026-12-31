@@ -123,6 +123,7 @@ export function DockerWorkspace({
     tab,
     refresh,
     node,
+    'page',
   );
   const view = useContainerView();
   const volumeSizes = useVolumeSizes(tab === 'volumes' ? result?.volumes : undefined, node);

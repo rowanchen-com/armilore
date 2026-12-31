@@ -48,6 +48,8 @@ export function useFileList<T extends FileEntry>(
     rows: T[];
     adjacent?: { start: number; rows: T[] };
   } | null>(null);
+  // A fresh listing invalidates pending requests as well as completed measurements.
+  const [sizeEpoch, setSizeEpoch] = useState(0);
   const [sizes, setSizes] = useState<Map<string, (MeasuredSize & { modified: number }) | null>>(
     () => new Map(),
   );
@@ -59,7 +61,7 @@ export function useFileList<T extends FileEntry>(
       size: MeasuredSize | null,
       explicit = false,
     ) => {
-      // A late list estimate must not replace a completed manual scan.
+      // A late quick calculation must not replace a completed full scan.
       setSizes((old) =>
         !explicit && old.has(path) ? old : new Map(old).set(path, size && { ...size, modified }),
       );
@@ -163,12 +165,14 @@ export function useFileList<T extends FileEntry>(
       return retain.flatMap((path) => byPath.get(path) ?? []);
     });
     setSizes(new Map());
+    setSizeEpoch((epoch) => epoch + 1);
   }, []);
   const restoreDirectory = useCallback((previous: T[], rows: T[], partial: boolean) => {
     anchor.current = null;
     setOffset(0);
     setSelected(unchangedEntries(previous, rows, partial));
     setSizes(new Map());
+    setSizeEpoch((epoch) => epoch + 1);
   }, []);
   // Apply background changes to the latest selection, including clicks made in flight.
   const reconcileSelection = useCallback((next: T[], partial: boolean, start: number) => {
@@ -265,6 +269,7 @@ export function useFileList<T extends FileEntry>(
     restoreDirectory,
     reconcileSelection,
     sizes,
+    sizeEpoch,
     measure,
     sort,
     changeSort,

@@ -111,7 +111,7 @@ function MultiChoiceField({
               key={key}
               title={key}
               className={cn(
-                'flex min-w-0 cursor-pointer items-center gap-2 rounded-md border px-2.5 py-2 text-sm transition-colors hover:border-primary/60 focus-within:ring-2 focus-within:ring-ring/40',
+                'flex min-w-0 cursor-pointer items-center gap-2 rounded-md border px-2.5 py-2 text-sm transition-colors hover:border-primary/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
                 checked && 'border-primary/60 bg-primary/5',
                 manual.includes(key) && 'col-span-full border-dashed',
               )}
@@ -266,7 +266,7 @@ function FieldGrid({
                     <label
                       key={method}
                       className={cn(
-                        'flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm transition-colors hover:border-primary/60 focus-within:ring-2 focus-within:ring-ring/40',
+                        'flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm transition-colors hover:border-primary/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
                         selected && 'border-primary bg-primary/5',
                       )}
                     >
@@ -362,7 +362,7 @@ function FieldGrid({
                     <label
                       key={opt}
                       className={cn(
-                        'inline-flex min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors focus-within:ring-2 focus-within:ring-ring/40',
+                        'inline-flex min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
                         versions ? 'font-medium tabular-nums' : 'flex-auto',
                         inUse
                           ? 'cursor-not-allowed bg-muted text-muted-foreground'

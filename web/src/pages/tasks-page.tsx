@@ -82,7 +82,11 @@ export function TasksPage() {
     loading: refreshing,
     refresh,
     loadError,
-  } = usePolling(fetchTasks, { pollMs: cursor || term ? 0 : 5000, delayMs: term ? 250 : 0 });
+  } = usePolling(fetchTasks, {
+    trackProgress: true,
+    pollMs: cursor || term ? 0 : 5000,
+    delayMs: term ? 250 : 0,
+  });
   const current = page?.path === path ? page : undefined;
   function filterStatus(value: StatusFilter) {
     setStatusFilter(value);

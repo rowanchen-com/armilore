@@ -32,7 +32,7 @@ export default function EngineWorkbench({ view, onView, onClose, onUpdated }: Pr
     loadAll,
     loadError,
     refreshing,
-  } = useAppCatalog();
+  } = useAppCatalog({ trackProgress: false });
   if (view.action === 'task') {
     return (
       <TaskLogDialog

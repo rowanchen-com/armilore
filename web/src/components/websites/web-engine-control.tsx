@@ -54,7 +54,8 @@ export function WebEngineControl() {
           result.providers[0]?.install_id),
     );
   }, []);
-  const { loading, loadError, refresh, refreshNow } = usePolling(readEngines, {
+  const { loading, loadError, refresh, refreshSilent } = usePolling(readEngines, {
+    trackProgress: false,
     pollMs: 0,
     delayMs: 0,
   });
@@ -76,7 +77,7 @@ export function WebEngineControl() {
         reload: 'common.reloaded',
       } as const;
       toast.success(engine.name + ' · ' + t(outcome[action]));
-      await refreshNow();
+      await refreshSilent();
     } finally {
       setWorking(false);
     }
@@ -197,9 +198,9 @@ export function WebEngineControl() {
             onView={setConfig}
             onClose={() => {
               setConfig(undefined);
-              refresh();
+              void refreshSilent();
             }}
-            onUpdated={refresh}
+            onUpdated={refreshSilent}
           />
         </Suspense>
       )}

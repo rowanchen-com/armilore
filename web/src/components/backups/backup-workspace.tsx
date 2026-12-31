@@ -101,7 +101,11 @@ export function BackupWorkspace({
   const loadTargets = useCallback(async (read: PollFetcher) => {
     setTargets(await read<StorageTarget[]>('/backup-targets'));
   }, []);
-  const { loadError, refresh } = usePolling(loadTargets, { pollMs: 0, delayMs: 0 });
+  const { loadError, refresh } = usePolling(loadTargets, {
+    trackProgress: false,
+    pollMs: 0,
+    delayMs: 0,
+  });
   const selectedSite = site ?? picked;
   const linkedDb = fixedDatabase
     ? { profile: fixedDatabase.profile.name, name: fixedDatabase.name }

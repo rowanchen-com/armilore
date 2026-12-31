@@ -93,7 +93,11 @@ export function RuntimeSwitchDialog({
     },
     [current, install_id, packageId, t],
   );
-  const { loading, loadError, refresh } = usePolling(load, { delayMs: 0, pollMs: 0 });
+  const { loading, loadError, refresh } = usePolling(load, {
+    trackProgress: false,
+    delayMs: 0,
+    pollMs: 0,
+  });
   function reload() {
     setSnapshot(undefined);
     refresh();

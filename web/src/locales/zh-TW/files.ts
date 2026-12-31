@@ -121,6 +121,8 @@ export default {
   'fs.skip': '略過同名項目',
   'fs.keepBoth': '自動重新命名，保留兩份',
   'fs.open': '開啟',
+  'fs.calculate': '計算',
+  'fs.currentDirectorySize': '目前目錄大小',
   'fs.range': '第 {first}–{last} 項，共 {total} 項',
   'fs.queuedCopy': '待複製 {count} 項',
   'fs.queuedMove': '待移動 {count} 項',

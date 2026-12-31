@@ -61,7 +61,7 @@ import { cn } from '@/lib/utils';
 import type { MessageKey } from '@/lib/i18n';
 import type { FileEntry, TransferAction } from './types';
 import type { FileSort, useFileList } from './use-file-list';
-import { DirectorySize } from './directory-size';
+import { CurrentDirectorySize, DirectorySize } from './directory-size';
 
 interface FileActions {
   create: () => void;
@@ -301,6 +301,7 @@ const menuStyle =
   'min-w-52 [&_[role=menuitem]]:flex [&_[role=menuitem]]:cursor-pointer [&_[role=menuitem]]:items-center [&_[role=menuitem]]:justify-between [&_[role=menuitem]]:gap-6 [&_[role=menuitem]]:rounded-sm [&_[role=menuitem]]:px-2.5 [&_[role=menuitem]]:py-1.5 [&_[role=menuitem]]:text-sm [&_[role=menuitem]]:outline-none [&_[role=menuitem]:focus]:bg-accent [&_[role=separator]]:my-1 [&_[role=separator]]:h-px [&_[role=separator]]:bg-border [&_span]:flex [&_span]:items-center [&_span]:gap-2 [&_svg]:size-4 [&_kbd]:text-xs [&_kbd]:text-muted-foreground';
 
 type Props = {
+  directory: string;
   view: ReturnType<typeof useFileList>;
   actions: FileActions;
   loading: boolean;
@@ -308,7 +309,15 @@ type Props = {
   cutPaths: Set<string>;
   pendingPaths: Set<string>;
 };
-export function FileTable({ view, actions, loading, reading, cutPaths, pendingPaths }: Props) {
+export function FileTable({
+  directory,
+  view,
+  actions,
+  loading,
+  reading,
+  cutPaths,
+  pendingPaths,
+}: Props) {
   const { t } = useI18n();
   const {
     visible,
@@ -475,9 +484,10 @@ export function FileTable({ view, actions, loading, reading, cutPaths, pendingPa
                           <TableCell className="whitespace-nowrap text-sm tabular-nums">
                             {row.is_dir ? (
                               <DirectorySize
-                                entry={row}
+                                key={JSON.stringify([view.sizeEpoch, row.revision, row.modified])}
+                                path={path}
                                 size={view.sizes.get(path)}
-                                measure={view.measure}
+                                onMeasured={(size) => view.measure(row, size)}
                                 onDetails={() => actions.details(row)}
                               />
                             ) : (
@@ -585,6 +595,9 @@ export function FileTable({ view, actions, loading, reading, cutPaths, pendingPa
                   total,
                 })}
               </span>
+              {directory && (
+                <CurrentDirectorySize key={JSON.stringify([view.sizeEpoch, directory])} path={directory} />
+              )}
               {!!selectedEntries.length && (previous || next) && (
                 <span className="text-foreground">
                   {t('fsx.batchSelected', { count: selectedEntries.length })}

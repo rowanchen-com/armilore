@@ -29,6 +29,28 @@ function DialogOverlay({
   );
 }
 
+// Keep the first button (or a visually hidden file input) out of the default focus path.
+function focusDialogOnOpen(event: Event) {
+  const content = event.currentTarget;
+  if (!(content instanceof HTMLElement)) return;
+  event.preventDefault();
+  const fields = content.querySelectorAll<HTMLElement>('[autofocus], [data-autofocus]');
+  for (const field of fields) {
+    if (
+      !field.matches('input, textarea, select, [contenteditable="true"]') ||
+      field.matches(':disabled, [type="hidden"]') ||
+      field.closest('.sr-only, [hidden], [inert], [aria-hidden="true"]') ||
+      !field.getClientRects().length ||
+      getComputedStyle(field).visibility !== 'visible'
+    ) {
+      continue;
+    }
+    field.focus({ preventScroll: true });
+    if (field === document.activeElement) return;
+  }
+  content.focus({ preventScroll: true });
+}
+
 function DialogContent({
   className,
   children,
@@ -36,6 +58,7 @@ function DialogContent({
   scrollable = true,
   drawer = false,
   allowOutsideInteraction = false,
+  onOpenAutoFocus = focusDialogOnOpen,
   onPointerDownOutside,
   onInteractOutside,
   onFocusOutside,
@@ -54,6 +77,8 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         data-drawer={drawer || undefined}
+        tabIndex={-1}
+        onOpenAutoFocus={onOpenAutoFocus}
         className={cn(
           'fixed z-50 bg-popover text-popover-foreground shadow-xl outline-none motion-safe:duration-200 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=open]:animate-in',
           drawer

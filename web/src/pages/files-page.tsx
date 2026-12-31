@@ -656,6 +656,7 @@ export function FilesPage() {
 
           <CardContent className="p-0">
             <FileTable
+              directory={directory}
               view={listView}
               loading={busy}
               reading={reading}

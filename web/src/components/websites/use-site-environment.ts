@@ -67,7 +67,7 @@ export function useSiteEnvironment(
     },
     [active, phpSite],
   );
-  const optionsForRead = { pollMs: 0, delayMs: 0, refreshKey: revision };
+  const optionsForRead = { trackProgress: false, pollMs: 0, delayMs: 0, refreshKey: revision };
   const providers = usePolling(readEngines, optionsForRead);
   const runtimes = usePolling(readRuntimes, optionsForRead);
   const runtimeError = phpSite ? runtimes.loadError : '';

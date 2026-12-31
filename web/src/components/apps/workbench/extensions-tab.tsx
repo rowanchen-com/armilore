@@ -82,7 +82,11 @@ export function WorkbenchExtensionsTab({ instance, busy, isAdmin, onRun }: Props
     },
     [path, busy],
   );
-  const { loading, loadError, refresh } = usePolling(load, { delayMs: 0, pollMs: 0 });
+  const { loading, loadError, refresh } = usePolling(load, {
+    trackProgress: false,
+    delayMs: 0,
+    pollMs: 0,
+  });
   const locked = busy || pending.length > 0 || loading || !!loadError;
   const install = instance.actions.find((a) => a.id === 'add');
   const remove = instance.actions.find((a) => a.id === 'remove');

@@ -29,7 +29,7 @@ function hasRunningApp(data: Snapshot) {
   );
 }
 
-export function useAppCatalog(pollIdle = false) {
+export function useAppCatalog({ pollIdle = false, trackProgress = false } = {}) {
   const { session } = useAuth();
   const [page, setPage] = useState(() => ({ session, data: session && snapshots.get(session) }));
   const current =
@@ -94,8 +94,9 @@ export function useAppCatalog(pollIdle = false) {
     loading: refreshing,
     loadError,
     refresh: handleRefresh,
-    refreshNow: loadAll,
+    refreshSilent: loadAll,
   } = usePolling(readCatalog, {
+    trackProgress,
     delayMs: 0,
     timeoutMs: 30000,
     pollMs: syncing || hasRunningApp(current) ? 3000 : pollIdle ? 30000 : 0,

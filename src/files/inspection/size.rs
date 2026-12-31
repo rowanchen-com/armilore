@@ -24,9 +24,7 @@ pub(super) fn measure(
     let start = Instant::now();
     let mut links = std::collections::HashSet::new();
     while let Some(entry) = walk.step() {
-        if quick
-            && (visited >= files::MAX_SIZE_WALK || start.elapsed() > Duration::from_millis(200))
-        {
+        if quick && (visited >= files::MAX_SIZE_WALK || start.elapsed() > Duration::from_secs(2)) {
             counts.truncated = true;
             break;
         }

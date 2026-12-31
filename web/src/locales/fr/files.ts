@@ -141,6 +141,8 @@ export default {
   'fs.skip': 'Ignorer les conflits',
   'fs.keepBoth': 'Renommer et conserver les deux',
   'fs.open': 'Ouvrir',
+  'fs.calculate': 'Calculer',
+  'fs.currentDirectorySize': 'Taille du dossier actuel',
   'fs.range': 'Éléments {first} à {last} sur {total}',
   'fs.queuedCopy': 'À copier : {count}',
   'fs.queuedMove': 'À déplacer : {count}',

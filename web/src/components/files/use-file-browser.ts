@@ -175,7 +175,7 @@ export function useFileBrowser() {
           });
       }
 
-      return apiRequest<FileListResponse>(url, { signal })
+      return apiRequest<FileListResponse>(url, { signal, trackProgress: mode !== 'refresh' })
         .then((next) => {
           if (signal.aborted) return;
           setCachedResponse(url, next);

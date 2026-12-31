@@ -136,6 +136,8 @@ export default {
   'fs.skip': '同名の項目をスキップ',
   'fs.keepBoth': '自動で名前を変更して両方残す',
   'fs.open': '開く',
+  'fs.calculate': '計算',
+  'fs.currentDirectorySize': '現在のディレクトリのサイズ',
   'fs.range': '{first}～{last} 件目 / 全 {total} 件',
   'fs.queuedCopy': 'コピー待ち {count} 件',
   'fs.queuedMove': '移動待ち {count} 件',

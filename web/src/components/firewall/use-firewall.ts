@@ -73,6 +73,7 @@ export function useFirewall() {
     setData(await read<FirewallData>('/firewall'));
   }, []);
   const { loading, loadError } = usePolling(load, {
+    trackProgress: true,
     delayMs: 0,
     pollMs: 0,
     timeoutMs: 30000,

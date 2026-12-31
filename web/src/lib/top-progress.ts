@@ -2,7 +2,7 @@
  * Network- and route-driven top progress store.
  * Drives a single full-viewport progress bar across the top edge of the browser:
  * - Stays quiet during silent background polling.
- * - Tracks real slow foreground API requests and Suspense chunk loads smoothly.
+ * - Only route loads and explicitly tracked page data participate.
  * - Gives cached route transitions a crisp, brief glide without blocking clicks.
  */
 
@@ -13,12 +13,12 @@ export interface TopProgressSnapshot {
 }
 
 const listeners = new Set<() => void>();
+const SHOW_DELAY_MS = 160;
 let activeCount = 0;
 let pulseTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
 let trickleTimer: ReturnType<typeof globalThis.setInterval> | undefined;
 let hideTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
 let resetTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
-let pulsing = false;
 
 let snapshot: TopProgressSnapshot = {
   visible: false,
@@ -45,7 +45,7 @@ function clearCompletionTimers() {
 function startTrickle() {
   if (trickleTimer !== undefined) return;
   trickleTimer = globalThis.setInterval(() => {
-    if (activeCount <= 0 && !pulsing) {
+    if (activeCount <= 0 && pulseTimer === undefined) {
       stopTrickle();
       return;
     }
@@ -70,7 +70,7 @@ function stopTrickle() {
 function activate(initialProgress: number) {
   clearCompletionTimers();
   const nextProgress =
-    snapshot.visible && !snapshot.finishing
+    snapshot.visible && snapshot.progress < 100
       ? Math.max(snapshot.progress, initialProgress)
       : initialProgress;
   emit({
@@ -81,10 +81,20 @@ function activate(initialProgress: number) {
   startTrickle();
 }
 
-function maybeFinish() {
-  if (activeCount > 0 || pulsing) return;
+function maybeFinish(aborted = false) {
+  if (activeCount > 0) return;
+  if (pulseTimer !== undefined) {
+    if (!aborted) return;
+    globalThis.clearTimeout(pulseTimer);
+    pulseTimer = undefined;
+  }
   stopTrickle();
-  if (!snapshot.visible) return;
+  if (aborted) {
+    clearCompletionTimers();
+    if (snapshot.visible) emit({ visible: false, progress: 0, finishing: false });
+    return;
+  }
+  if (!snapshot.visible || snapshot.progress === 100) return;
   emit({
     visible: true,
     progress: 100,
@@ -100,9 +110,8 @@ function maybeFinish() {
     });
     resetTimer = globalThis.setTimeout(() => {
       resetTimer = undefined;
-      if (activeCount === 0 && !pulsing) {
-        emit({ visible: false, progress: 0, finishing: false });
-      }
+      // A new request still below the threshold must not prolong a previous fade.
+      emit({ visible: false, progress: 0, finishing: false });
     }, 220);
   }, 150);
 }
@@ -111,15 +120,17 @@ function maybeFinish() {
  * Starts tracking a foreground async operation (API request or lazy chunk).
  * Returns an idempotent disposer that must be called in `finally`.
  */
-export function beginTopProgress(): () => void {
+export function beginTopProgress(): (aborted?: boolean) => void {
   activeCount += 1;
-  activate(18);
+  // Each request earns its own delay. Overlapping short requests must stay invisible.
+  const timer = globalThis.setTimeout(() => activate(18), SHOW_DELAY_MS);
   let finished = false;
-  return () => {
+  return (aborted = false) => {
     if (finished) return;
     finished = true;
-    activeCount = Math.max(0, activeCount - 1);
-    maybeFinish();
+    globalThis.clearTimeout(timer);
+    activeCount -= 1;
+    maybeFinish(aborted);
   };
 }
 
@@ -129,13 +140,11 @@ export function beginTopProgress(): () => void {
  */
 export function pulseRouteProgress(): void {
   if (pulseTimer !== undefined) globalThis.clearTimeout(pulseTimer);
-  pulsing = true;
   activate(26);
   pulseTimer = globalThis.setTimeout(() => {
     pulseTimer = undefined;
-    pulsing = false;
     maybeFinish();
-  }, 160);
+  }, SHOW_DELAY_MS);
 }
 
 export function subscribeTopProgress(listener: () => void): () => void {

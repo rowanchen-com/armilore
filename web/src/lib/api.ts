@@ -353,36 +353,31 @@ export function errorMessage(err: unknown): string {
 
 async function request(
   path: string,
-  options: RequestInit & { silent?: boolean; trackProgress?: boolean } = {},
+  options: RequestInit & { silent?: boolean } = {},
 ): Promise<Response> {
-  const { silent, trackProgress, headers, ...rest } = options;
+  const { silent, headers, ...rest } = options;
   const method = (rest.method ?? 'GET').toUpperCase();
   if (method !== 'GET' && method !== 'HEAD') clearQueryCache();
-  const stopProgress = (trackProgress ?? !silent) ? beginTopProgress() : undefined;
-  try {
-    const res = await fetch(apiUrl(path), {
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept-Language': requestLocale,
-        ...(headers || {}),
-      },
-      ...rest,
-    }).catch((err: unknown) => {
-      if (err instanceof TypeError && !rest.signal?.aborted) {
-        throw new ApiRequestError(0, translate(requestLocale, 'common.networkError'));
-      }
-      throw err;
-    });
-    if (res.ok && method !== 'GET' && method !== 'HEAD') notifyTaskActivity();
-    if (res.status === 401 && !silent && !isCredentialCheck(path, rest.method)) {
-      clearQueryCache();
-      unauthorizedHandler?.();
+  const res = await fetch(apiUrl(path), {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept-Language': requestLocale,
+      ...(headers || {}),
+    },
+    ...rest,
+  }).catch((err: unknown) => {
+    if (err instanceof TypeError && !rest.signal?.aborted) {
+      throw new ApiRequestError(0, translate(requestLocale, 'common.networkError'));
     }
-    return res;
-  } finally {
-    stopProgress?.();
+    throw err;
+  });
+  if (res.ok && method !== 'GET' && method !== 'HEAD') notifyTaskActivity();
+  if (res.status === 401 && !silent && !isCredentialCheck(path, rest.method)) {
+    clearQueryCache();
+    unauthorizedHandler?.();
   }
+  return res;
 }
 
 // Use the same session handling as JSON routes. Keep the payload itself
@@ -400,15 +395,16 @@ export async function apiRequest<T>(
   path: string,
   options: RequestInit & { silent?: boolean; trackProgress?: boolean } = {},
 ): Promise<T> {
-  // Keep foreground requests visible until response streaming and decoding finish.
-  const stop = (options.trackProgress ?? !options.silent) ? beginTopProgress() : undefined;
+  // Progress is opt-in for primary page loads. Local requests still handle session expiry.
+  const { trackProgress, ...init } = options;
+  const stop = trackProgress && !init.silent ? beginTopProgress() : undefined;
   try {
-    const res = await request(path, { ...options, trackProgress: false });
+    const res = await request(path, init);
     const body = await res.text();
-    options.signal?.throwIfAborted();
+    init.signal?.throwIfAborted();
     return decodeResponse<T>(res.status, body);
   } finally {
-    stop?.();
+    stop?.(init.signal?.aborted);
   }
 }
 

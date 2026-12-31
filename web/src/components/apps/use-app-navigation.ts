@@ -11,9 +11,11 @@ export function useAppNavigation() {
   const requestedTab = params.get('tab');
   const focus = params.get('focus');
   const instance = params.get('instance');
-  const catalog = useAppCatalog(
-    requestedTab === 'installed' || requestedTab === 'settings' || !!focus || instance !== null,
-  );
+  const catalog = useAppCatalog({
+    pollIdle:
+      requestedTab === 'installed' || requestedTab === 'settings' || !!focus || instance !== null,
+    trackProgress: true,
+  });
   const { installed, instancesReady, pkgById } = catalog;
   const app = pkgById(focus);
   const matches = focus ? installed.filter((item) => item.package === focus) : [];

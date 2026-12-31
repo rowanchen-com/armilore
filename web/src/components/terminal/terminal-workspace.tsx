@@ -18,7 +18,6 @@ import { useI18n } from '@/hooks/use-i18n';
 import { useTheme } from '@/hooks/use-theme';
 import { type AgentTarget } from '@/lib/agent-target';
 import { wsUrl } from '@/lib/api';
-import { beginTopProgress } from '@/lib/top-progress';
 import { cn } from '@/lib/utils';
 import { attachTerminalAddons, observeTerminalSize } from '@/lib/xterm-addons';
 import { TerminalTargetDialog, type TerminalTarget } from './terminal-target-dialog';
@@ -169,22 +168,16 @@ function TerminalPane({
         : container
           ? '/ws/containers/' + encodeURIComponent(container) + '/exec'
           : '/ws/terminal';
-    const stopConnectProgress = beginTopProgress();
     const ws = new WebSocket(wsUrl(url + '?' + query));
     wsRef.current = ws;
     ws.binaryType = 'arraybuffer';
     notifyStatus(false);
 
     ws.onopen = () => {
-      stopConnectProgress();
       notifyStatus(true);
       if (containerRef.current?.offsetWidth) term.focus();
     };
-    ws.onerror = () => {
-      stopConnectProgress();
-    };
     ws.onclose = () => {
-      stopConnectProgress();
       notifyStatus(false);
       writeSessionClosed(term);
     };
@@ -209,12 +202,10 @@ function TerminalPane({
     const stopResize = observeTerminalSize(containerRef.current, term, fit, ws);
 
     return () => {
-      stopConnectProgress();
       notifySender(null);
       notifyStatus(false);
       stopResize();
       ws.onopen = null;
-      ws.onerror = null;
       ws.onclose = null;
       ws.onmessage = null;
       disp.dispose();

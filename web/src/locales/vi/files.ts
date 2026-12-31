@@ -126,6 +126,8 @@ export default {
   'fs.skip': 'Bỏ qua mục trùng',
   'fs.keepBoth': 'Đổi tên và giữ cả hai',
   'fs.open': 'Mở',
+  'fs.calculate': 'Tính',
+  'fs.currentDirectorySize': 'Dung lượng thư mục hiện tại',
   'fs.range': '{first}–{last} trên tổng số {total} mục',
   'fs.queuedCopy': 'Sẽ sao chép {count} mục',
   'fs.queuedMove': 'Sẽ di chuyển {count} mục',

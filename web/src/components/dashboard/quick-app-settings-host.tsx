@@ -36,7 +36,7 @@ export default function QuickAppSettingsHost({
     loadAll,
     instancesReady,
     loadError,
-  } = useAppCatalog();
+  } = useAppCatalog({ trackProgress: false });
 
   const [paramsOverrideId, setParamsOverrideId] = useState<number | null>(null);
   const [upgradeInstallId, setUpgradeInstallId] = useState<number | null>(null);

@@ -177,16 +177,17 @@ export function WebsitesPage() {
   const request = useRef<AbortController | null>(null);
   const cancelLoad = useCallback(() => request.current?.abort(), []);
   const load = useCallback(
-    (silent = false) => {
+    (silent = false, trackProgress = false) => {
       cancelLoad();
       if (!silent) setLoading(true);
       const controller = new AbortController();
       request.current = controller;
       const { signal } = controller;
+      const options = { signal, silent, trackProgress };
       return Promise.all([
-        apiRequest<Website[]>('/websites', { signal, silent }),
-        apiRequest<CertItem[]>('/certificates', { signal, silent }),
-        apiRequest<SiteGroup[]>('/websites/groups', { signal, silent }),
+        apiRequest<Website[]>('/websites', options),
+        apiRequest<CertItem[]>('/certificates', options),
+        apiRequest<SiteGroup[]>('/websites/groups', options),
       ])
         .then(([sites, certs, groups]) => {
           if (signal.aborted) return;
@@ -220,7 +221,7 @@ export function WebsitesPage() {
       getCachedResponse<CertItem[]>('/certificates') !== undefined &&
       getCachedResponse<SiteGroup[]>('/websites/groups') !== undefined;
     queueMicrotask(() => {
-      if (active) void load(warm);
+      if (active) void load(warm, !warm);
     });
     return () => {
       active = false;
@@ -229,7 +230,7 @@ export function WebsitesPage() {
   }, [load, cancelLoad]);
 
   const reloadSites = useCallback(() => load(false), [load]);
-  usePageRefresh(reloadSites);
+  usePageRefresh(() => load(false, true));
   function closeSite() {
     setSiteModalOpen(false);
     setEditing(undefined);

@@ -125,12 +125,12 @@ function PanelLayout() {
 
   const lastRouteKey = useRef<string | null>(null);
   useEffect(() => {
-    const nextKey = JSON.stringify([viewKey, refreshSeed]);
+    const nextKey = JSON.stringify([location.pathname, scope]);
     if (lastRouteKey.current !== null && lastRouteKey.current !== nextKey) {
       pulseRouteProgress();
     }
     lastRouteKey.current = nextKey;
-  }, [viewKey, refreshSeed]);
+  }, [location.pathname, scope]);
 
   const isTopMode = layout === 'top' && !mobile;
   const isInsetMode = !isTopMode && !mobile;

@@ -3,7 +3,7 @@ import type { AgentTarget } from '@/lib/agent-target';
 import { errorMessage } from '@/lib/api';
 import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
 import { containerCounts, type DockerResource, type DockerRow } from '@/lib/docker/resources';
-import { dockerList, dockerSystem, type DockerList } from '@/lib/docker/api';
+import { dockerList, dockerSystem, type DockerList, type DockerListMode } from '@/lib/docker/api';
 
 interface Snapshot {
   kind: DockerResource;
@@ -25,7 +25,12 @@ function dockerCountsKey(node?: AgentTarget) {
   return `docker:counts:${dockerScopeKey(node)}`;
 }
 
-export function useDockerInventory(tab: DockerResource, refresh: number, node?: AgentTarget) {
+export function useDockerInventory(
+  tab: DockerResource,
+  refresh: number,
+  node?: AgentTarget,
+  scope: 'local' | 'page' = 'local',
+) {
   const [snapshot, setSnapshot] = useState<Snapshot | undefined>(() => {
     const cached = getCachedResponse<DockerList>(dockerListKey(tab, node));
     if (!cached) return undefined;
@@ -40,8 +45,8 @@ export function useDockerInventory(tab: DockerResource, refresh: number, node?: 
   const counts = snapshot?.refresh === refresh ? snapshot.counts : undefined;
 
   const read = useCallback(
-    (signal: AbortSignal, background: boolean) =>
-      dockerList(tab, node, signal, background)
+    (signal: AbortSignal, mode: DockerListMode) =>
+      dockerList(tab, node, signal, mode)
         .catch((err: unknown): DockerList => ({
           available: false,
           writable: false,
@@ -56,8 +61,10 @@ export function useDockerInventory(tab: DockerResource, refresh: number, node?: 
             if (fresh) setCachedResponse(dockerCountsKey(node), fresh);
           }
           setSnapshot((prev) => {
-            if (background && (prev?.kind !== tab || prev.refresh !== refresh)) return prev;
-            if (background && !res.available && prev) {
+            if (mode === 'background' && (prev?.kind !== tab || prev.refresh !== refresh)) {
+              return prev;
+            }
+            if (mode === 'background' && !res.available && prev) {
               return { ...prev, warning: res.error || 'Docker' };
             }
             return {
@@ -90,12 +97,12 @@ export function useDockerInventory(tab: DockerResource, refresh: number, node?: 
               counts: cachedCounts ?? (prev?.refresh === refresh ? prev.counts : undefined),
             },
       );
-      void read(controller.signal, true);
+      void read(controller.signal, 'background');
     } else {
-      void read(controller.signal, false);
+      void read(controller.signal, manualRefresh ? 'local' : scope);
     }
     return () => controller.abort();
-  }, [node, read, refresh, tab]);
+  }, [node, read, refresh, scope, tab]);
 
   // A refresh outside the containers tab has no ps rows to count. Read just
   // State and Status once, then reuse the summary for this inventory revision.
@@ -135,7 +142,7 @@ export function useDockerInventory(tab: DockerResource, refresh: number, node?: 
 
 export function useInventoryRefresh(
   seconds: number,
-  read: (signal: AbortSignal, background: boolean) => Promise<void>,
+  read: (signal: AbortSignal, mode: 'background') => Promise<void>,
 ) {
   useEffect(() => {
     if (!seconds) return;
@@ -152,7 +159,7 @@ export function useInventoryRefresh(
       if (document.hidden) return;
       const current = new AbortController();
       request = current;
-      await read(current.signal, true);
+      await read(current.signal, 'background');
       if (!current.signal.aborted) schedule();
     }
     function visibility() {

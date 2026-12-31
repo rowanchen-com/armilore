@@ -129,6 +129,8 @@ export default {
   'fs.skip': 'Пропустить совпадения',
   'fs.keepBoth': 'Переименовать и сохранить оба',
   'fs.open': 'Открыть',
+  'fs.calculate': 'Рассчитать',
+  'fs.currentDirectorySize': 'Размер текущей папки',
   'fs.range': '{first}–{last} из {total}',
   'fs.queuedCopy': 'Копирование: {count}',
   'fs.queuedMove': 'Перемещение: {count}',

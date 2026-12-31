@@ -257,7 +257,8 @@ export function AcmeOrders({
     },
     [onCertificatesChanged],
   );
-  const { refresh, loading, loadError } = usePolling(load, {
+  const { refresh, refreshSilent, loading, loadError } = usePolling(load, {
+    trackProgress: false,
     pollMs: orders?.some(running) ? 2500 : 60000,
     delayMs: 0,
   });
@@ -625,10 +626,10 @@ export function AcmeOrders({
         title={log?.title}
         onClose={() => {
           setLog(undefined);
-          refresh();
+          void refreshSilent();
         }}
         onCompleted={() => {
-          refresh();
+          void refreshSilent();
           void onCertificatesChanged();
         }}
       />

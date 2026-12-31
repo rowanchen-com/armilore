@@ -266,6 +266,7 @@ export function BackupRecords({
       !!item.active_task || item.restore_state === 'applying' || item.status === 'uploading',
   );
   const { loadError, loading, refresh } = usePolling(readPage, {
+    trackProgress: false,
     pollMs: polling ? 4000 : 0,
     refreshKey: version,
     delayMs: filter.startsWith('scope=directory&') ? 300 : 0,
