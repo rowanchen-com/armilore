@@ -27,7 +27,12 @@ import { useSiteAddress } from './use-site-address';
 import { SiteDomainFields } from './site-domain-fields';
 import { databaseRequest, type SiteDatabase } from './site-database';
 import { SiteDatabaseFields } from './site-database-fields';
-import { SiteDirectoryField, SiteEngineField, SiteRuntimeField } from './site-environment-fields';
+import {
+  SiteDirectoryField,
+  SiteEngineField,
+  SiteProxyField,
+  SiteRuntimeField,
+} from './site-environment-fields';
 import { useSiteEnvironment } from './use-site-environment';
 import { GroupSelect } from './site-groups';
 import type { ApplyResponse, CertItem, SiteGroup, SiteReview, Website } from './types';
@@ -289,22 +294,18 @@ function SiteFormDialogBody({
                 {siteType === 'proxy' ? (
                   <FormField
                     label={t('web.upstream')}
-                    htmlFor={fieldId + '-upstream'}
+                    htmlFor={fieldId + '-proxy-target'}
                     required
                     error={badProxy ? t('web.invalidUpstream') : undefined}
                     errorId={fieldId + '-url-error'}
                   >
-                    <Input
-                      id={fieldId + '-upstream'}
+                    <SiteProxyField
+                      fieldId={fieldId + '-proxy-target'}
                       value={proxyPass}
-                      required
-                      inputMode="url"
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder="http://127.0.0.1:3000"
-                      onChange={(e) => setProxyPass(e.target.value)}
-                      aria-invalid={badProxy}
-                      aria-describedby={badProxy ? fieldId + '-url-error' : undefined}
+                      initialPort={initialProxyPort}
+                      onChange={setProxyPass}
+                      invalid={badProxy}
+                      errorId={fieldId + '-url-error'}
                     />
                   </FormField>
                 ) : !editing ? (
@@ -451,49 +452,51 @@ function SiteFormDialogBody({
             </fieldset>
           </DialogBody>
           <DialogFooter className="bg-muted/20">
-          {saveError && (
-            <p
-              role="alert"
-              className="max-h-24 w-full overflow-auto text-sm text-destructive wrap-anywhere"
-            >
-              {saveError}
-            </p>
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => void requestClose()}
-            disabled={saving}
-          >
-            {t(review ? 'siteReview.back' : 'common.cancel')}
-          </Button>
-          {editing && !review && !editing.custom_config && !detaching && (
-            <AsyncButton
+            {saveError && (
+              <p
+                role="alert"
+                className="max-h-24 w-full overflow-auto text-sm text-destructive wrap-anywhere"
+              >
+                {saveError}
+              </p>
+            )}
+            <Button
+              type="button"
               variant="outline"
-              disabled={saving || !canSave}
-              onClick={() => handleSubmit(true)}
+              onClick={() => void requestClose()}
+              disabled={saving}
             >
-              {t('siteReview.open')}
+              {t(review ? 'siteReview.back' : 'common.cancel')}
+            </Button>
+            {editing && !review && !editing.custom_config && !detaching && (
+              <AsyncButton
+                variant="outline"
+                disabled={saving || !canSave}
+                onClick={() => handleSubmit(true)}
+              >
+                {t('siteReview.open')}
+              </AsyncButton>
+            )}
+            <AsyncButton
+              ref={submitButton}
+              variant={review?.manual ? 'destructive' : 'default'}
+              disabled={saving || !canSave}
+              confirm={
+                (!editing?.custom_config && !detaching) || review
+                  ? address.confirmStaging
+                  : undefined
+              }
+              onClick={() => handleSubmit()}
+            >
+              {review
+                ? t(review.manual ? 'siteReview.overwrite' : 'wb.saveAndApply')
+                : editing?.custom_config || detaching
+                  ? t('siteReview.open')
+                  : editing
+                    ? t('common.save')
+                    : t('web.addSite')}
             </AsyncButton>
-          )}
-          <AsyncButton
-            ref={submitButton}
-            variant={review?.manual ? 'destructive' : 'default'}
-            disabled={saving || !canSave}
-            confirm={
-              (!editing?.custom_config && !detaching) || review ? address.confirmStaging : undefined
-            }
-            onClick={() => handleSubmit()}
-          >
-            {review
-              ? t(review.manual ? 'siteReview.overwrite' : 'wb.saveAndApply')
-              : editing?.custom_config || detaching
-                ? t('siteReview.open')
-                : editing
-                  ? t('common.save')
-                  : t('web.addSite')}
-          </AsyncButton>
-        </DialogFooter>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

@@ -39,9 +39,12 @@ function CircularRingGauge({
     <button
       type="button"
       onClick={onSelect}
-      className="group flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-lg px-2 py-2 text-center transition-colors duration-150 hover:bg-muted/45 focus-visible:outline-2 focus-visible:outline-ring"
+      className="group flex min-w-0 cursor-pointer flex-col items-center gap-2.5 rounded-lg px-2 py-3 text-center transition-colors duration-150 hover:bg-muted/45 focus-visible:outline-2 focus-visible:outline-ring"
     >
-      <div className="relative grid place-items-center" style={{ width: RING_SIZE, height: RING_SIZE }}>
+      <div
+        className="relative grid place-items-center"
+        style={{ width: RING_SIZE, height: RING_SIZE }}
+      >
         <svg
           width={RING_SIZE}
           height={RING_SIZE}
@@ -74,10 +77,7 @@ function CircularRingGauge({
           {percent === undefined ? '—' : formatPercent(percent, 1)}
         </strong>
       </div>
-      <span
-        className="max-w-full truncate text-xs font-medium text-foreground"
-        title={label}
-      >
+      <span className="max-w-full truncate text-xs font-medium text-foreground" title={label}>
         {label}
       </span>
       <span
@@ -150,7 +150,7 @@ export function HostStatusCard({
       : 'grid grid-cols-2 gap-1 sm:grid-cols-4';
 
   return (
-    <div className={`${gridCols} px-card py-2.5`}>
+    <div className={`${gridCols} px-card py-4 sm:py-5`}>
       <CircularRingGauge
         label={t('dash.load')}
         percent={loadPct}
@@ -203,16 +203,10 @@ export function HostStatusCard({
             .map((p) => ({ ...p, value: formatBytes(p.rss) })),
         }}
         subtext={
-          snap
-            ? `${formatBytes(snap.memory.used, 1)} / ${formatBytes(snap.memory.total, 1)}`
-            : '—'
+          snap ? `${formatBytes(snap.memory.used, 1)} / ${formatBytes(snap.memory.total, 1)}` : '—'
         }
         color={
-          (memPct ?? 0) > 85
-            ? 'var(--destructive)'
-            : dark
-              ? MEMORY_COLOR_DARK
-              : MEMORY_COLOR_LIGHT
+          (memPct ?? 0) > 85 ? 'var(--destructive)' : dark ? MEMORY_COLOR_DARK : MEMORY_COLOR_LIGHT
         }
         details={
           snap

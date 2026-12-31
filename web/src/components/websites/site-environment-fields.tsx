@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useEffect, useEffectEvent, useId, useMemo, useState } from 'react';
 import { ArrowsClockwise as RefreshCw } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,9 @@ import { runtimeLabel } from '@/lib/apps/fastcgi';
 import { useI18n } from '@/hooks/use-i18n';
 import type { useSiteEnvironment } from './use-site-environment';
 import type { Website } from './types';
+import { dockerList } from '@/lib/docker/api';
+import { containerPorts, portSource, portTarget, proxyPort } from '@/lib/docker/ports';
+import type { DockerRow } from '@/lib/docker/resources';
 
 type Environment = ReturnType<typeof useSiteEnvironment>;
 
@@ -178,9 +181,7 @@ export function SiteRuntimeField({
               </NativeSelectOption>
             ))}
           </NativeSelect>
-          {multiple && (
-            <p className="text-xs text-muted-foreground">{t('siteBatch.poolPolicy')}</p>
-          )}
+          {multiple && <p className="text-xs text-muted-foreground">{t('siteBatch.poolPolicy')}</p>}
         </div>
         {showPool && (
           <div className="min-w-0 space-y-1.5">
@@ -313,6 +314,139 @@ export function SiteDirectoryField({
           {t('siteLink.rootRule')}
         </p>
       )}
+    </div>
+  );
+}
+
+type ProxyTarget = {
+  key: string;
+  name: string;
+  published: number;
+  source: string;
+  target: string;
+};
+
+function buildProxyTargets(rows: DockerRow[], fallback: string): ProxyTarget[] {
+  return rows.flatMap((row) => {
+    const name = (row.Names || row.Name || row.ID || fallback).replace(/^\//, '');
+    return containerPorts(row.Ports || '')
+      .map((port) => {
+        const published = proxyPort(port);
+        if (!published) return undefined;
+        return {
+          key: `${row.ID || name}:${published}`,
+          name,
+          published,
+          source: portSource(port),
+          target: portTarget(port),
+        };
+      })
+      .filter((item): item is ProxyTarget => !!item);
+  });
+}
+
+export function SiteProxyField({
+  fieldId,
+  value,
+  onChange,
+  initialPort,
+  invalid,
+  errorId,
+}: {
+  fieldId: string;
+  value: string;
+  onChange: (value: string) => void;
+  initialPort?: number;
+  invalid?: boolean;
+  errorId?: string;
+}) {
+  const { t } = useI18n();
+  const [rows, setRows] = useState<DockerRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [choice, setChoice] = useState('manual');
+
+  const targets = useMemo(() => buildProxyTargets(rows, t('containers.containers')), [rows, t]);
+
+  async function loadTargets() {
+    setLoading(true);
+    try {
+      const result = await dockerList('containers', undefined, undefined, true);
+      const nextRows = (result.containers || []).filter((row) => row.State === 'running');
+      setRows(nextRows);
+      const port = initialPort ?? Number(value.match(/:(\d+)\/?$/)?.[1]);
+      const target = buildProxyTargets(nextRows, t('containers.containers')).find(
+        (item) => item.published === port,
+      );
+      if (target) setChoice(target.key);
+    } catch {
+      setRows([]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const refreshTargets = useEffectEvent(loadTargets);
+
+  useEffect(() => {
+    // The initial fetch synchronizes this selector with the Docker daemon.
+    const timer = window.setTimeout(() => void refreshTargets(), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  return (
+    <div className="min-w-0 space-y-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-8 px-2"
+          onClick={() => void loadTargets()}
+          disabled={loading}
+        >
+          <RefreshCw className={loading ? 'motion-safe:animate-spin' : undefined} />
+          {t('common.refresh')}
+        </Button>
+      </div>
+      <NativeSelect
+        id={fieldId}
+        aria-label={t('web.upstream')}
+        value={choice}
+        onChange={(event) => {
+          const next = event.target.value;
+          setChoice(next);
+          const target = targets.find((item) => item.key === next);
+          if (target) onChange(`http://127.0.0.1:${target.published}`);
+        }}
+      >
+        <NativeSelectOption value="manual">
+          {loading ? t('common.loading') : t('web.upstream')}
+        </NativeSelectOption>
+        {targets.map((target) => (
+          <NativeSelectOption key={target.key} value={target.key}>
+            {target.name} · {target.source} → {target.target}
+          </NativeSelectOption>
+        ))}
+        {!loading && !targets.length && (
+          <NativeSelectOption value="none" disabled>
+            {t('containers.noMatches')}
+          </NativeSelectOption>
+        )}
+      </NativeSelect>
+      <Input
+        value={value}
+        required
+        inputMode="url"
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="http://127.0.0.1:3000"
+        onChange={(event) => {
+          setChoice('manual');
+          onChange(event.target.value);
+        }}
+        aria-invalid={invalid}
+        aria-describedby={invalid ? errorId : undefined}
+      />
     </div>
   );
 }

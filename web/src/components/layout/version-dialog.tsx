@@ -1,9 +1,4 @@
-import {
-  ArrowCircleUp,
-  ArrowSquareOut,
-  ArrowsClockwise,
-  CheckCircle,
-} from '@phosphor-icons/react';
+import { ArrowCircleUp, ArrowSquareOut, ArrowsClockwise, CheckCircle } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 
 import { CollapsibleSection } from '@/components/common/form-section';
@@ -36,8 +31,18 @@ function cleanReleaseNotes(raw: string): string {
 export function VersionDialog() {
   const state = usePanelUpdate();
   const { t } = useI18n();
-  const { open, onOpenChange, installed, tracking, connection, unread, upgrade, startingUpgrade } =
-    state;
+  const {
+    open,
+    onOpenChange,
+    installed,
+    tracking,
+    connection,
+    unread,
+    unconfirmed,
+    update,
+    upgrade,
+    startingUpgrade,
+  } = state;
   const result =
     upgrade?.state === 'success'
       ? 'set.updateSuccess'
@@ -54,20 +59,26 @@ export function VersionDialog() {
           : 'set.checkUpdate';
   return (
     <>
-      <span className="ml-auto tabular-nums sm:ml-0">v{installed}</span>
-      <span aria-hidden className="h-3.5 w-px bg-border" />
       <button
         type="button"
         onClick={() => onOpenChange(true)}
-        className="inline-flex cursor-pointer items-center gap-1 hover:text-primary"
+        className="relative ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 tabular-nums hover:text-primary sm:ml-0"
         aria-haspopup="dialog"
       >
-        <span aria-live="polite">{t(label)}</span>
+        <span aria-live="polite">v{installed}</span>
+        {(update?.has_update || unread || unconfirmed) && (
+          <span
+            className="size-2 rounded-full bg-destructive"
+            title={t('set.updateAvailable')}
+            aria-label={t('set.updateAvailable')}
+          />
+        )}
         {(tracking || startingUpgrade) && connection !== 'offline' ? (
           <Spinner className="size-4" />
         ) : (
           <ArrowCircleUp className="size-4 shrink-0" />
         )}
+        <span className="sr-only">{t(label)}</span>
       </button>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-lg p-5 sm:p-6">
@@ -107,11 +118,11 @@ function VersionDetails({
   const cleanNotes = update?.notes ? cleanReleaseNotes(update.notes) : '';
   const canUpgradeNow = Boolean(
     isAdmin &&
-      info?.can_upgrade &&
-      update?.has_update &&
-      update.target &&
-      !hostUnsupported &&
-      !tracking,
+    info?.can_upgrade &&
+    update?.has_update &&
+    update.target &&
+    !hostUnsupported &&
+    !tracking,
   );
 
   return (

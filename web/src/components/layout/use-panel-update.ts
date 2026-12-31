@@ -106,6 +106,30 @@ export function usePanelUpdate() {
   const watchTasks =
     open && !!update?.target && tasksRunning && !upgrade?.restart_required && !hostUnsupported;
 
+  // Keep the footer indicator useful before the dialog is opened. This is a
+  // single quiet check and never starts an upgrade or shows a global error.
+  useEffect(() => {
+    if (!session || tracking || startingUpgrade) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function preload() {
+      try {
+        const current = await read<VersionInfo>('/version', signal);
+        if (signal.aborted) return;
+        setInfo(current);
+        if (current.channel !== 'stable') return;
+        const latest = await read<UpdateInfo>('/version/check', signal);
+        if (signal.aborted) return;
+        setUpdate(latest);
+        setCheckedAt(new Date());
+      } catch {
+        // The dialog remains the place for an explicit retry and error detail.
+      }
+    }
+    void preload();
+    return () => controller.abort();
+  }, [session, tracking, startingUpgrade]);
+
   // Checking a public release is a deliberate action. A closed window follows
   // the local job only and never contacts the remote release service.
   useEffect(() => {

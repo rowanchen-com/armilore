@@ -236,15 +236,6 @@ function PanelLayout() {
               <VersionDialog />
               <span aria-hidden className="h-3.5 w-px bg-border" />
               <a
-                href="./license.txt"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-primary"
-              >
-                AGPL-3.0
-              </a>
-              <span aria-hidden className="h-3.5 w-px bg-border" />
-              <a
                 href={session?.source_url}
                 target="_blank"
                 rel="noopener noreferrer"
