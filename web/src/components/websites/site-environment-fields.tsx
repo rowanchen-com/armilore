@@ -28,7 +28,7 @@ export function SiteEngineField({ environment }: { environment: Environment }) {
           : 'web.noEngine';
   return (
     <div className="space-y-1.5">
-      <div className="text-xs font-medium text-subtle-foreground">{t('web.engine')}</div>
+      <div className="text-sm font-medium text-subtle-foreground">{t('web.engine')}</div>
       <div className="flex min-h-control flex-wrap items-center gap-2 text-sm">
         {engineOptions.length > 1 || (engineOptions.length && !selectedEngine) ? (
           <NativeSelect
@@ -138,7 +138,7 @@ export function SiteRuntimeField({
   return (
     <div className="min-w-0 space-y-2">
       <div className="space-y-1.5">
-        <Label htmlFor={`${fieldId}-php`} className="text-xs font-medium text-subtle-foreground">
+        <Label htmlFor={`${fieldId}-php`} className="text-sm font-medium text-subtle-foreground">
           {t('web.runtime')}
         </Label>
         <NativeSelect
@@ -169,7 +169,7 @@ export function SiteRuntimeField({
           <div className="space-y-1.5">
             <Label
               htmlFor={`${fieldId}-pool`}
-              className="text-xs font-medium text-subtle-foreground"
+              className="text-sm font-medium text-subtle-foreground"
             >
               {t('web.phpPool')}
             </Label>
@@ -248,7 +248,7 @@ export function SiteDirectoryField({
   const { directory, setDirectory, prefix, validDirectory } = environment;
   return (
     <div className="min-w-0 space-y-1.5">
-      <Label htmlFor={id} className="text-xs font-medium text-subtle-foreground">
+      <Label htmlFor={id} className="text-sm font-medium text-subtle-foreground">
         {t('siteLink.root')}
       </Label>
       <div className="flex min-w-0 items-stretch">

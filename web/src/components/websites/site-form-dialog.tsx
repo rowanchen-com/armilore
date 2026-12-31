@@ -237,7 +237,7 @@ function SiteFormDialogBody({
             <div className="space-y-1.5">
               <Label
                 htmlFor={`${fieldId}-type`}
-                className="text-xs font-medium text-subtle-foreground"
+                className="text-sm font-medium text-subtle-foreground"
               >
                 {t('web.type')}
               </Label>
@@ -351,7 +351,7 @@ function SiteFormDialogBody({
           <div className="space-y-1.5">
             <Label
               htmlFor={`${fieldId}-remark`}
-              className="text-xs font-medium text-subtle-foreground"
+              className="text-sm font-medium text-subtle-foreground"
             >
               {t('web.remark')}
             </Label>

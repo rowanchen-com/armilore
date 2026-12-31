@@ -37,6 +37,8 @@ export function SiteDomainFields({
           autoFocus={autoFocus}
           maxLength={maxLength}
           autoComplete="off"
+          inputMode="url"
+          spellCheck={false}
           value={domain}
           onChange={(e) => setDomain(e.target.value)}
           placeholder={placeholder}
@@ -49,19 +51,19 @@ export function SiteDomainFields({
           </p>
         )}
       </div>
-      <div className="min-w-0 space-y-2">
+      <div className="min-w-0 space-y-2.5 rounded-md border border-border bg-muted/15 p-3">
         <div className="flex items-center justify-between gap-3">
-          <Label className="text-sm font-medium text-subtle-foreground">{t('web.aliases')}</Label>
+          <Label className="text-sm font-medium text-foreground">{t('web.aliases')}</Label>
           <Button
             type="button"
-            size="icon"
+            size="icon-lg"
             variant="outline"
-            className="size-9 shrink-0"
+            className="shrink-0"
             aria-label={t('web.aliases')}
             title={t('web.aliases')}
             onClick={() => setAliasValues((values) => [...values, ''])}
           >
-            <Plus className="size-3.5" />
+            <Plus weight="bold" />
           </Button>
         </div>
         <div className="grid gap-2">
@@ -70,7 +72,11 @@ export function SiteDomainFields({
               <Input
                 id={`${id}-alias-${index}`}
                 value={value}
+                maxLength={maxLength}
                 autoComplete="off"
+                inputMode="url"
+                spellCheck={false}
+                aria-label={`${t('web.aliases')} ${index + 1}`}
                 onChange={(e) =>
                   setAliasValues((values) =>
                     values.map((item, current) => (current === index ? e.target.value : item)),
@@ -80,7 +86,7 @@ export function SiteDomainFields({
                 aria-invalid={!!aliasError}
                 aria-describedby={aliasError ? id + '-aliases-error' : undefined}
               />
-              {aliasValues.length > 1 && (
+              {(aliasValues.length > 1 || value.trim() !== '') && (
                 <Button
                   type="button"
                   size="icon"
@@ -88,7 +94,12 @@ export function SiteDomainFields({
                   className="size-9 shrink-0 text-muted-foreground hover:text-destructive"
                   aria-label={t('common.delete')}
                   title={t('common.delete')}
-                  onClick={() => setAliasValues((values) => values.filter((_, i) => i !== index))}
+                  onClick={() =>
+                    setAliasValues((values) => {
+                      const next = values.filter((_, i) => i !== index);
+                      return next.length ? next : [''];
+                    })
+                  }
                 >
                   <X className="size-4" />
                 </Button>

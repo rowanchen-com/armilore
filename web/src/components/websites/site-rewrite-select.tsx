@@ -37,7 +37,7 @@ export function SiteRewriteSelect({ kind, value, label, onChange }: Props) {
   const current = labels.get(value);
   return (
     <div className="min-w-0 space-y-1.5">
-      <Label htmlFor={id} className="text-xs font-medium text-subtle-foreground">
+      <Label htmlFor={id} className="text-sm font-medium text-subtle-foreground">
         {label}
       </Label>
       <NativeSelect

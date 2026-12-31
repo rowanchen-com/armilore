@@ -333,8 +333,9 @@ export function WebsitesPage() {
         </Alert>
       )}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex-wrap">
           <Tabs
+            className="min-w-0"
             value={tab}
             onValueChange={(value) => {
               setTab(value as WebsitesTab);
@@ -353,7 +354,7 @@ export function WebsitesPage() {
           </Tabs>
           {isAdmin &&
             (tab === 'sites' ? (
-              <Button disabled={locked} onClick={() => openSite()}>
+              <Button size="lg" disabled={locked} onClick={() => openSite()}>
                 <Plus weight="bold" />
                 {t('web.addSite')}
               </Button>

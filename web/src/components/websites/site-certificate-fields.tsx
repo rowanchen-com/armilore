@@ -29,7 +29,7 @@ export function SiteCertificateFields({
   return (
     <>
       <div className="space-y-1.5">
-        <Label htmlFor={`${fieldId}-cert`} className="text-xs font-medium text-subtle-foreground">
+        <Label htmlFor={`${fieldId}-cert`} className="text-sm font-medium text-subtle-foreground">
           {t('web.cert')}
         </Label>
         <NativeSelect
