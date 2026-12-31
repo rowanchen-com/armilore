@@ -67,7 +67,7 @@ pub(crate) fn inspect_config(state: &AppState, site: &Site) -> Result<ConfigView
     let path = prepared
         .as_ref()
         .map(|item| item.config_path.clone())
-        .unwrap_or_else(|| {
+        .unwrap_or_else(|_| {
             paths
                 .available
                 .join(config_file_name_for(site.id, &site.site_type))
