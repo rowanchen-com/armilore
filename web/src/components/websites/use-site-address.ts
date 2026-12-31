@@ -17,7 +17,7 @@ export function useSiteAddress(certs: CertItem[], elapsed: number, editing?: Web
   const [redirect, setRedirect] = useState(Boolean(spec?.force_https));
   const primary = normalizeCertificateName(domain);
   const aliasList = aliasValues
-    .flatMap((value) => value.split(/[,\s，]+/))
+    .map((value) => value.trim())
     .filter(Boolean)
     .map(normalizeCertificateName);
   const selection = siteCertificate(certs, elapsed, primary, aliasList, certificate);

@@ -54,13 +54,14 @@ export function SiteDomainFields({
           <Label className="text-sm font-medium text-subtle-foreground">{t('web.aliases')}</Label>
           <Button
             type="button"
-            size="sm"
+            size="icon"
             variant="outline"
-            className="h-8 shrink-0 gap-1.5"
+            className="size-9 shrink-0"
+            aria-label={t('web.aliases')}
+            title={t('web.aliases')}
             onClick={() => setAliasValues((values) => [...values, ''])}
           >
             <Plus className="size-3.5" />
-            {t('common.create')}
           </Button>
         </div>
         <div className="grid gap-2">
