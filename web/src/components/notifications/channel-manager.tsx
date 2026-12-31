@@ -103,7 +103,7 @@ function ChannelsDialog({
         reset();
         refresh();
       }
-      toast.success(t('common.success'));
+      toast.success(t('common.changesSaved'));
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {

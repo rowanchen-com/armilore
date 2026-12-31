@@ -137,11 +137,11 @@ export function BackupsPage() {
         );
         setKeepAgents(false);
         setVerified({ name, sha: sha256, restore });
-        toast.success(t('common.success'));
+        toast.success(t('common.backupVerified'));
       } else {
         await api.post('/backups', {});
         await load();
-        toast.success(t('common.success'));
+        toast.success(t('common.backupCreated'));
       }
     } catch (e) {
       await reportError(e);

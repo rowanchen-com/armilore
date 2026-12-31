@@ -63,7 +63,7 @@ export function AddDnsProvider({
         provider: dnsProvider,
         credentials,
       });
-      toast.success(t('common.success'));
+      toast.success(t('common.changesSaved'));
       changeDnsDialog(false);
       onCreated(id);
     } finally {

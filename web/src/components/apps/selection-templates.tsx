@@ -111,7 +111,7 @@ function Library({
     try {
       await action();
       start();
-      toast.success(t('common.success'));
+      toast.success(t('common.actionCompleted'));
       refresh();
     } catch (err) {
       if (err instanceof ApiRequestError && err.status === 409) {

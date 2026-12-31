@@ -1,3 +1,4 @@
+import { getCachedResponse } from '@/lib/query-cache';
 import { Link, useSearchParams } from 'react-router';
 import { useCallback, useState } from 'react';
 import {
@@ -59,8 +60,12 @@ type StoredSchedule = ScheduleItem & { id: number; revision: number };
 export function SchedulesPage() {
   const { t, locale } = useI18n();
   const confirm = useConfirm();
-  const [items, setItems] = useState<StoredSchedule[]>([]);
-  const [targets, setTargets] = useState<StorageTarget[]>([]);
+  const [items, setItems] = useState<StoredSchedule[]>(
+    () => getCachedResponse<StoredSchedule[]>('/schedules') ?? [],
+  );
+  const [targets, setTargets] = useState<StorageTarget[]>(
+    () => getCachedResponse<StorageTarget[]>('/backup-targets') ?? [],
+  );
   const [draft, edit] = useState<ScheduleItem | null>(null);
   const [busy, setBusy] = useState<Set<number>>(new Set());
   function mark(id: number, value: boolean) {

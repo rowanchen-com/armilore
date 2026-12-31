@@ -54,7 +54,7 @@ export function Fail2banTab({ disabled, revision, change }: FirewallTabProps) {
       await api.post('/security/fail2ban', payload);
       if (payload.action === 'ban') setBanIp('');
       if (payload.action === 'save_jail') setDraft({});
-      toast.success(t('common.success'));
+      toast.success(t('common.actionCompleted'));
     });
   }
 

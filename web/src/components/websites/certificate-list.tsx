@@ -83,7 +83,7 @@ export function CertificateList({ certs, elapsed, isAdmin, reload }: Props) {
   async function remove(cert: CertItem) {
     try {
       await api.delete('/certificates/' + cert.id);
-      toast.success(t('common.success'));
+      toast.success(t('common.selectionDeleted'));
     } finally {
       await reload();
     }

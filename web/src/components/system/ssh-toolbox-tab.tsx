@@ -90,7 +90,7 @@ export function SshToolboxTab() {
     if (!newKey.trim()) return;
     try {
       await api.post('/toolbox/ssh/keys', { key: newKey.trim() });
-      toast.success(t('common.success'));
+      toast.success(t('common.changesSaved'));
       setNewKey('');
       await load();
     } catch (e) {
@@ -222,7 +222,7 @@ export function SshToolboxTab() {
                           method: 'DELETE',
                           body: JSON.stringify({ key: k }),
                         });
-                        toast.success(t('common.success'));
+                        toast.success(t('common.selectionDeleted'));
                         await load();
                       } catch (e) {
                         toast.error(errorMessage(e));

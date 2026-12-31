@@ -17,7 +17,7 @@ import { AddDirectoryTab, DirectoryTabBar } from '@/components/files/directory-t
 import { relocatedPath, type PathChange } from '@/components/files/directory-tabs';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { showBatchFailures } from '@/components/common/batch-failures';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   ClipboardText,
@@ -67,6 +67,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import type { ConfirmOptions } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
+import { copyText } from '@/lib/clipboard';
 import { api, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
@@ -131,11 +132,13 @@ export function FilesPage() {
   const [permissionItems, setPermissionItems] = useState<FileEntry[] | null>(null);
   const [batch, setBatch] = useState<FileTransfer | null>(null);
   const [clipboard, setClipboard] = useState<FileTransfer | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const [deleting, setDeleting] = useState<string[]>([]);
   const confirm = useConfirm();
-  const selected = listView.selectedEntries;
+  const pendingPaths = new Set(deleting);
+  const selected = listView.selectedEntries.filter((item) => !pendingPaths.has(item.path));
   const single = selected.length === 1 ? selected[0] : undefined;
-  const busy = loading || deleting;
+  const addressButton = useRef<HTMLButtonElement>(null);
+  const busy = loading;
   const cutPaths = new Set(
     clipboard?.action === 'move' ? clipboard.items.map((row) => row.path) : [],
   );
@@ -154,7 +157,7 @@ export function FilesPage() {
   }
 
   async function remove(items: FileEntry[]) {
-    if (busy || !items.length) return;
+    if (busy || !items.length || items.some((item) => pendingPaths.has(item.path))) return;
     const options =
       items.length === 1
         ? deleteConfirm(items[0])
@@ -166,7 +169,7 @@ export function FilesPage() {
             destructive: true,
           };
     if (!(await confirm(options))) return;
-    setDeleting(true);
+    setDeleting((prev) => [...prev, ...items.map((i) => i.path)]);
     try {
       const res = await api.post<{
         processed: number;
@@ -181,16 +184,16 @@ export function FilesPage() {
       if (res.failed > 0) {
         showBatchFailures(t, res.processed, res.failed, res.failures || []);
       } else {
-        toast.success(t('common.success'));
+        toast.success(t('common.selectionDeleted'));
       }
       const removed = new Set(items.map((row) => row.path));
       for (const failed of res.failures ?? []) removed.delete(failed.path);
       reconcilePaths(Array.from(removed, (source) => ({ source })));
-      await refreshSelected((res.failures ?? []).map((row) => row.path));
+      refreshBackground();
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
-      setDeleting(false);
+      setDeleting((prev) => prev.filter((path) => !items.some((item) => item.path === path)));
     }
   }
 
@@ -293,6 +296,16 @@ export function FilesPage() {
       'Alt+Enter': single && (() => setDetailEntry(single)),
       'Mod+Enter': single?.is_dir && (() => void tabs.open(single.path)),
       Backspace: up,
+      F4: () => addressButton.current?.click(),
+      'Alt+Shift+h': () => toggleHidden(!showHidden),
+      'Alt+Shift+t': () =>
+        navigate('/terminal?cwd=' + encodeURIComponent(single?.is_dir ? single.path : directory)),
+      'Mod+Shift+c':
+        !!selected.length &&
+        (() =>
+          void copyText(selected.map((item) => item.path).join('\n')).then((ok) =>
+            ok ? toast.success(t('common.copied')) : toast.error(t('common.copyFailed')),
+          )),
       'Mod+a': () => listView.selectPage(true),
       'Mod+Shift+f': () => setSearchOpen(true),
       'Mod+Shift+n': () => openDialog('mkdir'),
@@ -368,162 +381,169 @@ export function FilesPage() {
           className={cn(dragOver && 'ring-2 ring-primary/50')}
         >
           {tabs.items.length > 1 && <DirectoryTabBar tabs={tabs} disabled={busy} />}
-          <CardHeader className="flex-col items-stretch gap-3">
-            <div className="flex flex-col gap-2 md:flex-row md:items-center">
-              <div className="flex min-w-0 flex-1 items-center gap-1">
-                <AddressBar
-                  key={tabs.active + ':' + directory}
-                  directory={directory}
-                  parent={parent}
-                  load={load}
-                  openTab={tabs.open}
-                  back={back}
-                  forward={forward}
-                  refresh={refresh}
-                  loading={busy}
-                />
-                <AsyncButton
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={!directory || favorites.loading || !!favorites.loadError}
-                  aria-label={t(currentFavorite ? 'fsx.unpinFavorite' : 'fsx.pinFavorite')}
-                  title={t(currentFavorite ? 'fsx.unpinFavorite' : 'fsx.pinFavorite')}
-                  className={cn(currentFavorite && 'text-primary')}
-                  onClick={() =>
-                    currentFavorite ? favorites.remove(currentFavorite) : favorites.save(directory)
-                  }
-                >
-                  <PushPin weight={currentFavorite ? 'fill' : 'regular'} className="size-4" />
-                </AsyncButton>
-                {tabs.items.length === 1 && (
-                  <AddDirectoryTab tabs={tabs} disabled={busy || !directory} />
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                <label className="flex shrink-0 cursor-pointer items-center gap-1.5 px-1 text-sm">
-                  <input
-                    type="checkbox"
-                    className="accent-primary"
-                    checked={showHidden}
-                    onChange={(e) => toggleHidden(e.target.checked)}
+          <CardHeader className="@container flex-col flex-nowrap items-stretch gap-3">
+            <div className="flex min-w-0 flex-col gap-2 @min-[76rem]:flex-row @min-[76rem]:items-center">
+              <div className="flex min-w-0 flex-1 flex-col gap-2 md:flex-row md:items-center">
+                <div className="flex min-w-0 flex-1 items-center gap-1">
+                  <AddressBar
+                    addressButton={addressButton}
+                    key={tabs.active + ':' + directory}
+                    directory={directory}
+                    parent={parent}
+                    load={load}
+                    openTab={tabs.open}
+                    back={back}
+                    forward={forward}
+                    refresh={refresh}
+                    loading={busy}
                   />
-                  {t('fs.hidden')}
-                </label>
-                <SearchField
-                  label={t('fs.filter')}
-                  value={filter}
-                  onChange={setFilter}
-                  className="min-w-0 flex-1 md:w-48 md:flex-none"
-                />
+                  <AsyncButton
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={!directory || favorites.loading || !!favorites.loadError}
+                    aria-label={t(currentFavorite ? 'fsx.unpinFavorite' : 'fsx.pinFavorite')}
+                    title={t(currentFavorite ? 'fsx.unpinFavorite' : 'fsx.pinFavorite')}
+                    className={cn(currentFavorite && 'text-primary')}
+                    onClick={() =>
+                      currentFavorite
+                        ? favorites.remove(currentFavorite)
+                        : favorites.save(directory)
+                    }
+                  >
+                    <PushPin weight={currentFavorite ? 'fill' : 'regular'} className="size-4" />
+                  </AsyncButton>
+                  {tabs.items.length === 1 && (
+                    <AddDirectoryTab tabs={tabs} disabled={busy || !directory} />
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="flex shrink-0 cursor-pointer items-center gap-1.5 px-1 text-sm">
+                    <input
+                      type="checkbox"
+                      className="accent-primary"
+                      checked={showHidden}
+                      onChange={(e) => toggleHidden(e.target.checked)}
+                    />
+                    {t('fs.hidden')}
+                  </label>
+                  <SearchField
+                    label={t('fs.filter')}
+                    value={filter}
+                    onChange={setFilter}
+                    className="min-w-0 flex-1 md:w-48 md:flex-none"
+                  />
+                </div>
               </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2" inert={busy || undefined}>
-              <input
-                ref={uploadInputRef}
-                type="file"
-                multiple
-                className="hidden"
-                onChange={(e) => {
-                  if (e.target.files?.length) void uploadFiles(e.target.files);
-                }}
-              />
-              <div className="inline-flex">
-                <Button
-                  size="sm"
-                  className="rounded-r-none"
-                  disabled={!directory}
-                  onClick={() => queue.choose(false)}
-                >
-                  <UploadSimple className="size-4" />
-                  {t('fs.upload')}
-                </Button>
+              <div
+                className="flex min-w-0 items-center gap-2 overflow-x-auto py-0.5 [scrollbar-width:thin] [&>*]:shrink-0"
+                inert={busy || undefined}
+              >
+                <input
+                  ref={uploadInputRef}
+                  type="file"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files?.length) void uploadFiles(e.target.files);
+                  }}
+                />
+                <div className="inline-flex">
+                  <Button
+                    size="sm"
+                    className="rounded-r-none"
+                    disabled={!directory}
+                    onClick={() => queue.choose(false)}
+                  >
+                    <UploadSimple className="size-4" />
+                    {t('fs.upload')}
+                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        size="sm"
+                        disabled={!directory}
+                        className="rounded-l-none border-l border-primary-foreground/25 px-2"
+                        aria-label={t('fs.upload')}
+                      >
+                        <CaretDown weight="bold" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      <DropdownMenuItem onSelect={() => queue.choose(false)}>
+                        <UploadSimple />
+                        {t('fs.upload')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => queue.choose(true)}>
+                        <FolderPlus />
+                        {t('fs.uploadFolder')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setUploadSettings(true)}>
+                        <SlidersHorizontal />
+                        {t('fs.uploadConcurrency')}
+                      </DropdownMenuItem>
+                      {!!uploadChunkBytes && (
+                        <DropdownMenuLabel className="max-w-60 border-t mt-1 pt-2 text-xs font-normal whitespace-normal text-muted-foreground">
+                          {t('fs.uploadChunkHint', {
+                            size: formatBytes(uploadChunkBytes),
+                          })}
+                        </DropdownMenuLabel>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button
-                      size="sm"
-                      disabled={!directory}
-                      className="rounded-l-none border-l border-primary-foreground/25 px-2"
-                      aria-label={t('fs.upload')}
-                    >
-                      <CaretDown weight="bold" />
+                    <Button variant="outline" size="sm" disabled={!directory}>
+                      <Plus weight="bold" className="size-3.5" />
+                      {t('common.create')}
+                      <CaretDown weight="bold" className="size-3 text-muted-foreground" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start">
-                    <DropdownMenuItem onSelect={() => queue.choose(false)}>
-                      <UploadSimple />
-                      {t('fs.upload')}
+                    <DropdownMenuItem onSelect={() => openDialog('create')}>
+                      <FilePlus />
+                      {t('fs.create')}
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => queue.choose(true)}>
+                    <DropdownMenuItem onSelect={() => openDialog('mkdir')}>
                       <FolderPlus />
-                      {t('fs.uploadFolder')}
+                      {t('fs.mkdir')}
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setUploadSettings(true)}>
-                      <SlidersHorizontal />
-                      {t('fs.uploadConcurrency')}
+                    <DropdownMenuItem onSelect={() => setFetchOpen(true)}>
+                      <CloudArrowDown />
+                      {t('fsx.remoteFetch')}
                     </DropdownMenuItem>
-                    {!!uploadChunkBytes && (
-                      <DropdownMenuLabel className="max-w-60 border-t mt-1 pt-2 text-xs font-normal whitespace-normal text-muted-foreground">
-                        {t('fs.uploadChunkHint', {
-                          size: formatBytes(uploadChunkBytes),
-                        })}
-                      </DropdownMenuLabel>
-                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!directory}
+                  title="Ctrl / ⌘ + Shift + F"
+                  onClick={() => setSearchOpen(true)}
+                >
+                  <MagnifyingGlass className="size-4" />
+                  {t('fsx.search')}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!directory}
+                  onClick={() => navigate('/terminal?cwd=' + encodeURIComponent(directory))}
+                >
+                  <TerminalWindow className="size-4" />
+                  {t('term.openHere')}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="sm:ml-auto"
+                  onClick={() => setRecoveryOpen(true)}
+                >
+                  <Trash className="size-4" />
+                  {t('fs.bin')}
+                </Button>
               </div>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm" disabled={!directory}>
-                    <Plus weight="bold" className="size-3.5" />
-                    {t('common.create')}
-                    <CaretDown weight="bold" className="size-3 text-muted-foreground" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  <DropdownMenuItem onSelect={() => openDialog('create')}>
-                    <FilePlus />
-                    {t('fs.create')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => openDialog('mkdir')}>
-                    <FolderPlus />
-                    {t('fs.mkdir')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setFetchOpen(true)}>
-                    <CloudArrowDown />
-                    {t('fsx.remoteFetch')}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!directory}
-                title="Ctrl / ⌘ + Shift + F"
-                onClick={() => setSearchOpen(true)}
-              >
-                <MagnifyingGlass className="size-4" />
-                {t('fsx.search')}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!directory}
-                onClick={() => navigate('/terminal?cwd=' + encodeURIComponent(directory))}
-              >
-                <TerminalWindow className="size-4" />
-                {t('term.openHere')}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="sm:ml-auto"
-                onClick={() => setRecoveryOpen(true)}
-              >
-                <Trash className="size-4" />
-                {t('fs.bin')}
-              </Button>
             </div>
-
             <DirectoryFavorites
               favorites={favorites}
               disabled={busy}
@@ -579,7 +599,7 @@ export function FilesPage() {
             )}
             {selected.length > 0 && (
               <div
-                className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3.5 py-2.5 text-sm"
+                className="flex items-center gap-2 overflow-x-auto rounded-lg border border-primary/30 bg-primary/5 px-3.5 py-2.5 text-sm [scrollbar-width:thin] [&>*]:shrink-0"
                 inert={busy || undefined}
               >
                 <span className="font-medium">
@@ -640,9 +660,28 @@ export function FilesPage() {
               loading={busy}
               reading={reading}
               cutPaths={cutPaths}
+              pendingPaths={pendingPaths}
               actions={{
+                create: () => openDialog('create'),
+                mkdir: () => openDialog('mkdir'),
+                upload: () => queue.choose(false),
+                terminal: () => navigate('/terminal?cwd=' + encodeURIComponent(directory)),
+                refresh: () => void refresh(),
                 open: openEntry,
                 openTab: tabs.open,
+                favorite:
+                  favorites.loadError || favorites.loading
+                    ? undefined
+                    : (entry) => {
+                        const existing = favorites.items.find((i) => i.path === entry.path);
+                        return {
+                          pinned: !!existing,
+                          toggle: () =>
+                            void (
+                              existing ? favorites.remove(existing) : favorites.save(entry.path)
+                            ).catch((err) => toast.error(errorMessage(err))),
+                        };
+                      },
                 preview: (row) => {
                   cancelRead();
                   setPreview(row);

@@ -9,8 +9,9 @@ use crate::config::{
 use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
 use crate::http::extract::{AdminSession, AdminUser, AuthUser, client_ip};
 use crate::state::AppState;
+use crate::update::release::{self, Lookup};
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use serde::Deserialize;
 use serde_json::json;
@@ -134,11 +135,26 @@ pub async fn version_info(State(state): State<AppState>) -> ApiResult {
     }))
 }
 
-pub async fn check_version(State(state): State<AppState>, AuthUser(user): AuthUser) -> ApiResult {
+#[derive(Deserialize)]
+pub struct VersionCheck {
+    #[serde(default)]
+    refresh: bool,
+}
+
+pub async fn check_version(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    Query(check): Query<VersionCheck>,
+) -> ApiResult {
     if BUILD_CHANNEL != "stable" {
         return Err(ApiError::bad_request("No release channel for local builds"));
     }
-    let release = crate::update::release::latest().await?;
+    let lookup = if user.is_admin() && check.refresh {
+        Lookup::Refresh
+    } else {
+        Lookup::Cached
+    };
+    let release = release::latest(lookup).await?;
     let mut result = json!(release);
     if user.is_admin()
         && let Some(target) = release.target
@@ -170,7 +186,7 @@ pub async fn upgrade_panel(
     State(state): State<AppState>,
     AdminSession(user): AdminSession,
     headers: HeaderMap,
-    Json(target): Json<crate::update::release::Target>,
+    Json(target): Json<release::Target>,
 ) -> ApiResult {
     if !can_upgrade() {
         return Err(ApiError::forbidden(
@@ -181,7 +197,11 @@ pub async fn upgrade_panel(
     let ip = client_ip(&headers);
     super::finish_change(async move {
         let guard = lock_access_change(&state)?;
-        let current = crate::update::release::latest().await?;
+        // A failed preflight definitely did not queue the installer. Report
+        // that conflict so the client need not watch for a missing job.
+        let current = release::latest(Lookup::Revalidate)
+            .await
+            .map_err(|e| ApiError::conflict(e.to_string()))?;
         if current.target.as_ref() != Some(&target) {
             return Err(ApiError::conflict("panel update has changed"));
         }

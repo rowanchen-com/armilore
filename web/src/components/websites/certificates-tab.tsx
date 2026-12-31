@@ -74,7 +74,7 @@ export function CertificatesTab({
         cert_pem: manual ? certPem : undefined,
         key_pem: manual ? keyPem : undefined,
       });
-      toast.success(t('common.success'));
+      toast.success(t('common.changesSaved'));
       close();
       await onReload();
     } catch (err) {
@@ -164,7 +164,11 @@ export function CertificatesTab({
                 <Button type="button" variant="outline" disabled={saving} onClick={close}>
                   {t('common.cancel')}
                 </Button>
-                <AsyncButton ref={submitButton} disabled={saving || !ready} onClick={handleCreateCert}>
+                <AsyncButton
+                  ref={submitButton}
+                  disabled={saving || !ready}
+                  onClick={handleCreateCert}
+                >
                   {t('common.create')}
                 </AsyncButton>
               </DialogFooter>

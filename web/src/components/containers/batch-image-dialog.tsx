@@ -163,7 +163,6 @@ function Selection({
     () =>
       !!checkedImages || groups.every(([image]) => !/^(?:sha256:)?[a-f0-9]{12,64}$/i.test(image)),
   );
-  const [confirmation, confirm] = useState('');
   const target = (image: string) => (images.get(image) ?? image).trim();
   const chosen = groups.flatMap(([, members]) => members.filter((item) => !skip.has(item.id)));
   const valid = chosen.length > 0 && chosen.every((item) => imagePattern.test(target(item.image)));
@@ -177,7 +176,7 @@ function Selection({
       byTarget.set(check.target, check.fingerprint.manifest);
       return previous !== undefined && previous !== check.fingerprint.manifest;
     });
-  const ready = valid && !conflict && confirmation === String(chosen.length) && !pending;
+  const ready = valid && !conflict && !pending;
   function toggle(members: Member[], include: boolean) {
     const next = new Set(skip);
     for (const member of members) {
@@ -185,7 +184,6 @@ function Selection({
       else next.add(member.id);
     }
     setSkip(next);
-    confirm('');
   }
   function queue() {
     if (!ready) return;
@@ -261,7 +259,6 @@ function Selection({
                   aria-invalid={!!count && !imagePattern.test(target(image))}
                   onChange={(e) => {
                     setImages(new Map(images).set(image, e.target.value));
-                    confirm('');
                   }}
                 />
               </div>
@@ -322,7 +319,6 @@ function Selection({
                 checked={pull}
                 onCheckedChange={(v) => {
                   setPull(v);
-                  confirm('');
                 }}
               />
             </label>
@@ -337,19 +333,6 @@ function Selection({
         )}
       </div>
       <DialogFooter className="flex-wrap items-center">
-        {valid && (
-          <label className="mr-auto flex items-center gap-2 text-sm">
-            {t('common.typeToConfirm', { text: String(chosen.length) })}
-            <Input
-              value={confirmation}
-              onChange={(e) => confirm(e.target.value)}
-              disabled={pending}
-              autoComplete="off"
-              inputMode="numeric"
-              className="w-20"
-            />
-          </label>
-        )}
         <Button variant="outline" disabled={pending} onClick={close}>
           {t('common.cancel')}
         </Button>

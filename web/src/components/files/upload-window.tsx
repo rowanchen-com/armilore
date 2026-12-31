@@ -146,11 +146,7 @@ function ConfirmedProgress({ rows }: { rows: UploadRow[] }) {
         <span className="ml-auto font-medium">{percentage}%</span>
         {speed > 0 && <span className="text-muted-foreground">{formatSpeed(speed)}</span>}
       </div>
-      <ProgressBar
-        aria-label={label}
-        max={total}
-        value={confirmed}
-      />
+      <ProgressBar aria-label={label} max={total} value={confirmed} />
     </div>
   );
 }
@@ -192,13 +188,7 @@ const Entry = memo(function Entry({ row }: { row: UploadRow }) {
           {t(uploadStatusKeys[status])}
         </span>
       </div>
-      {showProgress && (
-        <ProgressBar
-          max={Math.max(row.size, 1)}
-          value={loaded}
-          aria-label={name}
-        />
-      )}
+      {showProgress && <ProgressBar max={Math.max(row.size, 1)} value={loaded} aria-label={name} />}
       {row.error && <div className="break-words text-sm text-destructive">{row.error}</div>}
       {existing && (
         <div className="text-xs text-muted-foreground">
@@ -284,7 +274,7 @@ export default function UploadWindow({ rows }: { rows: UploadRow[] }) {
             key={value}
             disabled={!n}
             aria-pressed={current === value}
-            variant={current === value ? 'secondary' : 'ghost'}
+            variant="filter"
             size="sm"
             onClick={() => {
               setPage(0);

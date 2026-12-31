@@ -124,7 +124,7 @@ export function DashboardPage() {
         memoDirty.current = false;
         setMemoChanged(false);
       }
-      toast.success(t('common.success'));
+      toast.success(t('common.memoSaved'));
     } catch (err) {
       toast.error(errorMessage(err));
     }
@@ -205,7 +205,7 @@ export function DashboardPage() {
               <HardDrives className="size-4" />
             </span>
             <h2
-              className="truncate text-sm font-semibold text-foreground"
+              className="max-w-[min(60vw,20rem)] truncate text-sm font-semibold text-foreground"
               title={snap?.host.hostname}
             >
               {snap?.host.hostname || '—'}
@@ -328,8 +328,8 @@ export function DashboardPage() {
         />
       </Card>
 
-      {/* Bottom Row: Left 8-col Realtime Chart + Right 4-col Quick Apps & Recent Tasks/Memo */}
-      <div className="grid grid-cols-1 items-stretch gap-3.5 xl:grid-cols-12">
+      {/* The plot must not resize when the neighboring content changes. */}
+      <div className="grid grid-cols-1 items-start gap-3.5 xl:grid-cols-12 xl:[&>div]:min-h-[clamp(23rem,calc(100dvh-30rem),32rem)]">
         <div className="flex min-w-0 flex-col xl:col-span-8">
           <RealtimeChartCard
             error={retry}
@@ -373,24 +373,33 @@ export function DashboardPage() {
               ) : (
                 <CardTitle>{t('dash.memo')}</CardTitle>
               )}
-              {isAdmin && activeSideTab === 'tasks' && (
-                <button
-                  type="button"
-                  onMouseEnter={() => preloadRoute('/tasks')}
-                  onClick={() => navigate('/tasks')}
-                  className="overview-action"
-                >
-                  {t('common.viewAll')} <ChevronRight weight="bold" className="size-3" />
-                </button>
-              )}
-              {isAdmin && activeSideTab === 'memo' && (
-                <AsyncButton size="xs" disabled={!memoChanged} onClick={handleSaveMemo}>
-                  <Save className="size-3" />
-                  {t('common.save')}
-                </AsyncButton>
+              {isAdmin && (
+                // Both actions size the same grid cell so longer translations wrap identically.
+                <div className="ml-auto grid items-center justify-items-end [&>*]:col-start-1 [&>*]:row-start-1">
+                  <button
+                    type="button"
+                    onMouseEnter={() => preloadRoute('/tasks')}
+                    onClick={() => navigate('/tasks')}
+                    className={
+                      activeSideTab === 'tasks' ? 'overview-action' : 'overview-action invisible'
+                    }
+                  >
+                    {t('common.viewAll')} <ChevronRight weight="bold" className="size-3" />
+                  </button>
+                  <AsyncButton
+                    size="xs"
+                    className={activeSideTab === 'memo' ? undefined : 'invisible'}
+                    disabled={!memoChanged}
+                    onClick={handleSaveMemo}
+                  >
+                    <Save className="size-3" />
+                    {t('common.save')}
+                  </AsyncButton>
+                </div>
               )}
             </CardHeader>
-            <CardContent className="flex flex-1 flex-col pt-0">
+            {/* Reserve five task rows in both tabs, including during loading. */}
+            <CardContent className="flex min-h-[calc(12rem+var(--card-padding))] flex-1 flex-col pt-0">
               {activeSideTab === 'tasks' && isAdmin ? (
                 data?.recent_tasks.length ? (
                   <ol className="divide-y divide-border/70">
@@ -458,7 +467,7 @@ export function DashboardPage() {
                       }
                     }}
                     placeholder={t('dash.memoPlaceholder')}
-                    className="min-h-[120px] flex-1 resize-none text-sm"
+                    className="min-h-0 flex-1 resize-none text-sm"
                   />
                 </div>
               )}

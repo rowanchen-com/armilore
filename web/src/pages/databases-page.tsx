@@ -1,3 +1,4 @@
+import { getCachedResponse } from '@/lib/query-cache';
 import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import {
@@ -85,7 +86,9 @@ export function DatabasesPage() {
 function RemoteConnections() {
   const { t } = useI18n();
   const confirm = useConfirm();
-  const [profiles, setProfiles] = useState<DbProfile[]>([]);
+  const [profiles, setProfiles] = useState<DbProfile[]>(
+    () => getCachedResponse<DbProfile[]>('/database-profiles') ?? [],
+  );
   const [modal, setModal] = useState<{ editing?: DbProfile }>();
   const [params, setParams] = useSearchParams();
   const requestedProfile = params.get('profile');

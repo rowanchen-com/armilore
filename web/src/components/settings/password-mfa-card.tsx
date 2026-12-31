@@ -61,7 +61,7 @@ export function PasswordMfaCard({ isAdmin }: { isAdmin: boolean }) {
         setCode('');
         setCurrentPassword('');
         setMfaEnabled(action === 'enable');
-        toast.success(t('common.success'));
+        toast.success(t('common.changesSaved'));
       }
     } catch (err) {
       if (err instanceof ApiRequestError && err.message === 'MFA enrollment expired') {

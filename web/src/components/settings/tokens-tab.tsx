@@ -1,3 +1,4 @@
+import { getCachedResponse } from '@/lib/query-cache';
 import { useCallback, useState } from 'react';
 import { Key, PencilSimple, Plus, Trash } from '@phosphor-icons/react';
 
@@ -26,7 +27,9 @@ import { TokenDialog } from './token-dialog';
 
 export function TokensSettingsTab() {
   const { t } = useI18n();
-  const [tokens, setTokens] = useState<ApiToken[]>();
+  const [tokens, setTokens] = useState<ApiToken[] | undefined>(() =>
+    getCachedResponse<ApiToken[]>('/tokens'),
+  );
   const [editor, setEditor] = useState<ApiToken | null>();
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -49,7 +52,7 @@ export function TokensSettingsTab() {
   );
   const current = Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize)));
   const start = (current - 1) * pageSize;
-  const unavailable = !!loadError || loading;
+  const unavailable = !!loadError || !tokens;
 
   return (
     <>
@@ -93,7 +96,7 @@ export function TokensSettingsTab() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {!rows.length && (
+                {!rows.length && !loadError && (
                   <TableRow>
                     <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
                       {t('common.empty')}

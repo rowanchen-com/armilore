@@ -104,7 +104,7 @@ export function KeyBrowser({ profile, working, setWorking, initialDb, onDbChange
     setWorking(true);
     try {
       await mutate(target, op);
-      toast.success(t('common.success'));
+      toast.success(t('common.actionCompleted'));
       select(undefined);
       setQuery({ ...query, cursors: op.action === 'expire' ? cursors : [] });
     } finally {
@@ -202,7 +202,6 @@ export function KeyBrowser({ profile, working, setWorking, initialDb, onDbChange
             confirm={{
               title: t('kv.clear') + ' · ' + label,
               description: t('kv.clearWarning', { total: page.total, db }),
-              typeToConfirm: label,
               confirmText: t('kv.clear'),
               destructive: true,
             }}

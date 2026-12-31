@@ -1,3 +1,4 @@
+import { getCachedResponse } from '@/lib/query-cache';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -53,11 +54,14 @@ export function useFirewall() {
   const { t } = useI18n();
   const confirm = useConfirm();
   const [revision, setRevision] = useState(0);
-  const [writing, setWriting] = useState(false);
+  const [writes, setWrites] = useState(0);
+  const writing = writes > 0;
   const [switchError, setSwitchError] = useState('');
   const [checking, setChecking] = useState(true);
   const [pingBusy, setPingBusy] = useState(false);
-  const [data, setData] = useState<FirewallData | null>(null);
+  const [data, setData] = useState<FirewallData | null>(
+    () => getCachedResponse<FirewallData>('/firewall') ?? null,
+  );
   const [toggling, setToggling] = useState(false);
   const [pending, setPending] = useState<PendingSwitch | null>(null);
   const [seconds, setSeconds] = useState(0);
@@ -130,16 +134,16 @@ export function useFirewall() {
 
   const refreshing = checking || loading;
   const blocked =
-    refreshing || writing || pingBusy || toggling || !!pending || !!switchError || !!loadError;
+    checking || !data || pingBusy || toggling || !!pending || !!switchError || !!loadError;
 
   async function change(work: () => Promise<void>) {
     if (blocked) return;
-    setWriting(true);
+    setWrites((n) => n + 1);
     try {
       await work();
     } finally {
-      setWriting(false);
-      refresh();
+      setWrites((n) => n - 1);
+      setRevision((n) => n + 1);
     }
   }
 
@@ -162,7 +166,7 @@ export function useFirewall() {
   }, [pending, readSwitch, toggling]);
 
   async function handleToggle(enabled: boolean) {
-    if (blocked || !data?.toggleable) return;
+    if (blocked || writing || !data?.toggleable) return;
     if (
       !(await confirm({
         title: t('fw.toggleTitle', { backend: data.backend }),
@@ -209,7 +213,7 @@ export function useFirewall() {
   }
 
   async function handlePing(v: boolean) {
-    if (blocked || data?.ping_enabled == null) return;
+    if (blocked || writing || data?.ping_enabled == null) return;
     setPingBusy(true);
     try {
       const saved = await api.post<{ ping_enabled: boolean }>('/firewall/ping', {

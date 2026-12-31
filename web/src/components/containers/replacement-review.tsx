@@ -79,7 +79,6 @@ export function ReplacementReview({
       ]
         .filter(Boolean)
         .join('\n'),
-      typeToConfirm: ticket.name,
       confirmText: label,
       destructive: true,
     });
@@ -106,7 +105,6 @@ export function ReplacementReview({
       ]
         .filter(Boolean)
         .join('\n'),
-      typeToConfirm: String(selected.length),
       confirmText: label,
       destructive: true,
     });

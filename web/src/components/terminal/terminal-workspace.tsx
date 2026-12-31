@@ -21,6 +21,7 @@ import { wsUrl } from '@/lib/api';
 import { beginTopProgress } from '@/lib/top-progress';
 import { cn } from '@/lib/utils';
 import { attachTerminalAddons, observeTerminalSize } from '@/lib/xterm-addons';
+import { TerminalTargetDialog, type TerminalTarget } from './terminal-target-dialog';
 import { TerminalSnippetsPanel } from './terminal-snippets';
 
 /** Terminal background shared by xterm and its wrapper container. */
@@ -30,9 +31,8 @@ const MIN_FONT_SIZE = 11;
 const MAX_FONT_SIZE = 20;
 const MAX_TABS = 8;
 
-interface TerminalTab {
+interface TerminalTab extends TerminalTarget {
   id: number;
-  label: string;
   cwd?: string;
   seed: number;
 }
@@ -57,6 +57,8 @@ function cwdLabel(cwd?: string) {
 function TerminalPane({
   active,
   node,
+  container,
+  shell,
   cwd,
   seed,
   fontSize,
@@ -65,6 +67,8 @@ function TerminalPane({
   registerSender,
 }: {
   active: boolean;
+  container?: string;
+  shell?: string;
   node?: AgentTarget;
   cwd?: string;
   seed: number;
@@ -153,11 +157,18 @@ function TerminalPane({
     const query = new URLSearchParams({ cols: String(term.cols), rows: String(term.rows) });
     if (nodeId !== undefined && binding) {
       query.set('binding', binding);
-      query.set('kind', 'host');
+      query.set('kind', container ? 'container' : 'host');
+      if (container) query.set('container', container);
     } else if (cwd) {
       query.set('cwd', cwd);
     }
-    const url = nodeId !== undefined ? `/ws/nodes/${nodeId}/terminal` : '/ws/terminal';
+    if (container) query.set('shell', shell ?? '/bin/sh');
+    const url =
+      nodeId !== undefined
+        ? `/ws/nodes/${nodeId}/terminal`
+        : container
+          ? '/ws/containers/' + encodeURIComponent(container) + '/exec'
+          : '/ws/terminal';
     const stopConnectProgress = beginTopProgress();
     const ws = new WebSocket(wsUrl(url + '?' + query));
     wsRef.current = ws;
@@ -167,7 +178,7 @@ function TerminalPane({
     ws.onopen = () => {
       stopConnectProgress();
       notifyStatus(true);
-      term.focus();
+      if (containerRef.current?.offsetWidth) term.focus();
     };
     ws.onerror = () => {
       stopConnectProgress();
@@ -213,16 +224,13 @@ function TerminalPane({
       term.dispose();
       termRef.current = null;
     };
-  }, [seed, nodeId, binding, cwd]);
+  }, [seed, nodeId, binding, cwd, container, shell]);
 
   return (
     <div
       ref={containerRef}
       onClick={() => termRef.current?.focus()}
-      className={cn(
-        'h-full w-full overflow-hidden p-2',
-        active ? 'block' : 'hidden',
-      )}
+      className={cn('h-full w-full overflow-hidden p-2', active ? 'block' : 'hidden')}
       style={{ backgroundColor: TERMINAL_BG }}
     />
   );
@@ -239,13 +247,15 @@ export function TerminalWorkspace({
   const { dark } = useTheme();
   const [fontSize, setFontSize] = useState(readFontSize);
   const [snippetsOpen, setSnippetsOpen] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const nextIdRef = useRef(2);
   const sendersRef = useRef(new Map<number, (text: string) => void>());
 
   const [tabs, setTabs] = useState<TerminalTab[]>(() => [
     {
       id: 1,
-      label: cwdLabel(initialCwd) || '#1',
+      node,
+      label: node?.name || cwdLabel(initialCwd) || t('agx.localNode'),
       cwd: initialCwd,
       seed: 0,
     },
@@ -264,11 +274,22 @@ export function TerminalWorkspace({
   const activeTab = tabs.find((tab) => tab.id === activeId) ?? tabs[0];
   const activeConnected = Boolean(connectedMap[activeTab.id]);
 
-  function addTab() {
+  function addTab(target: TerminalTarget) {
     if (tabs.length >= MAX_TABS) return;
     const id = nextIdRef.current++;
-    setTabs((prev) => [...prev, { id, label: `#${id}`, cwd: activeTab.cwd, seed: 0 }]);
+    setTabs((prev) => [
+      ...prev,
+      {
+        ...target,
+        id,
+        seed: 0,
+        label: prev.some((tab) => tab.label === target.label)
+          ? target.label + ' #' + id
+          : target.label,
+      },
+    ]);
     setActiveId(id);
+    setChoosing(false);
   }
 
   function closeTab(id: number) {
@@ -308,7 +329,7 @@ export function TerminalWorkspace({
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">
           <CardTitle className="flex items-center gap-2">
             <TerminalWindow className="size-4.5 text-primary" />
-            {node && node.name + ' · '}
+            {activeTab.node && activeTab.node.name + ' · '}
             {t('nav.terminal')}
           </CardTitle>
           <Badge variant={activeConnected ? 'success' : 'secondary'} dot>
@@ -385,9 +406,10 @@ export function TerminalWorkspace({
             >
               <button
                 type="button"
+                aria-pressed={isActive}
                 onClick={() => setActiveId(tab.id)}
                 className="flex h-full min-w-0 cursor-pointer items-center gap-1.5 px-2.5"
-                title={tab.cwd || tab.label}
+                title={[tab.cwd || tab.label, tab.shell].filter(Boolean).join(' · ')}
               >
                 <span
                   aria-hidden
@@ -420,13 +442,20 @@ export function TerminalWorkspace({
             className="size-8 shrink-0"
             aria-label={t('term.newTab')}
             title={t('term.newTab')}
-            onClick={addTab}
+            onClick={() => setChoosing(true)}
           >
             <Plus className="size-3.5" />
           </Button>
         )}
       </div>
 
+      {choosing && (
+        <TerminalTargetDialog
+          initial={activeTab.node}
+          onConnect={addTab}
+          onClose={() => setChoosing(false)}
+        />
+      )}
       <CardContent className="p-0">
         <div className="flex h-[calc(100dvh-238px)] min-h-[420px] flex-col lg:flex-row">
           <div className="relative min-h-0 min-w-0 flex-1" style={{ backgroundColor: TERMINAL_BG }}>
@@ -434,7 +463,9 @@ export function TerminalWorkspace({
               <TerminalPane
                 key={tab.id}
                 active={tab.id === activeTab.id}
-                node={node}
+                node={tab.node}
+                container={tab.container}
+                shell={tab.shell}
                 cwd={tab.cwd}
                 seed={tab.seed}
                 fontSize={fontSize}

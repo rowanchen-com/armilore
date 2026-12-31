@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { useAuth } from '@/hooks/use-auth';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -19,6 +19,7 @@ interface VersionInfo {
 }
 
 interface UpdateInfo {
+  checked_at?: number;
   latest: string;
   build_id: string | null;
   has_update: boolean;
@@ -32,6 +33,7 @@ interface UpdateInfo {
 
 const statusPath = '/version/upgrade';
 const reconnectWindow = 120_000;
+const releaseLifetime = 10 * 60_000;
 
 // Until the POST replies, exclude the previous job even if it updated the same build.
 type Watch = { id: string } | { previous?: string; build: string; sentAt: number };
@@ -77,12 +79,20 @@ export function usePanelUpdate() {
   const [upgradeError, setUpgradeError] = useState('');
   const [connection, setConnection] = useState<'online' | 'reconnecting' | 'offline'>('online');
   const [startingUpgrade, setStartingUpgrade] = useState(false);
-  const [revision, refresh] = useState(0);
+  const [request, requestCheck] = useState({ manual: false });
+  const [status, setStatus] = useState<'pending' | 'ready' | 'failed'>('pending');
+  const userId = session?.user.id;
   // Only remember the outstanding check. All status and version data come from the panel.
-  const resumeKey = 'armilore.panel-update.' + session?.user.id;
+  const resumeKey = 'armilore.panel-update.' + userId;
   const [watch, setWatch] = useState<Watch | null>(() => (isAdmin ? savedWatch(resumeKey) : null));
   const remember = useCallback(
     (next: Watch | null) => {
+      if (next) {
+        setUpdate(null);
+        setCheckedAt(undefined);
+        setFailed(false);
+        requestCheck({ manual: false });
+      }
       setWatch(next);
       storeWatch(resumeKey, next);
     },
@@ -96,6 +106,8 @@ export function usePanelUpdate() {
   const hostUnsupported = upgrade?.host_supported === false;
   const lowSpace = update?.space?.sufficient === false;
   const upgradeBlocked =
+    status !== 'ready' ||
+    failed ||
     startingUpgrade ||
     tracking ||
     tasksRunning ||
@@ -103,66 +115,48 @@ export function usePanelUpdate() {
     lowSpace ||
     upgrade?.restart_required ||
     connection !== 'online';
+  const checkStatus =
+    open && !tracking && status === 'pending' && info?.channel === 'stable' && info.can_upgrade;
   const watchTasks =
-    open && !!update?.target && tasksRunning && !upgrade?.restart_required && !hostUnsupported;
+    open &&
+    status === 'ready' &&
+    !!update?.target &&
+    tasksRunning &&
+    !upgrade?.restart_required &&
+    !hostUnsupported;
 
-  // Keep the footer indicator useful before the dialog is opened. This is a
-  // single quiet check and never starts an upgrade or shows a global error.
+  // Opening the dialog reuses an admin's pending or completed check. Depend on
+  // the account ID, not the session object replaced by routine auth refreshes.
+  const readVersion = isAdmin || open;
   useEffect(() => {
-    if (!isAdmin || !session || tracking || startingUpgrade) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    async function preload() {
-      try {
-        const current = await read<VersionInfo>('/version', signal);
-        if (signal.aborted) return;
-        setInfo(current);
-        if (current.channel !== 'stable') return;
-        const latest = await read<UpdateInfo>('/version/check', signal);
-        if (signal.aborted) return;
-        setUpdate(latest);
-        setCheckedAt(new Date());
-      } catch {
-        // The dialog remains the place for an explicit retry and error detail.
-      }
-    }
-    void preload();
-    return () => controller.abort();
-  }, [isAdmin, session, tracking, startingUpgrade]);
-
-  // Checking a public release is a deliberate action. A closed window follows
-  // the local job only and never contacts the remote release service.
-  useEffect(() => {
-    if (!open || tracking || startingUpgrade) return;
+    if (!readVersion || userId == null || tracking || startingUpgrade) return;
     const controller = new AbortController();
     const { signal } = controller;
     async function check() {
+      if (signal.aborted) return;
+      setFailed(false);
       const current = await read<VersionInfo>('/version', signal);
       if (signal.aborted) return;
       setInfo(current);
-      if (current.channel !== 'stable') return;
-      if (isAdmin && current.can_upgrade) {
-        const job = await read<UpgradeStatus>(statusPath, signal);
-        if (signal.aborted) return;
-        setUpgrade(job);
-        if (job.running && job.id) {
-          remember({ id: job.id });
-          return;
-        }
-      }
-      const latest = await read<UpdateInfo>('/version/check', signal);
+      if (!isAdmin || current.channel !== 'stable') return;
+      const path = request.manual ? '/version/check?refresh=true' : '/version/check';
+      const latest = await read<UpdateInfo>(path, signal);
       if (signal.aborted) return;
       setUpdate(latest);
-      setCheckedAt(new Date());
+      setCheckedAt(latest.checked_at ? new Date(latest.checked_at * 1000) : new Date());
     }
-    void check().catch(() => {
-      if (!signal.aborted) setFailed(true);
+    // Let an immediate effect cleanup (including StrictMode) cancel before I/O.
+    queueMicrotask(() => {
+      void check().catch(() => {
+        if (!signal.aborted) setFailed(true);
+      });
     });
     return () => controller.abort();
-  }, [open, tracking, startingUpgrade, revision, isAdmin, remember]);
+  }, [readVersion, userId, tracking, startingUpgrade, request, isAdmin]);
 
   const finishTracking = useEffectEvent(() => {
     setWatch(null);
+    setStatus('ready');
     setUnread(!open);
     if (open) storeWatch(resumeKey, null);
     setInfo(null);
@@ -171,7 +165,7 @@ export function usePanelUpdate() {
   });
 
   useEffect(() => {
-    if (!isAdmin || startingUpgrade || paused || (!tracking && !watchTasks)) return;
+    if (!isAdmin || startingUpgrade || paused || (!tracking && !watchTasks && !checkStatus)) return;
     const controller = new AbortController();
     const { signal } = controller;
     let timer: number;
@@ -182,6 +176,13 @@ export function usePanelUpdate() {
         if (signal.aborted) return;
         disconnectedAt = 0;
         setConnection('online');
+        // Job, task and listener state are live even when the release was cached.
+        if (checkStatus) {
+          setStatus('ready');
+          setUpgrade(job);
+          if (job.running && job.id) remember({ id: job.id });
+          return;
+        }
         if (
           watch &&
           !('id' in watch) &&
@@ -197,7 +198,7 @@ export function usePanelUpdate() {
           ('id' in watch
             ? job.id === watch.id
             : !!job.id && job.id !== watch.previous && job.target?.build_id === watch.build);
-        setUnconfirmed(!matches);
+        if (watch) setUnconfirmed(!matches);
         setUpgrade(job);
         if (job.running && job.id) {
           if (matches && (!watch || !('id' in watch))) remember({ id: job.id });
@@ -207,11 +208,15 @@ export function usePanelUpdate() {
         } else if (!job.running_tasks) {
           setUpdate(null);
           setCheckedAt(undefined);
-          refresh((n) => n + 1);
+          requestCheck({ manual: false });
           return;
         }
       } catch (error) {
         if (signal.aborted) return;
+        if (checkStatus) {
+          setStatus('failed');
+          return;
+        }
         if (error instanceof ApiRequestError && (error.status === 401 || error.status === 403)) {
           setUpgrade(null);
           setWatch(null);
@@ -230,20 +235,22 @@ export function usePanelUpdate() {
       }
       timer = window.setTimeout(poll, disconnectedAt || !tracking ? 5000 : 2000);
     }
-    timer = window.setTimeout(poll, tracking ? 0 : 5000);
+    timer = window.setTimeout(poll, tracking || checkStatus ? 0 : 5000);
     return () => {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [isAdmin, paused, tracking, watch, remember, startingUpgrade, watchTasks, revision]);
+  }, [isAdmin, paused, tracking, watch, remember, startingUpgrade, watchTasks, checkStatus]);
 
-  function retry() {
+  function refresh(manual: boolean) {
     setFailed(false);
     setConnection('online');
     setUpgradeError('');
+    if (tracking) return;
+    setStatus('pending');
     setUpdate(null);
     setCheckedAt(undefined);
-    refresh((n) => n + 1);
+    requestCheck({ manual });
   }
 
   function onOpenChange(next: boolean) {
@@ -253,9 +260,22 @@ export function usePanelUpdate() {
         storeWatch(resumeKey, null);
         setUnread(false);
       }
-      if (paused) retry();
+      if (!tracking) setStatus('pending');
+      if (paused || (checkedAt && Date.now() - checkedAt.getTime() >= releaseLifetime)) {
+        refresh(false);
+      }
     }
   }
+
+  // A confirmation can outlive the dialog or the signed-in account.
+  const review = useRef<UpgradeTarget | null>(null);
+  useEffect(() => {
+    if (!open || !isAdmin || !info?.can_upgrade || !update?.target || upgradeBlocked) return;
+    review.current = update.target;
+    return () => {
+      review.current = null;
+    };
+  }, [open, isAdmin, userId, info, update, upgradeBlocked]);
 
   async function startUpgrade() {
     if (!isAdmin || !info?.can_upgrade || !update?.target || upgradeBlocked) return;
@@ -264,14 +284,13 @@ export function usePanelUpdate() {
       description: t('set.installUpdateDesc'),
       confirmText: t('set.installUpdate'),
     });
-    if (!accepted) return;
+    if (!accepted || review.current !== update.target) return;
+    review.current = null;
     setStartingUpgrade(true);
     setUpgradeError('');
     setUnconfirmed(false);
     remember({ previous: upgrade?.id, build: update.target.build_id, sentAt: Date.now() });
     setUpgrade(null);
-    setUpdate(null);
-    setCheckedAt(undefined);
     try {
       const status = await apiRequest<{ id: string }>(statusPath, {
         method: 'POST',
@@ -291,6 +310,7 @@ export function usePanelUpdate() {
         error.status !== 408
       ) {
         setUpgradeError(errorMessage(error));
+        setStatus('pending');
         remember(null);
       } else {
         setConnection('reconnecting');
@@ -300,7 +320,11 @@ export function usePanelUpdate() {
     }
   }
 
-  const checking = !failed && !update && !tracking && info?.channel !== 'local';
+  const checking =
+    !failed &&
+    !tracking &&
+    !startingUpgrade &&
+    (!info || (isAdmin && info.channel === 'stable' && !update));
   const installed =
     info?.version ??
     (upgrade?.state === 'success' && !unconfirmed ? upgrade.target?.latest : null) ??
@@ -313,7 +337,7 @@ export function usePanelUpdate() {
     info,
     update,
     checkedAt,
-    failed,
+    failed: failed || status === 'failed',
     upgrade,
     upgradeError,
     connection,
@@ -326,7 +350,7 @@ export function usePanelUpdate() {
     lowSpace,
     upgradeBlocked,
     checking,
-    retry,
+    retry: () => refresh(true),
     startUpgrade,
     installed,
     changed,

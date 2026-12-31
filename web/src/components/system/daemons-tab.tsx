@@ -82,7 +82,7 @@ export function DaemonsTab({
     setPending(item.name);
     try {
       await api.post(daemonPath(item) + '/' + action, { revision: item.revision });
-      toast.success(t('common.success'));
+      toast.success(t('common.actionCompleted'));
     } finally {
       await load();
       setPending('');
@@ -193,9 +193,7 @@ export function DaemonsTab({
                           {d.working_dir}
                         </Link>
                       )}
-                      <div className="text-xs text-muted-foreground">
-                        {d.description || d.unit}
-                      </div>
+                      <div className="text-xs text-muted-foreground">{d.description || d.unit}</div>
                       {(d.pid || d.restarts != null || d.memory_current_mb != null) && (
                         <div className="text-xs text-muted-foreground">
                           {d.pid ? 'PID ' + d.pid : ''}

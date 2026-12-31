@@ -106,9 +106,7 @@ export function TaskLogDialog(props: TaskLogDialogProps) {
 function TaskSession(props: TaskLogViewProps) {
   const [trail, setTrail] = useState<number[]>([]);
   const id = trail.at(-1) ?? props.taskId;
-  const backHandler = trail.length
-    ? () => setTrail((path) => path.slice(0, -1))
-    : props.onBack;
+  const backHandler = trail.length ? () => setTrail((path) => path.slice(0, -1)) : props.onBack;
   return (
     <TaskLogBody
       key={id}
@@ -277,10 +275,10 @@ function TaskLogBody({
           {fileOutput ? (
             <span className="w-full break-all font-mono text-foreground">{task?.target}</span>
           ) : hasReport ? (
-            <div className="flex gap-1">
+            <div className="flex min-w-0 flex-wrap gap-1.5">
               <Button
                 size="sm"
-                variant={!showLog ? 'secondary' : 'ghost'}
+                variant="filter"
                 aria-pressed={!showLog}
                 onClick={() => setShowLog(false)}
               >
@@ -296,7 +294,7 @@ function TaskLogBody({
               </Button>
               <Button
                 size="sm"
-                variant={showLog ? 'secondary' : 'ghost'}
+                variant="filter"
                 aria-pressed={showLog}
                 onClick={() => setShowLog(true)}
               >

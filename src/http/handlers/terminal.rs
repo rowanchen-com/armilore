@@ -1,6 +1,8 @@
 //! Web terminal: a WebSocket bridged to a Linux PTY in the data root. Needs an
 //! administrator session (not an API token) and an `Origin` header.
 
+mod snippets;
+
 use crate::auth::authenticate_request;
 use crate::http::error::ApiError;
 use crate::http::extract::AdminSession;
@@ -13,7 +15,12 @@ use axum::response::IntoResponse;
 pub(super) fn routes() -> axum::Router<crate::state::AppState> {
     use axum::routing::get;
 
-    axum::Router::new().route("/ws/terminal", get(terminal_ws))
+    axum::Router::new()
+        .route("/ws/terminal", get(terminal_ws))
+        .route(
+            "/terminal/snippets",
+            get(snippets::list).put(snippets::save),
+        )
 }
 
 pub async fn terminal_ws(

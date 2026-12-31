@@ -48,7 +48,6 @@ import {
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
 import { formatAddress, formatTimestamp } from '@/lib/format';
-import { cn } from '@/lib/utils';
 
 interface ProbeResult {
   id: number;
@@ -116,7 +115,7 @@ export function NodesPage() {
       } else {
         await api.post('/nodes', payload);
       }
-      toast.success(t('common.success'));
+      toast.success(t('common.changesSaved'));
       setOpen(false);
       setEditing(null);
       await load();
@@ -173,25 +172,22 @@ export function NodesPage() {
     <>
       <Card>
         <CardHeader className="flex-wrap gap-3">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
             <CardTitle>{t('nav.nodes')}</CardTitle>
             {groups.length > 1 && (
-              <div className="flex flex-wrap items-center gap-1">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 {groups.map((g) => (
-                  <button
+                  <Button
                     key={g}
                     type="button"
+                    variant="filter"
+                    size="sm"
+                    className="min-h-7 px-2.5 text-xs"
                     aria-pressed={activeGroup === g}
                     onClick={() => setGroupFilter(g)}
-                    className={cn(
-                      'cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring',
-                      activeGroup === g
-                        ? 'bg-primary/10 text-primary ring-1 ring-primary/25'
-                        : 'text-subtle-foreground hover:bg-muted hover:text-foreground',
-                    )}
                   >
                     {g || t('apps.all')}
-                  </button>
+                  </Button>
                 ))}
               </div>
             )}
@@ -386,105 +382,106 @@ export function NodesPage() {
               saveButton.current?.click();
             }}
           >
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <FormField label={t('common.name')} htmlFor={`${fieldId}-name`} required>
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <FormField label={t('common.name')} htmlFor={`${fieldId}-name`} required>
+                  <Input
+                    id={`${fieldId}-name`}
+                    autoFocus
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={t('nodes.namePlaceholder')}
+                  />
+                </FormField>
+                <FormField label={t('nodes.group')} htmlFor={`${fieldId}-group`}>
+                  <Input
+                    id={`${fieldId}-group`}
+                    value={group}
+                    onChange={(e) => setGroup(e.target.value)}
+                    placeholder={t('nodes.groupPlaceholder')}
+                  />
+                </FormField>
+              </div>
+              <div className="grid grid-cols-12 gap-3.5">
+                <FormField
+                  label={t('nodes.host')}
+                  htmlFor={`${fieldId}-host`}
+                  required
+                  className="col-span-12 sm:col-span-6"
+                >
+                  <Input
+                    id={`${fieldId}-host`}
+                    value={host}
+                    onChange={(e) => setHost(e.target.value)}
+                    placeholder="10.0.0.10"
+                    className="font-mono"
+                  />
+                </FormField>
+                <FormField
+                  label={t('nodes.port')}
+                  htmlFor={`${fieldId}-port`}
+                  className="col-span-6 sm:col-span-3"
+                >
+                  <Input
+                    id={`${fieldId}-port`}
+                    type="number"
+                    min={1}
+                    max={65535}
+                    aria-invalid={!validPort}
+                    value={port}
+                    onChange={(e) => setPort(e.target.value)}
+                    placeholder="22"
+                    className="font-mono"
+                  />
+                </FormField>
+                <FormField
+                  label={t('nodes.sshUser')}
+                  htmlFor={`${fieldId}-user`}
+                  className="col-span-6 sm:col-span-3"
+                >
+                  <Input
+                    id={`${fieldId}-user`}
+                    value={sshUser}
+                    onChange={(e) => setSshUser(e.target.value)}
+                    placeholder="root"
+                    className="font-mono"
+                  />
+                </FormField>
+              </div>
+              <FormField label={t('nodes.endpoint')} htmlFor={`${fieldId}-endpoint`}>
                 <Input
-                  id={`${fieldId}-name`}
-                  autoFocus
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={t('nodes.namePlaceholder')}
-                />
-              </FormField>
-              <FormField label={t('nodes.group')} htmlFor={`${fieldId}-group`}>
-                <Input
-                  id={`${fieldId}-group`}
-                  value={group}
-                  onChange={(e) => setGroup(e.target.value)}
-                  placeholder={t('nodes.groupPlaceholder')}
+                  id={`${fieldId}-endpoint`}
+                  type="url"
+                  value={endpoint}
+                  onChange={(e) => setEndpoint(e.target.value)}
+                  placeholder={t('nodes.endpointPlaceholder')}
+                  className="font-mono"
                 />
               </FormField>
             </div>
-            <div className="grid grid-cols-12 gap-3.5">
-              <FormField
-                label={t('nodes.host')}
-                htmlFor={`${fieldId}-host`}
-                required
-                className="col-span-12 sm:col-span-6"
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                {t('common.cancel')}
+              </Button>
+              <AsyncButton
+                ref={saveButton}
+                onClick={handleSave}
+                disabled={!name.trim() || !host.trim() || !validPort}
+                confirm={
+                  changesHost
+                    ? {
+                        title: t('nodes.edit') + ' · ' + editing.name,
+                        description:
+                          t('agx.hostChange') + '\n' + editing.host + ' → ' + host.trim(),
+                        destructive: true,
+                        confirmText: t('common.save'),
+                      }
+                    : undefined
+                }
               >
-                <Input
-                  id={`${fieldId}-host`}
-                  value={host}
-                  onChange={(e) => setHost(e.target.value)}
-                  placeholder="10.0.0.10"
-                  className="font-mono"
-                />
-              </FormField>
-              <FormField
-                label={t('nodes.port')}
-                htmlFor={`${fieldId}-port`}
-                className="col-span-6 sm:col-span-3"
-              >
-                <Input
-                  id={`${fieldId}-port`}
-                  type="number"
-                  min={1}
-                  max={65535}
-                  aria-invalid={!validPort}
-                  value={port}
-                  onChange={(e) => setPort(e.target.value)}
-                  placeholder="22"
-                  className="font-mono"
-                />
-              </FormField>
-              <FormField
-                label={t('nodes.sshUser')}
-                htmlFor={`${fieldId}-user`}
-                className="col-span-6 sm:col-span-3"
-              >
-                <Input
-                  id={`${fieldId}-user`}
-                  value={sshUser}
-                  onChange={(e) => setSshUser(e.target.value)}
-                  placeholder="root"
-                  className="font-mono"
-                />
-              </FormField>
-            </div>
-            <FormField label={t('nodes.endpoint')} htmlFor={`${fieldId}-endpoint`}>
-              <Input
-                id={`${fieldId}-endpoint`}
-                type="url"
-                value={endpoint}
-                onChange={(e) => setEndpoint(e.target.value)}
-                placeholder={t('nodes.endpointPlaceholder')}
-                className="font-mono"
-              />
-            </FormField>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <AsyncButton
-              ref={saveButton}
-              onClick={handleSave}
-              disabled={!name.trim() || !host.trim() || !validPort}
-              confirm={
-                changesHost
-                  ? {
-                      title: t('nodes.edit') + ' · ' + editing.name,
-                      description: t('agx.hostChange') + '\n' + editing.host + ' → ' + host.trim(),
-                      destructive: true,
-                      confirmText: t('common.save'),
-                    }
-                  : undefined
-              }
-            >
-              {editing ? t('common.save') : t('common.create')}
-            </AsyncButton>
-          </DialogFooter>
+                {editing ? t('common.save') : t('common.create')}
+              </AsyncButton>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>

@@ -221,7 +221,7 @@ export function RealtimeChartCard({
             </time>
           )}
         </div>
-        <div className="relative min-h-[250px] w-full flex-1">
+        <div className="relative min-h-[clamp(185px,27dvh,250px)] w-full flex-1">
           {target ? (
             <DevicePlot target={target} rates={snap?.io} range={range} dark={dark} />
           ) : (

@@ -1,3 +1,4 @@
+import { getCachedResponse } from '@/lib/query-cache';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowCounterClockwise, DownloadSimple, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
@@ -90,8 +91,12 @@ export function PanelAuditTab({
     paused: working || !!detail,
     delayMs: filters.search ? 220 : 0,
   });
-  const data = result?.key === path && !badRange ? result.data : undefined;
-  const resources = new Set(result?.data.resources);
+  const data = badRange
+    ? undefined
+    : result?.key === path
+      ? result.data
+      : getCachedResponse<AuditPage>(path);
+  const resources = new Set(data?.resources);
   if (filters.resource) resources.add(filters.resource);
   const blocked = working || !data?.total || loading || !!loadError;
   function change(patch: Partial<typeof emptyFilters>) {

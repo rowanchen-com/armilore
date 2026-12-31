@@ -19,7 +19,7 @@ function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimi
     <TabsPrimitive.List
       data-slot="tabs-list"
       className={cn(
-        'inline-flex h-control w-fit max-w-full items-center justify-start gap-0.5 rounded-[8px] border border-border bg-muted/70 p-[3px] text-subtle-foreground',
+        'inline-flex h-control w-fit max-w-full items-center justify-start overflow-x-auto [scrollbar-width:thin] gap-0.5 rounded-md border border-border-strong bg-accent/55 p-[3px] text-subtle-foreground',
         className,
       )}
       {...props}
@@ -32,7 +32,10 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "inline-flex h-full flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[6px] border border-transparent px-3 text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color] duration-150 outline-none hover:text-foreground focus-visible:ring-[2px] focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-border data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-[0_1px_2px_rgba(0,0,0,0.06)] dark:data-[state=active]:border-white/[0.14] dark:data-[state=active]:bg-accent dark:data-[state=active]:shadow-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+        "inline-flex h-full flex-1 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-transparent px-3 text-sm font-medium whitespace-nowrap transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+        'data-[state=inactive]:hover:border-border-strong data-[state=inactive]:hover:bg-muted data-[state=inactive]:hover:text-foreground',
+        'data-[state=active]:border-primary data-[state=active]:bg-card data-[state=active]:text-primary',
+        'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
         className,
       )}
       {...props}

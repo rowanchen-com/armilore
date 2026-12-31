@@ -2,11 +2,15 @@ import { useCallback, useState } from 'react';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { api } from '@/lib/api';
 
+import { getCachedResponse } from '@/lib/query-cache';
+
 export type Favorite = { id: number; label: string; path: string };
 const endpoint = '/files/favorites';
 
 export function useDirectoryFavorites() {
-  const [items, setItems] = useState<Favorite[]>([]);
+  const [items, setItems] = useState<Favorite[]>(
+    () => getCachedResponse<Favorite[]>(endpoint) ?? [],
+  );
   const load = useCallback(async (read: PollFetcher) => {
     setItems(await read<Favorite[]>(endpoint));
   }, []);

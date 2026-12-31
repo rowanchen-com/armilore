@@ -60,7 +60,7 @@ export function ForwardsTab({ backend, disabled, revision, change }: FirewallTab
         target_port: Number(targetPort),
         comment: comment.trim(),
       });
-      toast.success(t('common.success'));
+      toast.success(t('fw.ruleCreated'));
       setSrcPort('');
       setTargetIp('');
       setTargetPort('');

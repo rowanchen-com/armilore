@@ -4,7 +4,7 @@ import { apiRequest, errorMessage } from '@/lib/api';
 import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
 import { usePageRefresh } from './use-page-refresh';
 
-export type PollFetcher = <T>(path: string) => Promise<T>;
+export type PollFetcher = <T>(path: string, cacheKey?: string) => Promise<T>;
 
 export function usePolling(
   run: (read: PollFetcher, signal: AbortSignal, background: boolean) => Promise<void>,
@@ -19,6 +19,7 @@ export function usePolling(
   const activeRequest = useRef<AbortController | null>(null);
   const poll = useRef<AbortController | null>(null);
   const bypassCacheRef = useRef(false);
+  const lastRefreshKey = useRef(options.refreshKey);
   // The first request runs immediately; mark pending so empty states don't flash before data arrives.
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<{ run: typeof run; message: string }>();
@@ -35,9 +36,9 @@ export function usePolling(
         ? AbortSignal.any([controller.signal, AbortSignal.timeout(options.timeoutMs)])
         : controller.signal;
       let servedFromCache = false;
-      const read: PollFetcher = async <T>(path: string) => {
+      const read: PollFetcher = async <T>(path: string, cacheKey = path) => {
         if (allowCache) {
-          const cached = getCachedResponse<T>(path);
+          const cached = getCachedResponse<T>(cacheKey);
           if (cached !== undefined) {
             servedFromCache = true;
             return cached;
@@ -49,7 +50,7 @@ export function usePolling(
           signal,
         });
         signal.throwIfAborted();
-        setCachedResponse(path, data);
+        setCachedResponse(cacheKey, data);
         return data;
       };
       try {
@@ -69,7 +70,8 @@ export function usePolling(
   useEffect(() => {
     let active = true;
     const delay = options.delayMs ?? 0;
-    const useCache = !bypassCacheRef.current;
+    const useCache = !bypassCacheRef.current && lastRefreshKey.current === options.refreshKey;
+    lastRefreshKey.current = options.refreshKey;
     bypassCacheRef.current = false;
 
     const start = async () => {

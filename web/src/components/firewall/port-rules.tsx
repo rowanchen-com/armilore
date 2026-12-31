@@ -132,7 +132,7 @@ export function PortRules({
                           onClick={() =>
                             change(async () => {
                               await api.post('/firewall/rules/' + r.id + '/restore', {});
-                              toast.success(t('common.success'));
+                              toast.success(t('common.ruleRestored'));
                             })
                           }
                         >

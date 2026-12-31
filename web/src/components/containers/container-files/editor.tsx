@@ -113,7 +113,7 @@ export function ContainerFileEditor({ entry, client, close, saved, download }: P
     setSaving(true);
     try {
       await client.save(entry, text, source.digest);
-      toast.success(t('common.success'));
+      toast.success(t('common.changesSaved'));
       saved();
     } catch (err) {
       setError(errorMessage(err));

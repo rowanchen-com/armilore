@@ -1,3 +1,4 @@
+import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowsClockwise, DownloadSimple } from '@phosphor-icons/react';
 import { MetricPlot } from '@/components/common/metric-plot';
@@ -202,6 +203,7 @@ export function MetricArchive({ rates, node }: { rates?: DeviceRates; node?: Age
   const path =
     '/monitor/history?' +
     new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]));
+  const key = node ? 'agent:' + node.id + ':' + node.binding + ':' + path : path;
   const readHistory = useCallback(
     async (read: PollFetcher, signal: AbortSignal) => {
       const report = node
@@ -215,20 +217,21 @@ export function MetricArchive({ rates, node }: { rates?: DeviceRates; node?: Age
         : await read<Archive>(path);
       signal.throwIfAborted();
       if (!('samples' in report)) {
-        setLoaded({ path });
+        setLoaded({ path: key });
         return;
       }
-      setLoaded({ path, report });
+      if (node) setCachedResponse(key, report);
+      setLoaded({ path: key, report });
       setEndLimit(report.now);
     },
-    [path, query, node],
+    [path, key, query, node],
   );
-  const missing = loaded?.path === path && !loaded.report;
+  const missing = loaded?.path === key && !loaded.report;
   const { loading, loadError, refresh } = usePolling(readHistory, {
     pollMs: rolling && !custom && !missing ? 60000 : 0,
     delayMs: 0,
   });
-  const report = loaded?.path === path ? loaded.report : undefined;
+  const report = loaded?.path === key ? loaded.report : getCachedResponse<Archive>(key);
   const editing = !!custom;
   useEffect(() => {
     // A fixed query stops polling, but the host's rolling 30-day bounds keep moving.
@@ -392,16 +395,19 @@ export function MetricArchive({ rates, node }: { rates?: DeviceRates; node?: Age
           </form>
         )}
         {target && !node && <LiveRates device={target} rates={rates} />}
-        {loadError ? (
+        {loadError && (
           <p role="alert" className="text-sm text-destructive">
             {loadError}
           </p>
-        ) : report ? (
+        )}
+        {report ? (
           <ArchivePlots report={report} mode={mode} />
         ) : (
-          <p role="status" className="py-8 text-center text-muted-foreground">
-            {t('common.loading')}
-          </p>
+          !loadError && (
+            <p role="status" className="py-8 text-center text-muted-foreground">
+              {t('common.loading')}
+            </p>
+          )
         )}
       </CardContent>
     </Card>

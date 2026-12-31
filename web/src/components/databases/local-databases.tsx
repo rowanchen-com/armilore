@@ -1,3 +1,4 @@
+import { getCachedResponse } from '@/lib/query-cache';
 import { toast } from 'sonner';
 import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -106,12 +107,23 @@ export type Selection = { action: Action; name: string; host?: string; archive?:
 const safeDb = (s: string) => /^[a-z][a-z0-9_]{0,47}$/.test(s);
 const safeUser = (s: string) => /^[a-z][a-z0-9_]{0,30}$/.test(s);
 
+function localEngines(installed: InstalledAppInstance[]) {
+  return installed.filter(
+    (i) =>
+      isLocalSql(i) || (i.deployment === 'standalone' && i.capabilities.includes('database.resp')),
+  );
+}
+
 export function LocalDatabases() {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
-  const [instances, setInstances] = useState<InstalledAppInstance[]>();
-  const [first, setFirst] =
-    useState<Pick<InstalledAppInstance, 'install_id' | 'installed_at' | 'package'>>();
+  const [instances, setInstances] = useState<InstalledAppInstance[] | undefined>(() => {
+    const cached = getCachedResponse<InstalledAppInstance[]>('/apps/installed');
+    return cached && localEngines(cached);
+  });
+  const [first, setFirst] = useState<
+    Pick<InstalledAppInstance, 'install_id' | 'installed_at' | 'package'> | undefined
+  >(() => instances?.[0]);
   const [revision, bumpRevision] = useState(0);
   const requested = params.get('instance');
   const instance = instances?.find((i) =>
@@ -123,11 +135,7 @@ export function LocalDatabases() {
   );
   const loadInstances = useCallback(async (read: PollFetcher) => {
     const installed = await read<InstalledAppInstance[]>('/apps/installed');
-    const local = installed.filter(
-      (i) =>
-        isLocalSql(i) ||
-        (i.deployment === 'standalone' && i.capabilities.includes('database.resp')),
-    );
+    const local = localEngines(installed);
     setInstances(local);
     setFirst((prev) => {
       const retained =
@@ -264,7 +272,11 @@ function InventoryTable({
   }
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
-  const [loaded, setLoaded] = useState<Inventory>();
+  const inventoryPath = '/databases/' + instance.install_id + '/inventory';
+  const inventoryKey = inventoryPath + ':' + instance.package + ':' + instance.installed_at;
+  const [loaded, setLoaded] = useState<Inventory | undefined>(() =>
+    getCachedResponse<Inventory>(inventoryKey),
+  );
   const [operation, setOperation] = useState<Selection>();
   const transfers = useTaskJobs();
   const [transfer, setTransfer] = useState<{
@@ -287,12 +299,12 @@ function InventoryTable({
   );
   const loadInventory = useCallback(
     async (read: PollFetcher) => {
-      const data = await read<Inventory>('/databases/' + instance.install_id + '/inventory');
+      const data = await read<Inventory>(inventoryPath, inventoryKey);
       setLoaded(data);
       const current = new Set(data.backup_names);
       setSelected((names) => names.filter((name) => current.has(name)));
     },
-    [instance.install_id, setSelected],
+    [inventoryPath, inventoryKey, setSelected],
   );
   const { loadError: failure } = usePolling(loadInventory, {
     pollMs: 0,

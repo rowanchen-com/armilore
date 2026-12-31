@@ -93,7 +93,7 @@ export function RemoteAccountEditor({ profile, user, databases, busy, setBusy, o
     setBusy(true);
     try {
       await request<boolean>(profile, user, operation);
-      toast.success(t('common.success'));
+      toast.success(t('common.actionCompleted'));
       if (operation.action === 'grant' || operation.action === 'revoke') {
         reload((n) => n + 1);
         setPrivilege('readonly');
@@ -192,7 +192,6 @@ export function RemoteAccountEditor({ profile, user, databases, busy, setBusy, o
                 confirm={{
                   title: t('sql.revoke') + ' · ' + database,
                   description: title + ' · ' + t('acct.revokeHint'),
-                  typeToConfirm: database,
                   destructive: true,
                   confirmText: t('sql.revoke'),
                 }}
@@ -278,7 +277,6 @@ export function RemoteAccountEditor({ profile, user, databases, busy, setBusy, o
               confirm={{
                 title: t('acct.drop'),
                 description: title + ' · ' + t('acct.deleteHint'),
-                typeToConfirm: label,
                 destructive: true,
                 confirmText: t('acct.drop'),
               }}

@@ -1,3 +1,4 @@
+import { getCachedResponse } from '@/lib/query-cache';
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
@@ -63,7 +64,7 @@ export function HostLogsTab() {
   const [page, setPage] = useState(1);
   const [history, setHistory] = useState<{ anchor: number; cursors: string[] }>();
   const [pageSize, setPageSize] = useState(50);
-  const [data, setData] = useState<HostLogResp & { query?: string }>({
+  const [snapshot, setData] = useState<HostLogResp & { query?: string }>({
     available: true,
     backend: '',
     version: '',
@@ -111,6 +112,9 @@ export function HostLogsTab() {
     return qs.toString();
   }, [history, page, pageSize, priority, service, since, search, from, until]);
 
+  const cached =
+    snapshot.query === query ? undefined : getCachedResponse<HostLogResp>('/logs/host?' + query);
+  const data = cached ? { ...cached, query } : snapshot;
   const fetcher = useCallback(
     async (read: PollFetcher, signal: AbortSignal) => {
       const res = await read<HostLogResp>('/logs/host?' + query);
@@ -129,6 +133,7 @@ export function HostLogsTab() {
   );
 
   const { loading, loadError, refresh } = usePolling(fetcher, {
+    delayMs: search.trim() ? 180 : 0,
     pollMs: follow ? 3000 : 0,
   });
   const pending = data.query !== query && !loadError;
@@ -272,10 +277,10 @@ export function HostLogsTab() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.length === 0 ? (
+              {!rows.length && (loadError || !data.available) ? null : rows.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={4} className="py-12 text-center text-muted-foreground">
-                    {loading || pending
+                    {pending
                       ? t('common.loading')
                       : t(older && !loadError ? 'logs.olderMatches' : 'common.empty')}
                   </TableCell>
@@ -308,7 +313,7 @@ export function HostLogsTab() {
           </Table>
           <TablePagination
             {...pagination}
-            disabled={loading || pending}
+            disabled={pending}
             page={page}
             pageSize={pageSize}
             onPageChange={changePage}

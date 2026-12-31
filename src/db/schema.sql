@@ -260,6 +260,12 @@ CREATE TABLE database_profiles (
 
 -- Host resources and remote nodes
 
+CREATE TABLE terminal_libraries (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL,
+    payload TEXT NOT NULL
+);
+
 CREATE TABLE file_favorites (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     label TEXT NOT NULL,

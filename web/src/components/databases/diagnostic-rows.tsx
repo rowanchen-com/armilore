@@ -103,7 +103,6 @@ export function DiagnosticRows({
                           t('diag.disconnectHint'),
                         destructive: true,
                         confirmText: t('diag.disconnect'),
-                        typeToConfirm: String(row.id),
                       }}
                       onClick={() => disconnect(row)}
                     >

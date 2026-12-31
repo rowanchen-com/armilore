@@ -49,34 +49,42 @@ export function VersionDialog() {
       : upgrade?.state === 'restored'
         ? 'set.updateRestored'
         : 'set.updateFailed';
-  const label =
-    (tracking && connection === 'offline') || (unread && state.unconfirmed)
+  const running = tracking || startingUpgrade;
+  const available = !unconfirmed && !running && update?.has_update;
+  const status =
+    unconfirmed || (tracking && connection === 'offline')
       ? 'set.updateUnconfirmed'
-      : tracking || startingUpgrade
-        ? 'set.updateRunning'
+      : running
+        ? connection === 'reconnecting'
+          ? 'set.updateReconnect'
+          : 'set.updateRunning'
         : unread
           ? result
-          : 'set.checkUpdate';
+          : null;
+  const label = [t('set.updateTitle'), status && t(status), available && t('set.updateAvailable')]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <>
       <button
         type="button"
         onClick={() => onOpenChange(true)}
-        className="group/version relative ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 tabular-nums hover:text-primary sm:ml-0"
+        className="relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 tabular-nums hover:text-primary"
         aria-haspopup="dialog"
+        aria-expanded={open}
+        title={label}
       >
-        <span aria-live="polite">v{installed}</span>
-        {(update?.has_update || unread || unconfirmed) && (
+        <span aria-live="polite" aria-atomic="true">
+          v{installed}
+          <span className="sr-only"> {label}</span>
+        </span>
+        {available && (
           <span
             className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive ring-2 ring-background"
-            title={t(unconfirmed ? 'set.updateUnknown' : 'set.updateAvailable')}
-            aria-label={t(unconfirmed ? 'set.updateUnknown' : 'set.updateAvailable')}
+            aria-hidden="true"
           />
         )}
-        {(tracking || startingUpgrade) && connection !== 'offline' ? (
-          <Spinner className="size-4" />
-        ) : null}
-        <span className="sr-only">{t(label)}</span>
+        {running && connection !== 'offline' && <Spinner aria-hidden="true" />}
       </button>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-lg p-5 sm:p-6">
@@ -129,7 +137,13 @@ function VersionDetails({
         <DialogTitle>{t('set.updateTitle')}</DialogTitle>
         <DialogDescription>
           {info
-            ? t(info.channel === 'local' ? 'set.localHelp' : 'set.checkHelp')
+            ? t(
+                info.channel === 'local'
+                  ? 'set.localHelp'
+                  : isAdmin
+                    ? 'set.checkHelp'
+                    : 'set.stable',
+              )
             : tracking
               ? t('set.updateRunning')
               : !failed && t('common.loading')}
@@ -137,7 +151,6 @@ function VersionDetails({
       </DialogHeader>
 
       <div className="space-y-4 text-sm">
-        {/* Clean User-Facing Version Status Hero */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/30 p-4">
           <div className="space-y-1">
             <div className="text-xs text-muted-foreground">{t('set.currentVersion')}</div>
@@ -167,13 +180,13 @@ function VersionDetails({
           </div>
 
           <div className="flex items-center gap-2">
-            {canUpgradeNow ? (
+            {canUpgradeNow && !failed && !lowSpace && connection !== 'offline' ? (
               <Button disabled={upgradeBlocked} onClick={() => void startUpgrade()}>
                 {startingUpgrade ? <Spinner /> : <ArrowCircleUp />}
                 {t('set.installUpdate')}
               </Button>
             ) : (
-              info?.channel !== 'local' && (
+              ((isAdmin && info?.channel !== 'local') || (!info && failed)) && (
                 <Button
                   variant={update && !update.has_update ? 'outline' : 'default'}
                   disabled={startingUpgrade || (connection !== 'offline' && (checking || tracking))}
@@ -181,7 +194,7 @@ function VersionDetails({
                   onClick={retry}
                 >
                   {checking ? <Spinner /> : <ArrowsClockwise />}
-                  {t(checking ? 'common.loading' : 'set.checkUpdate')}
+                  {t(checking ? 'common.loading' : isAdmin ? 'set.checkUpdate' : 'common.refresh')}
                 </Button>
               )
             )}

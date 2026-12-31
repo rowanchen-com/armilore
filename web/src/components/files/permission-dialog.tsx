@@ -169,7 +169,7 @@ export function PermissionDialog({
           await onDone(result.failures.map((failure) => failure.path));
           return;
         }
-      } else toast.success(t('common.success'));
+      } else toast.success(t('common.changesSaved'));
       onClose();
       await onDone(result.failures.map((failure) => failure.path));
     } finally {
@@ -195,113 +195,113 @@ export function PermissionDialog({
           }}
         >
           <fieldset disabled={saving} className="min-w-0 space-y-4">
-          {items.length === 1 ? (
-            <p className="break-all rounded-md border bg-muted/40 px-3 py-2 font-mono text-xs">
-              {items[0].path}
-            </p>
-          ) : (
-            <CollapsibleSection
-              title={t('fsx.batchSelected', { count: items.length })}
-              bodyClassName="p-3"
-            >
-              <ul className="max-h-28 space-y-1 overflow-auto break-all font-mono text-xs">
-                {items.map((entry) => (
-                  <li key={entry.path}>{entry.path}</li>
-                ))}
-              </ul>
-            </CollapsibleSection>
-          )}
-          <div className="grid grid-cols-2 gap-3">
-            {(
-              [
-                ['fsx.ownerUser', common(items.map((e) => e.uid)), owner, setOwner],
-                ['fsx.ownerGroup', common(items.map((e) => e.gid)), group, setGroup],
-              ] as const
-            ).map(([label, id, value, change]) => (
-              <div className="min-w-0 space-y-1.5" key={label}>
-                <Label htmlFor={label}>{t(label)}</Label>
-                <Input
-                  className="font-mono"
-                  id={label}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={value}
-                  onChange={(e) => change(e.target.value)}
-                  placeholder={id != null ? String(id) : t('fs.unchanged')}
+            {items.length === 1 ? (
+              <p className="break-all rounded-md border bg-muted/40 px-3 py-2 font-mono text-xs">
+                {items[0].path}
+              </p>
+            ) : (
+              <CollapsibleSection
+                title={t('fsx.batchSelected', { count: items.length })}
+                bodyClassName="p-3"
+              >
+                <ul className="max-h-28 space-y-1 overflow-auto break-all font-mono text-xs">
+                  {items.map((entry) => (
+                    <li key={entry.path}>{entry.path}</li>
+                  ))}
+                </ul>
+              </CollapsibleSection>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              {(
+                [
+                  ['fsx.ownerUser', common(items.map((e) => e.uid)), owner, setOwner],
+                  ['fsx.ownerGroup', common(items.map((e) => e.gid)), group, setGroup],
+                ] as const
+              ).map(([label, id, value, change]) => (
+                <div className="min-w-0 space-y-1.5" key={label}>
+                  <Label htmlFor={label}>{t(label)}</Label>
+                  <Input
+                    className="font-mono"
+                    id={label}
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={value}
+                    onChange={(e) => change(e.target.value)}
+                    placeholder={id != null ? String(id) : t('fs.unchanged')}
+                  />
+                </div>
+              ))}
+            </div>
+            {!!directories.length && (
+              <>
+                <label className="flex cursor-pointer items-center justify-between gap-2 text-sm select-none">
+                  {t('fsx.recursive')}
+                  <Switch checked={recursive} onCheckedChange={setRecursive} />
+                </label>
+                <ModeField
+                  folder
+                  initial={common(directories.map((e) => e.mode))}
+                  mode={mode}
+                  change={setMode}
                 />
-              </div>
-            ))}
-          </div>
-          {!!directories.length && (
-            <>
-              <label className="flex cursor-pointer items-center justify-between gap-2 text-sm select-none">
-                {t('fsx.recursive')}
-                <Switch checked={recursive} onCheckedChange={setRecursive} />
-              </label>
+              </>
+            )}
+            {(!!files.length || recursive) && (
               <ModeField
-                folder
-                initial={common(directories.map((e) => e.mode))}
-                mode={mode}
-                change={setMode}
+                folder={false}
+                initial={recursive ? undefined : common(files.map((e) => e.mode))}
+                mode={fileMode}
+                change={setFileMode}
               />
-            </>
-          )}
-          {(!!files.length || recursive) && (
-            <ModeField
-              folder={false}
-              initial={recursive ? undefined : common(files.map((e) => e.mode))}
-              mode={fileMode}
-              change={setFileMode}
-            />
-          )}
-          <p className="text-sm text-muted-foreground">{t('fs.unchangedHint')}</p>
-          {special && (
-            <p role="alert" className="text-sm text-amber-800 dark:text-amber-300">
-              {t('fs.specialMode')}
-            </p>
-          )}
-          {!valid && (
-            <p role="alert" className="text-sm text-destructive">
-              {t('fs.badMode')}
-            </p>
-          )}
-        </fieldset>
-        <DialogFooter>
-          <Button type="button" disabled={saving} variant="outline" onClick={onClose}>
-            {t('common.cancel')}
-          </Button>
-          <AsyncButton
-            ref={saveButton}
-            disabled={!valid || !changes.length}
-            onClick={apply}
-            confirm={
-              recursive || items.length > 1 || special
-                ? {
-                    title: t('fsx.recursivePerms'),
-                    description: [
-                      changes.length === 1
-                        ? changes[0].path
-                        : t('fsx.batchSelected', { count: changes.length }),
-                      recursive ? t('fsx.recursive') : '',
-                      special && t('fs.specialMode'),
-                      mode && t('fs.folderMode') + ' ' + mode,
-                      (recursive || !!files.length) &&
-                        fileMode &&
-                        t('fs.fileMode') + ' ' + fileMode,
-                      owner.trim() && t('fsx.ownerUser') + ' ' + owner.trim(),
-                      group.trim() && t('fsx.ownerGroup') + ' ' + group.trim(),
-                    ]
-                      .filter(Boolean)
-                      .join(' · '),
-                    confirmText: t('common.save'),
-                    destructive: true,
-                  }
-                : undefined
-            }
-          >
-            {t('common.save')}
-          </AsyncButton>
-        </DialogFooter>
+            )}
+            <p className="text-sm text-muted-foreground">{t('fs.unchangedHint')}</p>
+            {special && (
+              <p role="alert" className="text-sm text-amber-800 dark:text-amber-300">
+                {t('fs.specialMode')}
+              </p>
+            )}
+            {!valid && (
+              <p role="alert" className="text-sm text-destructive">
+                {t('fs.badMode')}
+              </p>
+            )}
+          </fieldset>
+          <DialogFooter>
+            <Button type="button" disabled={saving} variant="outline" onClick={onClose}>
+              {t('common.cancel')}
+            </Button>
+            <AsyncButton
+              ref={saveButton}
+              disabled={!valid || !changes.length}
+              onClick={apply}
+              confirm={
+                recursive || items.length > 1 || special
+                  ? {
+                      title: t('fsx.recursivePerms'),
+                      description: [
+                        changes.length === 1
+                          ? changes[0].path
+                          : t('fsx.batchSelected', { count: changes.length }),
+                        recursive ? t('fsx.recursive') : '',
+                        special && t('fs.specialMode'),
+                        mode && t('fs.folderMode') + ' ' + mode,
+                        (recursive || !!files.length) &&
+                          fileMode &&
+                          t('fs.fileMode') + ' ' + fileMode,
+                        owner.trim() && t('fsx.ownerUser') + ' ' + owner.trim(),
+                        group.trim() && t('fsx.ownerGroup') + ' ' + group.trim(),
+                      ]
+                        .filter(Boolean)
+                        .join(' · '),
+                      confirmText: t('common.save'),
+                      destructive: true,
+                    }
+                  : undefined
+              }
+            >
+              {t('common.save')}
+            </AsyncButton>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

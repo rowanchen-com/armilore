@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See NOTICE in the repository root for attribution under AGPL section 7(b).
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowSquareOut } from '@phosphor-icons/react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 
 import { CommandPalette } from '@/components/layout/command-palette';
@@ -230,7 +229,7 @@ function PanelLayout() {
               </Suspense>
             </div>
 
-            <footer className="flex min-h-footer shrink-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap border-t border-border/80 bg-background px-3 py-1.5 text-sm leading-5 text-muted-foreground sm:gap-3 sm:px-6 [&>span[aria-hidden]]:shrink-0">
+            <footer className="flex min-h-footer shrink-0 items-center justify-end gap-1.5 overflow-x-auto whitespace-nowrap border-t border-border/80 bg-background px-3 py-1.5 text-sm leading-5 text-muted-foreground sm:gap-3 sm:px-6 [&>span[aria-hidden]]:shrink-0">
               <VersionDialog />
               <span aria-hidden className="h-3.5 w-px bg-border" />
               <a
@@ -239,8 +238,7 @@ function PanelLayout() {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 hover:text-primary"
               >
-                {t('common.openSource')}
-                <ArrowSquareOut className="size-4 shrink-0" />
+                {t('common.projectLink')}
               </a>
             </footer>
           </div>

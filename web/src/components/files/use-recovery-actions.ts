@@ -86,7 +86,6 @@ export function useRecoveryActions(
                   : [single?.path, version, t('fs.purgeWarning')].filter(Boolean).join(' · '),
                 confirmText: t('fs.purge'),
                 destructive: true,
-                typeToConfirm: clear || count > 1 ? String(count) : undefined,
               }
             : {
                 title: single
@@ -141,7 +140,7 @@ export function useRecoveryActions(
         toast.error(first.error);
       } else if (failures.length) showBatchFailures(t, processed, failures.length, failures);
       else
-        toast.success(t('common.success'), {
+        toast.success(t('common.actionCompleted'), {
           description: destination || t('common.totalCount', { total: processed }),
         });
       return !failures.length;

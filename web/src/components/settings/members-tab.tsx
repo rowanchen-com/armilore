@@ -284,7 +284,6 @@ export function MembersSettingsTab() {
                             description: t('set.memberDeleteDesc'),
                             confirmText: t('common.delete'),
                             destructive: true,
-                            typeToConfirm: m.username,
                           }}
                           onClick={() => deleteMember(m)}
                         >

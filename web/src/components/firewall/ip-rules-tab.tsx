@@ -58,7 +58,7 @@ export function IpRulesTab({ backend, disabled, revision, change }: FirewallTabP
         action,
         comment: comment.trim(),
       });
-      toast.success(t('common.success'));
+      toast.success(t('fw.ruleCreated'));
       setAddress('');
       setComment('');
     });

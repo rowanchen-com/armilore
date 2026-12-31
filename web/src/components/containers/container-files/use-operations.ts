@@ -58,10 +58,6 @@ export function useOperations(client: Client, directory: Directory, containerNam
         ]
           .filter(Boolean)
           .join('\n'),
-        typeToConfirm:
-          batch.items.length > 1 || mounted || batch.items[0].kind === 'dir'
-            ? containerName
-            : undefined,
         destructive: true,
         confirmText: t('common.delete'),
       });
@@ -127,7 +123,7 @@ export function useOperations(client: Client, directory: Directory, containerNam
       if (current.current !== controller) return;
       if (batch.kind !== 'download') directory.refresh();
       if (!pending.size) {
-        toast.success(t('common.success'));
+        toast.success(t('common.actionCompleted'));
         return;
       }
       const retry: Batch =

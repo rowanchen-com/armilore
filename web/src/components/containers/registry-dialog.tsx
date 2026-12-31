@@ -60,7 +60,7 @@ export function RegistryDialog({
       });
       form?.reset();
       refresh((n) => n + 1);
-      toast.success(t('common.success'));
+      toast.success(t('common.changesSaved'));
     } catch (e) {
       setFailure(errorMessage(e));
     } finally {
@@ -113,12 +113,7 @@ export function RegistryDialog({
           </label>
           <label className="grid gap-1.5 font-medium">
             {t('login.password')}
-            <PasswordInput
-              required
-              name="password"
-              autoComplete="new-password"
-              maxLength={16384}
-            />
+            <PasswordInput required name="password" autoComplete="new-password" maxLength={16384} />
           </label>
           {failure && (
             <p role="alert" className="break-words text-destructive sm:col-span-2">

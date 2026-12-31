@@ -66,7 +66,7 @@ export function StorageTab() {
     setPending(true);
     try {
       await apiRequest('/toolbox/fstab', { method, body: JSON.stringify(fields) });
-      toast.success(t('common.success'));
+      toast.success(t('common.changesSaved'));
       setDraft(undefined);
     } finally {
       setPending(false);

@@ -83,7 +83,7 @@ export function AlertRuleEditor({
       };
       if (next.id) await api.put(rulesPath, { rules: [next] });
       else await api.post(rulesPath, next);
-      toast.success(t('common.success'));
+      toast.success(t('common.changesSaved'));
       refresh();
       close();
     } catch (err) {

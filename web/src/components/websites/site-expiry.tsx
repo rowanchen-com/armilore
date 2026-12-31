@@ -45,7 +45,7 @@ export function SiteExpiry({
         revision: site.revision,
         expires_at: seconds,
       });
-      toast.success(t('common.success'));
+      toast.success(t('common.changesSaved'));
       close();
       await reload();
     } catch (err) {

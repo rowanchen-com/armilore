@@ -120,7 +120,7 @@ export function FirewallPage() {
               <Switch
                 aria-label={t('fw.switchLabel')}
                 checked={!!enabled}
-                disabled={!data?.toggleable || blocked}
+                disabled={!data?.toggleable || blocked || writing}
                 onCheckedChange={(v) => void handleToggle(v)}
               />
             </div>
@@ -130,7 +130,7 @@ export function FirewallPage() {
                 <Switch
                   aria-label={t('fwx.pingToggle')}
                   checked={pingEnabled}
-                  disabled={blocked}
+                  disabled={blocked || writing}
                   onCheckedChange={handlePing}
                 />
               </div>

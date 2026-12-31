@@ -19,12 +19,14 @@ export function AddressBar({
   directory,
   parent,
   load,
+  addressButton,
   openTab,
   back,
   forward,
   refresh,
   loading,
 }: {
+  addressButton?: React.Ref<HTMLButtonElement>;
   directory: string;
   parent: string;
   back?: () => void;
@@ -122,8 +124,9 @@ export function AddressBar({
             ))}
           </div>
           <button
+            ref={addressButton}
             aria-label={t('fs.address')}
-            title={t('fs.address')}
+            title={t('fs.address') + ' (F4)'}
             className="h-full min-w-6 flex-1 cursor-text"
             onClick={() => {
               setPath(directory);

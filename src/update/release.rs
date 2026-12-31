@@ -4,10 +4,7 @@ use crate::config::{BUILD_CHANNEL, BUILD_ID, VERSION};
 use crate::http_client::{self, HttpRequest};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
-use std::{
-    sync::OnceLock,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
 const REPOSITORY: &str = "rowanchen-com/armilore";
@@ -67,6 +64,7 @@ struct Published {
 
 #[derive(Clone, Serialize)]
 pub struct Release {
+    checked_at: i64,
     latest: String,
     build_id: Option<String>,
     commit: Option<String>,
@@ -109,33 +107,44 @@ fn marker(body: &str, tag: &str) -> Option<(u64, String)> {
 
 struct CacheEntry {
     fetched_at: Instant,
-    release: Release,
+    result: Result<Release, String>,
 }
 
 const CACHE_TTL: Duration = Duration::from_secs(10 * 60);
-static RELEASE_CACHE: OnceLock<Mutex<Option<CacheEntry>>> = OnceLock::new();
+const RETRY_COOLDOWN: Duration = Duration::from_secs(90);
+static RELEASE_CACHE: Mutex<Option<CacheEntry>> = Mutex::const_new(None);
 
-fn release_cache() -> &'static Mutex<Option<CacheEntry>> {
-    RELEASE_CACHE.get_or_init(|| Mutex::new(None))
+pub enum Lookup {
+    Cached,
+    Refresh,
+    Revalidate,
 }
 
-pub async fn latest() -> Result<Release> {
+pub async fn latest(lookup: Lookup) -> Result<Release> {
     ensure!(
         BUILD_CHANNEL == "stable",
         "No release channel for local builds"
     );
-    let mut cache = release_cache().lock().await;
-    if let Some(entry) = cache.as_ref()
-        && entry.fetched_at.elapsed() < CACHE_TTL
-    {
-        return Ok(entry.release.clone());
+    // Hold the lock through the bounded request so queued checks share both
+    // successes and failures. An installation must verify the reviewed target
+    // against GitHub again, even during the normal metadata cache lifetime.
+    let mut cache = RELEASE_CACHE.lock().await;
+    if let Some(entry) = cache.as_ref() {
+        let ttl = match (&entry.result, lookup) {
+            (Ok(_), Lookup::Revalidate) => Duration::ZERO,
+            (Ok(_), Lookup::Cached) => CACHE_TTL,
+            _ => RETRY_COOLDOWN,
+        };
+        if entry.fetched_at.elapsed() < ttl {
+            return entry.result.clone().map_err(anyhow::Error::msg);
+        }
     }
-    let release = fetch_latest().await?;
+    let result = fetch_latest().await;
     *cache = Some(CacheEntry {
         fetched_at: Instant::now(),
-        release: release.clone(),
+        result: result.as_ref().cloned().map_err(ToString::to_string),
     });
-    Ok(release)
+    result
 }
 
 async fn fetch_latest() -> Result<Release> {
@@ -219,6 +228,7 @@ async fn fetch_latest() -> Result<Release> {
         None
     };
     Ok(Release {
+        checked_at: jiff::Timestamp::now().as_second(),
         latest: tag.to_owned(),
         build_id,
         commit,

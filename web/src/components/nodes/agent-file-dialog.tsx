@@ -106,7 +106,7 @@ export function AgentFileDialog({
           false,
         );
       }
-      toast.success(t('common.success'));
+      toast.success(t('common.actionCompleted'));
       done();
     } catch (e) {
       setFailure(errorMessage(e));

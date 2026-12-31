@@ -1,3 +1,4 @@
+import { getCachedResponse } from '@/lib/query-cache';
 import { useCallback, useState } from 'react';
 import { DownloadSimple } from '@phosphor-icons/react';
 
@@ -56,33 +57,34 @@ export function SshLogsTab({
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [data, setData] = useState<SshLogResp>({
+  const qs = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+  if (status) qs.set('status', status);
+  if (search.trim()) qs.set('search', search.trim());
+  const path = '/logs/ssh?' + qs;
+  const [result, setResult] = useState<{ path: string; data: SshLogResp }>();
+  const response = result?.path === path ? result.data : getCachedResponse<SshLogResp>(path);
+  const data = response ?? {
     available: true,
     platform: '',
     items: [],
     total: 0,
-    page: 1,
-    page_size: 20,
-  });
+    page,
+    page_size: pageSize,
+  };
 
   const fetcher = useCallback(
     async (read: PollFetcher, signal: AbortSignal) => {
-      const qs = new URLSearchParams({
-        page: String(page),
-        page_size: String(pageSize),
-      });
-      if (status) qs.set('status', status);
-      if (search.trim()) qs.set('search', search.trim());
-      const res = await read<SshLogResp>(`/logs/ssh?${qs.toString()}`);
+      const res = await read<SshLogResp>(path);
       if (signal.aborted) return;
-      setData(res);
+      setResult({ path, data: res });
       const last = Math.max(1, Math.ceil(res.total / res.page_size));
       if (res.page > last) setPage(last);
     },
-    [page, pageSize, status, search],
+    [path],
   );
 
   const { loading, loadError, refresh } = usePolling(fetcher, {
+    delayMs: search.trim() ? 180 : 0,
     pollMs: autoRefreshSec > 0 ? autoRefreshSec * 1000 : 0,
   });
 
@@ -171,13 +173,7 @@ export function SshLogsTab({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {loadError ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="py-12 text-center text-destructive">
-                    {loadError}
-                  </TableCell>
-                </TableRow>
-              ) : loading ? (
+              {!data.items.length && (loadError || !data.available) ? null : !response ? (
                 <TableRow>
                   <TableCell colSpan={7} className="py-12 text-center text-muted-foreground">
                     {t('common.loading')}

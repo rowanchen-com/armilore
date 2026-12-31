@@ -42,7 +42,7 @@ export function SilenceEditor({
         minutes: duration,
         note: duration ? note.trim() : '',
       });
-      toast.success(t('common.success'));
+      toast.success(t('common.changesSaved'));
       refresh();
       close();
     } catch (err) {

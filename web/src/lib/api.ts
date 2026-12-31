@@ -197,8 +197,16 @@ export async function apiRequest<T>(
   path: string,
   options: RequestInit & { silent?: boolean; trackProgress?: boolean } = {},
 ): Promise<T> {
-  const res = await request(path, options);
-  return decodeResponse<T>(res.status, await res.text());
+  // Keep foreground requests visible until response streaming and decoding finish.
+  const stop = (options.trackProgress ?? !options.silent) ? beginTopProgress() : undefined;
+  try {
+    const res = await request(path, { ...options, trackProgress: false });
+    const body = await res.text();
+    options.signal?.throwIfAborted();
+    return decodeResponse<T>(res.status, body);
+  } finally {
+    stop?.();
+  }
 }
 
 // Stream progress without treating a partial response or a proxy timeout as success.

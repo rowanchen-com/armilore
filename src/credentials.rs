@@ -11,6 +11,7 @@ pub(crate) enum Store {
     Agent,
     Schedule,
     Download,
+    Terminal,
 }
 
 impl Store {
@@ -19,6 +20,7 @@ impl Store {
             Self::Agent => "agent",
             Self::Schedule => "schedule",
             Self::Download => "download",
+            Self::Terminal => "terminal",
         }
     }
 

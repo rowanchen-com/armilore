@@ -39,17 +39,17 @@ function CircularRingGauge({
     <button
       type="button"
       onClick={onSelect}
-      className="group flex min-w-0 cursor-pointer flex-col items-center gap-2.5 rounded-lg px-2 py-3 text-center transition-colors duration-150 hover:bg-muted/45 focus-visible:outline-2 focus-visible:outline-ring"
+      className="group flex min-w-0 cursor-pointer flex-col items-center gap-2.5 rounded-lg px-2 py-3 [@media(min-width:1024px)_and_(max-height:850px)]:gap-1 [@media(min-width:1024px)_and_(max-height:850px)]:py-1 text-center transition-colors duration-150 hover:bg-muted/45 focus-visible:outline-2 focus-visible:outline-ring"
     >
       <div
-        className="relative grid place-items-center"
+        className="relative grid place-items-center [@media(max-height:850px)]:size-24!"
         style={{ width: RING_SIZE, height: RING_SIZE }}
       >
         <svg
           width={RING_SIZE}
           height={RING_SIZE}
           viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
-          className="-rotate-90"
+          className="size-full -rotate-90"
           aria-hidden="true"
         >
           <circle
@@ -73,7 +73,7 @@ function CircularRingGauge({
             className="transition-[stroke-dashoffset,stroke] duration-500 ease-out"
           />
         </svg>
-        <strong className="absolute text-base font-semibold tracking-tight text-foreground tabular-nums transition-colors group-hover:text-primary">
+        <strong className="absolute text-lg font-semibold tracking-tight text-foreground tabular-nums transition-colors group-hover:text-primary">
           {percent === undefined ? '—' : formatPercent(percent, 1)}
         </strong>
       </div>
@@ -150,7 +150,9 @@ export function HostStatusCard({
       : 'grid grid-cols-2 gap-1 sm:grid-cols-4';
 
   return (
-    <div className={`${gridCols} px-card py-4 sm:py-5`}>
+    <div
+      className={`${gridCols} px-card py-3 sm:py-4 [@media(min-width:1024px)_and_(max-height:850px)]:py-1`}
+    >
       <CircularRingGauge
         label={t('dash.load')}
         percent={loadPct}

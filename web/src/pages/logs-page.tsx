@@ -7,9 +7,9 @@ import { PanelAuditTab } from '@/components/logs/panel-audit-tab';
 import { FileLogPanel } from '@/components/logs/file-log-panel';
 import { PanelTaskLogsTab } from '@/components/logs/panel-task-tab';
 import { SshLogsTab } from '@/components/logs/ssh-logs-tab';
+import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useI18n } from '@/hooks/use-i18n';
-import { cn } from '@/lib/utils';
 
 const panelTabs = [
   ['operation', 'logs.sub.operation'],
@@ -43,7 +43,7 @@ export function LogsPage() {
   const [autoRefreshSec, setAutoRefreshSec] = useState(0);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-grid">
       <div className="space-y-3 border-b border-border pb-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Tabs value={primaryTab} onValueChange={(v) => select(v)}>
@@ -73,22 +73,18 @@ export function LogsPage() {
             {tabs.map(([id, key]) => {
               const selected = (primaryTab === 'panel' ? panelSub : websiteSub) === id;
               return (
-                <button
+                <Button
                   key={id}
                   type="button"
+                  variant="filter"
+                  size="sm"
                   aria-pressed={selected}
                   onClick={() => {
                     if (!selected) select(primaryTab, id);
                   }}
-                  className={cn(
-                    'min-h-8 cursor-pointer rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring',
-                    selected
-                      ? 'bg-primary/10 text-primary ring-1 ring-primary/25'
-                      : 'text-subtle-foreground hover:bg-card hover:text-foreground',
-                  )}
                 >
                   {t(key)}
-                </button>
+                </Button>
               );
             })}
           </div>
