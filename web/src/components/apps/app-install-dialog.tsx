@@ -293,6 +293,7 @@ function AppInstallDialogBody({
           drawer
           aria-describedby={undefined}
           showCloseButton={!submitting}
+          allowOutsideInteraction={!submitting}
           onInteractOutside={(e) => {
             if (submitting) e.preventDefault();
           }}

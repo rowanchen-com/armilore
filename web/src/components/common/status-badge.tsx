@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import type { MessageKey } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 
 interface StatusMeta {
   variant: NonNullable<ComponentProps<typeof Badge>['variant']>;
@@ -68,10 +69,11 @@ export function StatusBadge({ status, ...props }: StatusBadgeProps) {
     <Badge
       variant={meta.variant}
       dot={!meta.busy}
-      className={
-        meta.busy ? 'rounded-full border-border bg-card px-2.5 text-foreground' : undefined
-      }
       {...props}
+      className={cn(
+        meta.busy && 'rounded-full border-border bg-card px-2.5 text-foreground',
+        props.className,
+      )}
     >
       {meta.busy && <Spinner aria-hidden />}
       {t(meta.labelKey)}

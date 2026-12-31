@@ -168,7 +168,25 @@ pub struct TaskOutputQuery {
     full: bool,
 }
 
-/// Live polls return a bounded tail. Administrators can request the retained log once a task finishes.
+/// Keep enough lines for a live viewer to follow a task without silently losing its recent context.
+fn tail_lines(output: &str, keep: usize) -> Option<String> {
+    let line_count = output.lines().count();
+    if line_count <= keep {
+        return None;
+    }
+    let mut skip = line_count - keep;
+    let mut start = 0;
+    for (index, _) in output.match_indices('\n') {
+        if skip == 0 {
+            break;
+        }
+        skip -= 1;
+        start = index + 1;
+    }
+    Some(output[start..].to_string())
+}
+
+/// Live polls return the recent tail. Administrators can request the retained log once a task finishes.
 pub async fn get_task(
     State(state): State<AppState>,
     Path((_entrance, id)): Path<(String, i64)>,
@@ -226,15 +244,19 @@ pub async fn get_task(
             let (cancellable, cancelling) = crate::tasks::flags(id);
             let created: i64 = row.get(5)?;
             let finished: Option<i64> = row.get(6)?;
-            let truncated = output.len() > 32 * 1024 && (!query.full || (status == "running" && maintenance.is_none()));
-            let tail = if truncated {
+            let (tail, truncated) = if status == "running" {
+                match tail_lines(&output, 500) {
+                    Some(tail) => (tail, true),
+                    None => (output, false),
+                }
+            } else if query.full || output.len() <= 32 * 1024 {
+                (output, false)
+            } else {
                 let mut start = output.len() - 32 * 1024;
                 while !output.is_char_boundary(start) {
                     start += 1;
                 }
-                output[start..].to_string()
-            } else {
-                output
+                (output[start..].to_string(), true)
             };
             Ok(Some(json!({
                 "id": row.get::<_, i64>(0)?,

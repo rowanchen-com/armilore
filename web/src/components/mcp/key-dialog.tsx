@@ -86,6 +86,7 @@ export function McpKeyDialog({
         drawer
         className="max-w-2xl"
         showCloseButton={!saving}
+        allowOutsideInteraction={!secret && !saving}
         onInteractOutside={(event) => {
           if (secret || saving) event.preventDefault();
         }}

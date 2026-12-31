@@ -1,4 +1,4 @@
-import { ArrowsClockwise, ArrowRight, ListChecks } from '@phosphor-icons/react';
+import { ArrowRight, ListChecks } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -22,7 +22,7 @@ function useTaskActivity(open: boolean) {
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
-    let timer: number;
+    let timer: number | undefined;
     let request: AbortController | undefined;
 
     async function poll() {
@@ -30,7 +30,7 @@ function useTaskActivity(open: boolean) {
       const current = new AbortController();
       request = current;
       const options = { silent: true, signal: current.signal };
-      let next = 12000;
+      let shouldPoll = false;
       try {
         if (open) {
           const rows = await apiRequest<TaskSummary[]>('/tasks?view=summary', options);
@@ -38,12 +38,12 @@ function useTaskActivity(open: boolean) {
           const count = rows.filter((task) => task.status === 'running').length;
           setItems(rows);
           setRunning(count);
-          next = count ? 2000 : 5000;
+          shouldPoll = count > 0;
         } else {
           const count = await apiRequest<{ running: number }>('/tasks?view=count', options);
           if (current.signal.aborted) return;
           setRunning(count.running);
-          next = count.running ? 4000 : 10000;
+          shouldPoll = count.running > 0;
         }
         setError('');
       } catch (err) {
@@ -52,17 +52,18 @@ function useTaskActivity(open: boolean) {
         setRunning(null);
         setItems(undefined);
       } finally {
-        if (!current.signal.aborted) timer = window.setTimeout(poll, next);
+        if (!current.signal.aborted && shouldPoll) timer = window.setTimeout(poll, 2500);
       }
     }
 
     function stop() {
-      window.clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = undefined;
       request?.abort();
     }
     function onVisibilityChange() {
       stop();
-      void poll();
+      if (!document.hidden) void poll();
     }
     void poll();
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -212,19 +213,10 @@ export function TaskWindow({ nodes, selected }: { nodes: AgentTarget[]; selected
             />
           ) : (
             <>
-              <div className="flex min-h-16 shrink-0 items-center justify-between border-b border-border/80 px-5 pr-14 sm:px-6">
+              <div className="flex min-h-16 shrink-0 items-center justify-between border-b border-border/80 px-5 pr-14 sm:px-6 sm:pr-14">
                 <DialogTitle className="text-base font-semibold">{title}</DialogTitle>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={refresh}
-                  aria-label={t('common.refresh')}
-                  title={t('common.refresh')}
-                >
-                  <ArrowsClockwise className="size-4" />
-                </Button>
               </div>
-              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4 sm:px-6">
+              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4 [scrollbar-gutter:stable] sm:px-6">
                 {error ? (
                   <p role="alert" className="text-sm text-destructive">
                     {error}

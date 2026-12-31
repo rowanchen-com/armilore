@@ -270,7 +270,7 @@ function TaskLogBody({
           <Spinner className="size-4 shrink-0" />
         )}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 sm:px-6">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 [scrollbar-gutter:stable] sm:px-6">
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           {fileOutput ? (
             <span className="w-full break-all font-mono text-foreground">{task?.target}</span>

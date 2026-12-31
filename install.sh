@@ -933,7 +933,7 @@ stage_binary() {
       url="$(apply_mirror "$base/armilore-linux-${ARCH}")"
     fi
     info downloading "linux/$ARCH"
-    local -a progress=()
+    local -a progress=(--progress-bar)
     if [[ -n "${ARMILORE_UPDATE_ID:-}" ]]; then progress=(--silent); fi
     if ! curl --proto '=https' --proto-redir '=https' -fSL "${progress[@]}" --retry 3 --connect-timeout 15 --max-time 600 -o "${STAGED_BIN}" "${url}"; then
       err download_failed "$url"

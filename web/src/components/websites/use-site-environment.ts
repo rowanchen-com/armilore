@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { runtimeOptionsPath, type FastCgiRuntime } from '@/lib/apps/fastcgi';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { getCachedResponse } from '@/lib/query-cache';
@@ -38,12 +38,6 @@ export function useSiteEnvironment(
     () => getCachedResponse<FastCgiRuntime[]>(runtimeOptionsPath) ?? [],
   );
   const [revision, refresh] = useState(0);
-  useEffect(() => {
-    if (!active) return;
-    const onFocus = () => refresh((n) => n + 1);
-    window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
-  }, [active]);
   const readEngines = useCallback(
     async (read: PollFetcher) => {
       if (active) setEngines(await read<Engines>('/websites/engines'));

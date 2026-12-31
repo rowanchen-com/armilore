@@ -264,7 +264,7 @@ export function LogTerminalViewer({
             )}
           >
             <ArrowDown />
-            {t(pausedByScroll && !follow ? 'logs.resume' : 'logs.bottom')}
+            {t('logs.bottom')}
           </Button>
           <Button
             type="button"

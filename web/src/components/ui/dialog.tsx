@@ -35,11 +35,17 @@ function DialogContent({
   showCloseButton = true,
   scrollable = true,
   drawer = false,
+  allowOutsideInteraction = false,
+  onPointerDownOutside,
+  onInteractOutside,
+  onFocusOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
   scrollable?: boolean;
   drawer?: boolean;
+  /** Drawer content stays open on outside interaction unless explicitly opted in. */
+  allowOutsideInteraction?: boolean;
 }) {
   const { t } = useI18n();
   return (
@@ -56,6 +62,18 @@ function DialogContent({
           !drawer && (scrollable ? 'overflow-y-auto overscroll-contain' : 'overflow-clip'),
           className,
         )}
+        onPointerDownOutside={(event) => {
+          if (drawer && !allowOutsideInteraction) event.preventDefault();
+          onPointerDownOutside?.(event);
+        }}
+        onInteractOutside={(event) => {
+          if (drawer && !allowOutsideInteraction) event.preventDefault();
+          onInteractOutside?.(event);
+        }}
+        onFocusOutside={(event) => {
+          if (drawer && !allowOutsideInteraction) event.preventDefault();
+          onFocusOutside?.(event);
+        }}
         {...props}
       >
         {children}
@@ -91,7 +109,7 @@ function DialogBody({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="dialog-body"
       className={cn(
-        'min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6',
+        'min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] px-5 py-5 sm:px-6',
         className,
       )}
       {...props}
