@@ -10,8 +10,8 @@ import {
 } from '@/lib/monitor/metrics';
 import type { OverviewSnapshot } from './types';
 
-const RING_SIZE = 84;
-const RING_RADIUS = 35;
+const RING_SIZE = 100;
+const RING_RADIUS = 41;
 const RING_STROKE = 6.5;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
@@ -73,7 +73,7 @@ function CircularRingGauge({
             className="transition-[stroke-dashoffset,stroke] duration-500 ease-out"
           />
         </svg>
-        <strong className="absolute text-sm font-semibold tracking-tight text-foreground tabular-nums transition-colors group-hover:text-primary">
+        <strong className="absolute text-base font-semibold tracking-tight text-foreground tabular-nums transition-colors group-hover:text-primary">
           {percent === undefined ? '—' : formatPercent(percent, 1)}
         </strong>
       </div>

@@ -259,6 +259,7 @@ export default {
   'web.typeStatic': '정적 사이트',
   'web.typeProxy': '역방향 프록시',
   'web.upstream': '업스트림 URL',
+  'web.manualUpstream': '업스트림 URL 직접 입력',
   'cert.expiring': '30일 이내 만료',
   'cert.future': '아직 유효하지 않음',
   'cert.unknown': '유효 기간 알 수 없음',

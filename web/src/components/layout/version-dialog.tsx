@@ -62,22 +62,20 @@ export function VersionDialog() {
       <button
         type="button"
         onClick={() => onOpenChange(true)}
-        className="relative ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 tabular-nums hover:text-primary sm:ml-0"
+        className="group/version relative ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 tabular-nums hover:text-primary sm:ml-0"
         aria-haspopup="dialog"
       >
         <span aria-live="polite">v{installed}</span>
         {(update?.has_update || unread || unconfirmed) && (
           <span
-            className="size-2 rounded-full bg-destructive"
-            title={t('set.updateAvailable')}
-            aria-label={t('set.updateAvailable')}
+            className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive ring-2 ring-background"
+            title={t(unconfirmed ? 'set.updateUnknown' : 'set.updateAvailable')}
+            aria-label={t(unconfirmed ? 'set.updateUnknown' : 'set.updateAvailable')}
           />
         )}
         {(tracking || startingUpgrade) && connection !== 'offline' ? (
           <Spinner className="size-4" />
-        ) : (
-          <ArrowCircleUp className="size-4 shrink-0" />
-        )}
+        ) : null}
         <span className="sr-only">{t(label)}</span>
       </button>
       <Dialog open={open} onOpenChange={onOpenChange}>

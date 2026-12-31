@@ -252,6 +252,7 @@ export default {
   'web.typeStatic': 'Tĩnh',
   'web.typeProxy': 'Proxy ngược',
   'web.upstream': 'URL máy chủ đích',
+  'web.manualUpstream': 'Nhập URL upstream thủ công',
   'cert.expiring': 'Hết hạn trong 30 ngày',
   'cert.future': 'Chưa có hiệu lực',
   'cert.unknown': 'Không rõ thời hạn',

@@ -262,6 +262,7 @@ export default {
   'web.typeStatic': '静的サイト',
   'web.typeProxy': 'リバースプロキシ',
   'web.upstream': '転送先 URL',
+  'web.manualUpstream': '上流 URL を手動入力',
   'cert.expiring': '30 日以内に期限切れ',
   'cert.future': '有効期間前',
   'cert.unknown': '有効期限不明',

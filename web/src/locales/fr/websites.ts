@@ -264,6 +264,7 @@ export default {
   'web.typeStatic': 'Statique',
   'web.typeProxy': 'Proxy inverse',
   'web.upstream': 'URL du serveur cible',
+  'web.manualUpstream': 'Saisir l’URL amont',
   'cert.expiring': 'Expire sous 30 jours',
   'cert.future': 'Pas encore valide',
   'cert.unknown': 'Validité inconnue',

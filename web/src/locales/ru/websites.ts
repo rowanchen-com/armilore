@@ -252,6 +252,7 @@ export default {
   'web.typeStatic': 'Статический',
   'web.typeProxy': 'Обратный прокси',
   'web.upstream': 'URL вышестоящего сервера',
+  'web.manualUpstream': 'Ввести URL вручную',
   'cert.expiring': 'Истекает в течение 30 дней',
   'cert.future': 'Ещё не действует',
   'cert.unknown': 'Срок неизвестен',

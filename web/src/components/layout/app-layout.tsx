@@ -231,8 +231,6 @@ function PanelLayout() {
             </div>
 
             <footer className="flex min-h-footer shrink-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap border-t border-border/80 bg-background px-3 py-1.5 text-sm leading-5 text-muted-foreground sm:gap-3 sm:px-6 [&>span[aria-hidden]]:shrink-0">
-              <span className="ml-auto hidden min-w-0 truncate sm:block">{branding.name}</span>
-              <span aria-hidden className="hidden h-3.5 w-px bg-border sm:block" />
               <VersionDialog />
               <span aria-hidden className="h-3.5 w-px bg-border" />
               <a

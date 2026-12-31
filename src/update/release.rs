@@ -4,7 +4,11 @@ use crate::config::{BUILD_CHANNEL, BUILD_ID, VERSION};
 use crate::http_client::{self, HttpRequest};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
+use std::{
+    sync::OnceLock,
+    time::{Duration, Instant},
+};
+use tokio::sync::Mutex;
 
 const REPOSITORY: &str = "rowanchen-com/armilore";
 const ASSETS: [&str; 4] = [
@@ -42,7 +46,7 @@ fn binary_name() -> Result<&'static str> {
     }
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct Asset {
     name: String,
     size: u64,
@@ -61,7 +65,7 @@ struct Published {
     assets: Vec<Asset>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Release {
     latest: String,
     build_id: Option<String>,
@@ -103,11 +107,38 @@ fn marker(body: &str, tag: &str) -> Option<(u64, String)> {
     })
 }
 
+struct CacheEntry {
+    fetched_at: Instant,
+    release: Release,
+}
+
+const CACHE_TTL: Duration = Duration::from_secs(10 * 60);
+static RELEASE_CACHE: OnceLock<Mutex<Option<CacheEntry>>> = OnceLock::new();
+
+fn release_cache() -> &'static Mutex<Option<CacheEntry>> {
+    RELEASE_CACHE.get_or_init(|| Mutex::new(None))
+}
+
 pub async fn latest() -> Result<Release> {
     ensure!(
         BUILD_CHANNEL == "stable",
         "No release channel for local builds"
     );
+    let mut cache = release_cache().lock().await;
+    if let Some(entry) = cache.as_ref()
+        && entry.fetched_at.elapsed() < CACHE_TTL
+    {
+        return Ok(entry.release.clone());
+    }
+    let release = fetch_latest().await?;
+    *cache = Some(CacheEntry {
+        fetched_at: Instant::now(),
+        release: release.clone(),
+    });
+    Ok(release)
+}
+
+async fn fetch_latest() -> Result<Release> {
     let mut request = HttpRequest::new(
         "GET",
         format!("https://api.github.com/repos/{REPOSITORY}/releases/latest"),

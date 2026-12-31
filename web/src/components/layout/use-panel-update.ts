@@ -109,7 +109,7 @@ export function usePanelUpdate() {
   // Keep the footer indicator useful before the dialog is opened. This is a
   // single quiet check and never starts an upgrade or shows a global error.
   useEffect(() => {
-    if (!session || tracking || startingUpgrade) return;
+    if (!isAdmin || !session || tracking || startingUpgrade) return;
     const controller = new AbortController();
     const { signal } = controller;
     async function preload() {
@@ -128,7 +128,7 @@ export function usePanelUpdate() {
     }
     void preload();
     return () => controller.abort();
-  }, [session, tracking, startingUpgrade]);
+  }, [isAdmin, session, tracking, startingUpgrade]);
 
   // Checking a public release is a deliberate action. A closed window follows
   // the local job only and never contacts the remote release service.
@@ -253,7 +253,7 @@ export function usePanelUpdate() {
         storeWatch(resumeKey, null);
         setUnread(false);
       }
-      if (!tracking || paused) retry();
+      if (paused) retry();
     }
   }
 

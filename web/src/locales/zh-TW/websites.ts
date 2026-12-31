@@ -230,6 +230,7 @@ export default {
   'web.typeStatic': '靜態網站',
   'web.typeProxy': '反向代理',
   'web.upstream': '上游位址',
+  'web.manualUpstream': '手動填寫上游位址',
   'cert.expiring': '30 天內到期',
   'cert.future': '尚未生效',
   'cert.unknown': '有效期未知',

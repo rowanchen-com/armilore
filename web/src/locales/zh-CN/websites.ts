@@ -225,6 +225,7 @@ export default {
   'web.typeStatic': '静态网站',
   'web.typeProxy': '反向代理',
   'web.upstream': '上游地址',
+  'web.manualUpstream': '手动填写上游地址',
   'cert.expiring': '30 天内到期',
   'cert.future': '尚未生效',
   'cert.unknown': '有效期未知',

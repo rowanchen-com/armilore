@@ -264,6 +264,7 @@ export default {
   'web.typeStatic': 'Statisch',
   'web.typeProxy': 'Reverse-Proxy',
   'web.upstream': 'Upstream-URL',
+  'web.manualUpstream': 'Upstream-URL manuell eingeben',
   'cert.expiring': 'Läuft innerhalb von 30 Tagen ab',
   'cert.future': 'Noch nicht gültig',
   'cert.unknown': 'Gültigkeit unbekannt',

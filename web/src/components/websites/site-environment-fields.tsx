@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 import { ArrowsClockwise as RefreshCw } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -8,11 +8,15 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { instanceLink } from '@/lib/apps/instances';
 import { runtimeLabel } from '@/lib/apps/fastcgi';
 import { useI18n } from '@/hooks/use-i18n';
+import { useAuth } from '@/hooks/use-auth';
 import type { useSiteEnvironment } from './use-site-environment';
 import type { Website } from './types';
 import { dockerList } from '@/lib/docker/api';
 import { containerPorts, portSource, portTarget, proxyPort } from '@/lib/docker/ports';
 import type { DockerRow } from '@/lib/docker/resources';
+import { apiRequest } from '@/lib/api';
+import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
+import type { InstalledAppInstance } from '@/lib/apps/types';
 
 type Environment = ReturnType<typeof useSiteEnvironment>;
 
@@ -320,6 +324,7 @@ export function SiteDirectoryField({
 
 type ProxyTarget = {
   key: string;
+  label: string;
   name: string;
   published: number;
   source: string;
@@ -335,6 +340,7 @@ function buildProxyTargets(rows: DockerRow[], fallback: string): ProxyTarget[] {
         if (!published) return undefined;
         return {
           key: `${row.ID || name}:${published}`,
+          label: fallback,
           name,
           published,
           source: portSource(port),
@@ -342,6 +348,47 @@ function buildProxyTargets(rows: DockerRow[], fallback: string): ProxyTarget[] {
         };
       })
       .filter((item): item is ProxyTarget => !!item);
+  });
+}
+
+function buildAppTargets(rows: InstalledAppInstance[], label: string): ProxyTarget[] {
+  return rows.flatMap((row) => {
+    if (!['running', 'healthy', 'up'].includes(row.service_status.toLowerCase())) return [];
+    const port = Number(row.port.match(/(?:^|:)(\d+)(?:\/|$)/)?.[1]);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return [];
+    return [
+      {
+        key: `app:${row.install_id}:${port}`,
+        label,
+        name: row.app_name || row.name,
+        published: port,
+        source: `127.0.0.1:${port}`,
+        target: row.web_ui || row.package,
+      },
+    ];
+  });
+}
+
+type ManagedDaemon = {
+  name?: string;
+  status?: string;
+  project?: { settings?: { port?: number } } | null;
+};
+
+function buildProjectTargets(rows: ManagedDaemon[], label: string): ProxyTarget[] {
+  return rows.flatMap((row) => {
+    const port = row.project?.settings?.port;
+    if (row.status !== 'running' || !port || port < 1 || port > 65535) return [];
+    return [
+      {
+        key: `project:${row.name}:${port}`,
+        label,
+        name: row.name || label,
+        published: port,
+        source: `127.0.0.1:${port}`,
+        target: 'managed project',
+      },
+    ];
   });
 }
 
@@ -361,20 +408,60 @@ export function SiteProxyField({
   errorId?: string;
 }) {
   const { t } = useI18n();
+  const { isAdmin } = useAuth();
   const [rows, setRows] = useState<DockerRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [choice, setChoice] = useState('manual');
+  const requestRef = useRef<AbortController | null>(null);
 
-  const targets = useMemo(() => buildProxyTargets(rows, t('containers.containers')), [rows, t]);
+  const [extraTargets, setExtraTargets] = useState<ProxyTarget[]>([]);
+  const targets = useMemo(
+    () => [...buildProxyTargets(rows, t('nav.containers')), ...extraTargets],
+    [rows, extraTargets, t],
+  );
 
   async function loadTargets() {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
     setLoading(true);
     try {
-      const result = await dockerList('containers', undefined, undefined, true);
-      const nextRows = (result.containers || []).filter((row) => row.State === 'running');
+      const dockerPath = '/containers?kind=containers';
+      const appPath = '/apps/installed';
+      const daemonPath = '/toolbox/daemons';
+      const dockerCached = getCachedResponse<Awaited<ReturnType<typeof dockerList>>>(
+        dockerPath,
+        30_000,
+      );
+      const appsCached = getCachedResponse<InstalledAppInstance[]>(appPath, 30_000);
+      const daemonsCached = getCachedResponse<ManagedDaemon[]>(daemonPath, 30_000);
+      const [dockerResult, appsResult, daemonsResult] = await Promise.allSettled([
+        dockerCached ?? dockerList('containers', undefined, controller.signal, true),
+        appsCached ??
+          apiRequest<InstalledAppInstance[]>(appPath, { signal: controller.signal, silent: true }),
+        isAdmin
+          ? (daemonsCached ??
+            apiRequest<ManagedDaemon[]>(daemonPath, { signal: controller.signal, silent: true }))
+          : Promise.resolve([] as ManagedDaemon[]),
+      ]);
+      if (controller.signal.aborted) return;
+      const docker = dockerResult.status === 'fulfilled' ? dockerResult.value : undefined;
+      const apps = appsResult.status === 'fulfilled' ? appsResult.value : [];
+      const daemons = daemonsResult.status === 'fulfilled' ? daemonsResult.value : [];
+      if (docker && !dockerCached) setCachedResponse(dockerPath, docker);
+      if (appsResult.status === 'fulfilled' && !appsCached) setCachedResponse(appPath, apps);
+      if (daemonsResult.status === 'fulfilled' && !daemonsCached)
+        setCachedResponse(daemonPath, daemons);
+      const nextRows = (docker?.containers || []).filter((row) => row.State === 'running');
       setRows(nextRows);
-      const port = initialPort ?? Number(value.match(/:(\d+)\/?$/)?.[1]);
-      const target = buildProxyTargets(nextRows, t('containers.containers')).find(
+      const nextTargets = [
+        ...buildAppTargets(apps, t('nav.apps')),
+        ...buildProjectTargets(daemons, t('nav.system')),
+      ];
+      setExtraTargets(nextTargets);
+      const port =
+        initialPort ?? Number(value.match(/^https?:\/\/(?:127\.0\.0\.1|localhost):([0-9]+)/)?.[1]);
+      const target = [...buildProxyTargets(nextRows, t('nav.containers')), ...nextTargets].find(
         (item) => item.published === port,
       );
       if (target) setChoice(target.key);
@@ -390,7 +477,10 @@ export function SiteProxyField({
   useEffect(() => {
     // The initial fetch synchronizes this selector with the Docker daemon.
     const timer = window.setTimeout(() => void refreshTargets(), 0);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      requestRef.current?.abort();
+    };
   }, []);
 
   return (
@@ -420,11 +510,11 @@ export function SiteProxyField({
         }}
       >
         <NativeSelectOption value="manual">
-          {loading ? t('common.loading') : t('web.upstream')}
+          {loading ? t('common.loading') : t('web.manualUpstream')}
         </NativeSelectOption>
         {targets.map((target) => (
           <NativeSelectOption key={target.key} value={target.key}>
-            {target.name} · {target.source} → {target.target}
+            {target.label} · {target.name} · {target.source} → {target.target}
           </NativeSelectOption>
         ))}
         {!loading && !targets.length && (
