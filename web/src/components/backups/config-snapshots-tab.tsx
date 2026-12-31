@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { DownloadSimple, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { RefreshButton } from '@/components/common/refresh-button';
@@ -16,8 +16,10 @@ import {
 } from '@/components/ui/table';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
-import { api, apiRequest, apiUrl, errorMessage } from '@/lib/api';
-import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
+import { useBackupActions } from './use-backup-actions';
+import { usePolling, type PollFetcher } from '@/hooks/use-polling';
+import { api, apiUrl } from '@/lib/api';
+import { getCachedResponse } from '@/lib/query-cache';
 import { snapshotUrl, type Entry, type History } from '@/lib/apps/config-history';
 import { formatBytes, formatTimestamp } from '@/lib/format';
 
@@ -46,31 +48,11 @@ export function ConfigSnapshotsTab() {
   const [filter, setFilter] = useState('');
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(20);
-  const [busy, setBusy] = useState(
-    () => getCachedResponse<History>('/config-snapshots') === undefined,
-  );
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    const warm = reload === 0 && getCachedResponse<History>('/config-snapshots') !== undefined;
-    apiRequest<History>('/config-snapshots', { signal, silent: warm })
-      .then((result) => {
-        if (!signal.aborted) {
-          setCachedResponse('/config-snapshots', result);
-          setData(result);
-          setError('');
-        }
-      })
-      .catch((err: unknown) => {
-        if (!signal.aborted) setError(errorMessage(err));
-      })
-      .finally(() => {
-        if (!signal.aborted) setBusy(false);
-      });
-    return () => controller.abort();
-  }, [reload]);
+  const { pending, run } = useBackupActions<string>();
+  const readSnapshots = useCallback(async (read: PollFetcher) => {
+    setData(await read<History>('/config-snapshots'));
+  }, []);
+  const { loading, loadError: error, refresh } = usePolling(readSnapshots, { pollMs: 0 });
   async function act(row: Entry, remove: boolean) {
     const label =
       row.instance_name +
@@ -89,23 +71,23 @@ export function ConfigSnapshotsTab() {
       }))
     )
       return;
-    setBusy(true);
-    try {
+    const key = snapshotUrl(row);
+    await run(key, async () => {
       if (remove) {
-        await api.delete(snapshotUrl(row));
-        toast.success(t('backups.deleted'));
+        await api.delete(key);
+        toast.success(t('backups.deleted') + ' · ' + row.instance_name);
         setData(
           (current) =>
-            current && { ...current, entries: current.entries.filter((entry) => entry !== row) },
+            current && {
+              ...current,
+              entries: current.entries.filter((entry) => snapshotUrl(entry) !== key),
+            },
         );
+        refresh();
       } else {
         await download(row);
       }
-    } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   const query = filter.trim().toLowerCase();
   const rows = (data?.entries ?? []).filter(
@@ -129,14 +111,7 @@ export function ConfigSnapshotsTab() {
             setPage(1);
           }}
         />
-        <RefreshButton
-          size="default"
-          loading={busy}
-          onClick={() => {
-            setBusy(true);
-            setReload((n) => n + 1);
-          }}
-        />
+        <RefreshButton size="default" loading={loading} onClick={refresh} />
         <p className="w-full text-sm text-muted-foreground">{t('apps.snap.library')}</p>
         {!!data?.unavailable && (
           <p role="status">{t('apps.snap.unavailable', { count: data.unavailable })}</p>
@@ -159,10 +134,10 @@ export function ConfigSnapshotsTab() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {data && !rows.length && (
+          {!error && !rows.length && (
             <TableRow>
               <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                {t('common.empty')}
+                {t(data ? 'common.empty' : 'common.loading')}
               </TableCell>
             </TableRow>
           )}
@@ -186,7 +161,7 @@ export function ConfigSnapshotsTab() {
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={busy}
+                    disabled={pending.has(snapshotUrl(row))}
                     onClick={() => void act(row, false)}
                   >
                     <DownloadSimple className="size-4" />
@@ -196,7 +171,7 @@ export function ConfigSnapshotsTab() {
                     size="sm"
                     variant="ghost"
                     className="text-destructive"
-                    disabled={busy}
+                    disabled={pending.has(snapshotUrl(row))}
                     onClick={() => void act(row, true)}
                   >
                     <Trash className="size-4" />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { DownloadButton } from '@/components/common/download-button';
 import { Archive, Trash as Trash2 } from '@phosphor-icons/react';
 import { Link, useSearchParams } from 'react-router';
@@ -24,9 +24,10 @@ import {
 } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useI18n } from '@/hooks/use-i18n';
-import { usePageRefresh } from '@/hooks/use-page-refresh';
+import { usePolling, type PollFetcher } from '@/hooks/use-polling';
+import { useBackupActions } from '@/components/backups/use-backup-actions';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
-import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
+import { getCachedResponse } from '@/lib/query-cache';
 import { formatBytes, formatTimestamp } from '@/lib/format';
 
 interface BackupFile {
@@ -63,12 +64,23 @@ export function BackupsPage() {
         : requestedTab === 'cloud'
           ? 'cloud'
           : 'snapshots';
-  const initialBackups = getCachedResponse<BackupsResponse>('/backups');
-  const [dir, setDir] = useState(() => initialBackups?.dir ?? '');
+  const [backups, setBackups] = useState(() => getCachedResponse<BackupsResponse>('/backups'));
+  const { dir, root, items } = backups ?? { dir: '', root: '', items: [] };
+  const snapshots = tab === 'snapshots';
+  const readSnapshots = useCallback(
+    async (read: PollFetcher) => {
+      if (snapshots) setBackups(await read<BackupsResponse>('/backups'));
+    },
+    [snapshots],
+  );
+  const { loading, loadError, refresh } = usePolling(readSnapshots, {
+    pollMs: 0,
+    paused: !snapshots,
+  });
+  const { pending, run } = useBackupActions<string>();
   const [keepAgents, setKeepAgents] = useState(false);
-  const [working, setWorking] = useState(false);
-  const [verified, setVerified] = useState<{ name: string; sha: string; restore: boolean }>();
-  const [root, setRoot] = useState(() => initialBackups?.root ?? '');
+  const [completed, setCompleted] = useState<{ name: string; sha: string; restore: boolean }[]>([]);
+  const verified = completed[0];
   const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'";
   const command = verified
     ? 'armilore restore --root ' +
@@ -80,54 +92,16 @@ export function BackupsPage() {
       ' --confirm' +
       (keepAgents ? ' --keep-agents' : '')
     : '';
-  const [items, setItems] = useState<BackupFile[]>(() => initialBackups?.items ?? []);
-  const [loading, setLoading] = useState(() => initialBackups === undefined);
-  const [loadError, setLoadError] = useState('');
-
-  const load = useCallback((silent = false) => {
-    if (!silent) setLoading(true);
-    return api
-      .get<BackupsResponse>('/backups', silent)
-      .then((res) => {
-        setCachedResponse('/backups', res);
-        setDir(res.dir);
-        setRoot(res.root);
-        setItems(res.items || []);
-        setLoadError('');
-      })
-      .catch((err: unknown) => {
-        const message = errorMessage(err);
-        setLoadError(message);
-        if (!silent) toast.error(message);
-      })
-      .finally(() => {
-        setLoading(false);
-      });
-  }, []);
-
-  useEffect(() => {
-    if (tab !== 'snapshots') return;
-    const warm = getCachedResponse<BackupsResponse>('/backups') !== undefined;
-    queueMicrotask(() => {
-      void load(warm);
-    });
-  }, [load, tab]);
-
-  usePageRefresh(() => {
-    if (tab === 'snapshots') void load(false);
-  });
-
-  async function reportError(err: unknown) {
+  function reportError(err: unknown) {
     if (err instanceof ApiRequestError && [404, 409].includes(err.status)) {
       toast.error(t('fs.outputChanged'));
-      await load();
+      refresh();
     } else {
       toast.error(errorMessage(err));
     }
   }
 
   async function check(item?: BackupFile, restore = false) {
-    setWorking(true);
     try {
       if (item) {
         const { name, revision } = item;
@@ -135,33 +109,27 @@ export function BackupsPage() {
           '/backups/' + encodeURIComponent(name) + '/verify?' + new URLSearchParams({ revision }),
           {},
         );
-        setKeepAgents(false);
-        setVerified({ name, sha: sha256, restore });
-        toast.success(t('common.backupVerified'));
+        setCompleted((queue) => [...queue, { name, sha: sha256, restore }]);
+        toast.success(t('common.backupVerified') + ' · ' + name);
       } else {
-        await api.post('/backups', {});
-        await load();
-        toast.success(t('common.backupCreated'));
+        const { name } = await api.post<{ name: string }>('/backups', {});
+        refresh();
+        toast.success(t('common.backupCreated') + ' · ' + name);
       }
     } catch (e) {
-      await reportError(e);
-    } finally {
-      setWorking(false);
+      reportError(e);
     }
   }
 
   async function removeBackup({ name, revision }: BackupFile) {
-    setWorking(true);
     try {
       await api.delete(
         '/backups/' + encodeURIComponent(name) + '?' + new URLSearchParams({ revision }),
       );
-      toast.success(t('backups.deleted'));
-      await load();
+      toast.success(t('backups.deleted') + ' · ' + name);
+      refresh();
     } catch (e) {
-      await reportError(e);
-    } finally {
-      setWorking(false);
+      reportError(e);
     }
   }
 
@@ -201,7 +169,7 @@ export function BackupsPage() {
           )}
         </div>
         {tab === 'snapshots' && (
-          <AsyncButton disabled={working} onClick={() => check()}>
+          <AsyncButton onClick={() => check()}>
             <Archive />
             {t('jobs.backup')}
           </AsyncButton>
@@ -222,16 +190,17 @@ export function BackupsPage() {
         <CloudStorageTab />
       ) : (
         <CardContent className="p-0">
-          {loadError ? (
+          {loadError && (
             <Alert variant="destructive" className="m-4">
               <AlertDescription className="flex flex-wrap items-center gap-2">
                 <span className="min-w-0 flex-1 break-words">{loadError}</span>
-                <Button size="sm" variant="outline" onClick={() => void load()}>
+                <Button size="sm" variant="outline" onClick={refresh}>
                   {t('common.refresh')}
                 </Button>
               </AlertDescription>
             </Alert>
-          ) : (
+          )}
+          {(!loadError || items.length > 0) && (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -245,7 +214,7 @@ export function BackupsPage() {
                 {items.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={4} className="py-10 text-center text-muted-foreground">
-                      {t(loading ? 'common.loading' : 'common.empty')}
+                      {t(loading || !backups ? 'common.loading' : 'common.empty')}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -263,16 +232,16 @@ export function BackupsPage() {
                               <AsyncButton
                                 size="sm"
                                 variant="outline"
-                                disabled={working}
-                                onClick={() => check(item)}
+                                disabled={pending.has(item.name)}
+                                onClick={() => run(item.name, () => check(item))}
                               >
                                 {t('jobs.check')}
                               </AsyncButton>
                               <AsyncButton
                                 size="sm"
                                 variant="outline"
-                                disabled={working}
-                                onClick={() => check(item, true)}
+                                disabled={pending.has(item.name)}
+                                onClick={() => run(item.name, () => check(item, true))}
                               >
                                 {t('backups.restore')}
                               </AsyncButton>
@@ -296,7 +265,7 @@ export function BackupsPage() {
                           <AsyncButton
                             size="icon-sm"
                             variant="ghost"
-                            disabled={working}
+                            disabled={pending.has(item.name)}
                             aria-label={t('common.delete')}
                             title={t('common.delete')}
                             confirm={{
@@ -305,7 +274,7 @@ export function BackupsPage() {
                               confirmText: t('common.delete'),
                               destructive: true,
                             }}
-                            onClick={() => removeBackup(item)}
+                            onClick={() => run(item.name, () => removeBackup(item))}
                           >
                             <Trash2 className="text-destructive" />
                           </AsyncButton>
@@ -320,9 +289,12 @@ export function BackupsPage() {
         </CardContent>
       )}
       <Dialog
-        open={!!verified}
+        open={snapshots && !!verified}
         onOpenChange={(open) => {
-          if (!open) setVerified(undefined);
+          if (!open) {
+            setKeepAgents(false);
+            setCompleted((queue) => queue.slice(1));
+          }
         }}
       >
         <DialogContent className="max-w-2xl">

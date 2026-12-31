@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
+import { getCachedResponse } from '@/lib/query-cache';
 import { api } from '@/lib/api';
 import {
   linkedTarget,
@@ -27,7 +28,9 @@ import { StorageTargetDialog } from './storage-target-dialog';
 
 export function CloudStorageTab() {
   const { t } = useI18n();
-  const [targets, setTargets] = useState<StorageTarget[]>([]);
+  const [targets, setTargets] = useState(() =>
+    getCachedResponse<StorageTarget[]>('/backup-targets'),
+  );
   const [editing, setEditing] = useState<StorageTarget | 'new'>();
   const load = useCallback(async (read: PollFetcher) => {
     setTargets(await read<StorageTarget[]>('/backup-targets'));
@@ -61,11 +64,12 @@ export function CloudStorageTab() {
           <Plus weight="bold" /> {t('bk.addStorage')}
         </Button>
       </div>
-      {loadError ? (
+      {loadError && (
         <Alert variant="destructive">
           <AlertDescription>{loadError}</AlertDescription>
         </Alert>
-      ) : (
+      )}
+      {(!loadError || !!targets?.length) && (
         <div className="overflow-hidden rounded-md border">
           <Table>
             <TableHeader>
@@ -78,10 +82,10 @@ export function CloudStorageTab() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {loading || !targets.length ? (
+              {!targets?.length ? (
                 <TableRow>
                   <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
-                    {loading ? t('common.loading') : t('common.empty')}
+                    {!targets ? t('common.loading') : t('common.empty')}
                   </TableCell>
                 </TableRow>
               ) : (

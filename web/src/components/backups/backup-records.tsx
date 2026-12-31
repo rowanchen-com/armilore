@@ -34,6 +34,9 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { LocalCopy } from './local-copy';
+import { toast } from 'sonner';
+import { getCachedResponse } from '@/lib/query-cache';
+import { useBackupActions } from './use-backup-actions';
 import { api } from '@/lib/api';
 import { nativeDatabaseLink, type NativeSource } from '@/lib/databases/native';
 import { formatBytes, formatTimestamp } from '@/lib/format';
@@ -244,18 +247,19 @@ export function BackupRecords({
   const [restoreDir, setRestoreDir] = useState<BackupRecord>();
   const [cursors, setCursors] = useState<number[]>([]);
   const cursor = cursors.at(-1);
-  const [page, setPage] = useState<{ before?: number; rows: BackupRecord[]; version: number }>();
-  const records =
-    page && page.before === cursor && page.version === version ? page.rows : undefined;
+  const { pending, mark, run } = useBackupActions<number>();
+  const query = new URLSearchParams(filter);
+  query.set('limit', '51');
+  if (cursor) query.set('before', String(cursor));
+  const path = '/backup-records?' + query;
+  const [page, setPage] = useState<{ path: string; rows: BackupRecord[] }>();
+  const records = page?.path === path ? page.rows : getCachedResponse<BackupRecord[]>(path);
   const readPage = useCallback(
     async (read: PollFetcher) => {
-      const query = new URLSearchParams(filter);
-      query.set('limit', '51');
-      if (cursor) query.set('before', String(cursor));
-      const rows = await read<BackupRecord[]>('/backup-records?' + query);
-      setPage({ before: cursor, rows, version });
+      const rows = await read<BackupRecord[]>(path);
+      setPage({ path, rows });
     },
-    [cursor, filter, version],
+    [path],
   );
   const polling = records?.some(
     (item) =>
@@ -263,19 +267,20 @@ export function BackupRecords({
   );
   const { loadError, loading, refresh } = usePolling(readPage, {
     pollMs: polling ? 4000 : 0,
+    refreshKey: version,
     delayMs: filter.startsWith('scope=directory&') ? 300 : 0,
   });
-  async function change(action: () => Promise<void>) {
-    setWorking(true);
-    try {
-      await action();
-    } finally {
-      refresh();
-      setWorking(false);
-    }
+  function change(record: BackupRecord, action: () => Promise<void>) {
+    return run(record.id, async () => {
+      try {
+        await action();
+      } finally {
+        refresh();
+      }
+    });
   }
   function restore(r: BackupRecord, safety = false) {
-    return change(async () => {
+    return change(r, async () => {
       const result = await submitRestore(
         t,
         confirm,
@@ -519,9 +524,9 @@ export function BackupRecords({
                     {r.remote_path && r.has_storage && r.status === 'success' && (
                       <CloudCopies
                         record={r}
-                        working={working}
+                        working={pending.has(r.id)}
                         submit={(action) =>
-                          change(async () => {
+                          change(r, async () => {
                             const job = await api.post<SubmittedTask>(
                               '/backup-records/' + r.id + '/' + action,
                               { sha256: r.sha256, storage_id: r.storage_id },
@@ -591,33 +596,32 @@ export function BackupRecords({
                         !r.app_unavailable &&
                         (r.local || !!r.remote_path);
                       const deleteDisabled =
-                        working ||
+                        pending.has(r.id) ||
                         r.status === 'uploading' ||
                         r.protected ||
                         r.rollback_install_id != null ||
                         r.restore_state === 'applying' ||
                         (r.safety_id > 0 && ['failed', 'interrupted'].includes(r.restore_state));
                       const showOverflowRetrieve =
-                        canRetrieve &&
-                        (canSafetyRecover || canNativeRestore || canStandardRestore);
+                        canRetrieve && (canSafetyRecover || canNativeRestore || canStandardRestore);
                       return (
                         <fieldset
-                          disabled={!!r.active_task}
+                          disabled={pending.has(r.id) || !!r.active_task}
                           className="inline-flex items-center justify-end gap-1.5"
                         >
                           {r.local && r.has_storage && !r.remote_path && r.status === 'partial' && (
                             <RetryUpload
                               record={r}
                               onSubmitted={onSubmitted}
-                              onBusy={setWorking}
-                              disabled={working || r.restore_state === 'applying'}
+                              onBusy={(value) => mark(r.id, value)}
+                              disabled={pending.has(r.id) || r.restore_state === 'applying'}
                             />
                           )}
                           {canSafetyRecover && (
                             <AsyncButton
                               size="sm"
                               disabled={
-                                working ||
+                                pending.has(r.id) ||
                                 (!!r.safety_combined && (r.binding_changed || r.needs_maintenance))
                               }
                               onClick={() => restore(r, true)}
@@ -629,9 +633,9 @@ export function BackupRecords({
                             <AsyncButton
                               variant="outline"
                               size="sm"
-                              disabled={working}
+                              disabled={pending.has(r.id)}
                               onClick={() =>
-                                change(async () => {
+                                change(r, async () => {
                                   onSubmitted(
                                     await api.post<SubmittedTask>(
                                       '/backup-records/' + r.id + '/retrieve',
@@ -649,7 +653,7 @@ export function BackupRecords({
                               type="button"
                               size="sm"
                               variant="outline"
-                              disabled={working || r.restore_state === 'applying'}
+                              disabled={pending.has(r.id) || r.restore_state === 'applying'}
                               onClick={() => {
                                 setRollbackError('');
                                 setRollback(r);
@@ -664,7 +668,7 @@ export function BackupRecords({
                               size="sm"
                               variant="outline"
                               disabled={
-                                working ||
+                                pending.has(r.id) ||
                                 r.status === 'uploading' ||
                                 r.restore_state === 'applying'
                               }
@@ -679,7 +683,7 @@ export function BackupRecords({
                               size="sm"
                               variant="outline"
                               disabled={
-                                working ||
+                                pending.has(r.id) ||
                                 r.binding_changed ||
                                 r.needs_maintenance ||
                                 r.status === 'uploading' ||
@@ -720,9 +724,9 @@ export function BackupRecords({
                               {showOverflowRetrieve && (
                                 <>
                                   <DropdownMenuItem
-                                    disabled={working}
+                                    disabled={pending.has(r.id)}
                                     onSelect={() =>
-                                      void change(async () => {
+                                      void change(r, async () => {
                                         onSubmitted(
                                           await api.post<SubmittedTask>(
                                             '/backup-records/' + r.id + '/retrieve',
@@ -753,8 +757,9 @@ export function BackupRecords({
                                     destructive: true,
                                   });
                                   if (!ok) return;
-                                  await change(async () => {
+                                  await change(r, async () => {
                                     await api.delete(`/backup-records/${r.id}`);
+                                    toast.success(t('backups.deleted') + ' · ' + r.filename);
                                   });
                                 }}
                               >
