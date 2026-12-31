@@ -165,7 +165,9 @@ export function LogTerminalViewer({
     () => () => {
       if (programmaticFrame.current !== undefined)
         window.cancelAnimationFrame(programmaticFrame.current);
+      programmaticScroll.current = false;
     },
+    [],
   );
   useEffect(() => {
     if (!findActive || follow || focused == null || !scrollRef.current) return;
@@ -443,10 +445,7 @@ export function LogTerminalViewer({
                 onFollowChange?.(true);
                 setScrollBottom();
               }
-            } else if (
-              userScroll.current &&
-              (userScrollDirection.current < 0 || el.scrollTop < lastTop.current)
-            ) {
+            } else if (el.scrollTop < lastTop.current) {
               pauseScroll();
             }
           }
