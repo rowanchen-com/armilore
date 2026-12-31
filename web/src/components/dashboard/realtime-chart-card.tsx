@@ -1,4 +1,5 @@
 import { useCallback, useState, useMemo, type ReactNode } from 'react';
+import { getCachedResponse } from '@/lib/query-cache';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { MetricPlot } from '@/components/common/metric-plot';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -48,7 +49,7 @@ function DevicePlot({
     [path],
   );
   const { loadError } = usePolling(load, { delayMs: 0, pollMs: 60000 });
-  const report = data?.path === path ? data.report : undefined;
+  const report = data?.path === path ? data.report : getCachedResponse<Archive>(path);
   const { kind, name } = target;
   const points = useMemo(() => {
     if (!report) return [];
@@ -142,9 +143,9 @@ export function RealtimeChartCard({
 
   return (
     <Card className="flex flex-1 flex-col">
-      <CardHeader className="gap-y-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2">
-          <CardTitle>{t('dash.realtime')}</CardTitle>
+      <CardHeader className="gap-y-2 sm:flex-nowrap">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 sm:flex-nowrap">
+          <CardTitle className="shrink-0">{t('dash.realtime')}</CardTitle>
           <div className="plot-choices" role="group" aria-label={t('dash.realtime')}>
             {CHART_TABS.map(([key, label]) => (
               <button
@@ -221,7 +222,7 @@ export function RealtimeChartCard({
             </time>
           )}
         </div>
-        <div className="relative min-h-[clamp(185px,27dvh,250px)] w-full flex-1">
+        <div className="overview-plot relative w-full flex-1">
           {target ? (
             <DevicePlot target={target} rates={snap?.io} range={range} dark={dark} />
           ) : (

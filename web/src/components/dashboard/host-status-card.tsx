@@ -10,9 +10,10 @@ import {
 } from '@/lib/monitor/metrics';
 import type { OverviewSnapshot } from './types';
 
-const RING_SIZE = 100;
-const RING_RADIUS = 41;
-const RING_STROKE = 6.5;
+// Leave two pixels for antialiasing on each edge of the 100px outer diameter.
+const RING_SIZE = 104;
+const RING_STROKE = 7;
+const RING_RADIUS = (RING_SIZE - RING_STROKE - 4) / 2;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 function CircularRingGauge({
@@ -41,10 +42,7 @@ function CircularRingGauge({
       onClick={onSelect}
       className="group flex min-w-0 cursor-pointer flex-col items-center gap-2.5 rounded-lg px-2 py-3 [@media(min-width:1024px)_and_(max-height:850px)]:gap-1 [@media(min-width:1024px)_and_(max-height:850px)]:py-1 text-center transition-colors duration-150 hover:bg-muted/45 focus-visible:outline-2 focus-visible:outline-ring"
     >
-      <div
-        className="relative grid place-items-center [@media(max-height:850px)]:size-24!"
-        style={{ width: RING_SIZE, height: RING_SIZE }}
-      >
+      <div className="relative grid size-[104px] max-w-full place-items-center [@media(max-height:850px)]:size-[100px]">
         <svg
           width={RING_SIZE}
           height={RING_SIZE}

@@ -4,10 +4,16 @@ import { apiRequest, errorMessage } from '@/lib/api';
 import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
 import { usePageRefresh } from './use-page-refresh';
 
-export type PollFetcher = <T>(path: string, cacheKey?: string) => Promise<T>;
+// Pass null for one-use deltas that cannot hydrate a full view.
+export type PollFetcher = <T>(path: string, cacheKey?: string | null) => Promise<T>;
 
 export function usePolling(
-  run: (read: PollFetcher, signal: AbortSignal, background: boolean) => Promise<void>,
+  run: (
+    read: PollFetcher,
+    signal: AbortSignal,
+    background: boolean,
+    trigger: 'load' | 'poll',
+  ) => Promise<void>,
   options: {
     pollMs: number;
     paused?: boolean;
@@ -26,7 +32,11 @@ export function usePolling(
   const [refreshTick, setRefreshTick] = useState(0);
 
   const execute = useCallback(
-    async (silent: boolean, allowCache = false): Promise<boolean> => {
+    async (
+      silent: boolean,
+      allowCache = false,
+      trigger: 'load' | 'poll' = 'load',
+    ): Promise<boolean> => {
       if (silent && activeRequest.current) return false;
       activeRequest.current?.abort();
       const controller = new AbortController();
@@ -36,8 +46,8 @@ export function usePolling(
         ? AbortSignal.any([controller.signal, AbortSignal.timeout(options.timeoutMs)])
         : controller.signal;
       let servedFromCache = false;
-      const read: PollFetcher = async <T>(path: string, cacheKey = path) => {
-        if (allowCache) {
+      const read: PollFetcher = async <T>(path: string, cacheKey: string | null = path) => {
+        if (allowCache && cacheKey !== null) {
           const cached = getCachedResponse<T>(cacheKey);
           if (cached !== undefined) {
             servedFromCache = true;
@@ -50,11 +60,11 @@ export function usePolling(
           signal,
         });
         signal.throwIfAborted();
-        setCachedResponse(cacheKey, data);
+        if (cacheKey !== null) setCachedResponse(cacheKey, data);
         return data;
       };
       try {
-        await run(read, signal, silent);
+        await run(read, signal, silent, trigger);
         if (!controller.signal.aborted) setFailure(undefined);
       } catch (err) {
         if (!controller.signal.aborted) setFailure({ run, message: errorMessage(err) });
@@ -113,7 +123,7 @@ export function usePolling(
     if (options.pollMs <= 0 || options.paused) return;
     const pollVisible = () => {
       if (document.hidden) poll.current?.abort();
-      else void execute(true, false);
+      else void execute(true, false, 'poll');
     };
     const id = window.setInterval(pollVisible, options.pollMs);
     document.addEventListener('visibilitychange', pollVisible);

@@ -67,16 +67,24 @@ export function DashboardPage() {
   const cursor = useRef<{ range: Range; updatedAt: number; since?: number } | null>(null);
 
   const loadOverview = useCallback(
-    async (read: PollFetcher) => {
+    async (
+      read: PollFetcher,
+      _signal: AbortSignal,
+      _background: boolean,
+      trigger: 'load' | 'poll',
+    ) => {
       const previous = cursor.current;
       const url = `/overview?range=${range}`;
       const fullInterval = range === '15m' || range === '1h' ? 30000 : 60000;
+      // Initial hydration, revalidation and explicit refresh include tasks,
+      // quick apps and memo. Only timed samples can use a metrics delta.
       if (
+        trigger === 'poll' &&
         previous?.range === range &&
         previous.since !== undefined &&
         performance.now() - previous.updatedAt < fullInterval
       ) {
-        const res = await read<Metrics>(`${url}&metrics_only=true&since=${previous.since}`);
+        const res = await read<Metrics>(`${url}&metrics_only=true&since=${previous.since}`, null);
         if (cursor.current !== previous) return;
         const newest = res.history.at(-1)?.time ?? previous.since;
         const minutes = presets.find(([, key]) => key === range)![0];
@@ -196,9 +204,7 @@ export function DashboardPage() {
 
   return (
     <div className="overview space-y-3.5 tabular-nums" aria-busy={!data}>
-      {/* Unified Top Card: Host + System Info + KPI Strip + Circular Ring Gauges */}
       <Card className="overflow-hidden">
-        {/* Compact Host & System Info Bar */}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border/80 px-card py-2.5">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
             <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
@@ -317,7 +323,6 @@ export function DashboardPage() {
           ))}
         </div>
 
-        {/* Classic Circular Ring Resource Gauges */}
         <HostStatusCard
           snap={snap}
           cpuPct={cpuPct}
@@ -329,11 +334,15 @@ export function DashboardPage() {
       </Card>
 
       {/* The plot must not resize when the neighboring content changes. */}
-      <div className="grid grid-cols-1 items-start gap-3.5 xl:grid-cols-12 xl:[&>div]:min-h-[clamp(23rem,calc(100dvh-30rem),32rem)]">
+      <div className="overview-panels grid grid-cols-1 items-start gap-3.5 xl:grid-cols-12">
         <div className="flex min-w-0 flex-col xl:col-span-8">
           <RealtimeChartCard
             error={retry}
-            history={data?.range === range ? data.history : undefined}
+            history={
+              data?.range === range
+                ? data.history
+                : getCachedResponse<OverviewData>('/overview?range=' + range)?.history
+            }
             snap={snap}
             cpuPct={cpuPct}
             memPct={memPct}

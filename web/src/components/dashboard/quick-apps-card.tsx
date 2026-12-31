@@ -68,7 +68,7 @@ export function QuickAppsCard({
               {t('common.loading')}
             </div>
           ) : visibleApps.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2.5 py-4">
+            <div className="flex flex-col items-center justify-center gap-2.5 py-4 [@media(min-width:1280px)_and_(max-height:850px)]:flex-row [@media(min-width:1280px)_and_(max-height:850px)]:flex-wrap [@media(min-width:1280px)_and_(max-height:850px)]:py-0">
               <p className="text-center text-xs text-muted-foreground">
                 {t(installedCount ? 'dash.quickAppsUnpinned' : 'dash.quickAppsNoInstalled')}
               </p>

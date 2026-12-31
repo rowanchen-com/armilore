@@ -7,6 +7,34 @@
   --metric-load: #bf9dff;
   --metric-disk: #74c6e9;
 }
+.overview-plot {
+  min-height: clamp(185px, 27dvh, 250px);
+}
+
+/* Content in either column can grow without stretching its neighbour. */
+@media (min-width: 80rem) {
+  .overview-panels > div {
+    min-height: clamp(23rem, calc(100dvh - 30rem), 32rem);
+  }
+}
+@media (min-width: 64rem) and (max-height: 850px) {
+  .overview {
+    --card-padding: 14px;
+  }
+  .overview-plot {
+    min-height: clamp(144px, calc(100dvh - 576px), 210px);
+  }
+  .overview .plot-readings {
+    gap: 6px 16px;
+    padding-bottom: 8px;
+  }
+}
+@media (min-width: 80rem) and (max-height: 850px) {
+  .overview-panels > div {
+    min-height: clamp(18rem, calc(100dvh - 28rem), 23rem);
+  }
+}
+
 .overview-action {
   display: inline-flex;
   align-items: center;
