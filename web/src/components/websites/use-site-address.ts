@@ -10,6 +10,7 @@ export function useSiteAddress(certs: CertItem[], elapsed: number, editing?: Web
   const spec = editing?.spec;
   const [rows, changeRows] = useState(() => initialBindings(editing));
   const [openPorts, setOpenPorts] = useState<number[]>([]);
+  const [openHttps, setOpenHttps] = useState(false);
   const [standardHttps, setStandardHttps] = useState(!!spec?.certificate_id);
   const [source, setSource] = useState('');
   const [certificate, setCertificate] = useState(
@@ -21,22 +22,31 @@ export function useSiteAddress(certs: CertItem[], elapsed: number, editing?: Web
   const https = (standardHttps && hasStandard) || bindings.some((b) => b.ssl);
   const hasHttp = bindings.some((b) => !b.ssl);
   const locked = bindings.some((b) => b.port === 443);
+  const automatic443 = https && bindings.some((b) => b.port === 80) && !locked;
 
   function setRows(next: BindingRow[]) {
-    // Keep a standard certificate when the user edits port 80 in place.
+    const standard = next.some((r, i) => (!i || r.domain.trim()) && Number(r.port) === 80);
+    const tls = next.some((r) => r.domain.trim() && r.ssl);
+    // A change to one row must not silently upgrade unrelated ports.
     const moveTls =
       standardHttps &&
       hasStandard &&
-      !next.some((r, i) => (!i || r.domain.trim()) && (Number(r.port) === 80 || r.ssl));
-    changeRows(moveTls ? next.map((r) => ({ ...r, ssl: Number(r.port) !== 80 })) : next);
+      !standard &&
+      !tls &&
+      rows.length === 1 &&
+      next.length === 1 &&
+      next[0].domain === rows[0].domain;
+    changeRows(moveTls ? [{ ...next[0], ssl: true }] : next);
+    if (!standard || !(standardHttps || tls) || next.some((r) => Number(r.port) === 443))
+      setOpenHttps(false);
     setOpenPorts((prev) =>
       prev.filter((port) => next.some((r) => r.domain.trim() && Number(r.port) === port)),
     );
-    if (!next.some((r, i) => (!i || r.domain.trim()) && Number(r.port) === 80))
-      setStandardHttps(false);
+    if (!standard) setStandardHttps(false);
   }
   function setHttps(enabled: boolean) {
     setStandardHttps(enabled && hasStandard);
+    if (!enabled) setOpenHttps(false);
     if (!enabled || !hasStandard)
       changeRows(rows.map((r) => ({ ...r, ssl: enabled && Number(r.port) !== 80 })));
   }
@@ -62,8 +72,18 @@ export function useSiteAddress(certs: CertItem[], elapsed: number, editing?: Web
   return {
     primary,
     requiresIpv6: bindings.some((b) => b.domain.startsWith('[')),
-    openPorts,
-    names: { rows, setRows, issues, openPorts, setOpenPorts, https },
+    openPorts: automatic443 && openHttps ? [...openPorts, 443] : openPorts,
+    names: {
+      rows,
+      setRows,
+      issues,
+      openPorts,
+      setOpenPorts,
+      https,
+      automatic443,
+      openHttps,
+      setOpenHttps,
+    },
     tls: {
       source,
       sources,

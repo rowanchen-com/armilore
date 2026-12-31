@@ -30,6 +30,9 @@ export function SiteDomainFields({
   openPorts,
   setOpenPorts,
   https,
+  automatic443,
+  openHttps,
+  setOpenHttps,
   showFirewall,
   onPrimaryChange,
   issues,
@@ -94,10 +97,13 @@ export function SiteDomainFields({
             className="size-4 accent-primary"
             checked={row.ssl}
             aria-label={'HTTPS ' + (index + 1)}
-            disabled={port === 80 || port === 443}
             onChange={(event) => {
               const ssl = event.currentTarget.checked;
-              apply(rows.map((r) => (Number(r.port) === port ? { ...r, ssl } : r)));
+              if (port === 80 || port === 443) {
+                changeRow(index, { ...row, port: ssl ? '443' : '80', ssl });
+              } else {
+                apply(rows.map((r) => (Number(r.port) === port ? { ...r, ssl } : r)));
+              }
             }}
           />
           HTTPS
@@ -168,10 +174,20 @@ export function SiteDomainFields({
         <p className="text-xs text-muted-foreground">
           {t('web.sharedPorts')}
           {https &&
-            rows.some((r) => Number(r.port) === 80) &&
-            !rows.some((r) => Number(r.port) === 443) &&
+            rows.some((r) => r.domain.trim() && Number(r.port) === 80) &&
             ' ' + t('web.auto443')}
         </p>
+      )}
+      {showFirewall && automatic443 && (
+        <label className="inline-flex items-center gap-1.5 text-sm">
+          <input
+            type="checkbox"
+            className="size-4 accent-primary"
+            checked={openHttps}
+            onChange={(event) => setOpenHttps(event.currentTarget.checked)}
+          />
+          {t('web.allowFirewall')} 443 (HTTPS)
+        </label>
       )}
       {draft !== undefined && (
         <Dialog

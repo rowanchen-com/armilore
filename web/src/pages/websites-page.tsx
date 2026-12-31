@@ -536,9 +536,7 @@ export function WebsitesPage() {
                       ? s.spec?.stream_udp
                         ? 'UDP'
                         : 'TCP'
-                      : s.spec?.certificate_id
-                        ? 'HTTPS'
-                        : 'HTTP';
+                      : endpoint.protocol;
                     const action = busySites.get(s.id);
                     const locked = !!action || batches.busyIds.has(s.id);
                     const applyingThis = action === 'apply';
@@ -561,7 +559,7 @@ export function WebsitesPage() {
                         <TableCell className="font-medium tabular-nums">
                           <div className="flex flex-wrap items-center gap-1.5">
                             {isAdmin && <SiteFavorite site={s} reload={() => load(true)} />}
-                            {stream || s.primary_domain.includes('*') ? (
+                            {stream || !endpoint.url || s.primary_domain.includes('*') ? (
                               <span className="max-w-64 wrap-anywhere">{s.primary_domain}</span>
                             ) : (
                               <a

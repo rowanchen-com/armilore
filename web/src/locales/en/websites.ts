@@ -205,8 +205,9 @@ export default {
   'web.favorite': 'Favorite and pin site',
   'web.unfavorite': 'Remove site from favorites',
   'web.siteAddresses': 'Site URLs',
-  'web.sharedPorts': 'All domains on this site share the listening ports.',
-  'web.auto443': 'HTTPS on port 443 is added automatically.',
+  'web.sharedPorts':
+    'Each domain uses its own bindings. All domains on the same port must use the same protocol.',
+  'web.auto443': 'Domains bound to port 80 also listen on HTTPS port 443.',
   'web.oneDomainPerLine': 'Enter one domain per line. The first domain is the primary domain.',
   'web.aliasDuplicate': 'Duplicate domain',
   'web.aliases': 'Additional domains',

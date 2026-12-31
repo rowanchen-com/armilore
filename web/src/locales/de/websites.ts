@@ -212,8 +212,9 @@ export default {
   'web.favorite': 'Website als Favorit anheften',
   'web.unfavorite': 'Website aus Favoriten entfernen',
   'web.siteAddresses': 'Website-Adressen',
-  'web.sharedPorts': 'Alle Domains dieser Website nutzen dieselben Ports.',
-  'web.auto443': 'HTTPS auf Port 443 wird automatisch hinzugefügt.',
+  'web.sharedPorts':
+    'Für jede Domain gelten ihre eigenen Ports. Auf einem Port muss dasselbe Protokoll verwendet werden.',
+  'web.auto443': 'Domains an Port 80 nutzen zusätzlich HTTPS auf Port 443.',
   'web.oneDomainPerLine': 'Eine Domain pro Zeile. Die erste ist die Hauptdomain.',
   'web.aliasDuplicate': 'Doppelte Domain',
   'web.aliases': 'Weitere Domains',

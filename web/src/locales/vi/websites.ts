@@ -201,8 +201,9 @@ export default {
   'web.favorite': 'Yêu thích và ghim trang web',
   'web.unfavorite': 'Bỏ yêu thích trang web',
   'web.siteAddresses': 'Địa chỉ trang web',
-  'web.sharedPorts': 'Tất cả tên miền của trang web dùng chung các cổng lắng nghe.',
-  'web.auto443': 'Cổng HTTPS 443 được thêm tự động.',
+  'web.sharedPorts':
+    'Mỗi tên miền sử dụng các cổng đã gán. Các tên miền dùng chung cổng phải dùng cùng giao thức.',
+  'web.auto443': 'Tên miền dùng cổng 80 cũng lắng nghe HTTPS trên cổng 443.',
   'web.oneDomainPerLine': 'Mỗi dòng một tên miền. Tên miền đầu tiên là tên miền chính.',
   'web.aliasDuplicate': 'Tên miền bị trùng',
   'web.aliases': 'Tên miền bổ sung',

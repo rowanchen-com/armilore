@@ -130,6 +130,7 @@ struct Draft {
     site: apply::Site,
     current: Option<apply::ConfigView>,
     auth_changed: bool,
+    open_ports: std::collections::BTreeSet<u16>,
     create_database: Option<provision::SiteDatabase>,
 }
 
@@ -333,6 +334,25 @@ async fn resolve(state: &AppState, mut req: SaveWebsiteRequest) -> Result<Draft,
     }
     let options = nginx::SiteOptions::for_save(&mut spec, &domain, &site_type)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    if !req.open_ports.is_empty() {
+        if previous.is_some()
+            || !req.enabled
+            || site_type == "stream"
+            || options.bindings.is_empty()
+        {
+            return Err(ApiError::bad_request(
+                "only a new active website can open firewall ports",
+            ));
+        }
+        // Use the actual listeners, including automatic HTTPS for port 80.
+        let listeners = nginx::listeners::Plan::from_options(&options)
+            .map_err(|e| ApiError::bad_request(e.to_string()))?;
+        if !req.open_ports.iter().all(|port| listeners.listens(*port)) {
+            return Err(ApiError::bad_request(
+                "only website listener ports may be opened",
+            ));
+        }
+    }
     if options.maintenance.enabled
         && previous
             .as_ref()
@@ -489,6 +509,7 @@ async fn resolve(state: &AppState, mut req: SaveWebsiteRequest) -> Result<Draft,
         site,
         current,
         auth_changed,
+        open_ports: req.open_ports,
         create_database: req.create_database,
     })
 }
@@ -500,7 +521,6 @@ async fn save_locked(
     mut req: SaveWebsiteRequest,
 ) -> ApiResult {
     let creating = req.id.is_none();
-    let open_ports = std::mem::take(&mut req.open_ports);
     let approved_manual =
         req.regenerate && req.config_revision.is_some() && req.plan_revision.is_some();
     let plan = req.plan_revision.take();
@@ -512,23 +532,10 @@ async fn save_locked(
     let Draft {
         mut site,
         current,
+        open_ports,
         create_database,
         ..
     } = resolve(&state, req).await?;
-    if !open_ports.is_empty()
-        && (!creating
-            || !site.enabled
-            || !site.spec["bindings"].as_array().is_some_and(|rows| {
-                open_ports.iter().all(|port| {
-                    rows.iter()
-                        .any(|row| row["port"].as_u64() == Some(u64::from(*port)))
-                })
-            }))
-    {
-        return Err(ApiError::bad_request(
-            "only explicitly bound ports on a new active website may be opened",
-        ));
-    }
     if current.as_ref().is_some_and(|view| !view.managed) && !approved_manual {
         return Err(ApiError::conflict(
             "review the manual Nginx configuration before replacing it",

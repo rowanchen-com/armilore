@@ -211,8 +211,9 @@ export default {
   'web.favorite': 'Épingler le site aux favoris',
   'web.unfavorite': 'Retirer le site des favoris',
   'web.siteAddresses': 'Adresses du site',
-  'web.sharedPorts': 'Tous les domaines du site partagent les mêmes ports d’écoute.',
-  'web.auto443': 'Le port HTTPS 443 est ajouté automatiquement.',
+  'web.sharedPorts':
+    'Chaque domaine utilise les ports qui lui sont associés. Un seul protocole est autorisé par port.',
+  'web.auto443': 'Les domaines liés au port 80 écoutent aussi sur le port HTTPS 443.',
   'web.oneDomainPerLine': 'Saisissez un domaine par ligne. Le premier sera le domaine principal.',
   'web.aliasDuplicate': 'Domaine en double',
   'web.aliases': 'Domaines supplémentaires',

@@ -211,8 +211,9 @@ export default {
   'web.favorite': 'サイトをお気に入りに追加して固定',
   'web.unfavorite': 'お気に入りから削除',
   'web.siteAddresses': 'アクセス先',
-  'web.sharedPorts': 'このサイトの全ドメインは待ち受けポートを共有します。',
-  'web.auto443': 'HTTPS のポート 443 は自動で追加されます。',
+  'web.sharedPorts':
+    'ドメインごとにポートを設定します。同じポートでは同一のプロトコルを使用してください。',
+  'web.auto443': 'ポート 80 のドメインでは HTTPS のポート 443 も使用します。',
   'web.oneDomainPerLine': '1 行に 1 つずつ入力してください。先頭がメインドメインになります。',
   'web.aliasDuplicate': '重複するドメイン',
   'web.aliases': '追加ドメイン',

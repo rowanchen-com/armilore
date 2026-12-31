@@ -72,27 +72,49 @@ export function inspectBindings(rows: BindingRow[]) {
 // their own TLS ports, including certificates applied by a batch operation.
 export function siteEndpoints(site: Website) {
   const rows = initialBindings(site);
-  const sockets = new Map(rows.map(({ port, ssl }) => [Number(port), ssl]));
-  if (site.spec?.certificate_id && sockets.has(80)) sockets.set(443, true);
-  const ports = [...sockets.keys()].sort((a, b) => a - b);
-  const preferred = sockets.has(443)
-    ? 443
-    : (ports.find((p) => sockets.get(p)) ?? Number(rows[0].port));
-  function address(domain: string, port: number) {
-    const scheme = sockets.get(port) ? 'https://' : 'http://';
-    const suffix = port === 80 || port === 443 ? '' : ':' + port;
-    const host = domain + suffix;
-    return { host, url: scheme + host + '/' };
+  // Mirror the engine's server_port + host map. A port on one alias does
+  // not create an address on the primary name or on any other alias.
+  const sockets = new Map<number, { ssl: boolean; names: Set<string> }>();
+  function bind(port: number, ssl: boolean, domain: string) {
+    const socket = sockets.get(port) ?? { ssl, names: new Set<string>() };
+    socket.names.add(domain);
+    sockets.set(port, socket);
   }
-  const targets = ports.map((port) => ({
-    port,
-    label: (sockets.get(port) ? 'HTTPS ' : 'HTTP ') + port,
-  }));
+  for (const row of rows) {
+    const port = Number(row.port);
+    bind(port, row.ssl, row.domain);
+    if (port === 80 && site.spec?.certificate_id) bind(443, true, row.domain);
+  }
+  const targets = [...sockets]
+    .sort(([a], [b]) => a - b)
+    .map(([port, { ssl, names }]) => ({
+      port,
+      ssl,
+      label: (ssl ? 'HTTPS ' : 'HTTP ') + port,
+      addresses: [...names].map((domain) => {
+        const suffix = port === 80 || port === 443 ? '' : ':' + port;
+        const url = (ssl ? 'https://' : 'http://') + domain + suffix + '/';
+        return { domain, url };
+      }),
+    }));
+  const primary = targets.filter((target) =>
+    sockets.get(target.port)?.names.has(site.primary_domain),
+  );
+  const preferred =
+    primary.find((target) => target.port === 443) ??
+    primary.find((target) => target.ssl) ??
+    primary[0] ??
+    targets[0];
+  const protocol = targets.some((target) => target.ssl)
+    ? targets.some((target) => !target.ssl)
+      ? 'HTTP / HTTPS'
+      : 'HTTPS'
+    : 'HTTP';
   return {
-    ...address(site.primary_domain, preferred),
+    url: preferred.addresses.find(({ domain }) => domain === site.primary_domain)?.url,
     preferred,
     targets,
-    address,
+    protocol,
     ports: targets.map((target) => target.label).join(' · '),
   };
 }

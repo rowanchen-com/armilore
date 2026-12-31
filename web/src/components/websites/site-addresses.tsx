@@ -56,12 +56,7 @@ export function SiteFavorite({ site, reload }: { site: Website; reload: () => Pr
 export function SiteAddresses({ site, endpoint }: Props) {
   const { t } = useI18n();
   const [selected, setSelected] = useState<number>();
-  const port = endpoint.targets.find((t) => t.port === selected)?.port ?? endpoint.preferred;
-  const names = [
-    site.primary_domain,
-    ...(site.spec?.aliases ?? []),
-    ...(site.spec?.bindings ?? []).map((binding) => binding.domain),
-  ].filter((name, index, all) => all.indexOf(name) === index);
+  const current = endpoint.targets.find((t) => t.port === selected) ?? endpoint.preferred;
   const label = t('web.siteAddresses');
   return (
     <Dialog>
@@ -85,7 +80,7 @@ export function SiteAddresses({ site, endpoint }: Props) {
         {endpoint.targets.length > 1 && (
           <NativeSelect
             aria-label={t('apps.port')}
-            value={port}
+            value={current.port}
             onChange={(e) => setSelected(Number(e.currentTarget.value))}
           >
             {endpoint.targets.map(({ port, label }) => (
@@ -96,8 +91,7 @@ export function SiteAddresses({ site, endpoint }: Props) {
           </NativeSelect>
         )}
         <ul className="mt-2 max-h-[55dvh] divide-y overflow-y-auto overscroll-contain">
-          {names.map((name) => {
-            const { url } = endpoint.address(name, port);
+          {current.addresses.map(({ domain: name, url }) => {
             return (
               <li
                 key={name}
