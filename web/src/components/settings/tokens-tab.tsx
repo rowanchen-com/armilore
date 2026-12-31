@@ -4,11 +4,11 @@ import { Key, PencilSimple, Plus, Trash } from '@phosphor-icons/react';
 import { AsyncButton } from '@/components/common/async-button';
 import { LoadStatus } from '@/components/common/load-status';
 import { RefreshButton } from '@/components/common/refresh-button';
+import { SearchField } from '@/components/common/search-field';
 import { TablePagination } from '@/components/common/table-pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import {
   Table,
   TableBody,
@@ -60,14 +60,13 @@ export function TokensSettingsTab() {
             {t('set.tokens')}
           </CardTitle>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Input
-              type="search"
-              className="h-8 w-full sm:w-52"
-              aria-label={t('set.tokenSearch')}
-              placeholder={t('set.tokenSearch')}
+            <SearchField
+              size="sm"
+              label={t('set.tokenSearch')}
+              className="w-full sm:w-52"
               value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
+              onChange={(value) => {
+                setQuery(value);
                 setPage(1);
               }}
             />

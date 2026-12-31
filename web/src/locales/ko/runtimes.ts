@@ -2,6 +2,11 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/runtimes';
 
 export default {
+  'sql.searchConnections': '이름, 엔진, 주소 또는 사용자 검색',
+  'sql.invalidConnectionName':
+    '연결 이름은 128바이트 이내여야 합니다. 슬래시와 단독 . 또는 ..은 사용할 수 없습니다.',
+  'sql.invalidHost': '호스트 이름 또는 IP 주소를 입력하세요. 포트는 따로 입력하세요.',
+  'sql.invalidUsername': '유효한 사용자 이름을 128바이트 이내로 입력하세요.',
   'sql.local': '로컬 데이터베이스',
   'sql.objects': '데이터베이스',
   'sql.accounts': '계정',
@@ -26,7 +31,7 @@ export default {
     '이미 만들어 둔 빈 데이터베이스를 선택하세요. 신뢰할 수 있는 백업만 복원하세요.',
   'sql.dropHint':
     '데이터베이스를 백업한 후 삭제합니다. 이 데이터베이스를 사용하는 서비스가 중단됩니다.',
-  'sql.noInstance': '로컬 SQL 인스턴스가 없습니다. 앱 스토어에서 데이터베이스를 설치하세요.',
+  'sql.noInstance': '로컬 SQL 인스턴스가 없습니다',
   'sql.linuxOnly':
     '로컬 SQL 인스턴스 조회, 계정 및 백업 관리는 Linux 호스트에 배포하면 자동으로 활성화됩니다.',
   'sql.passwordRule': '영문자, 숫자 및 _!@%+=.:- 기호를 사용해 12~100자로 입력하세요.',
@@ -35,7 +40,6 @@ export default {
   'sql.keepPassword':
     '비워 두면 기존 비밀번호가 유지됩니다. 연결 대상을 변경할 때는 다시 입력하세요.',
   'sql.clear': '저장된 비밀번호 지우기',
-  'sql.invalid': '연결 정보와 포트 범위(1~65535)를 확인하세요.',
   'sql.profileOnly':
     '연결 테스트 시 입력한 계정으로 읽기 전용 쿼리 또는 PING을 실행합니다. 저장 시 패널의 연결 정보만 변경됩니다.',
   'sql.testConnection': '연결 테스트',
@@ -47,7 +51,7 @@ export default {
   'sql.selectTarget': '데이터베이스 선택',
   'sql.source': '데이터베이스 인스턴스',
   'sql.unmanaged': '앱 패키지에서 지원하지 않는 이름 형식이므로 조회만 가능합니다.',
-  'runtime.dbProfiles': '원격 데이터베이스 연결',
+  'runtime.dbProfiles': '원격 데이터베이스',
   'runtime.addConnection': '연결 추가',
   'runtime.engine': '엔진',
   'runtime.address': '주소',

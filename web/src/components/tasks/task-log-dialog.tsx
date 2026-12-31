@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft } from '@phosphor-icons/react';
 import { DownloadButton } from '@/components/common/download-button';
 import { Link } from 'react-router';
 import type { BatchResults } from '@/components/containers/container-batch';
@@ -19,6 +20,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { ProgressBar } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { archiveReport } from '@/lib/docker/image-archive';
@@ -55,10 +57,20 @@ interface TaskDetail {
   server_time?: number;
 }
 
-interface TaskLogDialogProps {
-  taskId: number | null;
+const FILE_ACTIONS = new Set([
+  'files.extract',
+  'files.compress',
+  'files.copy',
+  'files.move',
+  'files.download',
+]);
+
+interface TaskLogViewProps {
+  taskId: number;
   title?: string;
   initialAction?: string;
+  embedded?: boolean;
+  onBack?: () => void;
   onClose: () => void;
   onNavigate?: () => void;
   onCompleted?: (outcome: 'success' | 'failed', output: string) => void;
@@ -66,32 +78,54 @@ interface TaskLogDialogProps {
   onRestore?: () => void;
 }
 
-export function TaskLogDialog(props: TaskLogDialogProps) {
-  if (props.taskId === null) return null;
-  return <TaskSession key={props.taskId} {...props} taskId={props.taskId} />;
+interface TaskLogDialogProps extends Omit<TaskLogViewProps, 'taskId' | 'embedded' | 'onBack'> {
+  taskId: number | null;
 }
 
-type SessionProps = Omit<TaskLogDialogProps, 'taskId'> & { taskId: number };
+export function TaskLogView(props: TaskLogViewProps) {
+  return <TaskSession key={props.taskId} {...props} />;
+}
 
-function TaskSession(props: SessionProps) {
+export function TaskLogDialog(props: TaskLogDialogProps) {
+  if (props.taskId === null) return null;
+  const compact = props.initialAction ? FILE_ACTIONS.has(props.initialAction) : false;
+  return (
+    <Dialog open onOpenChange={(open) => !open && props.onClose()}>
+      <DialogContent
+        drawer
+        scrollable={false}
+        aria-describedby={undefined}
+        className={compact ? 'max-w-2xl' : 'max-w-4xl'}
+      >
+        <TaskSession key={props.taskId} {...props} taskId={props.taskId} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function TaskSession(props: TaskLogViewProps) {
   const [trail, setTrail] = useState<number[]>([]);
   const id = trail.at(-1) ?? props.taskId;
+  const backHandler = trail.length
+    ? () => setTrail((path) => path.slice(0, -1))
+    : props.onBack;
   return (
-    <TaskLogDialogBody
+    <TaskLogBody
       key={id}
       {...props}
       taskId={id}
       title={trail.length ? undefined : props.title}
       onOpen={(next) => setTrail((path) => [...path, next])}
-      onBack={trail.length ? () => setTrail((path) => path.slice(0, -1)) : undefined}
+      onBack={backHandler}
     />
   );
 }
 
-function TaskLogDialogBody({
+function TaskLogBody({
   taskId,
   title,
   initialAction,
+  embedded = false,
   onClose,
   onNavigate,
   onCompleted,
@@ -99,7 +133,7 @@ function TaskLogDialogBody({
   onRestore,
   onOpen,
   onBack,
-}: SessionProps & { onOpen: (id: number) => void; onBack?: () => void }) {
+}: TaskLogViewProps & { onOpen: (id: number) => void }) {
   const { t } = useI18n();
   const [task, setTask] = useState<TaskDetail>();
   const [showLog, setShowLog] = useState(false);
@@ -200,294 +234,299 @@ function TaskLogDialogBody({
       : undefined;
   const [stopRequested, setStopRequested] = useState(false);
   const cancelling = running && (task.cancelling || stopRequested);
+  const headingText = fileOutput
+    ? taskAction(fileAction, t) + ' #' + taskId
+    : title
+      ? t('tasks.detailTitle', { id: taskId, name: title })
+      : `${t('apps.taskLogTitle')} #${taskId}`;
+
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        scrollable={false}
-        aria-describedby={undefined}
+    <>
+      <div
         className={
-          fileOutput
-            ? 'flex max-w-xl flex-col p-0'
-            : 'flex h-[min(80dvh,820px)] max-w-[1050px] flex-col p-0'
+          embedded
+            ? 'flex min-h-12 shrink-0 items-center gap-2.5 border-b border-border/80 bg-muted/25 px-5 py-2 sm:px-6'
+            : 'flex min-h-16 shrink-0 items-center gap-2.5 border-b border-border/80 px-5 pr-14 sm:px-6'
         }
       >
-        <div className="flex min-h-[60px] shrink-0 items-center gap-3 border-b pl-5 pr-14">
-          {onBack && (
-            <Button size="sm" variant="outline" onClick={onBack}>
-              {t('apps.back')}
+        {onBack && (
+          <Button size="sm" variant="outline" onClick={onBack} className="shrink-0">
+            <ArrowLeft className="size-3.5" />
+            {t('apps.back')}
+          </Button>
+        )}
+        {embedded ? (
+          <h3 className="min-w-0 truncate text-sm font-semibold">{headingText}</h3>
+        ) : (
+          <DialogTitle className="min-w-0 truncate text-base font-semibold">
+            {headingText}
+          </DialogTitle>
+        )}
+        {loadError ? (
+          <Badge variant="secondary" className="shrink-0">
+            {t('logs.taskUnknown')}
+          </Badge>
+        ) : task ? (
+          <StatusBadge className="shrink-0" status={cancelling ? 'cancelling' : task.status} />
+        ) : (
+          <Spinner className="size-4 shrink-0" />
+        )}
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 sm:px-6">
+        <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+          {fileOutput ? (
+            <span className="w-full break-all font-mono text-foreground">{task?.target}</span>
+          ) : hasReport ? (
+            <div className="flex gap-1">
+              <Button
+                size="sm"
+                variant={!showLog ? 'secondary' : 'ghost'}
+                aria-pressed={!showLog}
+                onClick={() => setShowLog(false)}
+              >
+                {t(
+                  task?.maintenance
+                    ? 'tableOps.report'
+                    : imageReport
+                      ? 'containers.updateReport'
+                      : task?.backup_set === 'database'
+                        ? 'jobs.dbReport'
+                        : 'jobs.siteReport',
+                )}
+              </Button>
+              <Button
+                size="sm"
+                variant={showLog ? 'secondary' : 'ghost'}
+                aria-pressed={showLog}
+                onClick={() => setShowLog(true)}
+              >
+                {t('tasks.log')}
+              </Button>
+            </div>
+          ) : (
+            <span className="font-medium text-foreground">{t('apps.output')}</span>
+          )}
+          {imageArchive?.sha256 && (
+            <>
+              <span className="inline-flex items-center gap-1">
+                SHA-256 <CopyButton text={imageArchive.sha256} />
+              </span>
+              {snapshot?.local_docker && imageArchive.kind === 'export' && (
+                <DownloadButton
+                  size="xs"
+                  variant="outline"
+                  source={{
+                    path: imageArchive.path,
+                    revision: imageArchive.revision,
+                    size: imageArchive.bytes,
+                  }}
+                />
+              )}
+            </>
+          )}
+          {importDigest && (
+            <span className="inline-flex items-center gap-1">
+              {t('sqlImport.sha256')}
+              <CopyButton text={importDigest} />
+            </span>
+          )}
+          {projectUnit && (
+            <Button size="xs" variant="link" asChild>
+              <Link
+                to={hostLogLink(projectUnit, task?.created_at, task?.finished_at)}
+                onClick={onNavigate ?? onClose}
+              >
+                {t('logs.tab.host')} · {task?.target}
+              </Link>
             </Button>
           )}
-          <DialogTitle className="truncate">
-            {fileOutput
-              ? taskAction(fileAction, t) + ' #' + taskId
-              : title
-                ? t('tasks.detailTitle', { id: taskId, name: title })
-                : `${t('apps.taskLogTitle')} #${taskId}`}
-          </DialogTitle>
-          {loadError ? (
-            <Badge variant="secondary">{t('logs.taskUnknown')}</Badge>
-          ) : task ? (
-            <StatusBadge status={cancelling ? 'cancelling' : task.status} />
-          ) : (
-            <Spinner className="size-4" />
+          {projectId && (
+            <Button size="xs" variant="link" asChild>
+              <Link
+                to={'/system?' + new URLSearchParams({ tab: 'projects', project: projectId })}
+                onClick={onNavigate ?? onClose}
+              >
+                {t('runtime.projectHosting')} · {task?.target}
+              </Link>
+            </Button>
           )}
-        </div>
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-          <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-            {fileOutput ? (
-              <span className="w-full break-all font-mono text-foreground">{task?.target}</span>
-            ) : hasReport ? (
-              <div className="flex gap-1">
-                <Button
-                  size="sm"
-                  variant={!showLog ? 'secondary' : 'ghost'}
-                  aria-pressed={!showLog}
-                  onClick={() => setShowLog(false)}
-                >
-                  {t(
-                    task?.maintenance
-                      ? 'tableOps.report'
-                      : imageReport
-                        ? 'containers.updateReport'
-                        : task?.backup_set === 'database'
-                          ? 'jobs.dbReport'
-                          : 'jobs.siteReport',
-                  )}
-                </Button>
-                <Button
-                  size="sm"
-                  variant={showLog ? 'secondary' : 'ghost'}
-                  aria-pressed={showLog}
-                  onClick={() => setShowLog(true)}
-                >
-                  {t('tasks.log')}
-                </Button>
-              </div>
-            ) : (
-              <span className="font-medium">{t('apps.output')}</span>
-            )}
-            {imageArchive?.sha256 && (
-              <>
-                <span className="inline-flex items-center gap-1">
-                  SHA-256 <CopyButton text={imageArchive.sha256} />
-                </span>
-                {snapshot?.local_docker && imageArchive.kind === 'export' && (
-                  <DownloadButton
-                    size="xs"
-                    variant="outline"
-                    source={{
-                      path: imageArchive.path,
-                      revision: imageArchive.revision,
-                      size: imageArchive.bytes,
-                    }}
-                  />
-                )}
-              </>
-            )}
-            {importDigest && (
-              <span className="inline-flex items-center gap-1">
-                {t('sqlImport.sha256')}
-                <CopyButton text={importDigest} />
-              </span>
-            )}
-            {projectUnit && (
-              <Button size="xs" variant="link" asChild>
-                <Link
-                  to={hostLogLink(projectUnit, task?.created_at, task?.finished_at)}
-                  onClick={onNavigate ?? onClose}
-                >
-                  {t('logs.tab.host')} · {task?.target}
-                </Link>
-              </Button>
-            )}
-            {projectId && (
-              <Button size="xs" variant="link" asChild>
-                <Link
-                  to={'/system?' + new URLSearchParams({ tab: 'projects', project: projectId })}
-                  onClick={onNavigate ?? onClose}
-                >
-                  {t('runtime.projectHosting')} · {task?.target}
-                </Link>
-              </Button>
-            )}
-            {task?.native_archive && (
-              <Button size="xs" variant="link" asChild>
-                <Link
-                  to={
-                    '/databases?' +
-                    new URLSearchParams({
-                      instance: String(task.native_archive.instance),
-                      archive: task.native_archive.revision,
-                    })
-                  }
-                  onClick={onNavigate ?? onClose}
-                >
-                  {t('sqlImport.open')}
-                </Link>
-              </Button>
-            )}
-            {task?.backup_record && (
-              <Button size="xs" variant="link" asChild>
-                <Link to={'/backups?record=' + task.backup_record} onClick={onNavigate ?? onClose}>
-                  {t('bk.history')} #{task.backup_record}
-                </Link>
-              </Button>
-            )}
-            {elapsed && (
-              <span className="tabular-nums">
-                {t('tasks.duration')} · {elapsed}
-              </span>
-            )}
-            {running && !loadError && (task.progress != null || fileOutput) && (
-              <div className="flex flex-1 items-center gap-2">
-                <progress
-                  max={100}
-                  value={task.progress ?? undefined}
-                  className={
-                    fileOutput
-                      ? 'h-1.5 w-full flex-1 accent-primary'
-                      : 'h-1.5 min-w-12 max-w-48 flex-1 accent-primary'
-                  }
-                  aria-label={title || t('tasks.running')}
-                />
-                {task.progress != null && <span className="tabular-nums">{task.progress}%</span>}
-              </div>
-            )}
-            {!report && !transferring && snapshot?.truncated && (
-              <span className="text-xs">{t('logs.truncated')}</span>
-            )}
-          </div>
-          {loadError && (
-            <div
-              role="alert"
-              className="flex items-center justify-between gap-2 text-sm text-destructive"
-            >
-              <span className="break-all">{loadError}</span>
-              <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
-                {t('common.refresh')}
-              </Button>
-            </div>
-          )}
-          {task?.recovery && !loadError && (
-            <Alert
-              variant={
-                task.recovery === 'unconfirmed'
-                  ? 'destructive'
-                  : task.recovery === 'stopped'
-                    ? 'warning'
-                    : 'default'
-              }
-              role={task.recovery === 'unconfirmed' ? 'alert' : 'status'}
-            >
-              {task.recovery === 'restoring' && <Spinner />}
-              <AlertDescription>
-                {t(
-                  task.recovery === 'restoring'
-                    ? 'apps.recoveryInProgress'
-                    : task.recovery === 'restored'
-                      ? 'apps.recoveryRestored'
-                      : task.recovery === 'stopped'
-                        ? 'apps.recoveryStopped'
-                        : 'apps.recoveryUnconfirmed',
-                )}
-              </AlertDescription>
-            </Alert>
-          )}
-          {transferring ? (
-            task && (
-              <Suspense fallback={<Spinner className="size-4" />}>
-                <FileTransferReport
-                  output={task.output}
-                  status={task.status}
-                  truncated={task.truncated}
-                  action={task.action === 'files.move' ? 'move' : 'copy'}
-                  destination={destination}
-                  onQueued={onTransfer ?? ((next) => onOpen(next.task_id))}
-                  onRestore={onRestore}
-                />
-              </Suspense>
-            )
-          ) : fileOutput ? (
-            <div className="rounded-md border bg-muted/40 p-3 text-sm leading-6">
-              <div className="whitespace-pre-wrap break-words tabular-nums">{displayed}</div>
-              {digest && (
-                <div className="mt-2 flex items-center gap-2 border-t pt-2">
-                  <div className="min-w-0 flex-1">
-                    <span className="text-muted-foreground">SHA-256</span>
-                    <div className="break-all font-mono text-xs select-all">{digest}</div>
-                  </div>
-                  <CopyButton text={digest} />
-                </div>
-              )}
-            </div>
-          ) : report && task?.maintenance ? (
-            <MaintenanceReport items={task.maintenance} action={task.action} target={task.target} />
-          ) : report && imageReport ? (
-            <BatchImageReport result={imageReport} running={running} />
-          ) : report ? (
-            <BackupSetReport
-              key={taskId}
-              sql={task?.backup_set === 'database'}
-              taskId={taskId}
-              running={running}
-              onOpen={onOpen}
-              onNavigate={onNavigate ?? onClose}
-            />
-          ) : (
-            <LogTerminalViewer
-              fill
-              mode="system"
-              heightClass="h-auto flex-1"
-              lines={lines}
-              filename={'task-' + taskId + '.log'}
-              size={size}
-              loading={!task && !loadError}
-              emptyText={t('tasks.noOutput')}
-              follow={!!task && !endShown && !loadError && !pausedAt}
-              onFollowChange={(follow) => setPausedAt(follow ? undefined : task)}
-            />
-          )}
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-5 py-3">
-          {revision && task?.target && (
-            <DownloadButton
-              source={{ path: task.target, revision, name: task.target.slice(destination.length) }}
-            />
-          )}
-          {destination && (task?.status === 'success' || (transferring && done)) && (
-            <Button variant="outline" asChild>
+          {task?.native_archive && (
+            <Button size="xs" variant="link" asChild>
               <Link
                 to={
-                  '/files?' +
+                  '/databases?' +
                   new URLSearchParams({
-                    path: producing && task?.target ? task.target : destination,
+                    instance: String(task.native_archive.instance),
+                    archive: task.native_archive.revision,
                   })
                 }
                 onClick={onNavigate ?? onClose}
               >
-                {t('fs.fetchOpen')}
+                {t('sqlImport.open')}
               </Link>
             </Button>
           )}
-          {running && !loadError && task.cancellable && !cancelling && (
-            <CancelTask
-              id={taskId}
-              tableMaintenance={!!task.maintenance}
-              action={task.action}
-              remoteBatch={task.remote_batch}
-              websiteBatch={task.website_batch}
-              backupSet={task.backup_set}
-              onChange={() => {
-                setStopRequested(true);
-                refresh();
-              }}
-            />
+          {task?.backup_record && (
+            <Button size="xs" variant="link" asChild>
+              <Link to={'/backups?record=' + task.backup_record} onClick={onNavigate ?? onClose}>
+                {t('bk.history')} #{task.backup_record}
+              </Link>
+            </Button>
           )}
-          <Button variant={running || revision ? 'outline' : 'default'} onClick={onClose}>
-            {running ? t('apps.runInBackground') : t('common.close')}
-          </Button>
+          {elapsed && (
+            <span className="tabular-nums">
+              {t('tasks.duration')} · {elapsed}
+            </span>
+          )}
+          {running && !loadError && (task.progress != null || fileOutput) && (
+            <div className="flex min-w-36 flex-1 items-center gap-2.5">
+              <ProgressBar
+                value={task.progress}
+                max={100}
+                className={fileOutput ? 'flex-1' : 'max-w-52 flex-1'}
+                aria-label={title || t('tasks.running')}
+              />
+              {task.progress != null && (
+                <span className="text-xs font-medium text-foreground tabular-nums">
+                  {task.progress}%
+                </span>
+              )}
+            </div>
+          )}
+          {!report && !transferring && snapshot?.truncated && (
+            <span className="text-xs">{t('logs.truncated')}</span>
+          )}
         </div>
-      </DialogContent>
-    </Dialog>
+        {loadError && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+          >
+            <span className="break-all">{loadError}</span>
+            <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
+              {t('common.refresh')}
+            </Button>
+          </div>
+        )}
+        {task?.recovery && !loadError && (
+          <Alert
+            variant={
+              task.recovery === 'unconfirmed'
+                ? 'destructive'
+                : task.recovery === 'stopped'
+                  ? 'warning'
+                  : 'default'
+            }
+            role={task.recovery === 'unconfirmed' ? 'alert' : 'status'}
+          >
+            {task.recovery === 'restoring' && <Spinner />}
+            <AlertDescription>
+              {t(
+                task.recovery === 'restoring'
+                  ? 'apps.recoveryInProgress'
+                  : task.recovery === 'restored'
+                    ? 'apps.recoveryRestored'
+                    : task.recovery === 'stopped'
+                      ? 'apps.recoveryStopped'
+                      : 'apps.recoveryUnconfirmed',
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+        {transferring ? (
+          task && (
+            <Suspense fallback={<Spinner className="size-4" />}>
+              <FileTransferReport
+                output={task.output}
+                status={task.status}
+                truncated={task.truncated}
+                action={task.action === 'files.move' ? 'move' : 'copy'}
+                destination={destination}
+                onQueued={onTransfer ?? ((next) => onOpen(next.task_id))}
+                onRestore={onRestore}
+              />
+            </Suspense>
+          )
+        ) : fileOutput ? (
+          <div className="rounded-lg border border-border/80 bg-muted/35 p-3.5 text-sm leading-6">
+            <div className="whitespace-pre-wrap break-words tabular-nums">{displayed}</div>
+            {digest && (
+              <div className="mt-2.5 flex items-center gap-2 border-t border-border/70 pt-2.5">
+                <div className="min-w-0 flex-1">
+                  <span className="text-xs text-muted-foreground">SHA-256</span>
+                  <div className="break-all font-mono text-xs select-all">{digest}</div>
+                </div>
+                <CopyButton text={digest} />
+              </div>
+            )}
+          </div>
+        ) : report && task?.maintenance ? (
+          <MaintenanceReport items={task.maintenance} action={task.action} target={task.target} />
+        ) : report && imageReport ? (
+          <BatchImageReport result={imageReport} running={running} />
+        ) : report ? (
+          <BackupSetReport
+            key={taskId}
+            sql={task?.backup_set === 'database'}
+            taskId={taskId}
+            running={running}
+            onOpen={onOpen}
+            onNavigate={onNavigate ?? onClose}
+          />
+        ) : (
+          <LogTerminalViewer
+            fill
+            mode="system"
+            heightClass="h-auto flex-1"
+            lines={lines}
+            filename={'task-' + taskId + '.log'}
+            size={size}
+            loading={!task && !loadError}
+            emptyText={t('tasks.noOutput')}
+            follow={!!task && !endShown && !loadError && !pausedAt}
+            onFollowChange={(follow) => setPausedAt(follow ? undefined : task)}
+          />
+        )}
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border/80 bg-muted/20 px-5 py-3 sm:px-6">
+        {revision && task?.target && (
+          <DownloadButton
+            source={{ path: task.target, revision, name: task.target.slice(destination.length) }}
+          />
+        )}
+        {destination && (task?.status === 'success' || (transferring && done)) && (
+          <Button variant="outline" asChild>
+            <Link
+              to={
+                '/files?' +
+                new URLSearchParams({
+                  path: producing && task?.target ? task.target : destination,
+                })
+              }
+              onClick={onNavigate ?? onClose}
+            >
+              {t('fs.fetchOpen')}
+            </Link>
+          </Button>
+        )}
+        {running && !loadError && task.cancellable && !cancelling && (
+          <CancelTask
+            id={taskId}
+            tableMaintenance={!!task.maintenance}
+            action={task.action}
+            remoteBatch={task.remote_batch}
+            websiteBatch={task.website_batch}
+            backupSet={task.backup_set}
+            onChange={() => {
+              setStopRequested(true);
+              refresh();
+            }}
+          />
+        )}
+        <Button variant={running || revision ? 'outline' : 'default'} onClick={onClose}>
+          {running ? t('apps.runInBackground') : t('common.close')}
+        </Button>
+      </div>
+    </>
   );
 }

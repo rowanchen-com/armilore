@@ -118,9 +118,9 @@ export function SshToolboxTab() {
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="space-y-1.5">
-            <Label className="text-xs">{t('sysx.sshPort')}</Label>
+            <Label>{t('sysx.sshPort')}</Label>
             <Input
-              className="font-mono"
+              className="font-mono tabular-nums"
               type="number"
               min={1}
               max={65535}
@@ -131,7 +131,7 @@ export function SshToolboxTab() {
             />
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs">{t('sysx.permitRoot')}</Label>
+            <Label>{t('sysx.permitRoot')}</Label>
             <NativeSelect
               value={rootLogin}
               disabled={!editable}
@@ -147,9 +147,9 @@ export function SshToolboxTab() {
             </NativeSelect>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs">{t('sysx.maxAuthTries')}</Label>
+            <Label>{t('sysx.maxAuthTries')}</Label>
             <Input
-              className="font-mono"
+              className="font-mono tabular-nums"
               type="number"
               min={1}
               max={20}
@@ -159,11 +159,11 @@ export function SshToolboxTab() {
               onChange={(e) => setMaxTries(e.target.value)}
             />
           </div>
-          <label className="flex items-center justify-between rounded-md border px-3 py-2 text-xs">
+          <label className="flex h-control cursor-pointer items-center justify-between rounded-md border border-border/80 bg-muted/25 px-3.5 text-sm font-medium select-none">
             {t('sysx.passwordAuth')}
             <Switch checked={passAuth} disabled={!editable} onCheckedChange={setPassAuth} />
           </label>
-          <label className="flex items-center justify-between rounded-md border px-3 py-2 text-xs">
+          <label className="flex h-control cursor-pointer items-center justify-between rounded-md border border-border/80 bg-muted/25 px-3.5 text-sm font-medium select-none">
             {t('sysx.pubkeyAuth')}
             <Switch checked={pubAuth} disabled={!editable} onCheckedChange={setPubAuth} />
           </label>
@@ -178,7 +178,7 @@ export function SshToolboxTab() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <Textarea
               rows={2}
               className="flex-1 font-mono text-xs"
@@ -187,8 +187,8 @@ export function SshToolboxTab() {
               disabled={!editable}
               onChange={(e) => setNewKey(e.target.value)}
             />
-            <AsyncButton size="sm" disabled={!editable || !newKey.trim()} onClick={addKey}>
-              <Plus weight="bold" className="size-3.5" />
+            <AsyncButton disabled={!editable || !newKey.trim()} onClick={addKey}>
+              <Plus weight="bold" className="size-4" />
               {t('sysx.addSshKey')}
             </AsyncButton>
           </div>

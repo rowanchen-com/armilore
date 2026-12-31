@@ -75,7 +75,7 @@ export default {
   'siteBatch.proxyFormat':
     'Eine Website pro Zeile. Trennen Sie Domains, Upstream-URL, Namen und Notiz mit senkrechten Strichen. Die ersten beiden Angaben sind erforderlich.',
   'siteBatch.importHint':
-    'Trennen Sie Aliase durch Kommas. Erfolgreich erstellte Websites gehen sofort online. Prüfen Sie nicht leere Verzeichnisse einzeln.',
+    'In der Vorschau mit + weitere Domains hinzufügen. Websites gehen sofort online. Nicht leere Verzeichnisse einzeln prüfen.',
   'maint.disable': '{domain} deaktivieren?',
   'maint.disableHint':
     'Der virtuelle Host wird aus Nginx entfernt. Anfragen können zur Standardwebsite gelangen. Bei einer vorübergehenden Unterbrechung aktivieren Sie den Wartungsmodus in den Websiteeinstellungen.',
@@ -193,6 +193,11 @@ export default {
   'web.accessLog': 'Zugriffsprotokoll',
   'web.errorLog': 'Fehlerprotokoll',
   'web.logFilter': 'Nach Pfad, Status oder IP filtern',
+  'web.addDomain': 'Domain hinzufügen',
+  'web.invalidUpstream': 'Bitte eine HTTP- oder HTTPS-URL wie http://127.0.0.1:3000 eingeben.',
+  'web.invalidRunDir': 'Einen relativen Pfad wie public oder app/public eingeben.',
+  'web.invalidIndexes': 'Dateinamen durch Leerzeichen trennen, z. B. index.html index.htm.',
+  'web.followDomain': 'Hauptdomain verwenden',
   'web.aliasLimit': 'Höchstens 64 weitere Domains sind möglich.',
   'web.aliasDuplicate': 'Doppelte Domain',
   'web.aliases': 'Weitere Domains',
@@ -281,7 +286,7 @@ export default {
   'web.certSource': 'Quelle',
   'web.certSan': 'Domains / SAN',
   'web.certExpires': 'Gültig bis',
-  'web.certDomains': 'Domains / IPs (durch Kommas getrennt)',
+  'web.certDomains': 'Domain oder IP-Adresse',
   'web.certPem': 'Zertifikat (PEM)',
   'web.keyPem': 'Privater Schlüssel (PEM)',
   'web.deleteTitle': 'Website „{domain}“ löschen?',

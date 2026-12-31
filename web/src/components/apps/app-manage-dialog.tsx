@@ -21,6 +21,7 @@ import {
   SlidersHorizontal,
   Stop as Square,
   Storefront as Store,
+  Terminal,
   Trash as Trash2,
 } from '@phosphor-icons/react';
 import { useNavigate } from 'react-router';
@@ -42,7 +43,8 @@ import { useI18n } from '@/hooks/use-i18n';
 import { apiUrl } from '@/lib/api';
 import { pickLocalized } from '@/lib/apps/fields';
 import { useInstanceAction } from '@/components/apps/use-instance-action';
-import { InstanceTask } from '@/components/apps/instance-task';
+import { InlineTaskBanner } from '@/components/apps/instance-task';
+import { TaskLogView } from '@/components/tasks/task-log-dialog';
 import {
   type AppAction,
   type AppPackage,
@@ -113,9 +115,11 @@ function AppManageDialogBody({
       : initialTab,
   );
   const [selectedAction, setSelectedAction] = useState<AppAction | null>(null);
+  const [viewingTaskId, setViewingTaskId] = useState<number | null>(null);
   const {
     run: runAction,
     task,
+    dismissTask,
     runningActionId,
     submitting,
     busy: actionBusy,
@@ -215,33 +219,51 @@ function AppManageDialogBody({
       actions={
         <div className="flex flex-wrap items-center gap-1.5">
           {statusBadge}
-          <InstanceTask task={task} onNavigate={onClose} />
           <Badge variant="secondary" className="font-mono">
             {instanceVersionLabel(instance, t)}
           </Badge>
         </div>
       }
     >
-      <div className="shrink-0 border-b border-border bg-popover px-5 py-2.5">
-        <Tabs
-          value={tab}
-          onValueChange={(v) => {
-            const next = v as ManageTab;
-            setTab(next);
-            setSelectedAction(null);
-          }}
-        >
-          <TabsList className="h-auto max-w-full flex-wrap justify-start [&>button]:min-h-8 [&>button]:flex-none">
-            <TabsTrigger value="status">{t('apps.tab.status')}</TabsTrigger>
-            {(toolActions.length > 0 || (isAdmin && canManageRecipe(instance))) && (
-              <TabsTrigger value="tools">{t('apps.tab.tools')}</TabsTrigger>
-            )}
-            {allowBackup && <TabsTrigger value="backups">{t('nav.backups')}</TabsTrigger>}
-            {hasLogsAction && <TabsTrigger value="logs">{t('apps.tab.logs')}</TabsTrigger>}
-            <TabsTrigger value="readme">{t('apps.tab.readme')}</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </div>
+      {viewingTaskId !== null ? (
+        <TaskLogView
+          embedded
+          taskId={viewingTaskId}
+          title={displayName}
+          onBack={() => setViewingTaskId(null)}
+          onClose={onClose}
+          onNavigate={onClose}
+          onCompleted={() => void onUpdated()}
+        />
+      ) : (
+        <>
+          <div className="shrink-0 border-b border-border/80 bg-muted/30 px-5 py-2.5">
+            <Tabs
+              value={tab}
+              onValueChange={(v) => {
+                const next = v as ManageTab;
+                setTab(next);
+                setSelectedAction(null);
+              }}
+            >
+              <TabsList className="h-auto max-w-full flex-wrap justify-start [&>button]:min-h-8 [&>button]:flex-none">
+                <TabsTrigger value="status">{t('apps.tab.status')}</TabsTrigger>
+                {(toolActions.length > 0 || (isAdmin && canManageRecipe(instance))) && (
+                  <TabsTrigger value="tools">{t('apps.tab.tools')}</TabsTrigger>
+                )}
+                {allowBackup && <TabsTrigger value="backups">{t('nav.backups')}</TabsTrigger>}
+                {hasLogsAction && <TabsTrigger value="logs">{t('apps.tab.logs')}</TabsTrigger>}
+                <TabsTrigger value="readme">{t('apps.tab.readme')}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
+
+          <InlineTaskBanner
+            task={task}
+            busy={busy}
+            onOpenLog={setViewingTaskId}
+            onDismiss={dismissTask}
+          />
 
       <div className="min-h-0 min-w-0 flex-auto space-y-5 overflow-y-auto px-5 py-4 sm:px-6">
         {tab === 'status' && (
@@ -358,17 +380,32 @@ function AppManageDialogBody({
             )}
 
             {inlineOutput && (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-sm text-muted-foreground">
-                  <span>{t('apps.output')}</span>
-                  <CopyButton
-                    text={inlineOutput}
-                    variant="ghost"
-                    size="icon-xs"
-                    className="text-muted-foreground"
-                  />
+              <div className="overflow-hidden rounded-[10px] border border-border bg-card">
+                <div className="flex items-center justify-between gap-2 border-b border-border/80 bg-muted/35 px-3.5 py-2 text-xs">
+                  <span className="flex items-center gap-1.5 font-medium text-foreground">
+                    <Terminal className="size-3.5 text-muted-foreground" />
+                    {t('apps.output')}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {task && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => setViewingTaskId(task.id)}
+                      >
+                        {t('tasks.log')}
+                      </Button>
+                    )}
+                    <CopyButton
+                      text={inlineOutput}
+                      variant="ghost"
+                      size="icon-xs"
+                      className="text-muted-foreground"
+                    />
+                  </div>
                 </div>
-                <pre className="max-h-[220px] overflow-auto rounded-[8px] border border-border bg-muted p-3 font-mono text-sm leading-relaxed whitespace-pre-wrap text-foreground tabular-nums">
+                <pre className="max-h-[220px] overflow-auto bg-muted/20 px-3.5 py-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-foreground tabular-nums">
                   {inlineOutput}
                 </pre>
               </div>
@@ -406,7 +443,7 @@ function AppManageDialogBody({
         {tab === 'readme' && <AppReadme id={instance.package} />}
       </div>
 
-      <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t px-5 py-3 justify-between">
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/80 bg-muted/20 px-5 py-3 sm:px-6">
         <div className="flex flex-wrap items-center gap-2">
           {onOpenParams && (
             <Button
@@ -458,6 +495,8 @@ function AppManageDialogBody({
           {t('common.close')}
         </Button>
       </footer>
+        </>
+      )}
     </AppDialog>
   );
 }

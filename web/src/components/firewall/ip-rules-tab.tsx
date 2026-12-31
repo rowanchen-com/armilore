@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Plus, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { AsyncButton } from '@/components/common/async-button';
@@ -31,6 +31,7 @@ interface IpRuleRow {
 
 export function IpRulesTab({ backend, disabled, revision, change }: FirewallTabProps) {
   const { t } = useI18n();
+  const addButton = useRef<HTMLButtonElement>(null);
   const {
     data = [],
     loading,
@@ -80,7 +81,13 @@ export function IpRulesTab({ backend, disabled, revision, change }: FirewallTabP
             </AlertDescription>
           </Alert>
         )}
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+        <form
+          className="grid grid-cols-1 gap-2 sm:grid-cols-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            addButton.current?.click();
+          }}
+        >
           <Input
             className="font-mono"
             aria-label={t('fwx.ipCidr')}
@@ -106,11 +113,11 @@ export function IpRulesTab({ backend, disabled, revision, change }: FirewallTabP
             disabled={locked}
             onChange={(e) => setComment(e.target.value)}
           />
-          <AsyncButton size="sm" disabled={locked || !address.trim()} onClick={add}>
-            <Plus weight="bold" className="size-3.5" />
+          <AsyncButton ref={addButton} disabled={locked || !address.trim()} onClick={add}>
+            <Plus weight="bold" />
             {t('fwx.addIpRule')}
           </AsyncButton>
-        </div>
+        </form>
         <div className="overflow-hidden rounded-md border">
           <Table>
             <TableHeader>

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogHeader,
   DialogFooter,
@@ -15,6 +16,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
+import { SiteTypeField } from '../site-type-field';
+import { DomainRows } from '../domain-rows';
+import { SITE_DOMAIN_LIMIT } from '../domain-values';
 import { SiteEngineField, SiteRuntimeField } from '../site-environment-fields';
 import { runtimeLabel } from '@/lib/apps/fastcgi';
 import { useSiteEnvironment } from '../use-site-environment';
@@ -55,6 +59,7 @@ export function SiteBatchDialog({
   const groupNames = new Map(groups.map((g) => [g.id, g.name]));
   const groupName = group === 0 ? t('siteGroup.none') : groupNames.get(group);
   const [content, setContent] = useState('');
+  const [aliasDrafts, setAliasDrafts] = useState(() => new Map<string, string[]>());
   const [skipInvalid, setSkipInvalid] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
@@ -87,7 +92,7 @@ export function SiteBatchDialog({
     single?.spec?.fastcgi_pool,
   );
   const { php, selectedRuntime } = environment;
-  const review = useImportReview(creating ? content : '', kind);
+  const review = useImportReview(creating ? content : '', kind, aliasDrafts);
   const { entries } = review;
   const ready = entries.filter((item) => !item.error);
   const rejected = entries.length - ready.length;
@@ -121,7 +126,10 @@ export function SiteBatchDialog({
     !working &&
     !review.loading &&
     !review.error &&
-    !(needsEnvironment && environment.error) &&
+    !(
+      needsEnvironment &&
+      (environment.error || environment.engineLoading || environment.runtimeLoading)
+    ) &&
     (!(creating || action === 'group') || !!groupName) &&
     (action !== 'group' || sites.some((site) => (site.group_id ?? 0) !== group)) &&
     (action !== 'certificate' || (coverage.valid && !selection.current?.invalid)) &&
@@ -236,32 +244,24 @@ export function SiteBatchDialog({
         if (!open && !working) onClose();
       }}
     >
-      <DialogContent
-        scrollable={false}
-        showCloseButton={!working}
-        className="flex max-h-[90dvh] max-w-2xl flex-col"
-      >
+      <DialogContent drawer showCloseButton={!working} aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>{t(creating ? 'siteBatch.create' : 'siteBatch.title')}</DialogTitle>
         </DialogHeader>
-        <div className="min-h-0 space-y-3 overflow-auto px-1 text-sm" inert={working}>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {creating ? (
-              <label className="grid gap-1.5">
-                {t('web.type')}
-                <NativeSelect
-                  value={kind}
-                  onChange={(e) => {
-                    setSkipInvalid(false);
-                    setKind(e.target.value as Kind);
-                  }}
-                >
-                  <NativeSelectOption value="static">{t('web.typeStatic')}</NativeSelectOption>
-                  <NativeSelectOption value="php">PHP-FPM</NativeSelectOption>
-                  <NativeSelectOption value="proxy">{t('web.typeProxy')}</NativeSelectOption>
-                </NativeSelect>
-              </label>
-            ) : (
+        <DialogBody className="space-y-4 text-sm" inert={working}>
+          {creating && (
+            <SiteTypeField
+              value={kind}
+              onChange={(type) => {
+                setSkipInvalid(false);
+                setError('');
+                setKind(type);
+              }}
+            />
+          )}
+          {creating && <SiteEngineField environment={environment} />}
+          <div className="grid items-start gap-4 empty:hidden sm:grid-cols-2">
+            {!creating && (
               <label className="grid gap-1.5">
                 {t('common.actions')}
                 <NativeSelect value={action} onChange={(e) => setAction(e.target.value as Action)}>
@@ -312,10 +312,9 @@ export function SiteBatchDialog({
               )}
             </div>
           )}
-          {creating && <SiteEngineField environment={environment} />}
-          {!creating && needsRuntime && environment.error && (
+          {!creating && needsRuntime && environment.engineError && (
             <p className="text-xs text-destructive" role="alert">
-              {environment.error}
+              {environment.engineError}
             </p>
           )}
           {action === 'maintenance' && (
@@ -330,7 +329,18 @@ export function SiteBatchDialog({
                   onChange={(e) => {
                     setSkipInvalid(false);
                     setError('');
-                    setContent(e.target.value);
+                    const value = e.target.value;
+                    if (aliasDrafts.size) {
+                      const present = new Set(
+                        value
+                          .split(/\r?\n/)
+                          .map((line) => normalizeCertificateName(line.split('|', 1)[0])),
+                      );
+                      setAliasDrafts(
+                        new Map([...aliasDrafts].filter(([name]) => present.has(name))),
+                      );
+                    }
+                    setContent(value);
                   }}
                   spellCheck={false}
                   className="max-h-[30dvh] min-h-28 font-mono text-sm"
@@ -338,7 +348,7 @@ export function SiteBatchDialog({
                   placeholder={
                     kind === 'proxy'
                       ? 'app.example.com | http://127.0.0.1:8080 | App'
-                      : 'example.com, www.example.com | example | Home\nblog.example.com'
+                      : 'example.com | example | Home\nblog.example.com'
                   }
                 />
               </label>
@@ -393,31 +403,60 @@ export function SiteBatchDialog({
           {(count > 0 || entries.length > 0) && (
             <div className="divide-y rounded-md border">
               {creating
-                ? entries.slice(0, 100).map(({ entry, error, detail }) => (
-                    <div key={entry.line} className="grid gap-1 px-3 py-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs text-muted-foreground">#{entry.line}</span>
-                        <span className="font-medium wrap-anywhere">
-                          {[entry.domain, ...entry.aliases].join(', ')}
-                        </span>
-                        <span className="text-xs text-muted-foreground wrap-anywhere">
-                          {entry.name}
-                        </span>
+                ? entries
+                    .slice(0, 100)
+                    .map(({ entry, error, detail, values, issues, duplicate }) => (
+                      <div key={entry.line} className="grid gap-1 px-3 py-2">
+                        <div className="flex min-w-0 items-start gap-3">
+                          <span className="flex h-control items-center text-xs text-muted-foreground">
+                            #{entry.line}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            {duplicate || issues[0] || !entry.domain ? (
+                              <p className="flex min-h-control items-center text-sm font-medium wrap-anywhere">
+                                {values[0] || '—'}
+                              </p>
+                            ) : (
+                              <DomainRows
+                                fixedPrimary
+                                label={t('web.domain')}
+                                values={values}
+                                issues={issues}
+                                limit={SITE_DOMAIN_LIMIT}
+                                limitMessage={t('web.aliasLimit')}
+                                onChange={([, ...rest]) => {
+                                  setSkipInvalid(false);
+                                  setError('');
+                                  setAliasDrafts((old) => {
+                                    const next = new Map(old);
+                                    if (rest.length) next.set(entry.domain, rest);
+                                    else next.delete(entry.domain);
+                                    return next;
+                                  });
+                                }}
+                              />
+                            )}
+                            {entry.name && (
+                              <p className="text-xs text-muted-foreground wrap-anywhere">
+                                {entry.name}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <code className="text-xs wrap-anywhere">
+                          {kind === 'proxy'
+                            ? entry.destination
+                            : (environment.prefix || '') + (entry.destination || entry.domain)}
+                        </code>
+                        {error && (
+                          <span className="text-xs text-destructive">
+                            {skipInvalid && t('siteBatch.skipped') + ' · '}
+                            {t(error)}
+                            {detail && <code className="ml-2 wrap-anywhere">{detail}</code>}
+                          </span>
+                        )}
                       </div>
-                      <code className="text-xs wrap-anywhere">
-                        {kind === 'proxy'
-                          ? entry.destination
-                          : (environment.prefix || '') + (entry.destination || entry.domain)}
-                      </code>
-                      {error && (
-                        <span className="text-xs text-destructive">
-                          {skipInvalid && t('siteBatch.skipped') + ' · '}
-                          {t(error)}
-                          {detail && <code className="ml-2 wrap-anywhere">{detail}</code>}
-                        </span>
-                      )}
-                    </div>
-                  ))
+                    ))
                 : targets.map(({ site, problem }) => {
                     return (
                       <div key={site.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
@@ -463,13 +502,16 @@ export function SiteBatchDialog({
                   })}
             </div>
           )}
-        </div>
-        {error && (
-          <p role="alert" className="pt-2 text-sm text-destructive wrap-anywhere">
-            {error}
-          </p>
-        )}
-        <DialogFooter className="flex-wrap">
+        </DialogBody>
+        <DialogFooter>
+          {error && (
+            <p
+              role="alert"
+              className="max-h-20 w-full overflow-y-auto text-sm text-destructive wrap-anywhere"
+            >
+              {error}
+            </p>
+          )}
           <span className="mr-auto text-xs text-muted-foreground">{count}/100</span>
           <Button variant="outline" onClick={onClose} disabled={working}>
             {t('common.cancel')}

@@ -17,6 +17,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useTheme } from '@/hooks/use-theme';
 import { cn } from '@/lib/utils';
 
+import { PageRefreshContext } from '@/hooks/use-page-refresh';
 import { useNodeDirectory } from '@/hooks/use-node-directory';
 import { agentPath, isAgentTarget, isControllerPath } from '@/lib/agent-target';
 import { Button } from '@/components/ui/button';
@@ -51,6 +52,9 @@ function PanelLayout() {
     : location.pathname === '/nodes'
       ? 'directory'
       : 'local';
+  // A local tab, search or file path is part of the current screen. Changing it
+  // should not replay page entry or discard open forms and in-flight requests.
+  const viewKey = remote ? JSON.stringify([scope, location.key]) : location.pathname;
   const directory = useNodeDirectory(isAdmin, scope, refreshSeed);
   const [locked, lock] = useState(false);
   const nodes = useMemo(() => directory.nodes.filter(isAgentTarget), [directory.nodes]);
@@ -112,7 +116,6 @@ function PanelLayout() {
       .join(' | ');
   }, [pageTitle, remote, selected?.name, branding.name]);
 
-  const overview = location.pathname === '/' && !remote;
   const isTopMode = layout === 'top' && !mobile;
   const isInsetMode = !isTopMode && !mobile;
 
@@ -177,7 +180,7 @@ function PanelLayout() {
 
             <div className="relative flex min-h-0 flex-1 flex-col">
               <div
-                key={JSON.stringify([location.key, scope])}
+                key={JSON.stringify([viewKey, refreshSeed])}
                 aria-hidden
                 className="pointer-events-none absolute inset-x-0 top-0 z-30 h-0.5 origin-left animate-route-progress bg-primary motion-reduce:hidden"
               />
@@ -193,18 +196,12 @@ function PanelLayout() {
                   </div>
                 }
               >
-                <main
-                  className={cn(
-                    'min-h-0 flex-1 overflow-x-hidden overflow-y-auto',
-                    overview ? 'overview-viewport' : 'p-page [scrollbar-gutter:stable]',
-                  )}
-                >
-                  <div
-                    key={`${location.key}-${selected?.id ?? ''}-${selected?.binding ?? ''}`}
-                    className={cn('page-view w-full', overview && 'overview-container')}
-                  >
+                <main className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-workspace p-page [scrollbar-gutter:stable]">
+                  <div key={viewKey} className="page-view w-full">
                     {!remote ? (
-                      <Outlet context={directory} />
+                      <PageRefreshContext value={refreshSeed}>
+                        <Outlet context={directory} />
+                      </PageRefreshContext>
                     ) : isAdmin && selected ? (
                       <AgentWorkspace node={selected} lock={lock} />
                     ) : (

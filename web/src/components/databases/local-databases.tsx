@@ -1,12 +1,32 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { ArrowsClockwise as RefreshCw, Plus } from '@phosphor-icons/react';
+import {
+  Copy,
+  DotsThree,
+  Plus,
+  ShieldSlash,
+  Trash as Trash2,
+  UploadSimple,
+} from '@phosphor-icons/react';
 import { InstanceTask } from '@/components/apps/instance-task';
 import { useInstanceAction } from '@/components/apps/use-instance-action';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { CopyButton } from '@/components/common/copy-button';
+import { RefreshButton } from '@/components/common/refresh-button';
+import { SearchField } from '@/components/common/search-field';
+import { TablePagination } from '@/components/common/table-pagination';
+import { ProgressBar } from '@/components/ui/progress';
+import { Spinner } from '@/components/ui/spinner';
+import { useTablePage } from '@/hooks/use-table-page';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import {
   Table,
@@ -34,7 +54,6 @@ import { DatabaseBackupActions } from './database-backup-actions';
 import { LocalActionDialog } from './local-action-dialog';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { useI18n } from '@/hooks/use-i18n';
-import { api, errorMessage } from '@/lib/api';
 import { taskOutput } from '@/lib/tasks/output';
 import { formatBytes, formatTimestamp } from '@/lib/format';
 import { RecipeControl } from '@/components/apps/recipe-control';
@@ -87,76 +106,87 @@ export function LocalDatabases() {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
   const [instances, setInstances] = useState<InstalledAppInstance[]>();
-  const [initial, setInitial] = useState<string>();
-  const [revision, refresh] = useState(0);
-  const [failure, setFailure] = useState('');
-  const requested = params.get('instance') ?? initial;
-  const instance = instances?.find(
-    (i) => String(i.install_id) === requested && matchesInstanceLink(i, params),
+  const [first, setFirst] =
+    useState<Pick<InstalledAppInstance, 'install_id' | 'installed_at' | 'package'>>();
+  const [revision, bumpRevision] = useState(0);
+  const requested = params.get('instance');
+  const instance = instances?.find((i) =>
+    requested === null
+      ? first?.install_id === i.install_id &&
+        first.installed_at === i.installed_at &&
+        first.package === i.package
+      : String(i.install_id) === requested && matchesInstanceLink(i, params),
   );
-  useEffect(() => {
-    let active = true;
-    api
-      .get<InstalledAppInstance[]>('/apps/installed', true)
-      .then((data) => {
-        if (active) {
-          const local = data.filter(isLocalSql);
-          setInstances(local);
-          if (local.length) setInitial((current) => current ?? String(local[0].install_id));
-          setFailure('');
-        }
-      })
-      .catch((err: unknown) => {
-        if (active) setFailure(errorMessage(err));
-      });
-    return () => {
-      active = false;
-    };
-  }, [revision]);
+  const loadInstances = useCallback(async (read: PollFetcher) => {
+    const installed = await read<InstalledAppInstance[]>('/apps/installed');
+    const local = installed.filter(isLocalSql);
+    setInstances(local);
+    setFirst((prev) => {
+      const retained =
+        prev &&
+        local.some(
+          (item) =>
+            item.install_id === prev.install_id &&
+            item.installed_at === prev.installed_at &&
+            item.package === prev.package,
+        );
+      if (retained) return prev;
+      const next = local[0];
+      return next
+        ? { install_id: next.install_id, installed_at: next.installed_at, package: next.package }
+        : undefined;
+    });
+  }, []);
+  const {
+    refresh,
+    loading,
+    loadError: failure,
+  } = usePolling(loadInstances, { pollMs: 0, delayMs: 0 });
+  function reload() {
+    refresh();
+    bumpRevision((n) => n + 1);
+  }
   return (
     <Card>
       <CardHeader className="flex-wrap">
-        <CardTitle>{t('sql.local')}</CardTitle>
-        <div className="flex items-center gap-2">
-          {!!instances?.length && (
-            <NativeSelect
-              aria-label={t('sql.source')}
-              value={instance?.install_id ?? ''}
-              onChange={(e) => {
-                const next = new URLSearchParams(params);
-                next.set('instance', e.target.value);
-                next.delete('profile');
-                next.delete('profile_at');
-                next.delete('tab');
-                next.delete('db');
-                next.delete('installed_at');
-                next.delete('package');
-                next.delete('database');
-                next.delete('archive');
-                setParams(next, { replace: true });
-                refresh((n) => n + 1);
-              }}
-            >
-              {!instance && (
-                <NativeSelectOption value="" disabled>
-                  {t('sql.source')}
-                </NativeSelectOption>
-              )}
-              {instances?.map((i) => (
-                <NativeSelectOption key={i.install_id} value={i.install_id}>
-                  {i.app_name} · {i.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          )}
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label={t('common.refresh')}
-            onClick={() => refresh((n) => n + 1)}
-          >
-            <RefreshCw weight="regular" />
-          </Button>
+        <div className="flex w-full min-w-0 items-center justify-between gap-2">
+          <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium">
+            {t('sql.source')}
+            {!!instances?.length && (
+              <NativeSelect
+                wrapperClassName="w-full max-w-full sm:w-64"
+                aria-label={t('sql.source')}
+                value={instance?.install_id ?? ''}
+                onChange={(e) => {
+                  const next = new URLSearchParams(params);
+                  const app = instances.find((item) => String(item.install_id) === e.target.value);
+                  if (!app) return;
+                  next.set('instance', String(app.install_id));
+                  next.set('installed_at', String(app.installed_at));
+                  next.set('package', app.package);
+                  next.delete('profile');
+                  next.delete('profile_at');
+                  next.delete('tab');
+                  next.delete('db');
+                  next.delete('database');
+                  next.delete('archive');
+                  setParams(next, { replace: true });
+                }}
+              >
+                {!instance && (
+                  <NativeSelectOption value="" disabled>
+                    {t('sql.source')}
+                  </NativeSelectOption>
+                )}
+                {instances?.map((i) => (
+                  <NativeSelectOption key={i.install_id} value={i.install_id}>
+                    {i.app_name} · {i.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )}
+          </label>
+          <RefreshButton loading={loading} onClick={reload} compact />
         </div>
       </CardHeader>
       <CardContent>
@@ -166,16 +196,16 @@ export function LocalDatabases() {
           </p>
         ) : instance ? (
           <InventoryTable
-            key={instance.install_id}
+            key={JSON.stringify([instance.install_id, instance.installed_at, instance.package])}
             instance={instance}
             refresh={revision}
-            onUpdated={() => refresh((n) => n + 1)}
+            onUpdated={reload}
           />
         ) : (
           <p className="py-3 text-sm text-muted-foreground">
             {!instances
               ? t('common.loading')
-              : requested !== undefined
+              : requested !== null || first
                 ? t('bk.sqlUnavailable')
                 : t('sql.noInstance')}
           </p>
@@ -214,13 +244,7 @@ function InventoryTable({
   }
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
-  const [loaded, setLoaded] = useState<{
-    focus: string | null;
-    snapshot?: Inventory;
-    failure: string;
-  }>();
-  const snapshot = loaded?.focus === focus ? loaded.snapshot : undefined;
-  const failure = loaded?.focus === focus ? loaded.failure : '';
+  const [loaded, setLoaded] = useState<Inventory>();
   const [operation, setOperation] = useState<Selection>();
   const transfers = useTaskJobs();
   const [transfer, setTransfer] = useState<{
@@ -241,28 +265,21 @@ function InventoryTable({
     },
     () => setOperation(undefined),
   );
-  useEffect(() => {
-    let active = true;
-    api
-      .get<Inventory>('/databases/' + instance.install_id + '/inventory', true)
-      .then((data) => {
-        if (active) {
-          setLoaded({ focus, snapshot: data, failure: '' });
-          const current = new Set(data.backup_names);
-          setSelected((names) =>
-            names.filter((name) => current.has(name) && (!focus || name === focus)),
-          );
-        }
-      })
-      .catch((err: unknown) => {
-        if (active) {
-          setLoaded({ focus, failure: errorMessage(err) });
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [refresh, instance.install_id, transfers.version, focus]);
+  const loadInventory = useCallback(
+    async (read: PollFetcher) => {
+      const data = await read<Inventory>('/databases/' + instance.install_id + '/inventory');
+      setLoaded(data);
+      const current = new Set(data.backup_names);
+      setSelected((names) => names.filter((name) => current.has(name)));
+    },
+    [instance.install_id, setSelected],
+  );
+  const { loadError: failure } = usePolling(loadInventory, {
+    pollMs: 0,
+    delayMs: 0,
+    refreshKey: refresh + transfers.version,
+  });
+  const snapshot = failure ? undefined : loaded;
   const linuxOnly = failure.toLowerCase().includes('linux host access');
   const accounts = tab === 'accounts';
   const backups = tab === 'archives';
@@ -272,6 +289,7 @@ function InventoryTable({
       ? values[0] === focus
       : values.join(' ').toLowerCase().includes(query.trim().toLowerCase());
   const rows = (accounts ? snapshot?.accounts : snapshot?.databases)?.filter(matches) ?? [];
+  const page = useTablePage(rows, JSON.stringify([tab, focus, query]));
   const choices = new Set(snapshot?.backup_names);
   const picked = selected.filter((name) => choices.has(name) && (!focus || name === focus));
   const pickedNames = new Set(picked);
@@ -302,7 +320,7 @@ function InventoryTable({
     return (
       <Button
         key={action}
-        size="sm"
+        size={name ? 'sm' : 'default'}
         disabled={busy || running || !snapshot || !!failure}
         variant={name ? 'outline' : 'default'}
         className={
@@ -349,7 +367,6 @@ function InventoryTable({
           <Button
             className="ml-auto"
             variant="outline"
-            size="sm"
             onClick={() => {
               setTab(archiveRevision ? 'archives' : 'objects');
               setQuery('');
@@ -359,12 +376,11 @@ function InventoryTable({
           </Button>
         ) : (
           !diagnostics && (
-            <Input
-              type="search"
-              className="ml-auto max-w-52"
-              placeholder={backups ? t('backups.fileName') : columns[0]}
+            <SearchField
+              label={backups ? t('backups.fileName') : columns[0] || t('common.name')}
+              className="sm:ml-auto sm:w-56"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={setQuery}
             />
           )
         )}
@@ -379,7 +395,8 @@ function InventoryTable({
           busy={busy || running}
           onJob={transfers.submitted}
           filter={focus || query}
-          visible={rows.map((row) => row[0]).filter((name) => choices.has(name))}
+          paged={!!page.pagination}
+          visible={page.rows.map((row) => row[0]).filter((name) => choices.has(name))}
         />
       )}
       {failure && (
@@ -412,24 +429,53 @@ function InventoryTable({
         </p>
       )}
       {task && (
-        <div className="rounded-md border bg-muted/40 p-3 text-xs">
-          <div className="flex items-center justify-between">
-            <div className="flex flex-wrap items-center gap-2">
+        <div className="overflow-hidden rounded-[10px] border border-border bg-card text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 bg-muted/35 px-3.5 py-2.5">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              {(task.status === 'running' || task.retrying) && (
+                <Spinner className="size-3.5 text-primary" />
+              )}
               <InstanceTask task={task} />
+              {(task.status === 'running' || task.retrying) && (
+                <div className="flex min-w-28 max-w-44 flex-1 items-center gap-2">
+                  <ProgressBar
+                    value={task.progress}
+                    max={100}
+                    className="flex-1"
+                    aria-label={`${t('tasks.log')} #${task.id}`}
+                  />
+                  {task.progress != null && (
+                    <span className="font-medium tabular-nums">{task.progress}%</span>
+                  )}
+                </div>
+              )}
             </div>
-            {!busy && (
-              <Button variant="ghost" size="xs" onClick={dismissTask}>
-                {t('common.close')}
-              </Button>
-            )}
+            <div className="flex items-center gap-1">
+              {task.output && (
+                <CopyButton
+                  text={taskOutput(task.output, t)}
+                  variant="ghost"
+                  size="icon-xs"
+                  className="text-muted-foreground"
+                />
+              )}
+              {!busy && (
+                <Button variant="ghost" size="xs" onClick={dismissTask}>
+                  {t('common.close')}
+                </Button>
+              )}
+            </div>
           </div>
           {!busy && task.status !== 'success' && task.output.includes('[sql created]') && (
-            <p role="alert" className="mt-2 text-sm text-destructive">
+            <p
+              role="alert"
+              className="border-b border-destructive/20 bg-destructive/5 px-3.5 py-2 text-xs text-destructive"
+            >
               {t('acct.nativePartial')}
             </p>
           )}
           {task.output && (
-            <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap font-mono">
+            <pre className="max-h-60 overflow-auto bg-muted/15 px-3.5 py-3 font-mono leading-relaxed whitespace-pre-wrap text-foreground">
               {taskOutput(task.output, t)}
             </pre>
           )}
@@ -453,100 +499,227 @@ function InventoryTable({
       ) : !snapshot ? (
         !failure && <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              {batch && <TableHead className="w-9" aria-label={t('jobs.dbSet')} />}
-              {columns.map((c) => (
-                <TableHead key={c}>{c}</TableHead>
-              ))}
-              <TableHead className="text-right">{t('common.actions')}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.length === 0 && (
+        <>
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell
-                  colSpan={columns.length + (batch ? 2 : 1)}
-                  className="py-8 text-center text-muted-foreground"
-                >
-                  {focus ? t('bk.nativeGone', { name: focus }) : t('common.empty')}
-                </TableCell>
+                {batch && <TableHead className="w-9" aria-label={t('jobs.dbSet')} />}
+                {columns.map((c) => (
+                  <TableHead key={c}>{c}</TableHead>
+                ))}
+                <TableHead className="text-right">{t('common.actions')}</TableHead>
               </TableRow>
-            )}
-            {rows.map((row) => (
-              <TableRow key={row[0]}>
-                {batch && (
-                  <TableCell>
-                    {choices.has(row[0]) && (
-                      <input
-                        type="checkbox"
-                        className="accent-primary"
-                        aria-label={row[0]}
-                        checked={pickedNames.has(row[0])}
-                        onChange={(e) =>
-                          setSelected(
-                            e.target.checked
-                              ? [...picked, row[0]]
-                              : picked.filter((name) => name !== row[0]),
-                          )
-                        }
-                      />
+            </TableHeader>
+            <TableBody>
+              {rows.length === 0 && (
+                <TableRow>
+                  <TableCell
+                    colSpan={columns.length + (batch ? 2 : 1)}
+                    className="py-8 text-center text-muted-foreground"
+                  >
+                    {focus ? (
+                      t('bk.nativeGone', { name: focus })
+                    ) : query.trim() ? (
+                      <>
+                        {t('common.noResults')}{' '}
+                        <Button variant="link" size="sm" onClick={() => setQuery('')}>
+                          {t('common.clearFilters')}
+                        </Button>
+                      </>
+                    ) : (
+                      t('common.empty')
                     )}
                   </TableCell>
-                )}
-                {row.map((v, i) => (
-                  <TableCell key={i} className="max-w-72 truncate font-mono text-xs" title={v}>
-                    {v}
-                  </TableCell>
-                ))}
-                <TableCell>
-                  <div className="flex flex-wrap justify-end gap-2">
-                    {accounts && snapshot.linked_accounts.includes(row[0]) ? (
-                      <span className="text-xs text-muted-foreground">{t('acct.protected')}</span>
-                    ) : (accounts ? safeUser(row[0]) : safeDb(row[0])) ? (
-                      accounts ? (
-                        (['grant', 'revoke', 'password', 'drop-user'] as const).map((a) =>
-                          button(a, row[0]),
+                </TableRow>
+              )}
+              {page.rows.map((row) => (
+                <TableRow key={row[0]}>
+                  {batch && (
+                    <TableCell>
+                      {choices.has(row[0]) && (
+                        <input
+                          type="checkbox"
+                          className="accent-primary"
+                          aria-label={row[0]}
+                          checked={pickedNames.has(row[0])}
+                          onChange={(e) =>
+                            setSelected(
+                              e.target.checked
+                                ? [...picked, row[0]]
+                                : picked.filter((name) => name !== row[0]),
+                            )
+                          }
+                        />
+                      )}
+                    </TableCell>
+                  )}
+                  {row.map((v, i) => (
+                    <TableCell key={i} className="max-w-72 truncate font-mono text-xs" title={v}>
+                      {v}
+                    </TableCell>
+                  ))}
+                  <TableCell>
+                    <div className="flex items-center justify-end gap-1.5">
+                      {accounts && snapshot.linked_accounts.includes(row[0]) ? (
+                        <span className="text-xs text-muted-foreground">{t('acct.protected')}</span>
+                      ) : (accounts ? safeUser(row[0]) : safeDb(row[0])) ? (
+                        accounts ? (
+                          (() => {
+                            const hasRevoke = instance.actions.some((a) => a.id === 'revoke');
+                            const hasDropUser = instance.actions.some((a) => a.id === 'drop-user');
+                            const actionDisabled = busy || running || !snapshot || !!failure;
+                            return (
+                              <>
+                                {button('grant', row[0])}
+                                {button('password', row[0])}
+                                {(hasRevoke || hasDropUser) && (
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label={t('common.actions')}
+                                        title={t('common.actions')}
+                                      >
+                                        <DotsThree weight="bold" className="size-4" />
+                                      </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" className="min-w-36">
+                                      {hasRevoke && (
+                                        <DropdownMenuItem
+                                          disabled={actionDisabled}
+                                          onSelect={() =>
+                                            setOperation({ action: 'revoke', name: row[0] })
+                                          }
+                                        >
+                                          <ShieldSlash className="size-4" />
+                                          {actionLabel('revoke')}
+                                        </DropdownMenuItem>
+                                      )}
+                                      {hasRevoke && hasDropUser && <DropdownMenuSeparator />}
+                                      {hasDropUser && (
+                                        <DropdownMenuItem
+                                          variant="destructive"
+                                          disabled={actionDisabled}
+                                          onSelect={() =>
+                                            setOperation({ action: 'drop-user', name: row[0] })
+                                          }
+                                        >
+                                          <Trash2 className="size-4" />
+                                          {actionLabel('drop-user')}
+                                        </DropdownMenuItem>
+                                      )}
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
+                                )}
+                              </>
+                            );
+                          })()
+                        ) : (
+                          (() => {
+                            const canImport = Boolean(snapshot.diagnostics && snapshot.sql_import);
+                            const canCopy = Boolean(snapshot.diagnostics && snapshot.sql_copy);
+                            const hasDrop = instance.actions.some((a) => a.id === 'drop');
+                            const linked = Boolean(
+                              snapshot.linked_databases.some(
+                                (db) => db.toLowerCase() === row[0].toLowerCase(),
+                              ),
+                            );
+                            const actionDisabled = busy || running || !snapshot || !!failure;
+                            const hasOverflow = canImport || canCopy || hasDrop;
+                            return (
+                              <>
+                                {button('tables', row[0])}
+                                {(!snapshot.sql_import || choices.has(row[0])) &&
+                                  button('dump', row[0])}
+                                {linked && (
+                                  <span
+                                    title={t('dbRemoval.linked')}
+                                    className="px-1 text-xs text-muted-foreground"
+                                  >
+                                    {t('acct.protected')}
+                                  </span>
+                                )}
+                                {hasOverflow && (
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label={t('common.actions')}
+                                        title={t('common.actions')}
+                                      >
+                                        <DotsThree weight="bold" className="size-4" />
+                                      </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" className="min-w-40">
+                                      {canImport && (
+                                        <DropdownMenuItem
+                                          disabled={busy || running}
+                                          onSelect={() => {
+                                            if (snapshot.diagnostics)
+                                              setTransfer({
+                                                kind: 'import',
+                                                engine: snapshot.diagnostics,
+                                                database: row[0],
+                                              });
+                                          }}
+                                        >
+                                          <UploadSimple className="size-4" />
+                                          {t('sqlImport.title')}
+                                        </DropdownMenuItem>
+                                      )}
+                                      {canCopy && (
+                                        <DropdownMenuItem
+                                          disabled={busy || running}
+                                          onSelect={() => {
+                                            if (snapshot.diagnostics)
+                                              setTransfer({
+                                                kind: 'copy',
+                                                engine: snapshot.diagnostics,
+                                                database: row[0],
+                                              });
+                                          }}
+                                        >
+                                          <Copy className="size-4" />
+                                          {t('dbCopy.title')}
+                                        </DropdownMenuItem>
+                                      )}
+                                      {(canImport || canCopy) && hasDrop && !linked && (
+                                        <DropdownMenuSeparator />
+                                      )}
+                                      {hasDrop && !linked && (
+                                        <DropdownMenuItem
+                                          variant="destructive"
+                                          disabled={actionDisabled}
+                                          onSelect={() =>
+                                            setOperation({ action: 'drop', name: row[0] })
+                                          }
+                                        >
+                                          <Trash2 className="size-4" />
+                                          {actionLabel('drop')}
+                                        </DropdownMenuItem>
+                                      )}
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
+                                )}
+                              </>
+                            );
+                          })()
                         )
                       ) : (
-                        <>
-                          {button('tables', row[0])}
-                          {snapshot.diagnostics &&
-                            (['import', 'copy'] as const).map(
-                              (kind) =>
-                                (kind === 'copy' ? snapshot.sql_copy : snapshot.sql_import) && (
-                                  <Button
-                                    key={kind}
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={busy || running}
-                                    onClick={() => {
-                                      if (snapshot.diagnostics)
-                                        setTransfer({
-                                          kind,
-                                          engine: snapshot.diagnostics,
-                                          database: row[0],
-                                        });
-                                    }}
-                                  >
-                                    {t(kind === 'copy' ? 'dbCopy.title' : 'sqlImport.title')}
-                                  </Button>
-                                ),
-                            )}
-                          {(!snapshot.sql_import || choices.has(row[0])) && button('dump', row[0])}
-                          {button('drop', row[0])}
-                        </>
-                      )
-                    ) : (
-                      <span className="text-xs text-muted-foreground">{t('sql.unmanaged')}</span>
-                    )}
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                        <span className="text-xs text-muted-foreground">{t('sql.unmanaged')}</span>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          {page.pagination && <TablePagination {...page.pagination} />}
+        </>
       )}
       {transfer && (
         <Dialog

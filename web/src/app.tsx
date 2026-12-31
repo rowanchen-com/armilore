@@ -83,7 +83,7 @@ function AppRoutes() {
 
 export function App() {
   return (
-    <IconContext.Provider value={{ weight: 'duotone', size: '1em' }}>
+    <IconContext.Provider value={{ weight: 'regular', size: '1em' }}>
       <ThemeProvider>
         <AuthProvider>
           <I18nProvider>

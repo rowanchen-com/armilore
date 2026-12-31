@@ -92,7 +92,7 @@ export function AddressBar({
           className="min-w-0 flex-1 font-mono text-xs"
         />
       ) : (
-        <div className="flex h-9 min-w-0 flex-1 items-center overflow-hidden rounded-md border bg-background px-1 text-xs">
+        <div className="flex h-control min-w-0 flex-1 items-center overflow-hidden rounded-[7px] border border-input bg-card px-1 text-xs transition-[border-color] hover:border-border-strong">
           <div
             className="flex max-w-[calc(100%-24px)] items-center overflow-x-auto font-mono [scrollbar-width:none]"
             ref={trail}

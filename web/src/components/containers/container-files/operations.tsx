@@ -1,5 +1,6 @@
 import { X } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
+import { ProgressBar } from '@/components/ui/progress';
 import { useI18n } from '@/hooks/use-i18n';
 import { formatBytes } from '@/lib/format';
 import type { useOperations } from './use-operations';
@@ -33,8 +34,7 @@ export function OperationStatus({ operations }: { operations: ReturnType<typeof 
               </span>
             )}
           </div>
-          <progress
-            className="h-1.5 w-full accent-primary"
+          <ProgressBar
             value={transfer ? (size ? bytes / size : undefined) : position - 1}
             max={transfer ? 1 : count}
             aria-label={name}

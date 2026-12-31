@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { AsyncButton } from '@/components/common/async-button';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -15,6 +16,8 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/hooks/use-i18n';
 import { api } from '@/lib/api';
+import { DomainRows } from './domain-rows';
+import { ACME_DOMAIN_LIMIT, domainValues } from './domain-values';
 import type { Website } from './types';
 import { AddDnsProvider } from './acme-dns-dialog';
 import { DeploymentPicker } from './acme-deployment';
@@ -84,32 +87,27 @@ export function AcmeOrderForm({
   onCreated: (id: number | null, title: string) => void;
 }) {
   const { t } = useI18n();
+  const submitButton = useRef<HTMLButtonElement>(null);
   const [orderAcct, setOrderAcct] = useState(() =>
     String((accounts.find((a) => a.provider !== 'letsencrypt_staging') ?? accounts[0])?.id ?? ''),
   );
   const staging = accounts.find((a) => a.id === +orderAcct)?.provider === 'letsencrypt_staging';
   const [orderDns, setOrderDns] = useState(String(dnsList[0]?.id ?? 0));
-  const [orderDomains, setOrderDomains] = useState('');
+  const [orderDomains, setOrderDomains] = useState(['']);
   const { candidates, selected, setSelected, confirmReplace } = useDeployment(sites, staging);
   const [orderChallenge, setOrderChallenge] = useState<'http01' | 'dns01'>('http01');
   const [policy, setPolicy] = useState<Policy>({ auto: true, days: '30' });
   const [saving, setSaving] = useState(false);
-  const domains = Array.from(
-    new Set([
-      ...selected.flatMap(namesOf),
-      ...orderDomains
-        .trim()
-        .toLowerCase()
-        .split(/[\s,，]+/)
-        .filter(Boolean),
-    ]),
-  );
+  const bound = Array.from(new Set(selected.flatMap(namesOf)));
+  const manual = domainValues(orderDomains, 'acme', bound);
+  const domains = [...bound, ...manual.names.filter(Boolean)];
   const needsDns = orderChallenge === 'http01' && domains.some((d) => d.startsWith('*.'));
   const disabled =
     saving ||
     !accounts.some((a) => a.id === +orderAcct) ||
     domains.length === 0 ||
-    domains.length > 32 ||
+    !manual.valid ||
+    domains.length > ACME_DOMAIN_LIMIT ||
     needsDns ||
     (orderChallenge === 'dns01' && !dnsList.some((d) => d.id === +orderDns)) ||
     (policy.auto && !validLead(policy.days));
@@ -140,88 +138,101 @@ export function AcmeOrderForm({
         if (!open && !saving) onClose();
       }}
     >
-      <DialogContent className="max-w-[600px]">
+      <DialogContent drawer showCloseButton={!saving} aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>{t('acme.addOrder')}</DialogTitle>
         </DialogHeader>
-        <fieldset disabled={saving} className="min-w-0 space-y-3">
-          <div className="space-y-1">
-            <Label className="text-xs">{t('acme.accounts')}</Label>
-            <NativeSelect value={orderAcct} onChange={(e) => setOrderAcct(e.target.value)}>
-              {accounts.map((a) => (
-                <NativeSelectOption key={a.id} value={String(a.id)}>
-                  {a.name} ({acmeProviderName(a.provider, t)})
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
-          <div className="space-y-1">
-            {staging && (
-              <p role="alert" className="text-xs text-destructive">
-                {t('cert.stagingHint')}
-              </p>
-            )}
-            <Label className="text-xs">{t('acme.challenge')}</Label>
-            <NativeSelect
-              value={orderChallenge}
-              onChange={(e) => setOrderChallenge(e.target.value as 'http01' | 'dns01')}
-            >
-              <NativeSelectOption value="http01">HTTP-01 (Webroot)</NativeSelectOption>
-              <NativeSelectOption value="dns01">DNS-01 (*.example.com)</NativeSelectOption>
-            </NativeSelect>
-          </div>
-          {orderChallenge === 'dns01' && (
+        <form
+          className="flex min-h-0 flex-1 flex-col"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitButton.current?.click();
+          }}
+        >
+        <DialogBody>
+          <fieldset disabled={saving} className="min-w-0 space-y-5">
             <div className="space-y-1">
-              <div className="flex flex-wrap items-center justify-between gap-1">
-                <Label className="text-xs">{t('acme.dnsProvider')}</Label>
-                <AddDnsProvider
-                  onCreated={(id) => {
-                    setOrderDns(String(id));
-                    onDnsCreated();
-                  }}
-                />
-              </div>
-              <NativeSelect value={orderDns} onChange={(e) => setOrderDns(e.target.value)}>
-                <NativeSelectOption value="0">—</NativeSelectOption>
-                {dnsList.map((d) => (
-                  <NativeSelectOption key={d.id} value={String(d.id)}>
-                    {d.name} ({acmeProviderName(d.provider, t)})
+              <Label className="text-xs">{t('acme.accounts')}</Label>
+              <NativeSelect value={orderAcct} onChange={(e) => setOrderAcct(e.target.value)}>
+                {accounts.map((a) => (
+                  <NativeSelectOption key={a.id} value={String(a.id)}>
+                    {a.name} ({acmeProviderName(a.provider, t)})
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
             </div>
-          )}
-          <DeploymentPicker sites={candidates} selected={selected} onChange={setSelected} />
-          {selected.length > 0 && (
-            <div className="space-y-1 text-sm">
-              <div className="text-xs text-muted-foreground">
-                {t('web.certSan')} · {domains.length}/32
-              </div>
-              <div className="max-h-24 overflow-y-auto wrap-anywhere">{domains.join(', ')}</div>
+            <div className="space-y-1">
+              {staging && (
+                <p role="alert" className="text-xs text-destructive">
+                  {t('cert.stagingHint')}
+                </p>
+              )}
+              <Label className="text-xs">{t('acme.challenge')}</Label>
+              <NativeSelect
+                value={orderChallenge}
+                onChange={(e) => setOrderChallenge(e.target.value as 'http01' | 'dns01')}
+              >
+                <NativeSelectOption value="http01">HTTP-01 (Webroot)</NativeSelectOption>
+                <NativeSelectOption value="dns01">DNS-01 (*.example.com)</NativeSelectOption>
+              </NativeSelect>
             </div>
-          )}
-          <Input
-            aria-label={t(selected.length ? 'web.aliases' : 'web.certSan')}
-            value={orderDomains}
-            onChange={(e) => setOrderDomains(e.target.value)}
-            placeholder={t(selected.length ? 'web.aliases' : 'acme.domains')}
-            className="font-mono"
-          />
-          {domains.length > 32 && (
-            <p className="text-xs text-destructive">{t('acme.domainLimit')}</p>
-          )}
-          {orderChallenge === 'http01' && (
-            <p className={needsDns ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>
-              {t(needsDns ? 'acme.wildcardHint' : 'acme.httpHint')}
-            </p>
-          )}
-          {orderChallenge === 'dns01' && !dnsList.length && (
-            <p className="text-xs text-destructive">{t('acme.noDns')}</p>
-          )}
-          <RenewalFields value={policy} onChange={setPolicy} />
-        </fieldset>
-        <DialogFooter className="flex-wrap">
-          <Button variant="outline" disabled={saving} onClick={onClose}>
+            {orderChallenge === 'dns01' && (
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <Label className="text-xs">{t('acme.dnsProvider')}</Label>
+                  <AddDnsProvider
+                    onCreated={(id) => {
+                      setOrderDns(String(id));
+                      onDnsCreated();
+                    }}
+                  />
+                </div>
+                <NativeSelect value={orderDns} onChange={(e) => setOrderDns(e.target.value)}>
+                  <NativeSelectOption value="0">—</NativeSelectOption>
+                  {dnsList.map((d) => (
+                    <NativeSelectOption key={d.id} value={String(d.id)}>
+                      {d.name} ({acmeProviderName(d.provider, t)})
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </div>
+            )}
+            <DeploymentPicker sites={candidates} selected={selected} onChange={setSelected} />
+            {selected.length > 0 && (
+              <div className="space-y-1 text-sm">
+                <div className="text-xs text-muted-foreground">
+                  {t('web.certSan')} · {domains.length}/{ACME_DOMAIN_LIMIT}
+                </div>
+                <div className="max-h-24 overflow-y-auto wrap-anywhere">{bound.join(' · ')}</div>
+              </div>
+            )}
+            <DomainRows
+              label={t(selected.length ? 'web.aliases' : 'acme.domains')}
+              values={orderDomains}
+              onChange={setOrderDomains}
+              issues={manual.issues}
+              limit={ACME_DOMAIN_LIMIT}
+              limitMessage={t('acme.domainLimit')}
+              placeholder={orderChallenge === 'dns01' ? '*.example.com' : 'example.com'}
+            />
+            {domains.length > ACME_DOMAIN_LIMIT && (
+              <p className="text-xs text-destructive">{t('acme.domainLimit')}</p>
+            )}
+            {orderChallenge === 'http01' && (
+              <p
+                className={needsDns ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}
+              >
+                {t(needsDns ? 'acme.wildcardHint' : 'acme.httpHint')}
+              </p>
+            )}
+            {orderChallenge === 'dns01' && !dnsList.length && (
+              <p className="text-xs text-destructive">{t('acme.noDns')}</p>
+            )}
+            <RenewalFields value={policy} onChange={setPolicy} />
+          </fieldset>
+        </DialogBody>
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <AsyncButton
@@ -232,10 +243,16 @@ export function AcmeOrderForm({
           >
             {t('acme.saveOnly')}
           </AsyncButton>
-          <AsyncButton confirm={confirmReplace} disabled={disabled} onClick={() => submit(true)}>
+          <AsyncButton
+            ref={submitButton}
+            confirm={confirmReplace}
+            disabled={disabled}
+            onClick={() => submit(true)}
+          >
             {t('acme.start')}
           </AsyncButton>
         </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

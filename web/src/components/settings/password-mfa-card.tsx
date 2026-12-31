@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-import { VerificationCodeInput } from '@/components/common/verification-code-input';
 import { AsyncButton } from '@/components/common/async-button';
+import { CopyButton } from '@/components/common/copy-button';
+import { FormField } from '@/components/common/form-section';
+import { PasswordInput } from '@/components/common/password-input';
+import { VerificationCodeInput } from '@/components/common/verification-code-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, ApiRequestError, errorMessage, getBasePath } from '@/lib/api';
 import { NEW_PASSWORD, validPassword } from '@/lib/auth/credentials';
@@ -18,6 +20,8 @@ interface MfaSetup {
 
 export function PasswordMfaCard({ isAdmin }: { isAdmin: boolean }) {
   const { t } = useI18n();
+  const fieldId = useId();
+  const passwordButton = useRef<HTMLButtonElement>(null);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [mfaEnabled, setMfaEnabled] = useState<boolean>();
@@ -95,46 +99,68 @@ export function PasswordMfaCard({ isAdmin }: { isAdmin: boolean }) {
       <CardHeader>
         <CardTitle>{isAdmin ? t('set.password') : t('set.accountPassword')}</CardTitle>
         {mfaEnabled !== undefined && (
-          <Badge variant={mfaEnabled ? 'success' : 'secondary'}>
+          <Badge variant={mfaEnabled ? 'success' : 'secondary'} dot>
             {t('set.mfa')}: {mfaEnabled ? t('common.enabled') : t('common.disabled')}
           </Badge>
         )}
       </CardHeader>
-      <CardContent className="space-y-3">
-        <Input
-          type="password"
-          aria-label={t('set.currentPassword')}
-          autoComplete="current-password"
-          value={currentPassword}
-          onChange={(e) => setCurrentPassword(e.target.value)}
-          placeholder={t('set.currentPassword')}
-        />
-        <Input
-          type="password"
-          aria-label={t('set.newPassword')}
-          autoComplete="new-password"
-          value={newPassword}
-          onChange={(e) => setNewPassword(e.target.value)}
-          placeholder={t('set.newPassword')}
-        />
-        <AsyncButton onClick={changePwd}>{t('set.updatePassword')}</AsyncButton>
-        <div className="space-y-3 border-t pt-4">
+      <CardContent className="space-y-4">
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            passwordButton.current?.click();
+          }}
+        >
+          <FormField label={t('set.currentPassword')} htmlFor={`${fieldId}-current`}>
+            <PasswordInput
+              id={`${fieldId}-current`}
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              placeholder={t('set.currentPassword')}
+            />
+          </FormField>
+          <FormField label={t('set.newPassword')} htmlFor={`${fieldId}-new`}>
+            <PasswordInput
+              id={`${fieldId}-new`}
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder={t('set.newPassword')}
+            />
+          </FormField>
+          <AsyncButton ref={passwordButton} onClick={changePwd}>
+            {t('set.updatePassword')}
+          </AsyncButton>
+        </form>
+
+        <div className="space-y-3 border-t border-border/80 pt-4">
           {mfa && (
-            <div className="space-y-2">
+            <div className="space-y-3 rounded-lg border border-border/80 bg-muted/25 p-4">
               {mfa.qr_data_url && (
-                <img alt={t('set.mfa')} width={176} height={176} src={mfa.qr_data_url} />
+                <div className="inline-flex rounded-lg border bg-white p-2">
+                  <img alt={t('set.mfa')} width={160} height={160} src={mfa.qr_data_url} />
+                </div>
               )}
-              <code className="break-all select-text">{mfa.secret}</code>
-              <p className="text-xs text-muted-foreground">{t('factor.hint')}</p>
+              <div className="flex items-center gap-2 rounded-md border bg-card px-3 py-2">
+                <code className="min-w-0 flex-1 break-all font-mono text-xs select-all">
+                  {mfa.secret}
+                </code>
+                <CopyButton text={mfa.secret} size="icon-sm" variant="ghost" />
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">{t('factor.hint')}</p>
             </div>
           )}
           {(mfa || mfaEnabled) && (
-            <VerificationCodeInput
-              aria-label={t('factor.code')}
-              placeholder={t('factor.code')}
-              value={code}
-              onValueChange={setCode}
-            />
+            <FormField label={t('factor.code')} htmlFor={`${fieldId}-mfa`}>
+              <VerificationCodeInput
+                id={`${fieldId}-mfa`}
+                placeholder={t('factor.code')}
+                value={code}
+                onValueChange={setCode}
+              />
+            </FormField>
           )}
           {readError ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -142,6 +168,7 @@ export function PasswordMfaCard({ isAdmin }: { isAdmin: boolean }) {
                 {readError}
               </span>
               <Button
+                type="button"
                 variant="outline"
                 onClick={() => {
                   setReadError('');
@@ -166,6 +193,7 @@ export function PasswordMfaCard({ isAdmin }: { isAdmin: boolean }) {
               </AsyncButton>
               {mfa && (
                 <Button
+                  type="button"
                   variant="ghost"
                   onClick={() => {
                     setCode('');

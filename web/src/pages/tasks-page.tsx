@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
-import { ArrowsClockwise, MagnifyingGlass } from '@phosphor-icons/react';
 
+import { RefreshButton } from '@/components/common/refresh-button';
+import { SearchField } from '@/components/common/search-field';
 import { TaskActions, type TaskSummary } from '@/components/tasks/task-actions';
 import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
 import { formatDuration } from '@/components/logs/log-utils';
@@ -9,7 +10,6 @@ import { StatusBadge } from '@/components/common/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { NativeSelect } from '@/components/ui/native-select';
-import { Input } from '@/components/ui/input';
 import {
   Table,
   TableBody,
@@ -27,7 +27,6 @@ import {
   taskStatusLabels as statusLabels,
 } from '@/lib/tasks/actions';
 import { formatTimestamp } from '@/lib/format';
-import { cn } from '@/lib/utils';
 
 type StatusFilter = keyof typeof statusLabels;
 interface Page {
@@ -117,27 +116,17 @@ export function TasksPage() {
             </Tabs>
           </div>
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-            <div className="relative w-[200px] max-w-full">
-              <MagnifyingGlass className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={query}
-                maxLength={128}
-                onChange={(e) => {
-                  setCursors([]);
-                  setQuery(e.target.value);
-                }}
-                aria-label={t('tasks.searchPlaceholder')}
-                placeholder={t('tasks.searchPlaceholder')}
-                className="pl-8"
-              />
-            </div>
-            <Button variant="outline" size="sm" disabled={refreshing} onClick={refresh}>
-              <ArrowsClockwise
-                weight="regular"
-                className={cn('size-3.5', refreshing && 'animate-spin')}
-              />
-              {t('common.refresh')}
-            </Button>
+            <SearchField
+              label={t('tasks.searchPlaceholder')}
+              value={query}
+              maxLength={128}
+              onChange={(value) => {
+                setCursors([]);
+                setQuery(value);
+              }}
+              className="w-[220px] max-w-full sm:w-[220px]"
+            />
+            <RefreshButton size="default" loading={refreshing} onClick={refresh} />
           </div>
         </CardHeader>
         <CardContent className="p-0">

@@ -15,8 +15,24 @@ type Environment = ReturnType<typeof useSiteEnvironment>;
 
 export function SiteEngineField({ environment }: { environment: Environment }) {
   const { t } = useI18n();
-  const { engines, error, refresh, selectedEngine, engineOptions, engineName } = environment;
-  const missingEngine = !!engines && !environment.engineReady();
+  const {
+    engines,
+    engineError,
+    engineLoading,
+    refresh,
+    selectedEngine,
+    engineOptions,
+    engineName,
+  } = environment;
+  const missingEngine =
+    !!engines &&
+    !engineError &&
+    !engineLoading &&
+    (selectedEngine?.status !== 'running' || environment.missingFastCgi);
+  const selectable = engineOptions.length > 1 || (engineOptions.length === 1 && !selectedEngine);
+  const target = selectedEngine
+    ? instanceLink(selectedEngine.package, selectedEngine.install_id)
+    : '/apps';
   const reason = environment.missingFastCgi
     ? 'web.fastCgiParamsMissing'
     : selectedEngine?.status === 'stopped'
@@ -27,12 +43,13 @@ export function SiteEngineField({ environment }: { environment: Environment }) {
           ? 'web.engineUnknown'
           : 'web.noEngine';
   return (
-    <div className="space-y-1.5">
-      <div className="text-sm font-medium text-subtle-foreground">{t('web.engine')}</div>
-      <div className="flex min-h-control flex-wrap items-center gap-2 text-sm">
-        {engineOptions.length > 1 || (engineOptions.length && !selectedEngine) ? (
+    <div className="min-w-0 space-y-1.5 rounded-lg border border-border/80 bg-muted/30 px-3.5 py-2 text-sm">
+      <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="font-medium text-foreground">{t('web.engine')}</span>
+        {selectable ? (
           <NativeSelect
             aria-label={t('web.engine')}
+            wrapperClassName="min-w-28 flex-1"
             value={selectedEngine?.install_id ?? ''}
             onChange={(e) => environment.selectEngine(Number(e.target.value))}
           >
@@ -47,65 +64,58 @@ export function SiteEngineField({ environment }: { environment: Environment }) {
               </NativeSelectOption>
             ))}
           </NativeSelect>
-        ) : (
-          <>
-            {engineName && (
-              <span>
-                {t('web.managedEngine', {
-                  name: engineName,
-                })}
-              </span>
-            )}
-            {selectedEngine?.version && (
-              <span className="font-mono text-xs">{selectedEngine.version}</span>
-            )}
-          </>
-        )}
-        {!engines && !error && (
-          <span className="text-xs text-muted-foreground">{t('common.loading')}</span>
-        )}
-        {selectedEngine?.status === 'running' && (
-          <span className="inline-flex items-center gap-1.5 text-xs">
+        ) : engineName ? (
+          <span className="min-w-0 wrap-anywhere">
+            {engineName} {selectedEngine?.version}
+          </span>
+        ) : !engines && !engineError ? (
+          <span className="text-muted-foreground">{t('common.loading')}</span>
+        ) : null}
+        {selectedEngine?.status === 'running' && !engineError && !environment.missingFastCgi && (
+          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
             <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />
             {t('common.running')}
           </span>
         )}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('common.refresh')}
-          title={t('common.refresh')}
-          onClick={refresh}
-        >
-          <RefreshCw />
-        </Button>
-      </div>
-      {error && (
-        <p role="alert" className="text-xs text-destructive wrap-anywhere">
-          {error}
-        </p>
-      )}
-      {missingEngine && !error && (
-        <div role="alert" className="text-xs text-destructive">
-          {t(reason)}
-          <Button size="sm" variant="link" asChild>
-            <Link
-              to={
-                selectedEngine
-                  ? instanceLink(selectedEngine.package, selectedEngine.install_id)
-                  : '/apps'
-              }
-              target="_blank"
-              rel="noopener noreferrer"
-            >
+        {missingEngine && !selectedEngine && (
+          <span role="status" className="min-w-32 flex-1 text-muted-foreground">
+            {t(reason)}
+          </span>
+        )}
+        {missingEngine && (
+          <Button
+            size="sm"
+            variant="link"
+            className="h-auto max-w-full px-0 whitespace-normal"
+            asChild
+          >
+            <Link to={target} target="_blank" rel="noopener noreferrer">
               {t(selectedEngine ? 'apps.serviceControl' : 'containers.openApp')}
             </Link>
           </Button>
-        </div>
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="ml-auto"
+          aria-label={t('common.refresh')}
+          title={t('common.refresh')}
+          disabled={engineLoading}
+          onClick={refresh}
+        >
+          <RefreshCw className={engineLoading ? 'motion-safe:animate-spin' : undefined} />
+        </Button>
+      </div>
+      {(engineError || (missingEngine && selectedEngine)) && (
+        <p role="alert" className="text-sm text-destructive wrap-anywhere">
+          {engineError || t(reason)}
+        </p>
       )}
     </div>
   );
 }
+
 export function SiteRuntimeField({
   environment,
   editing,
@@ -130,49 +140,51 @@ export function SiteRuntimeField({
       : installed
         ? '/apps?tab=installed&q=runtime.fastcgi'
         : '/apps?q=runtime.fastcgi';
-  const loading = !environment.engines && !environment.error;
+  const loading = environment.runtimeLoading;
   const usable = (item: (typeof runtimeOptions)[number]) =>
     item.ready ||
     item.pools.some((p) => p.ready && (p.owner_id === null || p.owner_id === editing?.id));
-  const unavailable = !loading && !environment.error && !runtimeOptions.some(usable);
+  const unavailable = !loading && !environment.runtimeError && !runtimeOptions.some(usable);
+  const showPool = !multiple && selectedRuntime && (poolOptions.length > 0 || pool);
   return (
     <div className="min-w-0 space-y-2">
-      <div className="space-y-1.5">
-        <Label htmlFor={`${fieldId}-php`} className="text-sm font-medium text-subtle-foreground">
-          {t('web.runtime')}
-        </Label>
-        <NativeSelect
-          id={`${fieldId}-php`}
-          aria-describedby={unavailable ? `${fieldId}-hint` : undefined}
-          disabled={loading || (!runtimeOptions.length && !php)}
-          value={php}
-          onChange={(e) => {
-            setPhp(e.target.value);
-            setPool('');
-          }}
-        >
-          <NativeSelectOption value="">{loading ? t('common.loading') : '—'}</NativeSelectOption>
-          {php && !selectedRuntime && (
-            <NativeSelectOption value={php} disabled>
-              {runtimeLabel(php, original?.php_label)} · {t('siteLink.phpUnavailable')}
-            </NativeSelectOption>
+      <div className={showPool ? 'grid min-w-0 items-start gap-4 sm:grid-cols-2' : 'space-y-1.5'}>
+        <div className="min-w-0 space-y-1.5">
+          <Label htmlFor={`${fieldId}-php`}>{t('web.runtime')}</Label>
+          <NativeSelect
+            id={`${fieldId}-php`}
+            aria-describedby={unavailable ? `${fieldId}-hint` : undefined}
+            disabled={loading || (!runtimeOptions.length && !php)}
+            value={php}
+            onChange={(e) => {
+              setPhp(e.target.value);
+              setPool('');
+            }}
+          >
+            <NativeSelectOption value="">{loading ? t('common.loading') : '—'}</NativeSelectOption>
+            {php && !selectedRuntime && (
+              <NativeSelectOption value={php} disabled>
+                {runtimeLabel(php, original?.php_label)} · {t('siteLink.phpUnavailable')}
+              </NativeSelectOption>
+            )}
+            {runtimeOptions.map((item) => (
+              <NativeSelectOption
+                key={item.binding}
+                value={item.binding}
+                disabled={multiple ? !item.ready : !usable(item)}
+              >
+                {item.name} {item.version}
+                {(multiple ? !item.ready : !usable(item)) && ' · ' + t('web.runtimeOffline')}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          {multiple && (
+            <p className="text-xs text-muted-foreground">{t('siteBatch.poolPolicy')}</p>
           )}
-          {runtimeOptions.map((item) => (
-            <NativeSelectOption key={item.binding} value={item.binding} disabled={!usable(item)}>
-              {item.name} {item.version}
-              {!usable(item) && ' · ' + t('web.runtimeOffline')}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-        {multiple && <p className="text-xs text-muted-foreground">{t('siteBatch.poolPolicy')}</p>}
-        {!multiple && selectedRuntime && (poolOptions.length > 0 || pool) && (
-          <div className="space-y-1.5">
-            <Label
-              htmlFor={`${fieldId}-pool`}
-              className="text-sm font-medium text-subtle-foreground"
-            >
-              {t('web.phpPool')}
-            </Label>
+        </div>
+        {showPool && (
+          <div className="min-w-0 space-y-1.5">
+            <Label htmlFor={`${fieldId}-pool`}>{t('web.phpPool')}</Label>
             <NativeSelect
               id={`${fieldId}-pool`}
               value={pool}
@@ -207,22 +219,34 @@ export function SiteRuntimeField({
             </NativeSelect>
           </div>
         )}
-        {unavailable && (
-          <p
-            role="status"
-            id={fieldId + '-hint'}
-            className="text-xs wrap-anywhere text-muted-foreground"
-          >
-            {t(installed ? 'web.startRuntime' : 'web.noRuntime')}
-          </p>
-        )}
       </div>
+      {environment.runtimeError && (
+        <p role="alert" className="text-xs text-destructive wrap-anywhere">
+          {environment.runtimeError}
+        </p>
+      )}
+      {unavailable && (
+        <p
+          role="status"
+          id={fieldId + '-hint'}
+          className="text-xs wrap-anywhere text-muted-foreground"
+        >
+          {t(installed ? 'web.startRuntime' : 'web.noRuntime')}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" onClick={refresh}>
-          <RefreshCw weight="regular" />
-          {t('common.refresh')}
-        </Button>
-        <Button variant="link" size="sm" asChild>
+        {(unavailable || environment.runtimeError) && (
+          <Button type="button" variant="outline" size="sm" onClick={refresh} disabled={loading}>
+            <RefreshCw weight="regular" />
+            {t('common.refresh')}
+          </Button>
+        )}
+        <Button
+          variant="link"
+          size="sm"
+          className="h-auto max-w-full px-0 whitespace-normal"
+          asChild
+        >
           <Link to={link} target="_blank" rel="noopener noreferrer">
             {target
               ? t('containers.openApp') + ' · ' + target.name + ' ' + target.version
@@ -245,12 +269,23 @@ export function SiteDirectoryField({
 }) {
   const { t } = useI18n();
   const id = useId();
-  const { directory, setDirectory, prefix, validDirectory } = environment;
+  const { directory, setDirectory, prefix, validDirectory, customDirectory, resetDirectory } =
+    environment;
   return (
     <div className="min-w-0 space-y-1.5">
-      <Label htmlFor={id} className="text-sm font-medium text-subtle-foreground">
-        {t('siteLink.root')}
-      </Label>
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <Label htmlFor={id}>{t('siteLink.root')}</Label>
+        {customDirectory && (
+          <Button
+            type="button"
+            variant="link"
+            className="h-auto px-0 text-xs"
+            onClick={resetDirectory}
+          >
+            {t('web.followDomain')}
+          </Button>
+        )}
+      </div>
       <div className="flex min-w-0 items-stretch">
         {prefix && (
           <span
@@ -263,15 +298,18 @@ export function SiteDirectoryField({
         <Input
           id={id}
           value={directory}
+          autoComplete="off"
+          spellCheck={false}
           maxLength={255}
           placeholder={domain.trim().toLowerCase().replace(/\.+$/, '') || 'example.com'}
           aria-invalid={!validDirectory}
+          aria-describedby={validDirectory ? undefined : id + '-invalid'}
           className={prefix ? 'min-w-0 rounded-l-none font-mono' : 'font-mono'}
           onChange={(e) => setDirectory(e.target.value)}
         />
       </div>
       {!validDirectory && (
-        <p role="alert" className="text-xs text-destructive">
+        <p role="alert" id={id + '-invalid'} className="text-xs text-destructive">
           {t('siteLink.rootRule')}
         </p>
       )}

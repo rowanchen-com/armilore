@@ -2,6 +2,11 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/runtimes';
 
 export default {
+  'sql.searchConnections': 'Name, Engine, Host oder Benutzer',
+  'sql.invalidConnectionName':
+    'Name mit bis zu 128 Byte eingeben. Keine Schrägstriche und weder . noch ..',
+  'sql.invalidHost': 'Hostnamen oder IP-Adresse eingeben. Den Port separat angeben.',
+  'sql.invalidUsername': 'Gültigen Benutzernamen mit maximal 128 Byte eingeben.',
   'sql.local': 'Lokale Datenbanken',
   'sql.objects': 'Datenbanken',
   'sql.accounts': 'Konten',
@@ -26,8 +31,7 @@ export default {
     'Wählen Sie eine vorhandene, leere Datenbank aus. Stellen Sie nur Backups aus vertrauenswürdigen Quellen wieder her.',
   'sql.dropHint':
     'Vor dem Löschen wird ein Backup der Datenbank erstellt. Dienste, die diese Datenbank verwenden, werden unterbrochen.',
-  'sql.noInstance':
-    'Keine lokale SQL-Instanz vorhanden. Installieren Sie zuerst eine Datenbank aus dem App-Store.',
+  'sql.noInstance': 'Keine lokalen SQL-Instanzen',
   'sql.linuxOnly':
     'Die Verwaltung lokaler SQL-Instanzen, Konten und Backups erfordert einen Linux-Host. Unter Linux wird sie automatisch aktiviert.',
   'sql.passwordRule': '12–100 Zeichen aus Buchstaben, Ziffern und _!@%+=.:-',
@@ -37,7 +41,6 @@ export default {
   'sql.keepPassword':
     'Leer lassen, um das Passwort beizubehalten. Bei einem anderen Ziel müssen Sie es erneut eingeben.',
   'sql.clear': 'Gespeichertes Passwort löschen',
-  'sql.invalid': 'Prüfen Sie die Verbindungsdaten und den Port (1–65535).',
   'sql.profileOnly':
     'Beim Test wird mit diesen Zugangsdaten eine Leseabfrage oder ein PING ausgeführt. Beim Speichern wird nur das Verbindungsprofil im Panel aktualisiert.',
   'sql.testConnection': 'Verbindung testen',
@@ -49,7 +52,7 @@ export default {
   'sql.selectTarget': 'Datenbank auswählen',
   'sql.source': 'Datenbankinstanz',
   'sql.unmanaged': 'Das Format dieses Namens wird nicht unterstützt. Er kann nur angezeigt werden.',
-  'runtime.dbProfiles': 'Externe Datenbankverbindungen',
+  'runtime.dbProfiles': 'Externe Datenbanken',
   'runtime.addConnection': 'Verbindung hinzufügen',
   'runtime.engine': 'Datenbanksystem',
   'runtime.address': 'Adresse',

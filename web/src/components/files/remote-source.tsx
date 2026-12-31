@@ -81,6 +81,7 @@ export function RemoteSource({ url, valid, name, capacity, onChange, onName }: P
       </div>
       <Input
         id="fetch-url"
+        autoFocus
         type="url"
         autoComplete="off"
         spellCheck={false}

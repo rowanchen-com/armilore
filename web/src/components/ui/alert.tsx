@@ -10,7 +10,7 @@ const alertVariants = cva(
     variants: {
       variant: {
         default: 'border-border bg-card text-card-foreground [&>svg]:text-subtle-foreground',
-        info: 'border-border border-l-[3px] border-l-foreground/75 bg-muted/35 text-foreground [&>svg]:text-foreground',
+        info: 'border-primary/25 border-l-[3px] border-l-primary bg-primary/[0.04] text-foreground dark:border-primary/30 dark:bg-primary/[0.08] [&>svg]:text-primary',
         success:
           'border-emerald-600/25 border-l-[3px] border-l-emerald-600 bg-card text-foreground dark:border-emerald-500/25 dark:border-l-emerald-400 dark:bg-emerald-500/[0.06] [&>svg]:text-emerald-600 dark:[&>svg]:text-emerald-400',
         warning:

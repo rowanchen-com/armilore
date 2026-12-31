@@ -198,8 +198,6 @@ export default {
   'apps.install': 'インストール',
   'apps.installNew': '新規インスタンス',
   'apps.installedCount': '{count} 件インストール済み',
-  'apps.singleInstanceInstalledHint':
-    'このアプリは 1 インスタンスのみインストールできます。「インストール済み」から管理してください。',
   'apps.manage': '管理',
   'apps.settings': '設定',
   'apps.params': 'パラメーター',
@@ -438,17 +436,14 @@ export default {
   'apps.composeNameHint':
     '先頭は英小文字または数字とし、英小文字、数字、ハイフン、アンダースコアを使用できます。',
   'apps.native.runtimeLog': 'サービス実行ログ',
-  'apps.storeSettings.title': 'アプリストア設定',
-  'apps.storeSettings.desc':
-    'アプリストアを同期する GitHub / Git リポジトリと、インストール、アップグレード、アンインストール時の既定の動作を設定します。',
   'apps.storeSettings.repoTitle': 'アプリストアのリポジトリと同期',
-  'apps.storeSettings.repoDesc':
-    'GitHub または指定した Git ミラーから最新のアプリテンプレートを取得します。ローカルのカスタムテンプレートの変更は保持されます。',
+  'apps.storeSettings.repoDescription': 'アプリカタログの取得元、ブランチ、同期頻度を設定します。',
   'apps.storeSettings.repoUrl': 'Git リポジトリ URL',
   'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/rowanchen-com/armilore-appstore.git',
   'apps.storeSettings.repoBranch': '対象ブランチ',
   'apps.storeSettings.catalogPath': '現在のストアディレクトリ',
   'apps.storeSettings.saveRepo': 'リポジトリ設定を保存',
+  'apps.storeSettings.saveAndSync': '保存して同期',
   'apps.storeSettings.syncNow': 'リモートから同期',
   'apps.storeSettings.lastSync': '最終同期',
   'apps.storeSettings.nextAutoSync': '次回の自動同期',
@@ -457,8 +452,6 @@ export default {
   'apps.storeSettings.autoSyncManual': '手動同期のみ（イントラネット・オフライン環境に推奨）',
   'apps.storeSettings.autoSyncHours': '{hours} 時間ごと',
   'apps.storeSettings.autoSyncHoursRecommended': '{hours} 時間ごと（推奨）',
-  'apps.storeSettings.autoSyncHint':
-    '自動同期ではリモートに新しいコミットがある場合のみメモリキャッシュを更新します。接続できない場合は再試行間隔を段階的に延ばし、3 回連続して失敗すると自動同期を一時停止します。ローカルストアは引き続き利用できます。手動で同期するとすぐに再開します。',
   'apps.storeSettings.saved': 'ストア設定を保存しました。',
   'apps.storeSettings.statusIdle': '準備完了',
   'apps.storeSettings.statusSyncing': '同期中',

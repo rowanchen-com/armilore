@@ -3,6 +3,7 @@ import {
   GitDiff as GitCompareArrows,
   ArrowCounterClockwise as RotateCcw,
 } from '@phosphor-icons/react';
+import { CollapsibleSection, FormSection } from '@/components/common/form-section';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -55,105 +56,102 @@ export function ContainerAdvancedSection({
   }
 
   return (
-    <div className="space-y-4 border-t border-border pt-4">
-      <div className="grid min-w-0 gap-4 sm:grid-cols-2 [&>div]:min-w-0 [&>div:nth-child(3)]:col-span-full">
-        {/* Container Name */}
-        <div className="space-y-1.5">
-          <Label htmlFor={`${idPrefix}-cname`} className="text-sm font-medium text-foreground">
-            {t('apps.containerName')}
-          </Label>
-          <Input
-            id={`${idPrefix}-cname`}
-            value={config.container_name}
-            disabled={disabled}
-            placeholder={t('apps.containerNamePlaceholder', { id: appId })}
-            onChange={(e) => patch({ container_name: e.target.value })}
-          />
-        </div>
-
-        {hasBind && (
-          <div className="space-y-1.5">
-            <label className="inline-flex cursor-pointer items-center gap-2 select-none">
-              <input
-                type="checkbox"
-                checked={config.allow_port}
-                disabled={disabled}
-                onChange={(e) =>
-                  patch({
-                    allow_port: e.target.checked,
-                    specify_ip: e.target.checked ? config.specify_ip : '',
-                  })
-                }
-                className="size-4 rounded border-border accent-primary"
-              />
-              <span className="text-sm font-medium text-foreground">{t('apps.allowPort')}</span>
-            </label>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              {t('apps.allowPortHint')}
-            </p>
-          </div>
-        )}
-        {hasBind && config.allow_port && (
-          <div className="space-y-1.5">
-            <Label htmlFor={`${idPrefix}-specip`} className="text-sm font-medium text-foreground">
-              {t('apps.specifyIP')}
-            </Label>
+    <div className="space-y-4">
+      <FormSection>
+        <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+          {/* Container Name */}
+          <div className="min-w-0 space-y-1.5">
+            <Label htmlFor={`${idPrefix}-cname`}>{t('apps.containerName')}</Label>
             <Input
-              id={`${idPrefix}-specip`}
-              value={config.specify_ip}
+              id={`${idPrefix}-cname`}
+              value={config.container_name}
               disabled={disabled}
-              placeholder={t('apps.specifyIPPlaceholder')}
-              className="font-mono"
-              onChange={(e) => patch({ specify_ip: e.target.value })}
+              placeholder={t('apps.containerNamePlaceholder', { id: appId })}
+              onChange={(e) => patch({ container_name: e.target.value })}
             />
           </div>
-        )}
-      </div>
-      <details className="border-t pt-3">
-        <summary className="cursor-pointer text-sm font-medium">
-          {t('apps.advanced')} · {t('apps.restartPolicy')} / CPU / RAM / Compose
-        </summary>
-        <div className="grid min-w-0 gap-4 pt-3 sm:grid-cols-2 [&>div]:min-w-0 [&>div:last-child]:col-span-full">
+
+          {hasBind && (
+            <div className="min-w-0 space-y-1.5 rounded-md border border-border/80 bg-card px-3 py-2.5">
+              <label className="inline-flex cursor-pointer items-center gap-2 select-none">
+                <input
+                  type="checkbox"
+                  checked={config.allow_port}
+                  disabled={disabled}
+                  onChange={(e) =>
+                    patch({
+                      allow_port: e.target.checked,
+                      specify_ip: e.target.checked ? config.specify_ip : '',
+                    })
+                  }
+                  className="size-4 shrink-0 rounded border-border accent-primary"
+                />
+                <span className="text-sm font-medium text-foreground">{t('apps.allowPort')}</span>
+              </label>
+              <p className="pl-6 text-xs leading-relaxed text-muted-foreground">
+                {t('apps.allowPortHint')}
+              </p>
+            </div>
+          )}
+          {hasBind && config.allow_port && (
+            <div className="min-w-0 space-y-1.5 sm:col-span-2">
+              <Label htmlFor={`${idPrefix}-specip`}>{t('apps.specifyIP')}</Label>
+              <Input
+                id={`${idPrefix}-specip`}
+                value={config.specify_ip}
+                disabled={disabled}
+                placeholder={t('apps.specifyIPPlaceholder')}
+                className="font-mono"
+                onChange={(e) => patch({ specify_ip: e.target.value })}
+              />
+            </div>
+          )}
+        </div>
+      </FormSection>
+
+      <CollapsibleSection
+        title={t('apps.advanced')}
+        summary={[t('apps.restartPolicy'), t('apps.cpuQuota'), t('apps.memoryLimit')].join(' · ')}
+      >
+        <div className="grid min-w-0 gap-4 sm:grid-cols-2">
           {/* Restart Policy */}
-          <div className="space-y-1.5">
-            <Label htmlFor={`${idPrefix}-restart`} className="text-sm font-medium text-foreground">
-              <span className="mr-1 text-destructive" aria-hidden="true">
+          <div className="min-w-0 space-y-1.5 sm:col-span-2">
+            <Label htmlFor={`${idPrefix}-restart`}>
+              <span className="text-destructive" aria-hidden="true">
                 *
               </span>
               {t('apps.restartPolicy')}
             </Label>
-            <div className="max-w-[280px]">
-              <NativeSelect
-                id={`${idPrefix}-restart`}
-                value={config.restart_policy}
-                disabled={disabled}
-                onChange={(e) =>
-                  patch({
-                    restart_policy: e.target.value as ContainerAdvancedConfig['restart_policy'],
-                  })
-                }
-              >
-                <NativeSelectOption value="always">{t('apps.restart.always')}</NativeSelectOption>
-                <NativeSelectOption value="unless-stopped">
-                  {t('apps.restart.unlessStopped')}
-                </NativeSelectOption>
-                <NativeSelectOption value="on-failure">
-                  {t('apps.restart.onFailure')}
-                </NativeSelectOption>
-                <NativeSelectOption value="no">{t('apps.restart.no')}</NativeSelectOption>
-              </NativeSelect>
-            </div>
+            <NativeSelect
+              id={`${idPrefix}-restart`}
+              value={config.restart_policy}
+              disabled={disabled}
+              onChange={(e) =>
+                patch({
+                  restart_policy: e.target.value as ContainerAdvancedConfig['restart_policy'],
+                })
+              }
+            >
+              <NativeSelectOption value="always">{t('apps.restart.always')}</NativeSelectOption>
+              <NativeSelectOption value="unless-stopped">
+                {t('apps.restart.unlessStopped')}
+              </NativeSelectOption>
+              <NativeSelectOption value="on-failure">
+                {t('apps.restart.onFailure')}
+              </NativeSelectOption>
+              <NativeSelectOption value="no">{t('apps.restart.no')}</NativeSelectOption>
+            </NativeSelect>
           </div>
 
           {/* CPU Limit */}
-          <div className="space-y-1.5">
-            <Label htmlFor={`${idPrefix}-cpu`} className="text-sm font-medium text-foreground">
-              <span className="mr-1 text-destructive" aria-hidden="true">
+          <div className="min-w-0 space-y-1.5">
+            <Label htmlFor={`${idPrefix}-cpu`}>
+              <span className="text-destructive" aria-hidden="true">
                 *
               </span>
               {t('apps.cpuQuota')}
             </Label>
-            <div className="flex max-w-[280px] items-stretch">
+            <div className="flex items-stretch">
               <Input
                 id={`${idPrefix}-cpu`}
                 type="number"
@@ -165,24 +163,24 @@ export function ContainerAdvancedSection({
                 onChange={(e) => patch({ cpu_quota: Math.max(0, Number(e.target.value) || 0) })}
                 className="rounded-r-none font-mono tabular-nums"
               />
-              <span className="inline-flex shrink-0 items-center rounded-r-[7px] border border-l-0 border-input bg-muted px-3.5 text-sm text-muted-foreground">
+              <span className="inline-flex shrink-0 items-center rounded-r-[7px] border border-l-0 border-input bg-muted px-3 text-sm text-muted-foreground">
                 {t('apps.cpuUnit')}
               </span>
             </div>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {t('apps.cpuLimitHint', { max: maxCpu })}
             </p>
           </div>
 
           {/* Memory Limit */}
-          <div className="space-y-1.5">
-            <Label htmlFor={`${idPrefix}-mem`} className="text-sm font-medium text-foreground">
-              <span className="mr-1 text-destructive" aria-hidden="true">
+          <div className="min-w-0 space-y-1.5">
+            <Label htmlFor={`${idPrefix}-mem`}>
+              <span className="text-destructive" aria-hidden="true">
                 *
               </span>
               {t('apps.memoryLimit')}
             </Label>
-            <div className="flex max-w-[280px] items-stretch">
+            <div className="flex items-stretch">
               <Input
                 id={`${idPrefix}-mem`}
                 type="number"
@@ -199,14 +197,14 @@ export function ContainerAdvancedSection({
                 value={config.memory_unit}
                 disabled={disabled}
                 onChange={(e) => patch({ memory_unit: e.target.value === 'G' ? 'G' : 'M' })}
-                wrapperClassName="w-[90px] shrink-0"
+                wrapperClassName="w-[84px] shrink-0"
                 className="rounded-l-none border-l-0 bg-muted"
               >
                 <NativeSelectOption value="M">MB</NativeSelectOption>
                 <NativeSelectOption value="G">GB</NativeSelectOption>
               </NativeSelect>
             </div>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {t('apps.memoryLimitHint', {
                 max: maxMemDisplay,
                 unit: config.memory_unit === 'G' ? 'GB' : 'MB',
@@ -216,23 +214,23 @@ export function ContainerAdvancedSection({
 
           {/* Pull Image */}
           {showPullImage && (
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1 rounded-md border border-border/70 bg-muted/20 px-3 py-2.5 sm:col-span-2">
               <label className="inline-flex cursor-pointer items-center gap-2 select-none">
                 <input
                   type="checkbox"
                   checked={config.pull_image}
                   disabled={disabled}
                   onChange={(e) => patch({ pull_image: e.target.checked })}
-                  className="size-4 rounded border-border accent-primary"
+                  className="size-4 shrink-0 rounded border-border accent-primary"
                 />
                 <span className="text-sm font-medium text-foreground">{t('apps.pullImage')}</span>
               </label>
-              <p className="text-sm text-muted-foreground">{t('apps.pullImageHint')}</p>
+              <p className="pl-6 text-xs text-muted-foreground">{t('apps.pullImageHint')}</p>
             </div>
           )}
 
           {/* Edit Compose YAML */}
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2 sm:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="inline-flex cursor-pointer items-center gap-2 select-none">
                 <input
@@ -273,7 +271,7 @@ export function ContainerAdvancedSection({
                 </div>
               )}
             </div>
-            <p className="text-sm text-muted-foreground">{t('apps.editComposeHint')}</p>
+            <p className="pl-6 text-xs text-muted-foreground">{t('apps.editComposeHint')}</p>
             {config.edit_compose && composeNotice}
             {config.edit_compose &&
               (composeStatus ?? (
@@ -284,12 +282,12 @@ export function ContainerAdvancedSection({
                   rows={13}
                   spellCheck={false}
                   onChange={(e) => onComposeChange(e.target.value)}
-                  className="font-mono text-sm leading-relaxed"
+                  className="font-mono text-xs leading-relaxed"
                 />
               ))}
           </div>
         </div>
-      </details>
+      </CollapsibleSection>
     </div>
   );
 }

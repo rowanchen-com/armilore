@@ -1,5 +1,5 @@
 import { taskAction, taskTarget } from '@/lib/tasks/actions';
-import { useCallback, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useRef, useState } from 'react';
 import {
   CaretRight as ChevronRight,
   ClockClockwise as Clock,
@@ -33,6 +33,10 @@ type Metrics = Pick<OverviewData, 'open_alerts' | 'range' | 'snapshot' | 'histor
   incremental: boolean;
 };
 
+const TaskLogDialog = lazy(async () => ({
+  default: (await import('@/components/tasks/task-log-dialog')).TaskLogDialog,
+}));
+
 export function DashboardPage() {
   const { t } = useI18n();
   const { dark } = useTheme();
@@ -42,7 +46,9 @@ export function DashboardPage() {
   const [data, setData] = useState<OverviewData | null>(null);
   const [range, setRange] = useState<Range>('15m');
   const [chartTab, setChartTab] = useState<ChartTab>('cpuMem');
+  const [selectedTask, setSelectedTask] = useState<{ id: number; title: string } | null>(null);
   const [memo, setMemo] = useState('');
+  const [memoChanged, setMemoChanged] = useState(false);
   const memoDirty = useRef(false);
   const memoRevision = useRef(0);
   const cursor = useRef<{ range: Range; updatedAt: number; since?: number } | null>(null);
@@ -102,6 +108,7 @@ export function DashboardPage() {
       if (memoRevision.current === revision) {
         memoRevision.current += 1;
         memoDirty.current = false;
+        setMemoChanged(false);
       }
       toast.success(t('common.save'));
     } catch (err) {
@@ -167,46 +174,81 @@ export function DashboardPage() {
     </div>
   );
   if (!data && retry) return retry;
+  const osLabel = snap
+    ? [snap.host.platform, snap.host.platform_version, snap.host.kernel_arch]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+
   return (
-    <div className="overview tabular-nums" data-viewer={!isAdmin || undefined} aria-busy={!data}>
-      <section className="overview-host" aria-label={t('dash.hostname')}>
-        <div className="overview-identity">
-          <HardDrives className="size-5 shrink-0 text-subtle-foreground" />
-          <div className="min-w-0">
-            <h2 className="truncate text-title font-semibold" title={snap?.host.hostname}>
-              {snap?.host.hostname || '—'}
-            </h2>
-            <p
-              className="truncate text-xs text-muted-foreground"
-              title={`${t('dash.uptime')} ${uptimeLabel}`}
-            >
-              {t('dash.uptime')} {snap ? formatUptime(snap.host.uptime, t, 2) : '—'}
-            </p>
+    <div className="overview space-y-grid tabular-nums" aria-busy={!data}>
+      {/* Band 1: Host Identity & Asset Overview KPIs */}
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 px-card py-3.5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <HardDrives className="size-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="truncate text-title font-semibold text-foreground" title={snap?.host.hostname}>
+                  {snap?.host.hostname || '—'}
+                </h2>
+                {osLabel && (
+                  <span className="hidden rounded-md border border-border/80 bg-muted/45 px-2 py-0.5 text-xs text-muted-foreground sm:inline-block">
+                    {osLabel}
+                  </span>
+                )}
+              </div>
+              <p
+                className="mt-0.5 truncate text-xs text-muted-foreground"
+                title={`${t('dash.uptime')} ${uptimeLabel}`}
+              >
+                {t('dash.uptime')} {snap ? formatUptime(snap.host.uptime, t, 2) : '—'}
+              </p>
+            </div>
           </div>
+          <button type="button" onClick={() => navigate('/system')} className="overview-action">
+            <span>{t('nav.system')}</span>
+            <ChevronRight weight="bold" className="size-3" />
+          </button>
         </div>
-        <div className="overview-links">
+        <div
+          className={
+            kpis.length >= 5
+              ? 'grid grid-cols-2 divide-border/70 sm:grid-cols-3 lg:grid-cols-5 lg:divide-x'
+              : 'grid grid-cols-2 divide-x divide-border/70'
+          }
+        >
           {kpis.map(({ path, icon: Icon, label, value }) => (
-            <button key={path} type="button" onClick={() => navigate(path)} title={label}>
-              <span className="flex min-w-0 items-center gap-2 text-sm text-subtle-foreground">
-                <Icon className="size-[18px] shrink-0" />
-                <span className="truncate">{label}</span>
-              </span>
-              <strong className="text-title font-semibold">{value}</strong>
+            <button
+              key={path}
+              type="button"
+              onClick={() => navigate(path)}
+              title={label}
+              className="group flex min-w-0 cursor-pointer flex-col justify-between gap-2.5 border-b border-border/70 px-card py-4 text-left transition-colors hover:bg-muted/45 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring lg:border-b-0"
+            >
+              <div className="flex w-full min-w-0 items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-subtle-foreground transition-colors group-hover:text-foreground">
+                  <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-muted/80 text-subtle-foreground transition-colors group-hover:bg-primary/10 group-hover:text-primary">
+                    <Icon className="size-4" />
+                  </span>
+                  <span className="truncate">{label}</span>
+                </span>
+                <ChevronRight
+                  weight="bold"
+                  className="size-3.5 shrink-0 text-muted-foreground/50 opacity-0 transition-all group-hover:translate-x-0.5 group-hover:text-primary group-hover:opacity-100"
+                />
+              </div>
+              <strong className="text-kpi font-semibold tracking-tight text-foreground">
+                {value}
+              </strong>
             </button>
           ))}
         </div>
-      </section>
+      </Card>
 
-      <RealtimeChartCard
-        error={retry}
-        history={data?.range === range ? data.history : undefined}
-        snap={snap}
-        range={range}
-        onRangeChange={setRange}
-        dark={dark}
-        chartTab={chartTab}
-        onTabChange={setChartTab}
-      />
+      {/* Band 2: Full-Width Live Resource Status */}
       <HostStatusCard
         openAlerts={data?.open_alerts ?? 0}
         snap={snap}
@@ -217,65 +259,110 @@ export function DashboardPage() {
         onSelect={setChartTab}
       />
 
-      <QuickAppsCard
-        apps={data?.quick_apps ?? []}
-        installedCount={data?.summary.installed_apps ?? 0}
-        isAdmin={isAdmin}
-        loading={!data}
-        onRefresh={refreshOverview}
-      />
+      {/* Band 3: Realtime Telemetry Chart + System Info / Memo */}
+      <div className="grid grid-cols-1 items-stretch gap-grid xl:grid-cols-12">
+        <div className="flex min-w-0 flex-col xl:col-span-8">
+          <RealtimeChartCard
+            error={retry}
+            history={data?.range === range ? data.history : undefined}
+            snap={snap}
+            cpuPct={cpuPct}
+            memPct={memPct}
+            range={range}
+            onRangeChange={setRange}
+            dark={dark}
+            chartTab={chartTab}
+            onTabChange={setChartTab}
+          />
+        </div>
+        <div className="flex min-w-0 flex-col xl:col-span-4">
+          <SystemInfoCard
+            snap={snap}
+            isAdmin={isAdmin}
+            memo={memo}
+            dirty={memoChanged}
+            onMemoChange={(next) => {
+              setMemo(next);
+              memoDirty.current = true;
+              setMemoChanged(true);
+              memoRevision.current += 1;
+            }}
+            onSaveMemo={handleSaveMemo}
+          />
+        </div>
+      </div>
 
-      {isAdmin && (
-        <Card className="overview-tasks">
-          <CardHeader>
-            <CardTitle>{t('dash.recentTasks')}</CardTitle>
-            <button type="button" onClick={() => navigate('/tasks')} className="overview-action">
-              {t('common.viewAll')} <ChevronRight weight="bold" className="size-3" />
-            </button>
-          </CardHeader>
-          <CardContent>
-            {data?.recent_tasks.length ? (
-              <ol className="overview-rows">
-                {data.recent_tasks.map((task) => {
-                  const timestamp = formatTimestamp(task.created_at);
-                  const action = taskAction(task.action, t);
-                  const title =
-                    task.package === 'appstore'
-                      ? action
-                      : [action, taskTarget(task, t)].filter(Boolean).join(' ');
-                  return (
-                    <li key={task.id} className="flex min-w-0 items-center gap-2.5">
-                      <time className="shrink-0 text-xs text-muted-foreground" title={timestamp}>
-                        <span>{timestamp.slice(5, 10)} </span>
-                        {timestamp.slice(11, 16)}
-                      </time>
-                      <span className="flex-1 truncate text-sm" title={title}>
-                        {title}
-                      </span>
-                      <StatusBadge status={task.status} />
-                    </li>
-                  );
-                })}
-              </ol>
-            ) : (
-              <p className="my-auto py-4 text-center text-sm text-muted-foreground">
-                {t(data ? 'common.empty' : 'common.loading')}
-              </p>
-            )}
-          </CardContent>
-        </Card>
+      {/* Band 4: Quick Apps Grid + Recent Tasks */}
+      <div className="grid grid-cols-1 items-stretch gap-grid lg:grid-cols-12">
+        <div className={isAdmin ? 'flex min-w-0 flex-col lg:col-span-7' : 'flex min-w-0 flex-col lg:col-span-12'}>
+          <QuickAppsCard
+            apps={data?.quick_apps ?? []}
+            installedCount={data?.summary.installed_apps ?? 0}
+            isAdmin={isAdmin}
+            loading={!data}
+            onRefresh={refreshOverview}
+          />
+        </div>
+
+        {isAdmin && (
+          <Card className="flex min-w-0 flex-col lg:col-span-5">
+            <CardHeader>
+              <CardTitle>{t('dash.recentTasks')}</CardTitle>
+              <button type="button" onClick={() => navigate('/tasks')} className="overview-action">
+                {t('common.viewAll')} <ChevronRight weight="bold" className="size-3" />
+              </button>
+            </CardHeader>
+            <CardContent className="flex flex-1 flex-col">
+              {data?.recent_tasks.length ? (
+                <ol className="divide-y divide-border/70">
+                  {data.recent_tasks.map((task) => {
+                    const timestamp = formatTimestamp(task.created_at);
+                    const action = taskAction(task.action, t);
+                    const title =
+                      task.package === 'appstore'
+                        ? action
+                        : [action, taskTarget(task, t)].filter(Boolean).join(' ');
+                    return (
+                      <li key={task.id} className="flex min-w-0 py-1 first:pt-0 last:pb-0">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedTask({ id: task.id, title })}
+                          className="-mx-2 flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md px-2 text-left transition-colors hover:bg-muted/60"
+                        >
+                          <time
+                            className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
+                            title={timestamp}
+                          >
+                            {timestamp.slice(5, 16)}
+                          </time>
+                          <span className="flex-1 truncate text-sm text-foreground" title={title}>
+                            {title}
+                          </span>
+                          <StatusBadge status={task.status} />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : (
+                <p className="my-auto py-8 text-center text-sm text-muted-foreground">
+                  {t(data ? 'common.empty' : 'common.loading')}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        )}
+      </div>
+      {isAdmin && selectedTask && (
+        <Suspense fallback={null}>
+          <TaskLogDialog
+            taskId={selectedTask.id}
+            title={selectedTask.title}
+            onClose={() => setSelectedTask(null)}
+            onCompleted={refreshOverview}
+          />
+        </Suspense>
       )}
-      <SystemInfoCard
-        snap={snap}
-        isAdmin={isAdmin}
-        memo={memo}
-        onMemoChange={(next) => {
-          setMemo(next);
-          memoDirty.current = true;
-          memoRevision.current += 1;
-        }}
-        onSaveMemo={handleSaveMemo}
-      />
     </div>
   );
 }

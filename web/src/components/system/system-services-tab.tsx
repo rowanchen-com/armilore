@@ -1,22 +1,15 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import {
-  ArrowsClockwise,
-  MagnifyingGlass,
-  Pause,
-  Play,
-  Power,
-  Recycle,
-} from '@phosphor-icons/react';
+import { ArrowsClockwise, Pause, Play, Power, Recycle } from '@phosphor-icons/react';
 
 import { AsyncButton } from '@/components/common/async-button';
 import { hostLogLink } from '@/components/logs/log-utils';
 import { RefreshButton } from '@/components/common/refresh-button';
+import { SearchField } from '@/components/common/search-field';
 import { TablePagination } from '@/components/common/table-pagination';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import {
   Table,
   TableBody,
@@ -108,21 +101,16 @@ export function SystemServicesTab() {
           </p>
         </div>
         <div className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-md">
-          <div className="relative min-w-28 flex-1">
-            <MagnifyingGlass className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query}
-              type="search"
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setPage(1);
-              }}
-              placeholder={t('sysx.serviceSearch')}
-              className="pl-9"
-              aria-label={t('sysx.serviceSearch')}
-            />
-          </div>
-          <RefreshButton loading={loading} onClick={refresh} />
+          <SearchField
+            label={t('sysx.serviceSearch')}
+            value={query}
+            onChange={(value) => {
+              setQuery(value);
+              setPage(1);
+            }}
+            className="min-w-28 flex-1 sm:w-auto"
+          />
+          <RefreshButton size="default" loading={loading} onClick={refresh} />
         </div>
       </CardHeader>
       <CardContent className="p-0">

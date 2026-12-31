@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { FileArchive, Folder, FolderOpen } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { AsyncButton } from '@/components/common/async-button';
+import { CollapsibleSection } from '@/components/common/form-section';
 import type { SubmittedTask } from '@/lib/tasks/status';
 import { Button } from '@/components/ui/button';
 import {
@@ -92,14 +93,12 @@ export function CompressDialog({ items, dir, formats, onClose, onQueued }: Props
           <DialogDescription>{t('fs.packHint')}</DialogDescription>
         </DialogHeader>
         <div className="min-w-0 space-y-4">
-          <details
-            className="group rounded-md border bg-muted/25 px-3 py-2 text-sm"
+          <CollapsibleSection
+            title={t('fsx.batchSelected', { count: items.length })}
             open={items.length === 1}
+            bodyClassName="p-3"
           >
-            <summary className="cursor-pointer font-medium">
-              {t('fsx.batchSelected', { count: items.length })}
-            </summary>
-            <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto border-t pt-2 text-muted-foreground">
+            <ul className="max-h-32 space-y-1 overflow-y-auto text-sm text-muted-foreground">
               {items.map((item) => (
                 <li key={item.path} className="flex items-center justify-between gap-3">
                   <span className="truncate" title={item.name}>
@@ -113,7 +112,7 @@ export function CompressDialog({ items, dir, formats, onClose, onQueued }: Props
                 </li>
               ))}
             </ul>
-          </details>
+          </CollapsibleSection>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Label htmlFor="archive-format">{t('fs.archiveFormat')}</Label>
             {choices.length ? (
@@ -139,6 +138,7 @@ export function CompressDialog({ items, dir, formats, onClose, onQueued }: Props
             <div className="flex items-center">
               <Input
                 id="archive-name"
+                autoFocus
                 value={base}
                 onChange={(e) => setBase(e.target.value)}
                 aria-invalid={invalid || exists}
@@ -183,7 +183,7 @@ export function CompressDialog({ items, dir, formats, onClose, onQueued }: Props
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <AsyncButton

@@ -2,6 +2,11 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/runtimes';
 
 export default {
+  'sql.searchConnections': '名前・エンジン・ホスト・ユーザーで検索',
+  'sql.invalidConnectionName':
+    '接続名は128バイト以内で、スラッシュ、単独の . と .. は使用できません。',
+  'sql.invalidHost': 'ホスト名または IP アドレスを入力してください。ポートは別の欄で指定します。',
+  'sql.invalidUsername': 'ユーザー名は128バイト以内で入力してください。',
   'sql.local': 'ローカルデータベース',
   'sql.objects': 'データベース',
   'sql.accounts': 'アカウント',
@@ -26,8 +31,7 @@ export default {
     '作成済みの空のデータベースにのみ復元できます。信頼できるバックアップであることを確認してください。',
   'sql.dropHint':
     'このデータベースのバックアップを作成してから削除します。削除すると、このデータベースを利用するサービスが中断されます。',
-  'sql.noInstance':
-    'ローカル SQL インスタンスがありません。アプリストアからデータベースをインストールしてください。',
+  'sql.noInstance': 'ローカル SQL インスタンスはありません',
   'sql.linuxOnly':
     '現在の開発環境は Linux 以外の OS で動作しています。ローカル SQL インスタンスの一覧、アカウント管理、バックアップ管理は、Linux サーバーへのデプロイ後に自動で有効になります。',
   'sql.passwordRule': '12～100 文字。英数字と _!@%+=.:- が使用できます。',
@@ -36,7 +40,6 @@ export default {
   'sql.keepPassword':
     '空欄にすると現在のパスワードを維持します。接続先を変更した場合は再入力してください。',
   'sql.clear': '保存済みパスワードを削除',
-  'sql.invalid': '接続情報とポート番号（1～65535）を確認してください。',
   'sql.profileOnly':
     'テストでは、現在のアカウントで読み取り専用クエリまたは PING を実行します。保存時に更新するのはパネルの接続情報のみです。',
   'sql.testConnection': '接続テスト',
@@ -48,7 +51,7 @@ export default {
   'sql.selectTarget': 'データベースを選択してください',
   'sql.source': 'データベースインスタンス',
   'sql.unmanaged': 'この名前はアプリパッケージでサポートされていない形式のため、表示のみ可能です。',
-  'runtime.dbProfiles': 'リモートデータベース接続',
+  'runtime.dbProfiles': 'リモートデータベース',
   'runtime.addConnection': '接続を追加',
   'runtime.engine': 'エンジン',
   'runtime.address': 'アドレス',

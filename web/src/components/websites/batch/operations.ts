@@ -1,4 +1,6 @@
-import { validDomain } from '@/lib/network';
+import { domainValues, SITE_DOMAIN_LIMIT } from '../domain-values';
+import { normalizeCertificateName } from '../certificate';
+import { validSiteFolder, validUpstream } from '../site-validation';
 import type { MessageKey } from '@/lib/i18n';
 import type { Maintenance, Website } from '../types';
 import type { FastCgiRuntime } from '@/lib/apps/fastcgi';
@@ -108,47 +110,42 @@ export function runtimeIssue(site: Website, runtime?: FastCgiRuntime): MessageKe
   if (pool.owner_id !== null && pool.owner_id !== site.id) return 'web.poolTaken';
 }
 
-function validUpstream(value: string) {
-  if (
-    !/^https?:\/\/[^/]/.test(value) ||
-    /[\s;"'{}\\#$\x60]/.test(value) ||
-    new TextEncoder().encode(value).length > 2048
-  )
-    return false;
-  try {
-    const url = new URL(value);
-    return (
-      !url.username &&
-      !url.password &&
-      !url.hash &&
-      url.port !== '0' &&
-      !value.split('/')[2].includes('@')
-    );
-  } catch {
-    return false;
-  }
-}
-
 // Preserve source line numbers even when a pasted list has blank lines.
-export function parseEntries(value: string, kind: Kind) {
+export function parseEntries(value: string, kind: Kind, drafts: ReadonlyMap<string, string[]>) {
+  const seen = new Set<string>();
   return value.split(/\r?\n/).flatMap((line, index) => {
     if (!line.trim()) return [];
     const parts = line.split('|').map((v) => v.trim());
     const [raw, destination = '', name = '', remark = ''] = parts;
-    const domains = raw.split(',').map((s) => s.trim().toLowerCase().replace(/\.+$/, ''));
-    const [domain, ...aliases] = domains;
+    const domain = normalizeCertificateName(raw);
+    const duplicate = seen.has(domain);
+    seen.add(domain);
+    const values = [raw, ...(duplicate ? [] : (drafts.get(domain) ?? []))];
+    const { names, issues } = domainValues(values, 'site');
+    const aliases = names.slice(1).filter(Boolean);
     let error: MessageKey | undefined;
     if (
       parts.length > 4 ||
       Array.from(name || domain).length > 100 ||
       Array.from(remark).length > 2000 ||
-      aliases.length > 64
+      values.length > SITE_DOMAIN_LIMIT
     )
       error = 'siteBatch.columns';
-    if (!error && !domains.every(validDomain)) error = 'siteBatch.domain';
-    if (!error && kind === 'proxy' && !validUpstream(destination)) error = 'web.incompleteProxy';
-    if (!error && kind !== 'proxy' && !/^[a-z0-9_][a-z0-9._-]{0,254}$/i.test(destination || domain))
+    if (!error && (!domain || issues[0])) error = 'siteBatch.domain';
+    if (!error && duplicate) error = 'siteBatch.duplicate';
+    const rowError = issues.slice(1).find(Boolean);
+    if (!error && rowError) error = rowError;
+    if (!error && kind === 'proxy' && !validUpstream(destination)) error = 'web.invalidUpstream';
+    if (!error && kind !== 'proxy' && !validSiteFolder(destination || domain))
       error = 'siteBatch.folder';
-    return [{ entry: { line: index + 1, domain, aliases, destination, name, remark }, error }];
+    return [
+      {
+        entry: { line: index + 1, domain, aliases, destination, name, remark },
+        error,
+        values,
+        issues,
+        duplicate,
+      },
+    ];
   });
 }

@@ -2,6 +2,10 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/runtimes';
 
 export default {
+  'sql.searchConnections': '搜尋名稱、引擎、位址或使用者名稱',
+  'sql.invalidConnectionName': '請輸入連線名稱，最多 128 位元組，不含斜線，且不能為 . 或 ..。',
+  'sql.invalidHost': '請輸入主機名稱或 IP 位址，連接埠另填。',
+  'sql.invalidUsername': '請輸入有效的使用者名稱，最多 128 位元組。',
   'sql.local': '本機資料庫',
   'sql.objects': '資料庫',
   'sql.accounts': '帳號',
@@ -24,7 +28,7 @@ export default {
   'sql.database': '資料庫名稱',
   'sql.emptyTarget': '僅允許還原至已建立的空資料庫。請先確認備份來源可信。',
   'sql.dropHint': '先建立單庫備份，再刪除資料庫。刪除後會中斷使用該資料庫的服務。',
-  'sql.noInstance': '尚無本機 SQL 執行個體，請先在應用商店安裝資料庫。',
+  'sql.noInstance': '目前沒有本機 SQL 執行個體',
   'sql.linuxOnly':
     '目前執行於非 Linux 開發環境，本機 SQL 執行個體清單與帳號／備份管理將於 Linux 伺服器部署後自動啟用。',
   'sql.passwordRule': '12–100 位，允許字母、數字及 _!@%+=.:-',
@@ -32,7 +36,6 @@ export default {
   'sql.editProfile': '編輯連線',
   'sql.keepPassword': '留空沿用原密碼。變更連線目標後需重新填寫。',
   'sql.clear': '清除已儲存的密碼',
-  'sql.invalid': '請檢查連線資訊和連接埠範圍（1–65535）',
   'sql.profileOnly': '測試會用目前帳號執行唯讀查詢或 PING，儲存僅更新面板中的連線資訊。',
   'sql.testConnection': '測試連線',
   'sql.reachable': '驗證通過',
@@ -43,7 +46,7 @@ export default {
   'sql.selectTarget': '請選擇資料庫',
   'sql.source': '資料庫執行個體',
   'sql.unmanaged': '此名稱超出應用程式套件支援的格式，僅顯示。',
-  'runtime.dbProfiles': '遠端資料庫連線設定',
+  'runtime.dbProfiles': '遠端資料庫',
   'runtime.addConnection': '新增連線',
   'runtime.engine': '引擎',
   'runtime.address': '位址',

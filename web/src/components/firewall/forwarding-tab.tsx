@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Plus, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { AsyncButton } from '@/components/common/async-button';
@@ -33,6 +33,7 @@ interface ForwardRow {
 
 export function ForwardsTab({ backend, disabled, revision, change }: FirewallTabProps) {
   const { t } = useI18n();
+  const addButton = useRef<HTMLButtonElement>(null);
   const {
     data = [],
     loading,
@@ -84,7 +85,13 @@ export function ForwardsTab({ backend, disabled, revision, change }: FirewallTab
             </AlertDescription>
           </Alert>
         )}
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-6">
+        <form
+          className="grid grid-cols-1 gap-2 sm:grid-cols-6"
+          onSubmit={(event) => {
+            event.preventDefault();
+            addButton.current?.click();
+          }}
+        >
           <NativeSelect
             aria-label={t('common.protocol')}
             value={protocol}
@@ -133,7 +140,7 @@ export function ForwardsTab({ backend, disabled, revision, change }: FirewallTab
             onChange={(e) => setComment(e.target.value)}
           />
           <AsyncButton
-            size="sm"
+            ref={addButton}
             disabled={
               locked ||
               !targetIp.trim() ||
@@ -143,10 +150,10 @@ export function ForwardsTab({ backend, disabled, revision, change }: FirewallTab
             }
             onClick={add}
           >
-            <Plus weight="bold" className="size-3.5" />
+            <Plus weight="bold" />
             {t('fwx.addForward')}
           </AsyncButton>
-        </div>
+        </form>
         <div className="overflow-hidden rounded-md border">
           <Table>
             <TableHeader>
@@ -187,7 +194,7 @@ export function ForwardsTab({ backend, disabled, revision, change }: FirewallTab
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {r.comment || '—'}{' '}
-                      <Badge variant="outline" className="ml-1 font-mono text-2xs">
+                      <Badge variant="outline" className="ml-1 font-mono">
                         {r.backend}
                       </Badge>
                     </TableCell>

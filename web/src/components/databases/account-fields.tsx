@@ -33,7 +33,7 @@ export function AccountFields({
   const mysql = profile.engine === 'mysql';
   return (
     <>
-      <label className="grid content-start gap-1.5">
+      <label className="grid content-start gap-1.5 font-medium">
         {t('dbops.username')}
         <Input
           autoComplete="off"
@@ -42,7 +42,7 @@ export function AccountFields({
           onChange={(e) => onChange({ ...draft, username: e.target.value })}
           aria-invalid={!!username && !validUser}
         />
-        <span className="text-xs text-muted-foreground">
+        <span className="text-xs font-normal text-muted-foreground">
           {reserved ? t('acct.reserved') : t('dbops.nameRule', { max })}
         </span>
       </label>
@@ -52,7 +52,9 @@ export function AccountFields({
       />
       {mysql && (
         <div className="space-y-1.5 sm:col-span-2">
-          <label htmlFor={id + '-source'}>{t('dbops.host')}</label>
+          <label htmlFor={id + '-source'} className="block font-medium">
+            {t('dbops.host')}
+          </label>
           <div className="flex flex-wrap gap-2">
             <NativeSelect
               id={id + '-source'}
@@ -119,10 +121,12 @@ export function AccountPassword({
   return (
     <div className="min-w-0 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <label htmlFor={id + '-pass'}>{t('dbops.password')}</label>
+        <label htmlFor={id + '-pass'} className="font-medium">
+          {t('dbops.password')}
+        </label>
         <button
           type="button"
-          className="text-xs font-medium text-primary hover:underline"
+          className="cursor-pointer text-xs font-medium text-primary hover:underline"
           onClick={() => onChange(generateStrongPassword(24))}
         >
           {t('apps.generatePassword')}
@@ -172,7 +176,7 @@ export function PrivilegeField({
 }) {
   const { t } = useI18n();
   return (
-    <label className="grid min-w-0 gap-1.5">
+    <label className="grid min-w-0 gap-1.5 font-medium">
       {t('sql.access')}
       <NativeSelect value={privilege} onChange={(e) => onChange(e.target.value)}>
         <NativeSelectOption value="readonly">{t('dbops.readonly')}</NativeSelectOption>

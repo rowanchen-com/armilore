@@ -63,7 +63,8 @@ export default {
   'siteBatch.format':
     '每行一個網站，依序填入網域、目錄名、網站名稱、備註，以直線分隔。僅網域必填。',
   'siteBatch.proxyFormat': '每行一個網站，以直線分隔網域、上游位址、名稱、備註。前兩項必填。',
-  'siteBatch.importHint': '多個網域以英文逗號分隔。套用成功後自動啟用，含有檔案的目錄請逐站處理。',
+  'siteBatch.importHint':
+    '在預覽中點加號可為該站新增網域。建立成功後自動啟用，非空目錄請逐站處理。',
   'maint.disable': '停用 {domain}？',
   'maint.disableHint':
     '停用會移除此網站的 Nginx 入口，網域可能指向預設網站。如只需暫時維護，請在網站設定中啟用維護模式。',
@@ -161,6 +162,11 @@ export default {
   'web.accessLog': '存取日誌',
   'web.errorLog': '錯誤日誌',
   'web.logFilter': '篩選路徑、狀態碼或 IP',
+  'web.addDomain': '新增網域',
+  'web.invalidUpstream': '請輸入完整的 HTTP 或 HTTPS 位址，例如 http://127.0.0.1:3000。',
+  'web.invalidRunDir': '請輸入相對路徑，例如 public 或 app/public。',
+  'web.invalidIndexes': '檔名之間用空格分隔，例如 index.html index.htm。',
+  'web.followDomain': '跟隨主網域',
   'web.aliasLimit': '最多可新增 64 個其他網域。',
   'web.aliasDuplicate': '網域重複',
   'web.aliases': '其他網域',
@@ -245,7 +251,7 @@ export default {
   'web.certSource': '來源',
   'web.certSan': '網域 / SAN',
   'web.certExpires': '有效期至',
-  'web.certDomains': '網域 / IP（以逗號分隔）',
+  'web.certDomains': '網域或 IP 位址',
   'web.certPem': '憑證 PEM',
   'web.keyPem': '私鑰 PEM',
   'web.deleteTitle': '刪除網站 {domain}？',

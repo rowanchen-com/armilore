@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { ArrowRight } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 
@@ -7,6 +7,7 @@ import { useSqlProfiles } from '@/components/databases/use-sql-profiles';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -38,6 +39,7 @@ interface Props {
 export function SiteCloneDialog({ source, certs, elapsed, onClose, onQueued }: Props) {
   const { t } = useI18n();
   const id = useId();
+  const submitButton = useRef<HTMLButtonElement>(null);
   const proxy = source.site_type === 'proxy';
   const phpSite = source.site_type === 'php';
   const link = source.spec?.database;
@@ -131,8 +133,8 @@ export function SiteCloneDialog({ source, certs, elapsed, onClose, onQueued }: P
         if (!next && !submitting) onClose();
       }}
     >
-      <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-        <DialogHeader className="border-b px-5 py-4">
+      <DialogContent drawer showCloseButton={!submitting} aria-describedby={undefined}>
+        <DialogHeader>
           <DialogTitle>{t('clone.title')}</DialogTitle>
           <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
             <span className="truncate" title={source.primary_domain}>
@@ -144,7 +146,14 @@ export function SiteCloneDialog({ source, certs, elapsed, onClose, onQueued }: P
             </span>
           </div>
         </DialogHeader>
-        <div className="min-h-0 overflow-y-auto px-5 py-4">
+        <form
+          className="flex min-h-0 flex-1 flex-col"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitButton.current?.click();
+          }}
+        >
+        <DialogBody>
           <fieldset className="grid min-w-0 gap-4 text-sm" disabled={submitting}>
             <SiteDomainFields
               {...address.names}
@@ -329,8 +338,8 @@ export function SiteCloneDialog({ source, certs, elapsed, onClose, onQueued }: P
               </p>
             )}
           </fieldset>
-        </div>
-        <DialogFooter className="items-center border-t px-5 py-3">
+        </DialogBody>
+        <DialogFooter>
           {failure && (
             <p
               role="alert"
@@ -339,10 +348,11 @@ export function SiteCloneDialog({ source, certs, elapsed, onClose, onQueued }: P
               {failure}
             </p>
           )}
-          <Button variant="outline" disabled={submitting} onClick={onClose}>
+          <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <AsyncButton
+            ref={submitButton}
             disabled={!ready || submitting}
             onClick={submit}
             confirm={address.confirmStaging}
@@ -350,6 +360,7 @@ export function SiteCloneDialog({ source, certs, elapsed, onClose, onQueued }: P
             {t('clone.submit')}
           </AsyncButton>
         </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

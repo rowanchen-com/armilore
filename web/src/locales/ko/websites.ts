@@ -74,7 +74,7 @@ export default {
   'siteBatch.proxyFormat':
     '한 줄에 사이트 하나씩 도메인, 업스트림 URL, 이름, 메모를 세로줄(|)로 구분해 입력하세요. 앞의 두 항목은 필수입니다.',
   'siteBatch.importHint':
-    '도메인이 여러 개면 쉼표로 구분하세요. 적용에 성공하면 사이트가 즉시 활성화됩니다. 파일이 있는 디렉터리는 사이트별로 확인하세요.',
+    '미리보기에서 +를 눌러 도메인을 추가하세요. 생성한 사이트는 즉시 활성화됩니다. 비어 있지 않은 디렉터리는 개별적으로 확인하세요.',
   'maint.disable': '{domain} 비활성화',
   'maint.disableHint':
     '이 사이트의 Nginx 가상 호스트가 제거되어 요청이 기본 사이트로 전달될 수 있습니다. 일시적인 점검이라면 사이트 설정에서 점검 모드를 켜세요.',
@@ -190,6 +190,11 @@ export default {
   'web.accessLog': '액세스 로그',
   'web.errorLog': '오류 로그',
   'web.logFilter': '경로, 상태 코드 또는 IP로 필터링',
+  'web.addDomain': '도메인 추가',
+  'web.invalidUpstream': 'http://127.0.0.1:3000 같은 HTTP 또는 HTTPS 주소를 입력하세요.',
+  'web.invalidRunDir': 'public 또는 app/public처럼 상대 경로를 입력하세요.',
+  'web.invalidIndexes': '파일 이름을 공백으로 구분하세요. 예시 index.html index.htm',
+  'web.followDomain': '기본 도메인 사용',
   'web.aliasLimit': '추가 도메인은 최대 64개까지 허용됩니다.',
   'web.aliasDuplicate': '중복 도메인',
   'web.aliases': '추가 도메인',
@@ -276,7 +281,7 @@ export default {
   'web.certSource': '출처',
   'web.certSan': '도메인 / SAN',
   'web.certExpires': '유효 기간 종료',
-  'web.certDomains': '도메인 / IP (쉼표로 구분)',
+  'web.certDomains': '도메인 또는 IP 주소',
   'web.certPem': '인증서 PEM',
   'web.keyPem': '개인 키 PEM',
   'web.deleteTitle': '사이트 {domain} 삭제',

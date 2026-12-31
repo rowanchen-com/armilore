@@ -29,6 +29,7 @@ interface AppDetailDialogProps {
   hostLimits: HostLimits | null;
   onClose: () => void;
   onInstall?: (app: AppPackage) => void;
+  onManage?: (id: string) => void;
 }
 
 export function AppDetailDialog(props: AppDetailDialogProps) {
@@ -41,6 +42,7 @@ function AppDetailDialogBody({
   hostLimits,
   onClose,
   onInstall,
+  onManage,
 }: Omit<AppDetailDialogProps, 'app'> & { app: AppPackage }) {
   const { locale, t } = useI18n();
   const { isAdmin } = useAuth();
@@ -213,31 +215,36 @@ function AppDetailDialogBody({
         <Button variant="outline" onClick={onClose}>
           {t('common.close')}
         </Button>
-        {app.installed && !isMultiInstallApp(app) ? (
-          <Button variant="secondary" disabled title={t('apps.singleInstanceInstalledHint')}>
-            {t('apps.installed')}
-          </Button>
-        ) : (
-          !app.unavailable &&
-          onInstall && (
-            <Button
-              disabled={!isAdmin}
-              onClick={() => {
-                onClose();
-                onInstall(app);
-              }}
-            >
-              {app.installed ? (
-                <>
-                  <Plus weight="bold" className="size-3.5" />
-                  {t('apps.installNew')}
-                </>
-              ) : (
-                t('apps.install')
-              )}
-            </Button>
-          )
-        )}
+        {app.installed && !isMultiInstallApp(app)
+          ? onManage && (
+              <Button
+                onClick={() => {
+                  onClose();
+                  onManage(app.id);
+                }}
+              >
+                {t('apps.manage')}
+              </Button>
+            )
+          : !app.unavailable &&
+            onInstall && (
+              <Button
+                disabled={!isAdmin}
+                onClick={() => {
+                  onClose();
+                  onInstall(app);
+                }}
+              >
+                {app.installed ? (
+                  <>
+                    <Plus weight="bold" className="size-3.5" />
+                    {t('apps.installNew')}
+                  </>
+                ) : (
+                  t('apps.install')
+                )}
+              </Button>
+            )}
       </footer>
     </AppDialog>
   );

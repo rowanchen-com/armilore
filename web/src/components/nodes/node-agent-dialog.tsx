@@ -178,7 +178,7 @@ export function NodeAgentDialog({ node, onClose, onUpdated }: Props) {
             </DialogTitle>
             <div className="flex flex-wrap items-center gap-1.5">
               {status?.enrolled && (
-                <Badge variant="outline" className="text-2xs">
+                <Badge variant="outline" className="text-xs">
                   {t('agx.storedToken')}
                 </Badge>
               )}

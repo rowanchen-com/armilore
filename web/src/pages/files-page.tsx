@@ -12,11 +12,13 @@ import { AddressBar } from '@/components/files/address-bar';
 import { DirectoryFavorites } from '@/components/files/directory-favorites';
 import { useDirectoryFavorites } from '@/components/files/use-directory-favorites';
 import { AsyncButton } from '@/components/common/async-button';
+import { SearchField } from '@/components/common/search-field';
 import { AddDirectoryTab, DirectoryTabBar } from '@/components/files/directory-tab-bar';
 import { relocatedPath, type PathChange } from '@/components/files/directory-tabs';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { showBatchFailures } from '@/components/common/batch-failures';
 import { lazy, Suspense, useState } from 'react';
+import { useNavigate } from 'react-router';
 import {
   ClipboardText,
   CaretDown,
@@ -29,6 +31,7 @@ import {
   LockKey,
   MagnifyingGlass,
   PushPin,
+  TerminalWindow,
   UploadSimple,
   SlidersHorizontal,
   X,
@@ -61,7 +64,6 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
 import type { ConfirmOptions } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
@@ -72,6 +74,7 @@ const FileEditorDialog = lazy(() =>
 );
 export function FilesPage() {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const {
     browserRoot,
     directory,
@@ -392,13 +395,11 @@ export function FilesPage() {
                   />
                   {t('fs.hidden')}
                 </label>
-                <Input
+                <SearchField
+                  label={t('fs.filter')}
                   value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  placeholder={t('fs.filter')}
-                  aria-label={t('fs.filter')}
-                  type="search"
-                  className="min-w-0 flex-1 md:w-44 md:flex-none"
+                  onChange={setFilter}
+                  className="min-w-0 flex-1 md:w-48 md:flex-none"
                 />
               </div>
             </div>
@@ -504,7 +505,17 @@ export function FilesPage() {
                 <PushPin className="size-4" />
                 {t(currentFavorite ? 'fsx.unpinFavorite' : 'fsx.pinFavorite')}
               </AsyncButton>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!directory}
+                onClick={() => navigate('/terminal?cwd=' + encodeURIComponent(directory))}
+              >
+                <TerminalWindow className="size-4" />
+                {t('term.openHere')}
+              </Button>
               <Button variant="outline" size="sm" onClick={() => setRecoveryOpen(true)}>
+                <Trash className="size-4" />
                 {t('fs.bin')}
               </Button>
             </div>
@@ -564,54 +575,54 @@ export function FilesPage() {
             )}
             {selected.length > 0 && (
               <div
-                className="flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-sm"
+                className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3.5 py-2.5 text-sm"
                 inert={busy || undefined}
               >
                 <span className="font-medium">
                   {t('fsx.batchSelected', { count: selected.length })}
                 </span>
                 {supportsChmod && (
-                  <Button size="xs" variant="outline" onClick={() => setPermissionItems(selected)}>
-                    <LockKey />
+                  <Button size="sm" variant="outline" onClick={() => setPermissionItems(selected)}>
+                    <LockKey className="size-3.5" />
                     {t('fsx.recursivePerms')}
                   </Button>
                 )}
-                <Button size="xs" variant="outline" onClick={() => openCompress(selected)}>
-                  <FileArchive />
+                <Button size="sm" variant="outline" onClick={() => openCompress(selected)}>
+                  <FileArchive className="size-3.5" />
                   {t('fs.compress')}
                 </Button>
-                <Button size="xs" variant="outline" onClick={() => mark('copy', selected)}>
-                  <Copy />
+                <Button size="sm" variant="outline" onClick={() => mark('copy', selected)}>
+                  <Copy className="size-3.5" />
                   {t('common.copy')}
                 </Button>
-                <Button size="xs" variant="outline" onClick={() => mark('move', selected)}>
-                  <Scissors />
+                <Button size="sm" variant="outline" onClick={() => mark('move', selected)}>
+                  <Scissors className="size-3.5" />
                   {t('fs.cut')}
                 </Button>
                 <Button
-                  size="xs"
+                  size="sm"
                   variant="outline"
                   onClick={() => setBatch({ action: 'copy', items: selected, from: directory })}
                 >
                   {t('fs.copyTo')}
                 </Button>
                 <Button
-                  size="xs"
+                  size="sm"
                   variant="outline"
                   onClick={() => setBatch({ action: 'move', items: selected, from: directory })}
                 >
                   {t('fs.moveTo')}
                 </Button>
                 <Button
-                  size="xs"
+                  size="sm"
                   variant="ghost"
-                  className="text-destructive"
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                   onClick={() => void remove(selected)}
                 >
-                  <Trash />
+                  <Trash className="size-3.5" />
                   {t('fs.delete')}
                 </Button>
-                <Button size="xs" variant="ghost" className="ml-auto" onClick={listView.clear}>
+                <Button size="sm" variant="ghost" className="ml-auto" onClick={listView.clear}>
                   {t('common.cancel')}
                 </Button>
               </div>

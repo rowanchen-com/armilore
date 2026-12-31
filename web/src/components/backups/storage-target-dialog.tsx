@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 
+import { PasswordInput } from '@/components/common/password-input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -125,15 +127,12 @@ export function StorageTargetDialog({
         if (!open && !saving) close();
       }}
     >
-      <DialogContent
-        className="flex max-w-[580px] flex-col gap-0 overflow-hidden p-0"
-        showCloseButton={!saving}
-      >
-        <DialogHeader className="m-0 border-b px-5 py-4 pr-12">
+      <DialogContent drawer className="max-w-xl" showCloseButton={!saving}>
+        <DialogHeader>
           <DialogTitle>{target ? t('bk.editStorage') : t('bk.addStorage')}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={(event) => void save(event)} className="flex min-h-0 flex-col">
-          <div className="min-h-0 overflow-y-auto px-5 py-4">
+        <form onSubmit={(event) => void save(event)} className="flex min-h-0 flex-1 flex-col">
+          <DialogBody>
             {locked && (
               <Alert className="mb-4">
                 <AlertDescription>
@@ -148,6 +147,7 @@ export function StorageTargetDialog({
               <Label>
                 {t('common.name')}
                 <Input
+                  autoFocus
                   required
                   maxLength={80}
                   value={name}
@@ -284,8 +284,7 @@ export function StorageTargetDialog({
               ) : (
                 <Label>
                   {object ? 'Secret Key' : t('login.password')}
-                  <Input
-                    type="password"
+                  <PasswordInput
                     required={object && !retainSecret}
                     autoComplete="new-password"
                     value={secret}
@@ -308,13 +307,16 @@ export function StorageTargetDialog({
                 </div>
               )}
             </fieldset>
-          </div>
+          </DialogBody>
           {error && (
-            <Alert variant="destructive" className="max-h-28 overflow-auto rounded-none border-x-0">
+            <Alert
+              variant="destructive"
+              className="max-h-28 shrink-0 overflow-auto rounded-none border-x-0"
+            >
               <AlertDescription className="break-words">{error}</AlertDescription>
             </Alert>
           )}
-          <DialogFooter className="mt-0 border-t px-5 py-3">
+          <DialogFooter className="bg-muted/20">
             <Button type="button" variant="outline" disabled={saving} onClick={close}>
               {t('common.cancel')}
             </Button>

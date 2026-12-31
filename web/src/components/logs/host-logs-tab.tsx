@@ -1,13 +1,12 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { MagnifyingGlass } from '@phosphor-icons/react';
 
+import { SearchField } from '@/components/common/search-field';
 import { TablePagination } from '@/components/common/table-pagination';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import {
@@ -172,19 +171,16 @@ export function HostLogsTab() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-[190px]">
-            <MagnifyingGlass className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                latest();
-              }}
-              placeholder={t('logs.hostFilterMsg')}
-              aria-label={t('logs.hostFilterMsg')}
-              className="h-8 pl-8 text-sm"
-            />
-          </div>
+          <SearchField
+            size="sm"
+            label={t('logs.hostFilterMsg')}
+            value={search}
+            onChange={(value) => {
+              setSearch(value);
+              latest();
+            }}
+            className="w-[200px] sm:w-[200px]"
+          />
 
           <NativeSelect
             size="sm"

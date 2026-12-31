@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useId, useMemo, useState, type SubmitEvent } from 'react';
-import { Storefront as Store, X } from '@phosphor-icons/react';
+import { Storefront as Store } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { AppDetailDialog } from './app-detail-dialog';
@@ -7,9 +7,16 @@ import { useComposeDraft } from './use-compose-draft';
 import { ComposeDiffDialog } from '@/components/apps/compose-diff-dialog';
 import { ContainerAdvancedSection } from '@/components/apps/container-options';
 import { ManifestFields } from '@/components/apps/manifest-fields';
+import { FormSection } from '@/components/common/form-section';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -274,32 +281,29 @@ function AppInstallDialogBody({
   }
 
   const modalWidthClass = editCompose
-    ? 'max-w-[50rem]'
+    ? 'max-w-3xl'
     : containerMode
-      ? 'max-w-[44rem]'
-      : 'max-w-[40rem]';
+      ? 'max-w-2xl'
+      : 'max-w-xl';
 
   return (
     <>
       <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
         <DialogContent
+          drawer
           aria-describedby={undefined}
-          showCloseButton={false}
-          scrollable={false}
+          showCloseButton={!submitting}
           onInteractOutside={(e) => {
             if (submitting) e.preventDefault();
           }}
           onEscapeKeyDown={(e) => {
             if (submitting) e.preventDefault();
           }}
-          className={cn(
-            'flex max-h-[86vh] flex-col gap-0 overflow-clip rounded-[16px] border border-border bg-card p-0 text-foreground shadow-[0_24px_64px_rgba(15,18,28,0.22)] transition-[max-width] duration-200 dark:shadow-[0_24px_64px_rgba(0,0,0,0.65)]',
-            modalWidthClass,
-          )}
+          className={cn('transition-[max-width] duration-200', modalWidthClass)}
         >
-          <div className="flex shrink-0 items-center gap-3.5 border-b border-border/80 px-6 py-4">
+          <div className="flex shrink-0 items-center gap-3.5 border-b border-border/80 px-6 py-4 pr-14">
             {app.has_logo ? (
-              <div className="flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-border/70 bg-muted/35 p-1.5 dark:bg-white/94">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-muted/35 p-1.5 dark:bg-white/94">
                 <img
                   src={apiUrl(`/apps/${app.id}/logo?v=2`)}
                   alt={app.name}
@@ -307,31 +311,19 @@ function AppInstallDialogBody({
                 />
               </div>
             ) : (
-              <div className="flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-muted text-primary">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-primary">
                 <Store className="size-5" />
               </div>
             )}
 
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <DialogTitle className="text-title leading-snug font-semibold tracking-[-0.015em] text-foreground">
-                  {t('apps.installModalTitle', { app: app.name })}
-                </DialogTitle>
-              </div>
+              <DialogTitle className="text-title leading-snug font-semibold tracking-[-0.015em] text-foreground">
+                {t('apps.installModalTitle', { app: app.name })}
+              </DialogTitle>
             </div>
-
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={onClose}
-              aria-label={t('common.close')}
-              className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none disabled:pointer-events-none disabled:opacity-45"
-            >
-              <X weight="bold" className="size-4" />
-            </button>
           </div>
 
-          <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-5 [overflow-wrap:anywhere] sm:px-6">
+          <DialogBody className="[overflow-wrap:anywhere]">
             {needsDocker &&
               isAdmin &&
               (dockerError ? (
@@ -357,14 +349,19 @@ function AppInstallDialogBody({
                   <Spinner /> Docker · {t('common.loading')}
                 </p>
               ) : dockerReady ? (
-                <p
+                <div
                   role="status"
-                  className="mb-4 flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground"
+                  className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border/80 bg-muted/30 px-3.5 py-2 text-sm text-muted-foreground"
                 >
-                  <span className="font-medium text-foreground">{t('containers.dockerReady')}</span>
-                  <span>Docker {docker.engine}</span>
-                  {docker.compose && <span>Compose {docker.compose}</span>}
-                </p>
+                  <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                    <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                    {t('containers.dockerReady')}
+                  </span>
+                  <span className="font-mono text-xs tabular-nums">Docker {docker.engine}</span>
+                  {docker.compose && (
+                    <span className="font-mono text-xs tabular-nums">Compose {docker.compose}</span>
+                  )}
+                </div>
               ) : (
                 <Suspense fallback={<Spinner />}>
                   <ContainerRequirements
@@ -429,60 +426,63 @@ function AppInstallDialogBody({
                 </Alert>
               )}
 
-              {containerMode && (
-                <div className="space-y-1.5">
-                  <Label htmlFor={`${formId}-name`} className="text-sm font-medium text-foreground">
-                    <span className="mr-1 text-destructive" aria-hidden="true">
-                      *
-                    </span>
-                    {t('apps.instanceName')}
-                  </Label>
-                  <Input
-                    id={`${formId}-name`}
-                    value={instanceName}
-                    maxLength={64}
-                    pattern="[a-z0-9][a-z0-9_\-]*"
-                    title={t('apps.composeNameHint')}
-                    required
-                    disabled={submitting}
-                    placeholder={t('apps.instanceNamePlaceholder')}
-                    onChange={(e) => setInstanceName(e.target.value)}
-                  />
-                  <p className="text-sm text-muted-foreground">{t('apps.composeNameHint')}</p>
-                </div>
-              )}
+              <FormSection>
+                {containerMode && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor={`${formId}-name`}>
+                      <span className="text-destructive" aria-hidden="true">
+                        *
+                      </span>
+                      {t('apps.instanceName')}
+                    </Label>
+                    <Input
+                      id={`${formId}-name`}
+                      autoFocus
+                      value={instanceName}
+                      maxLength={64}
+                      pattern="[a-z0-9][a-z0-9_\-]*"
+                      title={t('apps.composeNameHint')}
+                      required
+                      disabled={submitting}
+                      placeholder={t('apps.instanceNamePlaceholder')}
+                      onChange={(e) => setInstanceName(e.target.value)}
+                    />
+                    <p className="text-xs text-muted-foreground">{t('apps.composeNameHint')}</p>
+                  </div>
+                )}
 
-              {!selector && app.versions.length > 1 && (
-                <div className="space-y-1.5">
-                  <Label htmlFor={`${formId}-ver`} className="text-sm font-medium text-foreground">
-                    <span className="mr-1 text-destructive" aria-hidden="true">
-                      *
-                    </span>
-                    {t('apps.version')}
-                  </Label>
-                  <NativeSelect
-                    id={`${formId}-ver`}
-                    value={selectedVersion}
-                    disabled={submitting}
-                    onChange={(e) => handleVersionChange(e.target.value)}
-                  >
-                    {app.versions.map((ver) => (
-                      <NativeSelectOption key={ver} value={ver}>
-                        {ver}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                </div>
-              )}
+                {!selector && app.versions.length > 1 && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor={`${formId}-ver`}>
+                      <span className="text-destructive" aria-hidden="true">
+                        *
+                      </span>
+                      {t('apps.version')}
+                    </Label>
+                    <NativeSelect
+                      id={`${formId}-ver`}
+                      value={selectedVersion}
+                      disabled={submitting}
+                      onChange={(e) => handleVersionChange(e.target.value)}
+                    >
+                      {app.versions.map((ver) => (
+                        <NativeSelectOption key={ver} value={ver}>
+                          {ver}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </div>
+                )}
 
-              <ManifestFields
-                app={app}
-                fields={primaryFields}
-                installedVersions={installedVersions}
-                values={formValues}
-                onChange={handleFieldChange}
-                disabled={submitting}
-              />
+                <ManifestFields
+                  app={app}
+                  fields={primaryFields}
+                  installedVersions={installedVersions}
+                  values={formValues}
+                  onChange={handleFieldChange}
+                  disabled={submitting}
+                />
+              </FormSection>
               {containerMode && (
                 <ContainerAdvancedSection
                   hasBind={fields.some((field) => field.key === 'bind')}
@@ -547,15 +547,15 @@ function AppInstallDialogBody({
                 </Alert>
               )}
             </form>
-          </div>
+          </DialogBody>
 
           {(portIssue || (formError && !template.changed)) && (
-            <p role="alert" className="shrink-0 border-t px-5 py-2 text-sm text-destructive">
+            <p role="alert" className="shrink-0 border-t px-6 py-2.5 text-sm text-destructive">
               {portIssue || formError}
             </p>
           )}
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-border/80 bg-muted/20 px-4 py-3.5 sm:px-6">
-            <label className="mr-auto inline-flex items-center gap-2 text-sm">
+          <DialogFooter className="flex-wrap items-center gap-2.5 bg-muted/20">
+            <label className="mr-auto inline-flex cursor-pointer items-center gap-2 text-sm select-none">
               <Switch checked={pinHome} disabled={submitting} onCheckedChange={setPinHome} />
               {t('apps.pinHome')}
             </label>
@@ -571,7 +571,7 @@ function AppInstallDialogBody({
               {submitting && <Spinner />}
               {submitting ? t('apps.installing') : t('apps.startInstall')}
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

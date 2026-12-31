@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AsyncButton } from '@/components/common/async-button';
+import { FormSection } from '@/components/common/form-section';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -35,6 +36,7 @@ export function RemoteDatabaseForm({
   onCreated,
 }: Props) {
   const { t } = useI18n();
+  const submitButton = useRef<HTMLButtonElement>(null);
   const [name, setName] = useState('');
   const [charset, setCharset] = useState('utf8mb4');
   const [withAccount, enable] = useState(false);
@@ -74,77 +76,87 @@ export function RemoteDatabaseForm({
     }
   }
   return (
-    <>
-      <fieldset disabled={busy} className="grid min-w-0 gap-4 text-sm sm:grid-cols-2">
-        <label className="grid min-w-0 content-start gap-1.5">
-          {t('dbops.dbName')}
-          <Input
-            className="font-mono"
-            autoComplete="off"
-            value={name}
-            maxLength={max}
-            onChange={(e) => setName(e.target.value)}
-            aria-invalid={!!name && !validName}
-          />
-          <span
-            className={
-              'text-xs ' + (name && !validName ? 'text-destructive' : 'text-muted-foreground')
-            }
-          >
-            {duplicate
-              ? t('sql.exists')
-              : reserved
-                ? t('acct.reserved')
-                : t('dbops.nameRule', { max })}
-          </span>
-        </label>
-        <label className="grid content-start gap-1.5">
-          {t('sql.encoding')}
-          {mysql ? (
-            <NativeSelect value={charset} onChange={(e) => setCharset(e.target.value)}>
-              {['utf8mb4', 'utf8', 'latin1'].map((c) => (
-                <NativeSelectOption key={c} value={c}>
-                  {c}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          ) : (
-            <Input value="UTF8" readOnly />
-          )}
-        </label>
-        <label className="flex items-center gap-2 border-t pt-3 font-medium sm:col-span-2">
-          <input
-            type="checkbox"
-            className="accent-primary"
-            checked={withAccount}
-            onChange={(e) => enable(e.target.checked)}
-          />
-          {t('acct.alsoCreate')}
-        </label>
-        {withAccount && (
-          <AccountFields
-            profile={profile}
-            draft={draft}
-            suggested={suggested}
-            onChange={setDraft}
-            database={database}
-          >
-            {conflict && (
-              <p role="alert" className="text-sm text-destructive sm:col-span-2">
-                {t('acct.exists')}
-              </p>
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submitButton.current?.click();
+      }}
+    >
+      <FormSection>
+        <fieldset disabled={busy} className="grid min-w-0 gap-4 text-sm sm:grid-cols-2">
+          <label className="grid min-w-0 content-start gap-1.5 font-medium">
+            {t('dbops.dbName')}
+            <Input
+              autoFocus
+              className="font-mono"
+              autoComplete="off"
+              value={name}
+              maxLength={max}
+              onChange={(e) => setName(e.target.value)}
+              aria-invalid={!!name && !validName}
+            />
+            <span
+              className={
+                'text-xs font-normal ' +
+                (name && !validName ? 'text-destructive' : 'text-muted-foreground')
+              }
+            >
+              {duplicate
+                ? t('sql.exists')
+                : reserved
+                  ? t('acct.reserved')
+                  : t('dbops.nameRule', { max })}
+            </span>
+          </label>
+          <label className="grid content-start gap-1.5 font-medium">
+            {t('sql.encoding')}
+            {mysql ? (
+              <NativeSelect value={charset} onChange={(e) => setCharset(e.target.value)}>
+                {['utf8mb4', 'utf8', 'latin1'].map((c) => (
+                  <NativeSelectOption key={c} value={c}>
+                    {c}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            ) : (
+              <Input value="UTF8" readOnly />
             )}
-          </AccountFields>
-        )}
-      </fieldset>
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 border-t border-border/70 pt-3 font-medium select-none sm:col-span-2">
+            <input
+              type="checkbox"
+              className="size-4 shrink-0 accent-primary"
+              checked={withAccount}
+              onChange={(e) => enable(e.target.checked)}
+            />
+            {t('acct.alsoCreate')}
+          </label>
+          {withAccount && (
+            <AccountFields
+              profile={profile}
+              draft={draft}
+              suggested={suggested}
+              onChange={setDraft}
+              database={database}
+            >
+              {conflict && (
+                <p role="alert" className="text-sm text-destructive sm:col-span-2">
+                  {t('acct.exists')}
+                </p>
+              )}
+            </AccountFields>
+          )}
+        </fieldset>
+      </FormSection>
       <DialogFooter>
-        <Button variant="outline" disabled={busy} onClick={onCancel}>
+        <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
           {t('common.cancel')}
         </Button>
-        <AsyncButton disabled={busy || !valid} onClick={save}>
+        <AsyncButton ref={submitButton} disabled={busy || !valid} onClick={save}>
           {t('dbops.createDb')}
         </AsyncButton>
       </DialogFooter>
-    </>
+    </form>
   );
 }

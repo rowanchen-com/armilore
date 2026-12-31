@@ -1,6 +1,6 @@
 import { expectedSha256 } from '@/lib/files/checksum';
 import { Sha256Field } from '@/components/common/sha256-field';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { formatBytes } from '@/lib/format';
 import { ServerPathField } from '@/components/common/server-path-field';
 import { RemoteSource } from './remote-source';
@@ -69,6 +69,7 @@ export function RemoteFetchDialog({ open, dir, onClose, onQueued }: RemoteFetchP
 
 function FetchForm({ dir, onClose, onQueued }: Omit<RemoteFetchProps, 'open'>) {
   const { locale, t } = useI18n();
+  const submitButton = useRef<HTMLButtonElement>(null);
   const [url, setUrl] = useState('');
   const [filename, setFilename] = useState('');
   const [directory, setDirectory] = useState(dir);
@@ -128,7 +129,14 @@ function FetchForm({ dir, onClose, onQueued }: Omit<RemoteFetchProps, 'open'>) {
         </DialogTitle>
         <DialogDescription>{t('fs.fetchHint')}</DialogDescription>
       </DialogHeader>
-      <div className="min-w-0 space-y-4">
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitButton.current?.click();
+        }}
+      >
+        <div className="min-w-0 space-y-4">
         <RemoteSource
           url={url}
           valid={!!suggested}
@@ -222,13 +230,14 @@ function FetchForm({ dir, onClose, onQueued }: Omit<RemoteFetchProps, 'open'>) {
         </div>
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={onClose}>
+        <Button type="button" variant="outline" onClick={onClose}>
           {t('common.cancel')}
         </Button>
-        <AsyncButton disabled={!ready} onClick={run}>
+        <AsyncButton ref={submitButton} disabled={!ready} onClick={run}>
           {t('fs.fetchStart')}
         </AsyncButton>
       </DialogFooter>
+      </form>
     </>
   );
 }

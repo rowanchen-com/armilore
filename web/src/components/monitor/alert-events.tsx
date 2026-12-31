@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { AlertHistory } from './alert-history';
-import { Input } from '@/components/ui/input';
+import { SearchField } from '@/components/common/search-field';
 import { AlertEvidence } from './alert-evidence';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -166,15 +166,14 @@ export function AlertEvents({ tick }: { tick: number }) {
       <CardHeader className="flex-wrap gap-2">
         <CardTitle className="shrink-0">{t('mon.alertEvents')}</CardTitle>
         <div className="flex max-w-full flex-wrap gap-2">
-          <Input
-            type="search"
-            className="h-8 w-48 max-w-full"
+          <SearchField
+            size="sm"
+            label={t('mon.findEvent')}
+            className="w-48 max-w-full sm:w-48"
             maxLength={256}
-            aria-label={t('mon.findEvent')}
-            placeholder={t('mon.findEvent')}
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
+            onChange={(value) => {
+              setSearch(value);
               setCursors([]);
             }}
           />

@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ArrowCounterClockwise,
-  DownloadSimple,
-  MagnifyingGlass,
-  Trash,
-} from '@phosphor-icons/react';
+import { ArrowCounterClockwise, DownloadSimple, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { TablePagination } from '@/components/common/table-pagination';
 import { StatusBadge } from '@/components/common/status-badge';
 import { CopyButton } from '@/components/common/copy-button';
 import { RefreshButton } from '@/components/common/refresh-button';
+import { SearchField } from '@/components/common/search-field';
 import { AsyncButton } from '@/components/common/async-button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -249,17 +245,13 @@ export function PanelAuditTab({
             onChange={(e) => change({ until: e.target.value })}
           />
         </div>
-        <div className="relative min-w-36 flex-1 basis-48">
-          <MagnifyingGlass className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            value={filters.search}
-            onChange={(e) => change({ search: e.target.value })}
-            placeholder={t('logs.searchPlaceholder')}
-            aria-label={t('logs.searchPlaceholder')}
-            className="h-8 pl-8 text-sm"
-          />
-        </div>
+        <SearchField
+          size="sm"
+          label={t('logs.searchPlaceholder')}
+          value={filters.search}
+          onChange={(value) => change({ search: value })}
+          className="min-w-36 flex-1 basis-48 sm:w-auto"
+        />
         <Button
           size="icon-sm"
           variant="ghost"

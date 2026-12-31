@@ -1,7 +1,7 @@
 import { dockerState, type ContainerMember } from '@/lib/docker/resources';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { LogTerminalViewer } from '@/components/logs/log-terminal-viewer';
-import { Input } from '@/components/ui/input';
+import { SearchField } from '@/components/common/search-field';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { CalendarBlank, Export } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
@@ -170,13 +170,12 @@ export function DockerLogs({
           <Switch checked={timestamps} onCheckedChange={setTimestamps} />
           {t('logs.timestamps')}
         </label>
-        <Input
-          className="h-8 min-w-36 flex-1"
-          type="search"
-          placeholder={t('logs.filterLines')}
-          aria-label={t('logs.filterLines')}
+        <SearchField
+          size="sm"
+          label={t('logs.filterLines')}
+          className="min-w-36 flex-1 sm:w-auto"
           value={filter}
-          onChange={(e) => setFilter(e.target.value)}
+          onChange={setFilter}
         />
         {tools && (
           <Button

@@ -47,7 +47,7 @@
   --warning: #915006;
   --border: #dce2eb;
   --border-strong: #b5c0cf;
-  --input: #768398;
+  --input: #c5cedb;
   --ring: #14161b;
 
   /* Tier 2 (default): 640px-2199px, 1080p and 4K at 200% */
@@ -170,7 +170,7 @@ html[lang^='ko'] {
   --warning: #ffcb75;
   --border: #3a3e46;
   --border-strong: #5c626d;
-  --input: #777d88;
+  --input: #454b56;
   --ring: #b4d2ff;
   --link: #93befd;
 }
@@ -268,6 +268,7 @@ html[lang^='ko'] {
   --radius-xl: calc(var(--radius) + 4px);
 
   --color-shell: var(--shell);
+  --color-workspace: var(--workspace);
   --color-background: var(--background);
   --color-sidebar: var(--sidebar);
   --color-foreground: var(--foreground);
@@ -294,6 +295,7 @@ html[lang^='ko'] {
 
   --ease-snappy: cubic-bezier(0.22, 1, 0.36, 1);
   --animate-route-progress: route-progress 240ms var(--ease-snappy) forwards;
+  --animate-progress-indeterminate: progress-indeterminate 1.4s ease-in-out infinite;
 
   @keyframes route-progress {
     0% {
@@ -307,6 +309,15 @@ html[lang^='ko'] {
     100% {
       transform: scaleX(1);
       opacity: 0;
+    }
+  }
+
+  @keyframes progress-indeterminate {
+    0% {
+      left: -40%;
+    }
+    100% {
+      left: 100%;
     }
   }
 }
@@ -339,6 +350,21 @@ html[lang^='ko'] {
   body {
     @apply bg-background font-sans text-base text-foreground;
     overflow-x: hidden;
+  }
+
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--primary);
+  }
+
+  details:not([data-slot='collapsible-section']) > summary::marker {
+    color: var(--muted-foreground);
+    font-size: 0.75em;
+  }
+
+  [data-slot='search-field'] input[type='search']::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
   }
 
   :where(a, button, [tabindex='0']):focus-visible {

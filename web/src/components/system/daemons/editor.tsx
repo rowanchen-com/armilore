@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { AsyncButton } from '@/components/common/async-button';
@@ -6,12 +6,14 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
 import { Repository, type ReleasePreview } from './repository';
@@ -72,6 +74,7 @@ export function DaemonEditor({
   onSaved,
 }: Props) {
   const { t } = useI18n();
+  const submitButton = useRef<HTMLButtonElement>(null);
   const template = base ?? editing;
   const [name, setName] = useState(() =>
     base ? candidateName(base, items) : (editing?.name ?? ''),
@@ -170,23 +173,51 @@ export function DaemonEditor({
       setSaving(false);
     }
   }
+  const confirm = useConfirm();
+  const [dirty, setDirty] = useState(false);
+
+  async function requestClose() {
+    if (saving) return;
+    if (dirty) {
+      const ok = await confirm({
+        title: t('fs.discard'),
+        confirmText: t('common.confirm'),
+        destructive: true,
+      });
+      if (!ok) return;
+    }
+    onClose();
+  }
+
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !saving) onClose();
+        if (!open) void requestClose();
       }}
     >
       <DialogContent
-        className="flex max-w-[680px] flex-col overflow-hidden"
+        drawer
+        className="max-w-2xl"
         showCloseButton={!saving}
+        aria-describedby={undefined}
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
+        <form
+          className="flex min-h-0 flex-1 flex-col"
+          onChangeCapture={() => setDirty(true)}
+          onInputCapture={() => setDirty(true)}
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitButton.current?.click();
+          }}
+        >
+        <DialogBody>
         <fieldset
           disabled={saving}
-          className="grid min-h-0 min-w-0 gap-3 overflow-y-auto px-1 py-1 text-sm sm:grid-cols-2 [&_label]:grid [&_label]:content-start [&_label]:gap-1.5"
+          className="grid min-w-0 gap-4 rounded-lg border border-border/80 bg-muted/20 p-4 text-sm sm:grid-cols-2 [&_label]:grid [&_label]:content-start [&_label]:gap-1.5 [&_label]:font-medium"
         >
           {base && (
             <div className="space-y-1 rounded-md bg-muted/60 px-3 py-2 text-xs leading-relaxed sm:col-span-2">
@@ -199,6 +230,7 @@ export function DaemonEditor({
           <label>
             {t('sysx.daemonName')}
             <Input
+              autoFocus={!editing}
               value={name}
               disabled={!!editing}
               maxLength={48}
@@ -222,13 +254,11 @@ export function DaemonEditor({
           </label>
           {projects && !editing && (
             <>
-              <div className="flex flex-wrap items-center gap-1 sm:col-span-2">
+              <div className="grid grid-cols-2 gap-1 rounded-[8px] bg-muted p-[3px] sm:col-span-2">
                 {[false, true].map((mode) => (
-                  <Button
+                  <button
                     key={String(mode)}
-                    size="xs"
                     type="button"
-                    variant={git === mode ? 'secondary' : 'ghost'}
                     aria-pressed={git === mode}
                     onClick={() => {
                       if (mode !== git) {
@@ -236,9 +266,14 @@ export function DaemonEditor({
                         setGit(mode);
                       }
                     }}
+                    className={
+                      git === mode
+                        ? 'h-8 cursor-pointer rounded-[6px] bg-card px-3 text-sm font-medium text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.06)] transition-colors dark:bg-accent dark:shadow-none'
+                        : 'h-8 cursor-pointer rounded-[6px] px-3 text-sm font-medium text-subtle-foreground transition-colors hover:text-foreground'
+                    }
                   >
                     {mode ? 'Git' : t('project.local')}
-                  </Button>
+                  </button>
                 ))}
               </div>
               {git && (
@@ -363,16 +398,23 @@ export function DaemonEditor({
           <Alert
             role="alert"
             variant="destructive"
-            className="mt-3 max-h-32 shrink-0 overflow-y-auto"
+            className="mt-4 max-h-32 overflow-y-auto"
           >
             <AlertDescription className="break-all">{failure}</AlertDescription>
           </Alert>
         )}
+        </DialogBody>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={saving}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void requestClose()}
+            disabled={saving}
+          >
             {t('common.cancel')}
           </Button>
           <AsyncButton
+            ref={submitButton}
             disabled={invalid || saving}
             confirm={
               editing
@@ -392,6 +434,7 @@ export function DaemonEditor({
               : t(base ? 'project.prepare' : editing ? 'common.save' : 'common.create')}
           </AsyncButton>
         </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

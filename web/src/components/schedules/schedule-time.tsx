@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Plus } from '@phosphor-icons/react';
+import { CaretRight, Plus } from '@phosphor-icons/react';
 import { TimeZoneSelect } from '@/components/common/time-zone-select';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/hooks/use-i18n';
@@ -108,14 +108,21 @@ export function ScheduleTime({
             {issue ? timingMessage(t, issue) : t('jobs.invalidCron')}
           </span>
         ) : (
-          <details>
-            <summary className="cursor-pointer break-words font-medium">
-              {t('jobs.preview')} · {preview.local[0]} · {timezone}
-              {compare && (
-                <span className="mt-1 block text-muted-foreground">
-                  {formatTimestamp(preview.times[0]).slice(0, 16)} · {local}
-                </span>
-              )}
+          <details className="group/preview">
+            <summary className="flex cursor-pointer list-none items-start gap-2 font-medium select-none [&::-webkit-details-marker]:hidden">
+              <CaretRight
+                weight="bold"
+                aria-hidden="true"
+                className="mt-0.5 size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-open/preview:rotate-90 motion-reduce:transition-none"
+              />
+              <span className="min-w-0 break-words tabular-nums">
+                {t('jobs.preview')} · {preview.local[0]} · {timezone}
+                {compare && (
+                  <span className="mt-1 block font-normal text-muted-foreground">
+                    {formatTimestamp(preview.times[0]).slice(0, 16)} · {local}
+                  </span>
+                )}
+              </span>
             </summary>
             <div
               className={

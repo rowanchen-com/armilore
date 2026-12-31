@@ -116,6 +116,7 @@ export default {
   'mon.netOut': 'Gửi mạng',
   'mon.diskRead': 'Đọc đĩa',
   'mon.diskWrite': 'Ghi đĩa',
+  'mon.newAlert': 'Tạo quy tắc cảnh báo',
   'mon.ruleName': 'Tên quy tắc (tùy chọn)',
   'mon.operator': 'So sánh',
   'mon.mount': 'Điểm gắn kết',

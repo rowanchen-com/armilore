@@ -74,7 +74,7 @@ export default {
   'siteBatch.proxyFormat':
     '1 行に 1 サイトずつ、ドメイン、転送先 URL、サイト名、メモを縦棒（|）で区切って入力してください。最初の 2 項目は必須です。',
   'siteBatch.importHint':
-    '複数のドメインは半角カンマで区切ります。適用に成功するとサイトが自動的に有効になります。既にファイルがあるディレクトリは個別に処理してください。',
+    'プレビューの＋でドメインを追加できます。作成後は自動的に公開されます。空でないディレクトリは個別に確認してください。',
   'maint.disable': '{domain} を無効にしますか？',
   'maint.disableHint':
     'このサイトの Nginx 設定が外れ、ドメインへのアクセスが既定のサイトに届く可能性があります。一時的な保守にはサイト設定のメンテナンスモードを使用してください。',
@@ -190,6 +190,12 @@ export default {
   'web.accessLog': 'アクセスログ',
   'web.errorLog': 'エラーログ',
   'web.logFilter': 'パス、ステータスコード、IP で絞り込み',
+  'web.addDomain': 'ドメインを追加',
+  'web.invalidUpstream':
+    'http://127.0.0.1:3000 などの HTTP または HTTPS の URL を入力してください。',
+  'web.invalidRunDir': 'public や app/public などの相対パスを入力してください。',
+  'web.invalidIndexes': 'ファイル名は index.html index.htm のようにスペースで区切ってください。',
+  'web.followDomain': 'メインドメインに合わせる',
   'web.aliasLimit': '追加できるドメインは最大 64 件です。',
   'web.aliasDuplicate': '重複するドメイン',
   'web.aliases': '追加ドメイン',
@@ -278,7 +284,7 @@ export default {
   'web.certSource': '発行元',
   'web.certSan': 'ドメイン / SAN',
   'web.certExpires': '有効期限',
-  'web.certDomains': 'ドメイン / IP（カンマ区切り）',
+  'web.certDomains': 'ドメインまたは IP アドレス',
   'web.certPem': '証明書 PEM',
   'web.keyPem': '秘密鍵 PEM',
   'web.deleteTitle': 'サイト {domain} を削除しますか？',

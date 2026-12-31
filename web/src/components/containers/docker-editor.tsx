@@ -3,12 +3,14 @@ import { ContainerLimitsSummary } from './container-limits';
 import type { InspectData } from './docker-inspect';
 import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
+import { FormSection } from '@/components/common/form-section';
 import { CancelTask } from '@/components/tasks/task-actions';
 import type { DockerTask } from './use-docker-task';
 import { ImageTransfer } from './image-transfer';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -24,7 +26,9 @@ import { dockerList, dockerDetail } from '@/lib/docker/api';
 import type { DockerRow } from '@/lib/docker/resources';
 import { dockerOperation, formTitles, type Editor, type Operation } from '@/lib/docker/forms';
 import { NetworkFields, VolumeFields, EndpointFields } from './docker-resource-fields';
+import { endpointIssue, poolIssues, type AddressDraft } from '@/lib/docker/addressing';
 import { errorMessage } from '@/lib/api';
+import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { OptionSection, ResourceFields, HealthFields, StartupFields } from './container-options';
 
@@ -54,7 +58,8 @@ export function DockerEditor({
   const [networkChoice, setNetwork] = useState<string>();
   const [networks, setNetworks] = useState<DockerRow[]>([]);
   const network = networkChoice ?? networks.find((item) => item.PanelNetwork)?.Name ?? '';
-  const activeNetwork = networks.find((item) => item.Name === network.trim());
+  const selectedNetworkName = action === 'network.connect' ? (target ?? '') : network;
+  const activeNetwork = networks.find((item) => item.Name === selectedNetworkName.trim());
   const [image, setImage] = useState(editor.value ?? '');
   const [mappings, setMappings] = useState<MappingDraft>({
     ports: [],
@@ -73,7 +78,7 @@ export function DockerEditor({
     if (!creating && !membership) return;
     const controller = new AbortController();
     const resources = membership
-      ? (['containers'] as const)
+      ? (['containers', 'networks'] as const)
       : (['images', 'networks', 'volumes'] as const);
     for (const kind of resources) {
       dockerList(kind, node, controller.signal)
@@ -126,6 +131,55 @@ export function DockerEditor({
     const form = e.currentTarget;
     const data = new FormData(form);
     const payload = dockerOperation(action, target, data);
+    if (action === 'network.create') {
+      const addressDraft = (suffix: '' | '6'): AddressDraft => ({
+        subnet: String(data.get(suffix ? 'subnet6' : 'subnet') ?? ''),
+        gateway: String(data.get(suffix ? 'gateway6' : 'gateway') ?? ''),
+        range: String(data.get(suffix ? 'range6' : 'range') ?? ''),
+      });
+      const reject = (name: string, suffix: '' | '6', issueField: keyof AddressDraft) => {
+        const message = poolIssues(addressDraft(suffix), suffix === '6')[issueField];
+        if (!message) return false;
+        toast.error(t(message));
+        const element = form.elements.namedItem(name) as HTMLInputElement | null;
+        element?.scrollIntoView({ block: 'nearest' });
+        element?.focus({ preventScroll: true });
+        return true;
+      };
+      if (
+        reject('subnet', '', 'subnet') ||
+        reject('gateway', '', 'gateway') ||
+        reject('range', '', 'range')
+      ) {
+        return;
+      }
+      if (data.get('ipv6') === 'on') {
+        if (
+          reject('subnet6', '6', 'subnet') ||
+          reject('gateway6', '6', 'gateway') ||
+          reject('range6', '6', 'range')
+        ) {
+          return;
+        }
+      }
+    }
+    const customNetwork =
+      Boolean(selectedNetworkName.trim()) &&
+      !['bridge', 'none', 'host'].includes(selectedNetworkName.trim());
+    if (action === 'network.connect' || (creating && customNetwork)) {
+      const reject = (name: 'endpoint.ip' | 'endpoint.ip6', v6: boolean) => {
+        const issue = endpointIssue(String(data.get(name) ?? ''), v6, activeNetwork?.IPAM);
+        if (!issue) return false;
+        toast.error(t(issue));
+        const field = form.elements.namedItem(name) as HTMLInputElement | null;
+        const section = field?.closest('details');
+        if (section) section.open = true;
+        field?.scrollIntoView({ block: 'nearest' });
+        field?.focus({ preventScroll: true });
+        return true;
+      };
+      if (reject('endpoint.ip', false) || reject('endpoint.ip6', true)) return;
+    }
     if (action === 'update' && Object.keys(payload).length === 2) {
       toast.info(t('containers.unchanged'));
       return;
@@ -151,17 +205,33 @@ export function DockerEditor({
       setSaving(false);
     }
   }
+  const confirm = useConfirm();
+  const [dirty, setDirty] = useState(false);
+
+  async function requestClose() {
+    if (saving && !running) return;
+    if (dirty && !running) {
+      const ok = await confirm({
+        title: t('fs.discard'),
+        confirmText: t('common.confirm'),
+        destructive: true,
+      });
+      if (!ok) return;
+    }
+    close();
+  }
+
   return (
     <Dialog
       open
       onOpenChange={(o) => {
-        if (!o && (!saving || running)) close();
+        if (!o) void requestClose();
       }}
     >
       <DialogContent
+        drawer
         showCloseButton={!saving || running}
-        scrollable={false}
-        className={creating ? 'flex max-w-3xl flex-col' : 'flex max-w-2xl flex-col'}
+        className={creating ? 'max-w-3xl' : 'max-w-xl'}
       >
         <DialogHeader>
           <DialogTitle>
@@ -178,167 +248,206 @@ export function DockerEditor({
           </DialogTitle>
         </DialogHeader>
         <form
-          className="flex min-h-0 min-w-0 flex-col text-sm"
+          className="flex min-h-0 flex-1 flex-col text-sm"
+          onChangeCapture={() => setDirty(true)}
+          onInputCapture={() => setDirty(true)}
           onSubmit={save}
           onInvalidCapture={revealInvalidField}
         >
-          <fieldset
-            disabled={saving}
-            className="grid min-h-0 min-w-0 gap-3 overflow-y-auto overscroll-contain -mx-1 px-1 py-1"
-          >
-            {!target && (
-              <label className="grid gap-1.5">
-                {t(action === 'image.pull' ? 'containers.image' : 'common.name')}
-                <Input
-                  autoFocus
-                  name="target"
-                  defaultValue={action === 'image.pull' ? editor.value : undefined}
-                  required
-                  pattern={creating ? '\\s*[A-Za-z0-9][A-Za-z0-9_.\\-]+\\s*' : undefined}
-                  maxLength={action === 'image.pull' ? 512 : 255}
-                  placeholder={action === 'image.pull' ? 'nginx:alpine' : undefined}
-                />
-              </label>
-            )}
-            {(creating || action === 'image.pull') && <ImagePlatform />}
-            {running && action === 'image.pull' && <ImageTransfer output={task.output} />}
-            {(creating ||
-              action === 'image.tag' ||
-              action === 'rename' ||
-              (action.startsWith('network.') && action !== 'network.create')) && (
-              <label className="grid gap-1.5">
-                {creating
-                  ? t('containers.image')
-                  : action === 'image.tag'
-                    ? t('containers.tag')
-                    : action === 'rename'
-                      ? t('containers.newName')
-                      : t('containers.containerName')}
-                <Input
-                  name="value"
-                  list={creating ? 'docker-images' : membership ? 'docker-members' : undefined}
-                  defaultValue={editor.value}
-                  onChange={creating ? (event) => setImage(event.target.value) : undefined}
-                  required
-                  maxLength={creating ? 512 : undefined}
-                  pattern={creating ? '\\s*[A-Za-z0-9][A-Za-z0-9_.\\-\\/:@]*\\s*' : undefined}
-                  placeholder={
-                    creating ? 'nginx:alpine' : action === 'image.tag' ? 'my-app:1.0' : undefined
-                  }
-                />
-              </label>
-            )}
-            {membership && (
-              <datalist id="docker-members">
-                {choices.containers.map((name) => (
-                  <option key={name} value={name} />
-                ))}
-              </datalist>
-            )}
-            {action === 'volume.create' && <VolumeFields />}
-            {action === 'network.connect' && <EndpointFields network={target} />}
-            {action === 'network.create' && (
-              <NetworkFields remoteInterfaces={node ? (interfaces ?? []) : undefined} />
-            )}
-            {creating && (
-              <>
-                <ContainerMappings
-                  draft={mappings}
-                  onChange={setMappings}
-                  tools={tools}
-                  node={node}
-                  image={localImage}
-                  isolated={isolated}
-                  issue={validate && 'issue' in mapped ? mapped.issue : undefined}
-                />
-                {Object.entries(choices).map(([key, names]) => (
-                  <datalist id={'docker-' + key} key={key}>
-                    {names.map((name) => (
-                      <option value={name} key={name} />
-                    ))}
-                  </datalist>
-                ))}
-                <OptionSection title={t('containers.envLabels')}>
-                  <label className="grid gap-1.5">
-                    {t('containers.environment')}
-                    <Textarea
-                      className="min-h-16 font-mono text-xs"
-                      name="environment"
-                      maxLength={32768}
-                      placeholder="TZ=Asia/Shanghai"
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                  </label>
-                  <label className="grid gap-1.5">
-                    {t('containers.labels')}
-                    <Textarea
-                      name="opt.labels"
-                      spellCheck={false}
-                      placeholder="org.example.service=web"
-                      className="min-h-16 font-mono text-xs"
-                    />
-                  </label>
-                </OptionSection>
-                <div className="grid gap-2">
-                  <label className="grid gap-1.5">
-                    {t('containers.network')}
-                    <Input
-                      list="docker-networks"
-                      name="network"
-                      maxLength={255}
-                      pattern="\s*(?!host\s*$)[A-Za-z0-9][A-Za-z0-9_.\-]*\s*"
-                      value={network}
-                      onChange={(e) => setNetwork(e.target.value)}
-                      placeholder="armilore-network"
-                    />
-                    <datalist id="docker-networks">
-                      {networks.map((item) => (
-                        <option key={item.ID} value={item.Name}>
-                          {item.IPAM?.map((pool) => pool.Subnet).join(' · ') || item.Driver}
-                        </option>
-                      ))}
-                    </datalist>
-                  </label>
-                  {activeNetwork?.IPAM?.length ? (
-                    <p className="text-xs text-muted-foreground tabular-nums">
-                      {t('dk.subnet')} · {activeNetwork.IPAM.map((pool) => pool.Subnet).join(' · ')}
-                    </p>
-                  ) : null}
-                </div>
-                <OptionSection title={t('containers.networks')}>
-                  <EndpointFields key={network} network={network} />
-                  {tools && (
-                    <label className="grid min-w-0 gap-1.5">
-                      {t('containers.extraHosts')}
-                      <Textarea
-                        name="opt.extra_hosts"
-                        className="min-h-16 font-mono text-xs"
-                        spellCheck={false}
-                        placeholder={'api.internal=192.168.1.10\nhost.docker.internal=host-gateway'}
+          <DialogBody>
+            <fieldset disabled={saving} className="grid min-w-0 gap-4">
+              {creating ? (
+                <FormSection>
+                  <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                    <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+                      {t('common.name')}
+                      <Input
+                        autoFocus
+                        name="target"
+                        required
+                        pattern="\s*[A-Za-z0-9][A-Za-z0-9_.\-]+\s*"
+                        maxLength={255}
+                      />
+                    </label>
+                    <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+                      {t('containers.image')}
+                      <Input
+                        name="value"
+                        list="docker-images"
+                        defaultValue={editor.value}
+                        onChange={(event) => setImage(event.target.value)}
+                        required
+                        maxLength={512}
+                        pattern="\s*[A-Za-z0-9][A-Za-z0-9_.\-\/:@]*\s*"
+                        placeholder="nginx:alpine"
+                      />
+                    </label>
+                  </div>
+                  <ImagePlatform />
+                </FormSection>
+              ) : (
+                <>
+                  {!target && (
+                    <label className="grid gap-1.5 text-sm font-medium">
+                      {t(action === 'image.pull' ? 'containers.image' : 'common.name')}
+                      <Input
+                        autoFocus
+                        name="target"
+                        defaultValue={action === 'image.pull' ? editor.value : undefined}
+                        required
+                        maxLength={action === 'image.pull' ? 512 : 255}
+                        placeholder={action === 'image.pull' ? 'nginx:alpine' : undefined}
                       />
                     </label>
                   )}
-                  <label className="grid gap-1.5">
-                    {t('containers.dns')}
-                    <Textarea
-                      name="opt.dns"
-                      disabled={isolated}
-                      className="min-h-16 font-mono text-xs"
-                      spellCheck={false}
-                    />
-                  </label>
-                </OptionSection>
-                <StartupFields tools={tools} />
-              </>
-            )}
+                  {action === 'image.pull' && <ImagePlatform />}
+                  {running && action === 'image.pull' && <ImageTransfer output={task.output} />}
+                  {(action === 'image.tag' ||
+                    action === 'rename' ||
+                    (action.startsWith('network.') && action !== 'network.create')) && (
+                    <label className="grid gap-1.5 text-sm font-medium">
+                      {action === 'image.tag'
+                        ? t('containers.tag')
+                        : action === 'rename'
+                          ? t('containers.newName')
+                          : t('containers.containerName')}
+                      <Input
+                        autoFocus={Boolean(target)}
+                        name="value"
+                        list={membership ? 'docker-members' : undefined}
+                        defaultValue={editor.value}
+                        required
+                        placeholder={action === 'image.tag' ? 'my-app:1.0' : undefined}
+                      />
+                    </label>
+                  )}
+                </>
+              )}
+              {membership && (
+                <datalist id="docker-members">
+                  {choices.containers.map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
+              )}
+              {action === 'volume.create' && <VolumeFields />}
+              {action === 'network.connect' && (
+                <EndpointFields network={target} pools={activeNetwork?.IPAM} />
+              )}
+              {action === 'network.create' && (
+                <NetworkFields remoteInterfaces={node ? (interfaces ?? []) : undefined} />
+              )}
+              {creating && (
+                <>
+                  <ContainerMappings
+                    draft={mappings}
+                    onChange={setMappings}
+                    tools={tools}
+                    node={node}
+                    image={localImage}
+                    isolated={isolated}
+                    issue={validate && 'issue' in mapped ? mapped.issue : undefined}
+                  />
+                  {Object.entries(choices).map(([key, names]) => (
+                    <datalist id={'docker-' + key} key={key}>
+                      {names.map((name) => (
+                        <option value={name} key={name} />
+                      ))}
+                    </datalist>
+                  ))}
+                  <OptionSection
+                    title={t('containers.networks')}
+                    summary={network || 'armilore-network'}
+                    open
+                  >
+                    <div className="grid gap-2">
+                      <label className="grid gap-1.5 text-sm font-medium">
+                        {t('containers.network')}
+                        <Input
+                          list="docker-networks"
+                          name="network"
+                          maxLength={255}
+                          pattern="\s*(?!host\s*$)[A-Za-z0-9][A-Za-z0-9_.\-]*\s*"
+                          value={network}
+                          onChange={(e) => setNetwork(e.target.value)}
+                          placeholder="armilore-network"
+                        />
+                        <datalist id="docker-networks">
+                          {networks.map((item) => (
+                            <option key={item.ID} value={item.Name}>
+                              {item.IPAM?.map((pool) => pool.Subnet).join(' · ') || item.Driver}
+                            </option>
+                          ))}
+                        </datalist>
+                      </label>
+                      {activeNetwork?.IPAM?.length ? (
+                        <p className="rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground tabular-nums">
+                          {activeNetwork.IPAM.map((pool, index) => (
+                            <span key={index} className="block wrap-anywhere">
+                              {t('dk.subnet')} {pool.Subnet || '—'} · {t('dk.gateway')}{' '}
+                              {pool.Gateway || '—'} · {t('containers.pool')} {pool.IPRange || '—'}
+                            </span>
+                          ))}
+                        </p>
+                      ) : null}
+                    </div>
+                    <EndpointFields key={network} network={network} pools={activeNetwork?.IPAM} />
+                    {tools && (
+                      <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+                        {t('containers.extraHosts')}
+                        <Textarea
+                          name="opt.extra_hosts"
+                          className="min-h-16 font-mono text-xs"
+                          spellCheck={false}
+                          placeholder={
+                            'api.internal=192.168.1.10\nhost.docker.internal=host-gateway'
+                          }
+                        />
+                      </label>
+                    )}
+                    <label className="grid gap-1.5 text-sm font-medium">
+                      {t('containers.dns')}
+                      <Textarea
+                        name="opt.dns"
+                        disabled={isolated}
+                        className="min-h-16 font-mono text-xs"
+                        spellCheck={false}
+                      />
+                    </label>
+                  </OptionSection>
+                  <OptionSection title={t('containers.envLabels')}>
+                    <label className="grid gap-1.5 text-sm font-medium">
+                      {t('containers.environment')}
+                      <Textarea
+                        className="min-h-16 font-mono text-xs"
+                        name="environment"
+                        maxLength={32768}
+                        placeholder="TZ=Asia/Shanghai"
+                        autoComplete="off"
+                        spellCheck={false}
+                      />
+                    </label>
+                    <label className="grid gap-1.5 text-sm font-medium">
+                      {t('containers.labels')}
+                      <Textarea
+                        name="opt.labels"
+                        spellCheck={false}
+                        placeholder="org.example.service=web"
+                        className="min-h-16 font-mono text-xs"
+                      />
+                    </label>
+                  </OptionSection>
+                  <StartupFields tools={tools} />
+                </>
+              )}
             {action === 'update' && target && (
               <UpdateFields target={target} node={node} tools={tools} />
             )}
             {creating && <ResourceFields creating tools={tools} />}
             {creating && <HealthFields />}
-          </fieldset>
-          <DialogFooter className="mt-3 shrink-0 border-t pt-3">
+            </fieldset>
+          </DialogBody>
+          <DialogFooter className="bg-muted/20">
             {running ? (
               <>
                 {creating && (
@@ -353,7 +462,12 @@ export function DockerEditor({
               </>
             ) : (
               <>
-                <Button type="button" variant="outline" onClick={close} disabled={saving}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void requestClose()}
+                  disabled={saving}
+                >
                   {t('common.cancel')}
                 </Button>
                 <Button type="submit" disabled={busy || saving}>

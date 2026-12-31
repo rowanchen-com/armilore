@@ -99,15 +99,14 @@ export function McpPage() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <CopyButton variant="outline" size="sm" text={fullEndpoint} showLabel />
+            <CopyButton variant="outline" text={fullEndpoint} showLabel />
             <CopyButton
               variant="outline"
-              size="sm"
               text={mcpClientConfig(fullEndpoint)}
               showLabel
               label={t('mcp.copyClientConfig')}
             />
-            <div className="flex items-center gap-2 rounded-md border border-border bg-muted/35 px-3 py-1.5">
+            <div className="flex h-control items-center gap-2 rounded-md border border-border bg-muted/35 px-3">
               {toggling && <Spinner className="size-3.5 text-muted-foreground" />}
               <Switch
                 aria-label={t('nav.mcp')}

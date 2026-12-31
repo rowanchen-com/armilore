@@ -28,7 +28,12 @@ pub async fn terminal_ws(
             "Administrator terminal session required",
         ));
     }
-    let cwd = state.layout.root.clone();
+    let cwd = q
+        .cwd
+        .as_deref()
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute() && path.is_dir())
+        .unwrap_or_else(|| state.layout.root.clone());
     Ok(ws.max_message_size(1024 * 1024).on_upgrade(move |socket| {
         crate::pty::serve(
             socket,

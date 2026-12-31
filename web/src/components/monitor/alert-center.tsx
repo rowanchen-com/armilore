@@ -113,10 +113,10 @@ export function AlertCenter(targets: Targets) {
           </CardTitle>
           {isAdmin ? (
             <div className="flex flex-wrap gap-2">
-              <ChannelManager onChanged={refresh} />
-              <Button size="sm" onClick={() => setEditing(newRule())}>
-                <Plus />
-                {t('common.create')}
+              <ChannelManager size="default" onChanged={refresh} />
+              <Button onClick={() => setEditing(newRule())}>
+                <Plus weight="bold" />
+                {t('mon.newAlert')}
               </Button>
             </div>
           ) : (

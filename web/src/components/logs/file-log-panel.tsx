@@ -1,11 +1,10 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { MagnifyingGlass } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { DownloadButton } from '@/components/common/download-button';
 import { RefreshButton } from '@/components/common/refresh-button';
+import { SearchField } from '@/components/common/search-field';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -156,17 +155,13 @@ export function FileLogPanel({ kind, value, onChange, children }: Props) {
           <Switch checked={follow} onCheckedChange={setFollow} />
           {t('logs.follow')}
         </label>
-        <div className="relative ms-auto min-w-40 max-w-xs flex-1 basis-44">
-          <MagnifyingGlass className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t(system ? 'logs.filterLines' : 'web.logFilter')}
-            aria-label={t('logs.filterLines')}
-            className="h-8 pl-8 text-sm"
-          />
-        </div>
+        <SearchField
+          size="sm"
+          label={t(system ? 'logs.filterLines' : 'web.logFilter')}
+          value={search}
+          onChange={setSearch}
+          className="ms-auto min-w-40 max-w-xs flex-1 basis-44 sm:w-auto"
+        />
         <RefreshButton loading={loading} onClick={refresh} />
         <DownloadButton
           size="sm"

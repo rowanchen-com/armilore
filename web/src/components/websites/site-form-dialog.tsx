@@ -1,6 +1,7 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+import { CollapsibleSection, FormField, FormSection } from '@/components/common/form-section';
 import { SiteChangeReview } from './site-change-review';
 import { SiteRewriteSelect } from './site-rewrite-select';
 import { boundNames } from './redirects';
@@ -9,15 +10,17 @@ import { AsyncButton } from '@/components/common/async-button';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { SiteTypeField } from './site-type-field';
+import { validIndexes, validRunDir, validUpstream } from './site-validation';
 import { SiteCertificateFields } from './site-certificate-fields';
+import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import { useSiteAddress } from './use-site-address';
@@ -62,22 +65,33 @@ function SiteFormDialogBody({
   onSaved,
 }: SiteFormDialogProps) {
   const { t } = useI18n();
+  const confirm = useConfirm();
   const fieldId = useId();
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const [dirty, setDirty] = useState(false);
   const spec = editing?.spec;
 
   const address = useSiteAddress(certs, elapsed, editing);
   const domain = address.primary;
-  const [name, setName] = useState(
-    editing && editing.name !== editing.primary_domain ? editing.name : '',
+  const [name, setName] = useState<string | undefined>(
+    editing && editing.name !== editing.primary_domain ? editing.name : undefined,
   );
-  const siteName = name.trim() || domain;
+  const siteName = name?.trim() || domain;
   const longName = Array.from(siteName).length > 100;
   const [group, setGroup] = useState<number>();
   const [remark, setRemark] = useState(editing?.remark || '');
   const [runDir, setRunDir] = useState(spec?.run_dir || '');
-  const [indexes, setIndexes] = useState(spec?.indexes || '');
-  const [rewrite, setRewrite] = useState(
-    spec?.rewrite || (editing?.site_type === 'static' ? 'spa' : 'none'),
+  const [advanced, setAdvanced] = useState(!!editing);
+  const [documents, setDocuments] = useState<Record<string, { indexes: string; rewrite: string }>>(
+    () =>
+      editing
+        ? {
+            [editing.site_type]: {
+              indexes: spec?.indexes || '',
+              rewrite: spec?.rewrite || (editing.site_type === 'static' ? 'spa' : 'none'),
+            },
+          }
+        : {},
   );
   const [database, setDatabase] = useState<SiteDatabase>(
     spec?.database ? { mode: 'existing', ...spec.database } : null,
@@ -89,6 +103,10 @@ function SiteFormDialogBody({
   const [siteType, setSiteType] = useState(
     editing?.site_type || (initialProxyPort ? 'proxy' : 'static'),
   );
+  const { indexes, rewrite } = documents[siteType] ?? { indexes: '', rewrite: 'none' };
+  function setDocumentOptions(patch: Partial<{ indexes: string; rewrite: string }>) {
+    setDocuments((current) => ({ ...current, [siteType]: { indexes, rewrite, ...patch } }));
+  }
   const [proxyPass, setProxyPass] = useState(
     spec?.proxy_pass ?? (initialProxyPort ? `http://127.0.0.1:${initialProxyPort}` : ''),
   );
@@ -117,7 +135,13 @@ function SiteFormDialogBody({
         pool === (spec.fastcgi_pool ?? '')
       ) &&
         !environment.runtimeReady));
+  const badRunDir = siteType !== 'proxy' && !validRunDir(runDir.trim());
+  const badIndexes = siteType !== 'proxy' && !validIndexes(indexes.trim());
+  const badProxy = siteType === 'proxy' && !!proxyPass.trim() && !validUpstream(proxyPass.trim());
   const canSave =
+    !badRunDir &&
+    !badIndexes &&
+    !badProxy &&
     address.valid &&
     !longName &&
     !removedSource &&
@@ -203,175 +227,242 @@ function SiteFormDialogBody({
       />
     );
 
+  async function requestClose() {
+    if (saving) return;
+    if (review) {
+      setReview(undefined);
+      return;
+    }
+    if (dirty) {
+      const ok = await confirm({
+        title: t('fs.discard'),
+        confirmText: t('common.confirm'),
+        destructive: true,
+      });
+      if (!ok) return;
+    }
+    onClose();
+  }
+
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !saving) {
-          if (review) setReview(undefined);
-          else onClose();
-        }
+        if (!open) void requestClose();
       }}
     >
-      <DialogContent
-        showCloseButton={!saving}
-        className={
-          review
-            ? 'flex max-h-[90dvh] max-w-3xl flex-col'
-            : 'max-h-[90dvh] max-w-3xl overflow-y-auto'
-        }
-      >
+      <DialogContent drawer showCloseButton={!saving} aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>{editing ? t('web.editSite') : t('web.addSite')}</DialogTitle>
         </DialogHeader>
-        {review && <SiteChangeReview review={review} />}
-        <fieldset hidden={!!review} disabled={saving} className="min-w-0 space-y-5">
-          <SiteDomainFields {...address.names} />
-          {removedSource && (
-            <p role="alert" className="text-xs text-destructive">
-              {t('redir.removeSource')}
-            </p>
+        <form
+          className="flex min-h-0 flex-1 flex-col"
+          onChangeCapture={() => setDirty(true)}
+          onInputCapture={() => setDirty(true)}
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitButton.current?.click();
+          }}
+        >
+          {review && (
+            <DialogBody className="flex flex-col">
+              <SiteChangeReview review={review} />
+            </DialogBody>
           )}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <SiteEngineField environment={environment} />
-            <div className="space-y-1.5">
-              <Label
-                htmlFor={`${fieldId}-type`}
-                className="text-sm font-medium text-subtle-foreground"
-              >
-                {t('web.type')}
-              </Label>
-              <NativeSelect
-                id={`${fieldId}-type`}
-                value={siteType}
-                onChange={(e) => {
-                  setSiteType(e.target.value);
-                  setRewrite('none');
-                  setIndexes('');
-                }}
-              >
-                <NativeSelectOption value="static">{t('web.typeStatic')}</NativeSelectOption>
-                <NativeSelectOption value="php">PHP-FPM</NativeSelectOption>
-                <NativeSelectOption value="proxy">{t('web.typeProxy')}</NativeSelectOption>
-              </NativeSelect>
-            </div>
-          </div>
-          <div className={!editing && groups.length > 0 ? 'grid gap-3 sm:grid-cols-2' : undefined}>
-            <label className="grid min-w-0 gap-1.5 text-sm font-medium text-subtle-foreground">
-              {t('web.siteName')}
-              <Input
-                value={name}
-                placeholder={domain || 'example.com'}
-                aria-invalid={longName}
-                onChange={(e) => setName(e.target.value)}
-              />
-              {longName && <span className="text-destructive">{t('web.siteNameLength')}</span>}
-            </label>
-            {!editing && groups.length > 0 && (
-              <label className="grid min-w-0 gap-1.5 text-sm font-medium text-subtle-foreground">
-                {t('siteGroup.title')}
-                <GroupSelect groups={groups} value={group ?? newGroup} onChange={setGroup} />
-              </label>
-            )}
-          </div>
-          {siteType === 'php' && <SiteRuntimeField environment={environment} editing={editing} />}
-          {!editing && siteType !== 'proxy' && (
-            <SiteDirectoryField environment={environment} domain={domain} />
-          )}
-          <SiteDatabaseFields
-            draft={database}
-            domain={domain}
-            allowCreate={!editing && !!engines}
-            onChange={setDatabase}
-          />
-          {siteType !== 'proxy' && (
-            <>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label
-                    htmlFor={`${fieldId}-rundir`}
-                    className="text-sm font-medium text-subtle-foreground"
-                  >
-                    {t('web.runDir')}
-                  </Label>
-                  <Input
-                    id={`${fieldId}-rundir`}
-                    placeholder="public"
-                    value={runDir}
-                    onChange={(e) => setRunDir(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label
-                    htmlFor={`${fieldId}-indexes`}
-                    className="text-sm font-medium text-subtle-foreground"
-                  >
-                    {t('web.indexes')}
-                  </Label>
-                  <Input
-                    id={`${fieldId}-indexes`}
-                    placeholder={
-                      siteType === 'php' ? 'index.php index.html' : 'index.html index.htm'
-                    }
-                    value={indexes}
-                    onChange={(e) => setIndexes(e.target.value)}
-                  />
-                </div>
+          <DialogBody hidden={!!review}>
+            <fieldset disabled={saving} className="min-w-0 space-y-4">
+              <div className="space-y-3">
+                <SiteTypeField value={siteType} onChange={setSiteType} />
+                <SiteEngineField environment={environment} />
               </div>
-              <SiteRewriteSelect
-                kind={siteType}
-                value={rewrite}
-                label={t('web.rewrite')}
-                onChange={setRewrite}
-              />
-            </>
-          )}
-          {siteType === 'proxy' && (
-            <div className="space-y-1.5">
-              <Label
-                htmlFor={`${fieldId}-upstream`}
-                className="text-sm font-medium text-subtle-foreground"
-              >
-                {t('web.upstream')}
-              </Label>
-              <Input
-                id={`${fieldId}-upstream`}
-                value={proxyPass}
-                placeholder="http://127.0.0.1:3000"
-                onChange={(e) => setProxyPass(e.target.value)}
-              />
-            </div>
-          )}
-          {detaching && spec?.project && (
-            <p className="text-sm text-muted-foreground" role="status">
-              {t('project.detach', { name: spec.project.name })}
+
+              <FormSection>
+                <SiteDomainFields {...address.names} autoFocus />
+                {removedSource && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {t('redir.removeSource')}
+                  </p>
+                )}
+                {siteType === 'php' && (
+                  <SiteRuntimeField environment={environment} editing={editing} />
+                )}
+                {siteType === 'proxy' ? (
+                  <FormField
+                    label={t('web.upstream')}
+                    htmlFor={fieldId + '-upstream'}
+                    required
+                    error={badProxy ? t('web.invalidUpstream') : undefined}
+                    errorId={fieldId + '-url-error'}
+                  >
+                    <Input
+                      id={fieldId + '-upstream'}
+                      value={proxyPass}
+                      required
+                      inputMode="url"
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder="http://127.0.0.1:3000"
+                      onChange={(e) => setProxyPass(e.target.value)}
+                      aria-invalid={badProxy}
+                      aria-describedby={badProxy ? fieldId + '-url-error' : undefined}
+                    />
+                  </FormField>
+                ) : !editing ? (
+                  <SiteDirectoryField environment={environment} domain={domain} />
+                ) : (
+                  <FormField label={t('siteLink.root')}>
+                    <code className="block rounded-md border border-border/70 bg-card px-3 py-2 font-mono text-xs wrap-anywhere text-foreground">
+                      {editing.spec?.root ||
+                        editing.document_root ||
+                        (environment.prefix ?? '') + domain}
+                    </code>
+                  </FormField>
+                )}
+                {detaching && spec?.project && (
+                  <p className="text-xs text-muted-foreground" role="status">
+                    {t('project.detach', { name: spec.project.name })}
+                  </p>
+                )}
+                <div
+                  className={
+                    !editing && groups.length > 0
+                      ? 'grid items-start gap-4 sm:grid-cols-2'
+                      : undefined
+                  }
+                >
+                  <FormField
+                    label={t('web.siteName')}
+                    htmlFor={fieldId + '-name'}
+                    error={longName ? t('web.siteNameLength') : undefined}
+                    errorId={fieldId + '-name-error'}
+                    extra={
+                      name !== undefined ? (
+                        <Button
+                          type="button"
+                          variant="link"
+                          className="h-auto px-0 text-xs"
+                          onClick={() => setName(undefined)}
+                        >
+                          {t('web.followDomain')}
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    <Input
+                      id={fieldId + '-name'}
+                      value={name ?? domain}
+                      placeholder="example.com"
+                      aria-invalid={longName}
+                      aria-describedby={longName ? fieldId + '-name-error' : undefined}
+                      onChange={(e) => setName(e.target.value)}
+                      onBlur={() => {
+                        if (!name?.trim()) setName(undefined);
+                      }}
+                    />
+                  </FormField>
+                  {!editing && groups.length > 0 && (
+                    <FormField label={t('siteGroup.title')}>
+                      <GroupSelect groups={groups} value={group ?? newGroup} onChange={setGroup} />
+                    </FormField>
+                  )}
+                </div>
+                <FormField label={t('web.remark')} htmlFor={fieldId + '-remark'}>
+                  <Input
+                    id={fieldId + '-remark'}
+                    value={remark}
+                    maxLength={2000}
+                    onChange={(e) => setRemark(e.target.value)}
+                  />
+                </FormField>
+              </FormSection>
+
+              <FormSection>
+                <SiteDatabaseFields
+                  draft={database}
+                  domain={domain}
+                  allowCreate={!editing && !!engines}
+                  onChange={setDatabase}
+                />
+              </FormSection>
+
+              <FormSection>
+                <div className="min-w-0 space-y-3">
+                  <SiteCertificateFields {...address.tls} />
+                </div>
+              </FormSection>
+
+              {siteType !== 'proxy' && (
+                <CollapsibleSection
+                  title={t('apps.advanced')}
+                  summary={
+                    badRunDir || badIndexes ? (
+                      <span className="text-destructive">
+                        {t(badRunDir ? 'web.invalidRunDir' : 'web.invalidIndexes')}
+                      </span>
+                    ) : undefined
+                  }
+                  open={advanced}
+                  onToggle={setAdvanced}
+                >
+                  <div className="grid min-w-0 items-start gap-4 sm:grid-cols-2">
+                    <FormField
+                      label={t('web.runDir')}
+                      htmlFor={fieldId + '-rundir'}
+                      error={badRunDir ? t('web.invalidRunDir') : undefined}
+                      errorId={fieldId + '-dir-error'}
+                    >
+                      <Input
+                        id={fieldId + '-rundir'}
+                        placeholder={t('siteLink.root')}
+                        value={runDir}
+                        spellCheck={false}
+                        aria-invalid={badRunDir}
+                        aria-describedby={badRunDir ? fieldId + '-dir-error' : undefined}
+                        onChange={(e) => setRunDir(e.target.value)}
+                      />
+                    </FormField>
+                    <FormField
+                      label={t('web.indexes')}
+                      htmlFor={fieldId + '-indexes'}
+                      error={badIndexes ? t('web.invalidIndexes') : undefined}
+                      errorId={fieldId + '-index-error'}
+                    >
+                      <Input
+                        id={fieldId + '-indexes'}
+                        placeholder={
+                          siteType === 'php' ? 'index.php index.html' : 'index.html index.htm'
+                        }
+                        value={indexes}
+                        spellCheck={false}
+                        aria-invalid={badIndexes}
+                        aria-describedby={badIndexes ? fieldId + '-index-error' : undefined}
+                        onChange={(e) => setDocumentOptions({ indexes: e.target.value })}
+                      />
+                    </FormField>
+                  </div>
+                  <SiteRewriteSelect
+                    kind={siteType}
+                    value={rewrite}
+                    label={t('web.rewrite')}
+                    onChange={(rewrite) => setDocumentOptions({ rewrite })}
+                  />
+                </CollapsibleSection>
+              )}
+            </fieldset>
+          </DialogBody>
+          <DialogFooter className="bg-muted/20">
+          {saveError && (
+            <p
+              role="alert"
+              className="max-h-24 w-full overflow-auto text-sm text-destructive wrap-anywhere"
+            >
+              {saveError}
             </p>
           )}
-          <SiteCertificateFields {...address.tls} />
-          <div className="space-y-1.5">
-            <Label
-              htmlFor={`${fieldId}-remark`}
-              className="text-sm font-medium text-subtle-foreground"
-            >
-              {t('web.remark')}
-            </Label>
-            <Input
-              id={`${fieldId}-remark`}
-              value={remark}
-              maxLength={2000}
-              onChange={(e) => setRemark(e.target.value)}
-            />
-          </div>
-        </fieldset>
-        {saveError && (
-          <p role="alert" className="text-sm text-destructive wrap-anywhere">
-            {saveError}
-          </p>
-        )}
-        <DialogFooter>
           <Button
+            type="button"
             variant="outline"
-            onClick={review ? () => setReview(undefined) : onClose}
+            onClick={() => void requestClose()}
             disabled={saving}
           >
             {t(review ? 'siteReview.back' : 'common.cancel')}
@@ -386,6 +477,7 @@ function SiteFormDialogBody({
             </AsyncButton>
           )}
           <AsyncButton
+            ref={submitButton}
             variant={review?.manual ? 'destructive' : 'default'}
             disabled={saving || !canSave}
             confirm={
@@ -399,9 +491,10 @@ function SiteFormDialogBody({
                 ? t('siteReview.open')
                 : editing
                   ? t('common.save')
-                  : t('common.create')}
+                  : t('web.addSite')}
           </AsyncButton>
         </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

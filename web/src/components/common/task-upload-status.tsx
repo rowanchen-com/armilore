@@ -2,6 +2,7 @@ import type { useTaskUpload } from '@/hooks/use-task-upload';
 import { useI18n } from '@/hooks/use-i18n';
 import { formatBytes, formatSpeed, formatTimestamp, formatRemaining } from '@/lib/format';
 import { Button } from '@/components/ui/button';
+import { ProgressBar } from '@/components/ui/progress';
 
 export function TaskUploadStatus({
   transfer,
@@ -61,9 +62,9 @@ export function TaskUploadStatus({
               {formatBytes(sent)} / {formatBytes(review.bytes)}
             </span>
           </div>
-          <progress
+          <ProgressBar
             aria-label={label}
-            className="h-2 w-full accent-primary"
+            className="h-2"
             value={sent}
             max={review.bytes}
           />

@@ -113,6 +113,7 @@ export default {
   'mon.netOut': '網路傳送',
   'mon.diskRead': '磁碟讀取',
   'mon.diskWrite': '磁碟寫入',
+  'mon.newAlert': '新增警示規則',
   'mon.ruleName': '規則名稱（選填）',
   'mon.operator': '比較方式',
   'mon.mount': '掛載點',

@@ -70,6 +70,14 @@ export function useSiteBatches(active: boolean, visible: Website[], reload: () =
   function selectAll(checked: boolean) {
     setPicked(new Set(checked ? visible.slice(0, 100).map((s) => s.id) : []));
   }
+  function selectPage(page: Website[], checked: boolean) {
+    const next = new Set(selected.map((site) => site.id));
+    for (const site of page) {
+      if (!checked) next.delete(site.id);
+      else if (next.size < 100) next.add(site.id);
+    }
+    setPicked(next);
+  }
   function select(id: number, checked: boolean) {
     const next = new Set(selected.map((s) => s.id));
     if (checked) next.add(id);
@@ -81,6 +89,7 @@ export function useSiteBatches(active: boolean, visible: Website[], reload: () =
     selected,
     select,
     selectAll,
+    selectPage,
     draft,
     setDraft,
     history,

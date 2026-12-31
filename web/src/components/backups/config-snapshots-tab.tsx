@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { DownloadSimple, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
+import { RefreshButton } from '@/components/common/refresh-button';
+import { SearchField } from '@/components/common/search-field';
 import { TablePagination } from '@/components/common/table-pagination';
 import { Button } from '@/components/ui/button';
 import { CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Spinner } from '@/components/ui/spinner';
 import {
   Table,
   TableBody,
@@ -113,29 +113,23 @@ export function ConfigSnapshotsTab() {
   return (
     <CardContent className="space-y-3 p-0">
       <div className="flex flex-wrap items-center gap-2 px-4 pt-3">
-        <Input
-          type="search"
+        <SearchField
+          label={t('apps.snap.filter')}
           className="w-full sm:max-w-xs"
           value={filter}
-          aria-label={t('apps.snap.filter')}
-          placeholder={t('apps.snap.filter')}
-          onChange={(e) => {
-            setFilter(e.target.value);
+          onChange={(value) => {
+            setFilter(value);
             setPage(1);
           }}
         />
-        <Button
-          type="button"
-          variant="outline"
+        <RefreshButton
+          size="default"
+          loading={busy}
           onClick={() => {
             setBusy(true);
             setReload((n) => n + 1);
           }}
-          disabled={busy}
-        >
-          {busy && <Spinner />}
-          {t('common.refresh')}
-        </Button>
+        />
         <p className="w-full text-sm text-muted-foreground">{t('apps.snap.library')}</p>
         {!!data?.unavailable && (
           <p role="status">{t('apps.snap.unavailable', { count: data.unavailable })}</p>

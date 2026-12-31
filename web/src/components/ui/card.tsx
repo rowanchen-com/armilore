@@ -19,7 +19,10 @@ function CardHeader({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="card-header"
-      className={cn('flex items-center justify-between gap-3 px-card pt-card pb-3', className)}
+      className={cn(
+        'flex min-w-0 flex-wrap items-center justify-between gap-3 px-card pt-card pb-3',
+        className,
+      )}
       {...props}
     />
   );
@@ -30,7 +33,10 @@ function CardTitle({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="card-title"
-      className={cn('flex items-center gap-2 text-title font-semibold text-foreground', className)}
+      className={cn(
+        'flex min-w-0 items-center gap-2 text-title font-semibold wrap-anywhere text-foreground',
+        className,
+      )}
       {...props}
     />
   );

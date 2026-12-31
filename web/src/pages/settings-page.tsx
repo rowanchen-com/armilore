@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 
 import { AccessSettingsTab } from '@/components/settings/access-tab';
 import { GeneralSettingsTab } from '@/components/settings/general-tab';
@@ -15,12 +15,7 @@ type SettingsTab = 'general' | 'account' | 'access' | 'members' | 'tokens';
 export function SettingsPage() {
   const { t } = useI18n();
   const { isAdmin } = useAuth();
-  const [selectedTab, setSelectedTab] = useState<SettingsTab>('general');
-
-  const tabHidden = isAdmin
-    ? selectedTab === 'account'
-    : selectedTab === 'access' || selectedTab === 'members' || selectedTab === 'tokens';
-  const tab: SettingsTab = tabHidden ? 'general' : selectedTab;
+  const [params, setParams] = useSearchParams();
 
   const tabs = isAdmin
     ? ([
@@ -34,9 +29,19 @@ export function SettingsPage() {
         ['account', t('set.account')],
       ] as const);
 
+  const requested = params.get('tab');
+  const tab: SettingsTab = tabs.find(([key]) => key === requested)?.[0] ?? 'general';
+
+  function changeTab(nextTab: string) {
+    const next = new URLSearchParams(params);
+    if (nextTab === 'general') next.delete('tab');
+    else next.set('tab', nextTab);
+    setParams(next, { replace: true });
+  }
+
   return (
     <div className="space-y-grid">
-      <Tabs value={tab} onValueChange={(value) => setSelectedTab(value as SettingsTab)}>
+      <Tabs value={tab} onValueChange={changeTab}>
         <TabsList>
           {tabs.map(([key, label]) => (
             <TabsTrigger key={key} value={key}>

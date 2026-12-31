@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { AsyncButton } from '@/components/common/async-button';
+import { PasswordInput } from '@/components/common/password-input';
 import { useI18n } from '@/hooks/use-i18n';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useChannels } from '@/hooks/use-notification-channels';
@@ -25,14 +26,15 @@ interface ChannelActions {
   onChanged: () => void;
   onSelect?: (ref: ChannelRef) => void;
   selectedIds?: number[];
+  size?: 'default' | 'sm';
 }
 
-export function ChannelManager(props: ChannelActions) {
+export function ChannelManager({ size = 'sm', ...props }: ChannelActions) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
+      <Button type="button" size={size} variant="outline" onClick={() => setOpen(true)}>
         <Bell />
         {t('notice.channels')}
       </Button>
@@ -190,10 +192,9 @@ function ChannelsDialog({
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor={field + '-token'}>{t('notice.token')}</Label>
-                    <Input
+                    <PasswordInput
                       id={field + '-token'}
                       autoComplete="new-password"
-                      type="password"
                       maxLength={4096}
                       value={token}
                       onChange={(e) => setToken(e.target.value)}
@@ -276,8 +277,8 @@ function ChannelsDialog({
                 {t('common.refresh')}
               </Button>
               <Button type="button" onClick={() => edit()}>
-                <Plus />
-                {t('common.create')}
+                <Plus weight="bold" />
+                {t('notice.newChannel')}
               </Button>
             </DialogFooter>
           </>

@@ -4,7 +4,7 @@ import { MetricPlot } from '@/components/common/metric-plot';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/hooks/use-i18n';
-import { formatDecimal, formatShortTime, formatSpeed } from '@/lib/format';
+import { formatDecimal, formatPercent, formatShortTime, formatSpeed } from '@/lib/format';
 import type { MessageKey } from '@/lib/i18n';
 import {
   CPU_COLOR_DARK,
@@ -89,6 +89,8 @@ export function RealtimeChartCard({
   error,
   history,
   snap,
+  cpuPct,
+  memPct,
   range,
   onRangeChange,
   dark,
@@ -98,6 +100,8 @@ export function RealtimeChartCard({
   error?: ReactNode;
   history?: MetricSample[];
   snap?: OverviewSnapshot;
+  cpuPct?: number;
+  memPct?: number;
   range: Range;
   onRangeChange: (next: Range) => void;
   dark: boolean;
@@ -117,8 +121,10 @@ export function RealtimeChartCard({
     return value === undefined ? '—' : formatSpeed(value);
   };
   const legend = {
-    // Live percentages already appear in the host meters next to the plot.
-    cpuMem: [[t('dash.cpu')], [t('dash.memory')]],
+    cpuMem: [
+      [t('dash.cpu'), cpuPct === undefined ? '—' : formatPercent(cpuPct, 1)],
+      [t('dash.memory'), memPct === undefined ? '—' : formatPercent(memPct, 1)],
+    ],
     network: [
       [t('dash.series.rx'), speed('input', latestSample?.download)],
       [t('dash.series.tx'), speed('output', latestSample?.upload)],
@@ -135,20 +141,22 @@ export function RealtimeChartCard({
   }[chartTab];
 
   return (
-    <Card className="overview-chart">
-      <CardHeader>
-        <CardTitle>{t('dash.realtime')}</CardTitle>
-        <div className="plot-choices" role="group" aria-label={t('dash.realtime')}>
-          {CHART_TABS.map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={chartTab === key}
-              onClick={() => onTabChange(key)}
-            >
-              {t(label)}
-            </button>
-          ))}
+    <Card className="flex flex-1 flex-col">
+      <CardHeader className="gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2">
+          <CardTitle>{t('dash.realtime')}</CardTitle>
+          <div className="plot-choices" role="group" aria-label={t('dash.realtime')}>
+            {CHART_TABS.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={chartTab === key}
+                onClick={() => onTabChange(key)}
+              >
+                {t(label)}
+              </button>
+            ))}
+          </div>
         </div>
         <NativeSelect
           size="sm"
@@ -164,7 +172,7 @@ export function RealtimeChartCard({
           ))}
         </NativeSelect>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-1 flex-col">
         <div className="plot-readings" key={chartTab}>
           {legend.map(([label, value], index) => (
             <div key={label}>
@@ -213,7 +221,7 @@ export function RealtimeChartCard({
             </time>
           )}
         </div>
-        <div className="relative min-h-28 w-full flex-1">
+        <div className="relative min-h-[240px] w-full flex-1">
           {target ? (
             <DevicePlot target={target} rates={snap?.io} range={range} dark={dark} />
           ) : (

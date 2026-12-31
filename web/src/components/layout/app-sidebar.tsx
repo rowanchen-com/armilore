@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { SidebarSimple, X } from '@phosphor-icons/react';
 import { useLocation, useNavigate } from 'react-router';
 
@@ -33,6 +34,7 @@ export function AppSidebar({
   const { t } = useI18n();
   const { branding, isAdmin } = useAuth();
   const location = useLocation();
+  const [hint, setHint] = useState<string>();
   const navigate = useNavigate();
   const targetPath = useTargetPath();
   const groups = getVisibleNavGroups(isAdmin, true);
@@ -42,6 +44,7 @@ export function AppSidebar({
     .filter((group) => group.items.length > 0);
 
   const go = (path: string) => {
+    setHint(undefined);
     navigate(targetPath(path));
     onNavigate?.();
   };
@@ -58,7 +61,7 @@ export function AppSidebar({
         aria-label={label}
         data-active={active}
         onClick={() => go(item.path)}
-        className="group/nav relative flex h-[36px] min-w-0 flex-1 cursor-pointer items-center overflow-hidden rounded-[9px] text-left text-sm font-medium text-subtle-foreground transition-colors duration-150 hover:bg-black/[0.045] hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary data-[active=true]:bg-card data-[active=true]:font-semibold data-[active=true]:text-foreground data-[active=true]:shadow-[0_1px_3px_rgba(16,18,24,0.07),0_0_0_1px_rgba(16,18,24,0.04)] dark:hover:bg-white/[0.05] dark:data-[active=true]:bg-accent dark:data-[active=true]:text-foreground dark:data-[active=true]:shadow-none dark:data-[active=true]:ring-1 dark:data-[active=true]:ring-white/[0.08]"
+        className="group/nav relative flex min-h-control min-w-0 flex-1 cursor-pointer items-center overflow-hidden rounded-[9px] text-left text-sm font-medium text-subtle-foreground transition-colors duration-150 hover:bg-black/[0.045] hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary data-[active=true]:bg-card data-[active=true]:font-semibold data-[active=true]:text-foreground data-[active=true]:shadow-[0_1px_3px_rgba(16,18,24,0.07),0_0_0_1px_rgba(16,18,24,0.04)] dark:hover:bg-white/[0.05] dark:data-[active=true]:bg-accent dark:data-[active=true]:text-foreground dark:data-[active=true]:shadow-none dark:data-[active=true]:ring-1 dark:data-[active=true]:ring-white/[0.08]"
       >
         <span className={ICON_SLOT}>
           <Icon className="size-[19px] shrink-0 text-muted-foreground transition-colors group-hover/nav:text-foreground group-data-[active=true]/nav:text-primary" />
@@ -69,9 +72,20 @@ export function AppSidebar({
       </button>
     );
     return collapsed ? (
-      <Tooltip key={item.path}>
+      <Tooltip
+        key={item.path}
+        disableHoverableContent
+        open={hint === item.path}
+        onOpenChange={(open) =>
+          setHint((current) => (open ? item.path : current === item.path ? undefined : current))
+        }
+      >
         <TooltipTrigger asChild>{button}</TooltipTrigger>
-        <TooltipContent side="right">{label}</TooltipContent>
+        {hint === item.path && (
+          <TooltipContent side="right" className="pointer-events-none">
+            {label}
+          </TooltipContent>
+        )}
       </Tooltip>
     ) : (
       button
@@ -106,14 +120,17 @@ export function AppSidebar({
             type="button"
             onClick={onClose}
             aria-label={t('common.close')}
-            className="mr-1 inline-flex size-8 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="mr-1 inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             <X weight="bold" className="size-4" />
           </button>
         )}
       </div>
 
-      <nav className="sidebar-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-[8px] py-2.5">
+      <nav
+        onScroll={() => setHint(undefined)}
+        className="sidebar-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-[8px] py-2.5"
+      >
         {navGroups.map((group, index) => (
           <div key={group.labelKey} className={index > 0 ? 'mt-3.5' : undefined}>
             <div className="relative h-[23px] overflow-hidden">
@@ -138,7 +155,7 @@ export function AppSidebar({
 
       {/* Reserve both rows so a scrolled-to-end menu never jumps during collapse. */}
       <div
-        className={`relative flex shrink-0 items-end px-[8px] pb-[8px] ${drawer ? 'pt-2' : 'h-[84px]'}`}
+        className={`relative flex shrink-0 items-end px-[8px] pb-[8px] ${drawer ? 'pt-2' : 'h-[calc(2*var(--control-height)+12px)]'}`}
       >
         <div
           className={`flex min-w-0 flex-1 transition-[margin-right] duration-200 ease-snappy motion-reduce:transition-none ${drawer ? '' : 'mr-[calc(var(--sidebar-width-collapsed)-16px)] group-data-[collapsed=true]/sidebar:mr-0'}`}
@@ -148,11 +165,14 @@ export function AppSidebar({
         {!drawer && (
           <button
             type="button"
-            onClick={onToggleCollapsed}
+            onClick={() => {
+              setHint(undefined);
+              onToggleCollapsed?.();
+            }}
             aria-expanded={!collapsed}
             aria-label={collapsed ? t('nav.expand') : t('nav.collapse')}
             title={collapsed ? t('nav.expand') : t('nav.collapse')}
-            className={`${ICON_SLOT} absolute right-[8px] bottom-[8px] h-[36px] cursor-pointer rounded-[9px] text-muted-foreground transition-[transform,translate,background-color] duration-200 ease-snappy hover:bg-accent hover:text-foreground focus-visible:outline-2 group-data-[collapsed=true]/sidebar:-translate-y-[38px] motion-reduce:transition-none`}
+            className={`${ICON_SLOT} absolute right-[8px] bottom-[8px] h-control cursor-pointer rounded-[9px] text-muted-foreground transition-[transform,translate,background-color] duration-200 ease-snappy hover:bg-accent hover:text-foreground focus-visible:outline-2 group-data-[collapsed=true]/sidebar:-translate-y-[calc(var(--control-height)+2px)] motion-reduce:transition-none`}
           >
             <SidebarSimple className="size-[18px] group-data-[collapsed=true]/sidebar:rotate-180" />
           </button>

@@ -1,10 +1,17 @@
 import { useCallback, useRef, useState } from 'react';
-import { ArrowsClockwise, ShieldCheck, Trash } from '@phosphor-icons/react';
+import {
+  ArrowsClockwise,
+  DotsThree,
+  FileText,
+  Globe,
+  ShieldCheck,
+  Trash,
+} from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { AsyncButton } from '@/components/common/async-button';
 import { CopyButton } from '@/components/common/copy-button';
+import { SearchField } from '@/components/common/search-field';
 import { TablePagination } from '@/components/common/table-pagination';
-import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { StatusBadge } from '@/components/common/status-badge';
 import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
@@ -17,6 +24,14 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { useConfirm } from '@/hooks/use-confirm';
 import { Spinner } from '@/components/ui/spinner';
 import {
   Table,
@@ -184,6 +199,7 @@ interface Props {
 
 export function AcmeOrders({ sites, accounts, dnsList, onRefresh, onCertificatesChanged }: Props) {
   const { t } = useI18n();
+  const confirm = useConfirm();
   const [orders, setOrders] = useState<AcmeOrder[]>();
   const [editing, setEditing] = useState<AcmeOrder>();
   const [binding, setBinding] = useState<AcmeOrder>();
@@ -262,16 +278,15 @@ export function AcmeOrders({ sites, accounts, dnsList, onRefresh, onCertificates
         <div className="flex flex-wrap items-center gap-2">
           {(!!orders?.length || !!search || filter !== 'all') && (
             <>
-              <Input
-                type="search"
+              <SearchField
+                size="sm"
+                label={t('acme.find')}
                 value={search}
-                placeholder={t('acme.find')}
-                aria-label={t('acme.find')}
-                onChange={(e) => {
+                onChange={(value) => {
                   setPage(1);
-                  setSearch(e.target.value);
+                  setSearch(value);
                 }}
-                className="h-8 w-full sm:w-72"
+                className="w-full sm:w-72"
               />
               <NativeSelect
                 size="sm"
@@ -404,53 +419,81 @@ export function AcmeOrders({ sites, accounts, dnsList, onRefresh, onCertificates
                     ) : null}
                   </TableCell>
                   <TableCell>
-                    <div className="flex flex-wrap items-center justify-end gap-1">
-                      {o.can_deploy && !busy && !o.pending_sites.length && (
-                        <Button size="sm" variant="outline" onClick={() => setBinding(o)}>
-                          {t('cert.sites')}
-                        </Button>
-                      )}
-                      {retry && (
+                    <div className="flex items-center justify-end gap-1.5">
+                      {retry ? (
                         <AsyncButton size="sm" onClick={() => start(o, 'deploy')}>
                           {t('acme.deploy')}
                         </AsyncButton>
-                      )}
-                      <AsyncButton
-                        size="sm"
-                        variant={retry ? 'ghost' : 'outline'}
-                        disabled={busy}
-                        confirm={
-                          retry
-                            ? { title: t('acme.issue'), description: t('acme.issueAgain') }
-                            : undefined
-                        }
-                        onClick={() => start(o, 'renew')}
-                      >
-                        {t(o.not_after > 0 ? 'acme.renew' : 'acme.firstIssue')}
-                      </AsyncButton>
-                      {o.task_id && (
-                        <Button
+                      ) : (
+                        <AsyncButton
                           size="sm"
-                          variant="ghost"
-                          onClick={() => showTask(o.task_id, title)}
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => start(o, 'renew')}
                         >
-                          {t('logs.viewDetail')}
+                          {t(o.not_after > 0 ? 'acme.renew' : 'acme.firstIssue')}
+                        </AsyncButton>
+                      )}
+                      {o.can_deploy && !busy && !o.pending_sites.length && (
+                        <Button size="sm" variant="outline" onClick={() => setBinding(o)}>
+                          <Globe className="size-3.5" />
+                          {t('cert.sites')}
                         </Button>
                       )}
-                      <AsyncButton
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t('common.delete') + ' ' + title}
-                        disabled={busy}
-                        confirm={{
-                          title: t('common.delete') + ' · ' + title,
-                          description: t('acme.keepCertificate'),
-                          destructive: true,
-                        }}
-                        onClick={() => remove(o)}
-                      >
-                        <Trash className="text-destructive" />
-                      </AsyncButton>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={t('common.actions') + ' · ' + title}
+                            title={t('common.actions')}
+                          >
+                            <DotsThree weight="bold" className="size-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="min-w-40">
+                          {retry && (
+                            <DropdownMenuItem
+                              disabled={busy}
+                              onSelect={async () => {
+                                const ok = await confirm({
+                                  title: t('acme.issue'),
+                                  description: t('acme.issueAgain'),
+                                });
+                                if (!ok) return;
+                                await start(o, 'renew');
+                              }}
+                            >
+                              <ArrowsClockwise className="size-4" />
+                              {t(o.not_after > 0 ? 'acme.renew' : 'acme.firstIssue')}
+                            </DropdownMenuItem>
+                          )}
+                          {o.task_id && (
+                            <DropdownMenuItem onSelect={() => showTask(o.task_id, title)}>
+                              <FileText className="size-4" />
+                              {t('logs.viewDetail')}
+                            </DropdownMenuItem>
+                          )}
+                          {(retry || o.task_id) && <DropdownMenuSeparator />}
+                          <DropdownMenuItem
+                            variant="destructive"
+                            disabled={busy}
+                            onSelect={async () => {
+                              const ok = await confirm({
+                                title: t('common.delete') + ' · ' + title,
+                                description: t('acme.keepCertificate'),
+                                destructive: true,
+                              });
+                              if (!ok) return;
+                              await remove(o);
+                            }}
+                          >
+                            <Trash className="size-4" />
+                            {t('common.delete')}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </TableCell>
                 </TableRow>

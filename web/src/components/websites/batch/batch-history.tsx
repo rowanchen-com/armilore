@@ -4,6 +4,7 @@ import { StatusBadge } from '@/components/common/status-badge';
 import { CopyButton } from '@/components/common/copy-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ProgressBar } from '@/components/ui/progress';
 import {
   Dialog,
   DialogContent,
@@ -165,9 +166,8 @@ export function SiteBatchHistory({
               )}
             </div>
             {live && (
-              <progress
+              <ProgressBar
                 aria-label={title}
-                className="h-1.5 w-full accent-primary"
                 value={done}
                 max={report.rows.length}
               />

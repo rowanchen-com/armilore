@@ -8,10 +8,10 @@ import { useTaskJobs } from '@/components/tasks/use-task-jobs';
 import { ScheduleEditor } from '@/components/schedules/schedule-editor';
 import type { StorageTarget } from '@/lib/backups/storage';
 import { AsyncButton } from '@/components/common/async-button';
+import { SearchField } from '@/components/common/search-field';
 import { api } from '@/lib/api';
 import { siteBackupJob, type ScheduleItem } from '@/lib/schedules/jobs';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/hooks/use-i18n';
@@ -26,6 +26,7 @@ interface Props {
   manageGroups: () => void;
   reload: () => Promise<void>;
   batches: ReturnType<typeof useSiteBatches>;
+  onFilterChange: () => void;
   filter: string;
   setFilter: (value: string) => void;
   category: string;
@@ -41,6 +42,7 @@ export function SiteToolbar({
   manageGroups,
   reload,
   batches,
+  onFilterChange,
   filter,
   setFilter,
   category,
@@ -60,24 +62,24 @@ export function SiteToolbar({
   const group = selected === 0 ? groups.find((g) => g.id === groupFilter) : undefined;
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3 border-b px-3.5 py-2">
-        <Input
-          className="min-w-44 max-w-xs flex-1"
-          type="search"
-          placeholder={t('web.filter')}
+      <div className="flex flex-wrap items-center gap-2 border-b px-card pt-1 pb-card">
+        <SearchField
+          className="basis-full sm:w-auto sm:max-w-sm sm:basis-60 sm:flex-1"
+          label={t('web.filter')}
           value={filter}
-          onChange={(e) => {
+          onChange={(value) => {
             batches.selectAll(false);
-            setFilter(e.target.value);
+            onFilterChange();
+            setFilter(value);
           }}
         />
         <NativeSelect
           wrapperClassName="w-auto max-w-full"
-          size="sm"
           aria-label={t('siteBatch.filter')}
           value={category}
           onChange={(e) => {
             batches.selectAll(false);
+            onFilterChange();
             setCategory(e.target.value);
           }}
         >
@@ -98,27 +100,22 @@ export function SiteToolbar({
             value={groupFilter}
             onChange={(id) => {
               batches.selectAll(false);
+              onFilterChange();
               setGroupFilter(id);
             }}
           />
         )}
         {isAdmin && (
           <>
-            <Button size="sm" variant="outline" disabled={locked} onClick={manageGroups}>
+            <Button variant="outline" disabled={locked} onClick={manageGroups}>
               {t('siteGroup.manage')}
             </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={locked}
-              onClick={() => batches.setDraft([])}
-            >
+            <Button variant="outline" disabled={locked} onClick={() => batches.setDraft([])}>
               {t('siteBatch.create')}
             </Button>
             {directories.length > 0 && (
               <AsyncButton
                 variant="outline"
-                size="sm"
                 disabled={locked}
                 onClick={async () => {
                   const targets = await api.get<StorageTarget[]>('/backup-targets');
@@ -147,7 +144,6 @@ export function SiteToolbar({
             {(directories.length > 0 || group) && (
               <AsyncButton
                 variant="outline"
-                size="sm"
                 disabled={locked}
                 onClick={async () => {
                   const initial = siteBackupJob(
@@ -186,40 +182,29 @@ export function SiteToolbar({
             )}
             {selected > 0 && (
               <>
-                <Button
-                  size="sm"
-                  disabled={locked}
-                  onClick={() => batches.setDraft(batches.selected)}
-                >
+                <Button disabled={locked} onClick={() => batches.setDraft(batches.selected)}>
                   {t('siteBatch.title')} ({selected})
                 </Button>
                 {selected === 100 && (
                   <span className="text-xs text-muted-foreground">{t('siteBatch.limit')}</span>
                 )}
-                <Button size="sm" variant="ghost" onClick={() => batches.selectAll(false)}>
+                <Button variant="ghost" onClick={() => batches.selectAll(false)}>
                   {t('common.cancel')}
                 </Button>
               </>
             )}
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => batches.openReport(batches.running?.id)}
-            >
+            <Button variant="outline" onClick={() => batches.openReport(batches.running?.id)}>
               {batches.running && <Spinner className="size-3.5" />}
               {t('siteBatch.history')}
               {batches.running &&
                 ' #' + batches.running.id + ' · ' + (batches.running.progress ?? 0) + '%'}
             </Button>
             {batches.loadError && (
-              <Button size="sm" variant="link" onClick={batches.refresh}>
+              <Button variant="link" onClick={batches.refresh}>
                 {t('common.refresh')}
               </Button>
             )}
           </>
-        )}
-        {isAdmin && !selected && (
-          <span className="text-xs text-muted-foreground">{t('web.applyHint')}</span>
         )}
       </div>
       {isAdmin && batches.loadError && (

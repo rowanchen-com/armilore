@@ -117,6 +117,7 @@ export default {
   'mon.netOut': 'Исходящий трафик',
   'mon.diskRead': 'Чтение с диска',
   'mon.diskWrite': 'Запись на диск',
+  'mon.newAlert': 'Создать правило оповещения',
   'mon.ruleName': 'Название правила (необязательно)',
   'mon.operator': 'Сравнение',
   'mon.mount': 'Точка монтирования',

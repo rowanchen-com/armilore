@@ -113,7 +113,7 @@ const identity: Column = {
           </span>
         )}
         {row.Managed != null && (
-          <span className="text-2xs text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             {t(row.Managed ? 'containers.local' : 'containers.external')}
           </span>
         )}

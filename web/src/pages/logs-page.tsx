@@ -47,7 +47,7 @@ export function LogsPage() {
       <div className="space-y-3 border-b border-border pb-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Tabs value={primaryTab} onValueChange={(v) => select(v)}>
-            <TabsList className="h-auto max-w-full flex-wrap justify-start">
+            <TabsList>
               <TabsTrigger value="panel" className="gap-1.5">
                 <Scroll className="size-4" />
                 {t('logs.tab.panel')}
@@ -81,10 +81,10 @@ export function LogsPage() {
                     if (!selected) select(primaryTab, id);
                   }}
                   className={cn(
-                    'cursor-pointer rounded-[7px] px-3 py-1.5 text-sm font-medium transition-colors',
+                    'min-h-8 cursor-pointer rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring',
                     selected
-                      ? 'bg-primary text-primary-foreground'
-                      : 'text-subtle-foreground hover:bg-muted hover:text-foreground',
+                      ? 'bg-primary/10 text-primary ring-1 ring-primary/25'
+                      : 'text-subtle-foreground hover:bg-card hover:text-foreground',
                   )}
                 >
                   {t(key)}

@@ -21,7 +21,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        'fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
+        'fixed inset-0 z-50 bg-black/35 backdrop-blur-[1.5px] dark:bg-black/55 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
         className,
       )}
       {...props}
@@ -34,10 +34,12 @@ function DialogContent({
   children,
   showCloseButton = true,
   scrollable = true,
+  drawer = false,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
   scrollable?: boolean;
+  drawer?: boolean;
 }) {
   const { t } = useI18n();
   return (
@@ -45,9 +47,13 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        data-drawer={drawer || undefined}
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 max-h-[86vh] w-[calc(100vw-28px)] max-w-[540px] -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-popover p-5 text-popover-foreground shadow-xl duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom-1 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-2',
-          scrollable ? 'overflow-y-auto' : 'overflow-clip',
+          'fixed z-50 bg-popover text-popover-foreground shadow-xl outline-none motion-safe:duration-200 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=open]:animate-in',
+          drawer
+            ? 'group/drawer inset-y-0 right-0 flex h-dvh w-full max-w-[46rem] flex-col overflow-hidden border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right'
+            : 'top-1/2 left-1/2 max-h-[calc(100dvh-2rem)] w-[calc(100vw-28px)] max-w-[540px] -translate-x-1/2 -translate-y-1/2 rounded-[12px] border p-5 data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom-1 data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-2',
+          !drawer && (scrollable ? 'overflow-y-auto overscroll-contain' : 'overflow-clip'),
           className,
         )}
         {...props}
@@ -56,7 +62,7 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="absolute top-3.5 right-3.5 inline-flex size-8 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none"
+            className="absolute top-3.5 right-3.5 inline-flex size-8 group-data-[drawer]/drawer:top-4 group-data-[drawer]/drawer:right-4 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none"
           >
             <X weight="bold" className="size-4" />
             <span className="sr-only">{t('common.close')}</span>
@@ -71,7 +77,23 @@ function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn('mb-4 flex flex-col gap-1 pr-6', className)}
+      className={cn(
+        'mb-4 flex flex-col gap-1 pr-6 group-data-[drawer]/drawer:mb-0 group-data-[drawer]/drawer:min-h-16 group-data-[drawer]/drawer:shrink-0 group-data-[drawer]/drawer:justify-center group-data-[drawer]/drawer:border-b group-data-[drawer]/drawer:py-4 group-data-[drawer]/drawer:pr-14 group-data-[drawer]/drawer:pl-5 sm:group-data-[drawer]/drawer:pl-6',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+function DialogBody({ className, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div
+      data-slot="dialog-body"
+      className={cn(
+        'min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6',
+        className,
+      )}
       {...props}
     />
   );
@@ -81,7 +103,10 @@ function DialogFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="dialog-footer"
-      className={cn('mt-5 flex flex-wrap items-center justify-end gap-2', className)}
+      className={cn(
+        'mt-5 flex flex-wrap items-center justify-end gap-2 group-data-[drawer]/drawer:mt-0 group-data-[drawer]/drawer:shrink-0 group-data-[drawer]/drawer:border-t group-data-[drawer]/drawer:bg-muted/20 group-data-[drawer]/drawer:px-5 group-data-[drawer]/drawer:py-3.5 sm:group-data-[drawer]/drawer:px-6',
+        className,
+      )}
       {...props}
     />
   );
@@ -110,4 +135,12 @@ function DialogDescription({
   );
 }
 
-export { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle };
+export {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+};

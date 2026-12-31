@@ -18,7 +18,7 @@ import {
 } from './inventory-table';
 import { useReport } from './use-agent-report';
 import { ReportStatus } from './report-status';
-import { RemoteTaskLog } from './remote-task-log';
+import { RemoteTaskLog, RemoteTaskLogView } from './remote-task-log';
 
 type ResourcePage = { available: false } | ({ available: true } & InventoryPage);
 
@@ -26,10 +26,12 @@ export function RemoteInventory({
   node,
   kind,
   schedule,
+  onSelectLog,
 }: {
   node: AgentTarget;
   kind: InventoryKind;
   schedule?: Schedule;
+  onSelectLog?: (task: RemoteTask) => void;
 }) {
   const { t } = useI18n();
   const [page, setPage] = useState(1);
@@ -37,6 +39,7 @@ export function RemoteInventory({
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [job, setJob] = useState<Schedule>();
+  const [historyLog, setHistoryLog] = useState<RemoteTask>();
   const [detail, setDetail] = useState<RemoteTask>();
   const term = search.trim();
   const actions = useMemo(
@@ -144,7 +147,7 @@ export function RemoteInventory({
                 <p className="px-card pb-3 text-xs text-muted-foreground">{t('agx.logScope')}</p>
               )}
               {data.items.length ? (
-                <InventoryTable data={data} onHistory={setJob} onLog={setDetail} />
+                <InventoryTable data={data} onHistory={setJob} onLog={onSelectLog ?? setDetail} />
               ) : (
                 <p className="py-8 text-center text-sm text-muted-foreground" role="status">
                   {t(term || status ? 'containers.noMatches' : 'common.empty')}
@@ -165,14 +168,45 @@ export function RemoteInventory({
         <Dialog
           open
           onOpenChange={(open) => {
-            if (!open) setJob(undefined);
+            if (!open) {
+              setHistoryLog(undefined);
+              setJob(undefined);
+            }
           }}
         >
-          <DialogContent className="max-w-5xl p-0" aria-describedby={undefined}>
-            <DialogTitle className="truncate border-b px-5 py-4 pr-14">
-              {job.name} · #{job.id}
-            </DialogTitle>
-            <RemoteInventory node={node} kind="tasks" schedule={job} />
+          <DialogContent
+            drawer
+            scrollable={false}
+            className={historyLog ? 'max-w-4xl' : 'max-w-5xl'}
+            aria-describedby={undefined}
+          >
+            {historyLog ? (
+              <RemoteTaskLogView
+                node={node}
+                task={historyLog}
+                onBack={() => setHistoryLog(undefined)}
+                onClose={() => {
+                  setHistoryLog(undefined);
+                  setJob(undefined);
+                }}
+              />
+            ) : (
+              <>
+                <div className="flex min-h-16 shrink-0 items-center border-b border-border/80 px-5 pr-14 sm:px-6">
+                  <DialogTitle className="truncate text-base font-semibold">
+                    {job.name} · #{job.id}
+                  </DialogTitle>
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
+                  <RemoteInventory
+                    node={node}
+                    kind="tasks"
+                    schedule={job}
+                    onSelectLog={setHistoryLog}
+                  />
+                </div>
+              </>
+            )}
           </DialogContent>
         </Dialog>
       )}

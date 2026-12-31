@@ -47,7 +47,7 @@ export function QuickAppsCard({
   const canPin = isAdmin && installedCount > 0;
   return (
     <>
-      <Card className="overview-apps">
+      <Card className="flex flex-1 flex-col">
         <CardHeader>
           <CardTitle>{t('dash.quickApps')}</CardTitle>
           {canPin && visibleApps.length > 0 && (
@@ -61,14 +61,14 @@ export function QuickAppsCard({
             </button>
           )}
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-1 flex-col">
           {loading ? (
-            <div className="flex min-h-20 items-center justify-center gap-2 text-sm text-muted-foreground">
+            <div className="flex min-h-24 flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
               <Spinner className="size-4" />
               {t('common.loading')}
             </div>
           ) : visibleApps.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 py-3">
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 py-6">
               <p className="text-center text-sm text-muted-foreground">
                 {t(installedCount ? 'dash.quickAppsUnpinned' : 'dash.quickAppsNoInstalled')}
               </p>
@@ -83,7 +83,7 @@ export function QuickAppsCard({
               )}
             </div>
           ) : (
-            <div className="overview-rows">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {visibleApps.map((app) => {
                 const showSlug = Boolean(
                   app.instance_name &&
@@ -100,7 +100,7 @@ export function QuickAppsCard({
                 return (
                   <div
                     key={app.install_id ?? app.id}
-                    className="group/quick flex min-w-0 items-center transition-colors hover:bg-muted"
+                    className="group/quick flex min-w-0 items-center gap-2 rounded-lg border border-border/80 bg-muted/20 p-2.5 transition-[border-color,background-color,box-shadow] duration-150 hover:border-primary/40 hover:bg-card hover:shadow-xs"
                   >
                     <button
                       type="button"
@@ -114,9 +114,9 @@ export function QuickAppsCard({
                       }}
                       aria-busy={opening}
                       disabled={opening}
-                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md text-left"
+                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-left focus-visible:outline-2 focus-visible:outline-ring"
                     >
-                      <span className="quick-logo relative grid shrink-0 place-items-center rounded-md bg-white p-0.5 text-slate-800">
+                      <span className="relative grid size-9 shrink-0 place-items-center rounded-lg border border-border/70 bg-white p-1 text-slate-800">
                         {app.has_logo ? (
                           <img
                             src={apiUrl(`/apps/${app.id}/logo?v=2`)}
@@ -124,11 +124,11 @@ export function QuickAppsCard({
                             className="size-full object-contain"
                           />
                         ) : (
-                          <Store className="size-5" />
+                          <Store className="size-5 text-primary" />
                         )}
                         <span
                           className={cn(
-                            'absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-card',
+                            'absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-card',
                             isError
                               ? 'bg-destructive'
                               : notRunning
@@ -137,23 +137,27 @@ export function QuickAppsCard({
                           )}
                         />
                       </span>
-                      <span
-                        className="min-w-0 flex-1 truncate text-sm font-medium"
-                        title={app.name}
-                      >
-                        {app.name}
-                      </span>
-                      <span
-                        className="max-w-[50%] truncate text-xs text-subtle-foreground"
-                        title={subtitle}
-                      >
-                        {subtitle}
-                      </span>
-                      {deployment && (
-                        <span className="hidden max-w-[32%] truncate rounded border border-border px-1.5 py-0.5 text-xs leading-none text-muted-foreground sm:block">
-                          {deployment}
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5">
+                          <span
+                            className="truncate text-sm font-semibold text-foreground"
+                            title={app.name}
+                          >
+                            {app.name}
+                          </span>
+                          {deployment && (
+                            <span className="shrink-0 rounded border border-border/80 bg-card px-1.5 py-0.5 text-xs leading-none text-muted-foreground">
+                              {deployment}
+                            </span>
+                          )}
                         </span>
-                      )}
+                        <span
+                          className="mt-0.5 block truncate text-xs text-muted-foreground tabular-nums"
+                          title={subtitle}
+                        >
+                          {subtitle || '—'}
+                        </span>
+                      </span>
                       {opening && <Spinner className="size-3.5 shrink-0 text-primary" />}
                     </button>
                     {app.web_ui && (
@@ -163,7 +167,7 @@ export function QuickAppsCard({
                         rel="noreferrer"
                         title={t('dash.quickAppsOpenWeb')}
                         aria-label={t('dash.quickAppsOpenWeb')}
-                        className="ml-1 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
+                        className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-subtle-foreground transition-colors hover:bg-accent hover:text-foreground"
                       >
                         <ArrowSquareOut className="size-3.5" />
                       </a>

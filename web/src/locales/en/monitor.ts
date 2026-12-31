@@ -119,6 +119,7 @@ export default {
   'mon.netOut': 'Network transmit',
   'mon.diskRead': 'Disk read',
   'mon.diskWrite': 'Disk write',
+  'mon.newAlert': 'Create alert rule',
   'mon.ruleName': 'Rule name (optional)',
   'mon.operator': 'Comparison',
   'mon.mount': 'Mount point',

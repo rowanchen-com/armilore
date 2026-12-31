@@ -125,6 +125,7 @@ export default {
   'mon.netOut': 'Netzwerkversand',
   'mon.diskRead': 'Datenträger lesen',
   'mon.diskWrite': 'Datenträger schreiben',
+  'mon.newAlert': 'Alarmregel erstellen',
   'mon.ruleName': 'Regelname (optional)',
   'mon.operator': 'Vergleich',
   'mon.mount': 'Einhängepunkt',

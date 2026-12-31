@@ -141,7 +141,7 @@ export function ManualBackupDialog(props: Props) {
           </label>
         </div>
         <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={close}>
+          <Button type="button" variant="outline" disabled={busy} onClick={close}>
             {t('common.cancel')}
           </Button>
           <AsyncButton disabled={storage > 0 && !target} onClick={submit}>
@@ -188,7 +188,7 @@ function SiteList({
         })}
       </ul>
       {linked > 0 && (
-        <label className="flex items-center gap-2 font-medium">
+        <label className="flex cursor-pointer items-center gap-2 font-medium select-none">
           <input
             type="checkbox"
             className="size-4 shrink-0 accent-primary"

@@ -2,6 +2,11 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/runtimes';
 
 export default {
+  'sql.searchConnections': 'Nom, moteur, hôte ou utilisateur',
+  'sql.invalidConnectionName':
+    'Saisissez un nom de 128 octets maximum, sans barres obliques. Évitez . et ..',
+  'sql.invalidHost': 'Indiquez un hôte ou une adresse IP. Renseignez le port séparément.',
+  'sql.invalidUsername': 'Saisissez un nom d’utilisateur valide de 128 octets maximum.',
   'sql.local': 'Bases de données locales',
   'sql.objects': 'Bases de données',
   'sql.accounts': 'Comptes',
@@ -26,8 +31,7 @@ export default {
     'Choisissez une base existante vide. Restaurez uniquement des sauvegardes de confiance.',
   'sql.dropHint':
     'Une sauvegarde sera créée avant la suppression de la base. Les services qui l’utilisent seront interrompus.',
-  'sql.noInstance':
-    'Aucune instance SQL locale. Installez d’abord une base de données depuis la boutique d’applications.',
+  'sql.noInstance': 'Aucune instance SQL locale',
   'sql.linuxOnly':
     'L’inventaire des bases SQL locales, les comptes et les sauvegardes nécessitent un hôte Linux. Ces fonctions sont activées automatiquement sous Linux.',
   'sql.passwordRule': 'De 12 à 100 caractères parmi les lettres, chiffres et symboles _!@%+=.:-',
@@ -37,7 +41,6 @@ export default {
   'sql.keepPassword':
     'Laissez ce champ vide pour conserver le mot de passe. Si la destination change, saisissez-le à nouveau.',
   'sql.clear': 'Effacer le mot de passe enregistré',
-  'sql.invalid': 'Vérifiez les paramètres de connexion et le port (1 à 65 535).',
   'sql.profileOnly':
     'Le test envoie une requête en lecture seule ou un PING avec ces identifiants. L’enregistrement modifie uniquement le profil du panneau.',
   'sql.testConnection': 'Tester la connexion',
@@ -49,7 +52,7 @@ export default {
   'sql.selectTarget': 'Sélectionnez une base',
   'sql.source': 'Instance de base de données',
   'sql.unmanaged': 'Ce nom ne respecte pas le format pris en charge. Il est en lecture seule.',
-  'runtime.dbProfiles': 'Connexions aux bases distantes',
+  'runtime.dbProfiles': 'Bases distantes',
   'runtime.addConnection': 'Ajouter une connexion',
   'runtime.engine': 'Moteur',
   'runtime.address': 'Adresse',

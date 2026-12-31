@@ -3,11 +3,11 @@ import { FloppyDisk, ShieldCheck } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { AsyncButton } from '@/components/common/async-button';
+import { FormField } from '@/components/common/form-section';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
@@ -205,9 +205,9 @@ function AccessForm({ initial }: { initial: AccessState }) {
               {t('set.listenerPending')}
             </p>
           )}
-          <div className="flex items-center justify-between gap-4 rounded-md border bg-muted p-3.5">
+          <div className="flex items-center justify-between gap-4 rounded-lg border border-border/80 bg-muted/25 p-3.5">
             <div>
-              <div className="font-medium">{t('set.https')}</div>
+              <div className="text-sm font-medium">{t('set.https')}</div>
               <div className="mt-0.5 text-xs text-muted-foreground">{t('set.httpsDesc')}</div>
             </div>
             <Switch
@@ -217,14 +217,13 @@ function AccessForm({ initial }: { initial: AccessState }) {
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <Label
-                htmlFor={`${fieldId}-listen`}
-                className="mb-1 text-xs font-normal text-muted-foreground"
-              >
-                {t('set.listen')}
-              </Label>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormField
+              label={t('set.listen')}
+              htmlFor={`${fieldId}-listen`}
+              error={!validAddress ? t('set.listenHint') : undefined}
+              errorId={fieldId + '-address-hint'}
+            >
               <Input
                 id={`${fieldId}-listen`}
                 value={listen}
@@ -234,63 +233,53 @@ function AccessForm({ initial }: { initial: AccessState }) {
                 onChange={(e) => setListen(e.target.value)}
                 className="font-mono tabular-nums"
               />
-              {!validAddress && (
-                <p id={fieldId + '-address-hint'} className="mt-1 text-xs text-destructive">
-                  {t('set.listenHint')}
-                </p>
-              )}
-            </div>
-            <div>
-              <Label
-                htmlFor={`${fieldId}-entrance`}
-                className="mb-1 text-xs font-normal text-muted-foreground"
-              >
-                {t('set.entrance')}
-              </Label>
+            </FormField>
+            <FormField
+              label={t('set.entrance')}
+              htmlFor={`${fieldId}-entrance`}
+              hint={validPath ? t('set.entranceHint') : undefined}
+              error={!validPath ? t('set.entranceHint') : undefined}
+              errorId={fieldId + '-path-hint'}
+            >
               <Input
                 id={`${fieldId}-entrance`}
                 value={entrance}
                 aria-invalid={!validPath}
-                aria-describedby={fieldId + '-path-hint'}
+                aria-describedby={!validPath ? fieldId + '-path-hint' : undefined}
                 onChange={(e) => setEntrance(e.target.value)}
                 className="font-mono tabular-nums"
               />
-              <p
-                id={fieldId + '-path-hint'}
-                className={
-                  validPath ? 'mt-1 text-xs text-muted-foreground' : 'mt-1 text-xs text-destructive'
-                }
-              >
-                {t('set.entranceHint')}
-              </p>
+            </FormField>
+          </div>
+
+          <div className="space-y-3 rounded-lg border border-border/80 bg-muted/25 p-3.5">
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-sm font-medium">{t('set.bindDomain')}</span>
+              <Switch
+                aria-label={t('set.bindDomain')}
+                checked={bindDomainEnabled}
+                onCheckedChange={setBindDomainEnabled}
+              />
             </div>
+
+            {bindDomainEnabled && (
+              <div className="space-y-1.5">
+                <Input
+                  value={bindDomain}
+                  aria-label={t('set.bindDomain')}
+                  aria-invalid={!validHost}
+                  aria-describedby={!validHost ? fieldId + '-domain-hint' : undefined}
+                  onChange={(e) => setBindDomain(e.target.value)}
+                  placeholder="panel.example.com"
+                />
+                {!validHost && (
+                  <p id={fieldId + '-domain-hint'} className="text-xs text-destructive">
+                    {t('set.domainHint')}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
-
-          <div className="flex items-center justify-between gap-4 pt-1">
-            <span className="text-sm font-medium">{t('set.bindDomain')}</span>
-            <Switch
-              aria-label={t('set.bindDomain')}
-              checked={bindDomainEnabled}
-              onCheckedChange={setBindDomainEnabled}
-            />
-          </div>
-
-          {bindDomainEnabled && (
-            <Input
-              value={bindDomain}
-              aria-label={t('set.bindDomain')}
-              aria-invalid={!validHost}
-              aria-describedby={!validHost ? fieldId + '-domain-hint' : undefined}
-              onChange={(e) => setBindDomain(e.target.value)}
-              placeholder="panel.example.com"
-            />
-          )}
-
-          {!validHost && (
-            <p id={fieldId + '-domain-hint'} className="text-xs text-destructive">
-              {t('set.domainHint')}
-            </p>
-          )}
           {moves && canSave && (
             <div className="space-y-1 rounded-md bg-muted p-3 text-sm">
               <p className="font-medium">{t('set.newAccess')}</p>

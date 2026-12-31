@@ -3,6 +3,7 @@ import { ArrowUpRight, CloudArrowUp } from '@phosphor-icons/react';
 import { useLocation } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { ProgressBar } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { formatBytes, formatSpeed } from '@/lib/format';
@@ -57,11 +58,12 @@ export function UploadIndicator() {
         </Button>
       )}
       <DialogContent
+        drawer
         scrollable={false}
         aria-describedby={undefined}
-        className="flex max-h-[min(86dvh,820px)] max-w-3xl flex-col p-0"
+        className="max-w-2xl"
       >
-        <DialogTitle className="flex items-center gap-2 px-5 py-4 pr-12">
+        <DialogTitle className="flex min-h-16 shrink-0 items-center gap-2 border-b border-border/80 px-5 pr-14 text-base font-semibold sm:px-6">
           <CloudArrowUp className="size-5 text-primary" />
           {t('fs.queueTitle')}
           <span className="text-sm font-normal text-muted-foreground">{t('agx.localNode')}</span>
@@ -104,8 +106,8 @@ export function UploadStatus() {
       {current && moving(current) && (
         <span className="flex min-w-0 flex-wrap items-center gap-2 text-xs tabular-nums text-muted-foreground">
           {current.fileCount === undefined && (
-            <progress
-              className="h-1.5 w-24 accent-primary"
+            <ProgressBar
+              className="w-24"
               aria-label={current.name}
               max={Math.max(1, current.size)}
               value={current.loaded}

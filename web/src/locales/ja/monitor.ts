@@ -121,6 +121,7 @@ export default {
   'mon.netOut': 'ネットワーク送信',
   'mon.diskRead': 'ディスク読み取り',
   'mon.diskWrite': 'ディスク書き込み',
+  'mon.newAlert': 'アラートルールを作成',
   'mon.ruleName': 'ルール名（任意）',
   'mon.operator': '比較方法',
   'mon.mount': 'マウントポイント',

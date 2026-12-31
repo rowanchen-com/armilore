@@ -1,6 +1,7 @@
 import { useI18n } from '@/hooks/use-i18n';
 import { dockerBytes } from '@/lib/docker/resources';
 import type { MessageKey } from '@/lib/i18n';
+import { ProgressBar } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 
 const phases: Record<string, MessageKey> = {
@@ -63,8 +64,8 @@ export function ImageTransfer({ output }: { output?: string }) {
                   {label}
                 </span>
                 {ratio != null && (
-                  <progress
-                    className="h-1.5 min-w-16 flex-1 accent-primary"
+                  <ProgressBar
+                    className="min-w-16 flex-1"
                     aria-label={label}
                     max={1}
                     value={ratio}

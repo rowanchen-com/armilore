@@ -180,8 +180,6 @@ export default {
   'apps.install': 'Установить',
   'apps.installNew': 'Новый экземпляр',
   'apps.installedCount': 'Установлено {count}',
-  'apps.singleInstanceInstalledHint':
-    'Уже установлено. Единственным экземпляром можно управлять на вкладке «Установленные».',
   'apps.manage': 'Управлять',
   'apps.settings': 'Настройки',
   'apps.params': 'Параметры',
@@ -410,17 +408,15 @@ export default {
   'apps.composeNameHint':
     'Начните со строчной латинской буквы или цифры. Допустимы строчные буквы, цифры, дефис и подчёркивание.',
   'apps.native.runtimeLog': 'Журнал работы',
-  'apps.storeSettings.title': 'Настройки магазина приложений',
-  'apps.storeSettings.desc':
-    'Укажите репозиторий GitHub/Git и стандартные параметры установки, обновления и удаления.',
   'apps.storeSettings.repoTitle': 'Репозиторий и синхронизация',
-  'apps.storeSettings.repoDesc':
-    'Загрузите шаблоны с GitHub или зеркала Git с сохранением локальных правок.',
+  'apps.storeSettings.repoDescription':
+    'Настройте источник, ветку и периодичность синхронизации каталога приложений.',
   'apps.storeSettings.repoUrl': 'URL репозитория Git',
   'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/rowanchen-com/armilore-appstore.git',
   'apps.storeSettings.repoBranch': 'Ветка',
   'apps.storeSettings.catalogPath': 'Активный каталог',
   'apps.storeSettings.saveRepo': 'Сохранить репозиторий',
+  'apps.storeSettings.saveAndSync': 'Сохранить и синхронизировать',
   'apps.storeSettings.syncNow': 'Синхронизировать с сервером',
   'apps.storeSettings.lastSync': 'Последняя синхронизация',
   'apps.storeSettings.nextAutoSync': 'Следующая автосинхронизация',
@@ -429,8 +425,6 @@ export default {
   'apps.storeSettings.autoSyncManual': 'Только вручную (изолированная сеть)',
   'apps.storeSettings.autoSyncHours': 'Интервал в часах · {hours}',
   'apps.storeSettings.autoSyncHoursRecommended': 'Интервал в часах · {hours} (рекомендуется)',
-  'apps.storeSettings.autoSyncHint':
-    'Фоновая синхронизация обновляет индекс в памяти только при новых коммитах. При сбоях интервал растёт экспоненциально. После 3 ошибок синхронизация приостанавливается, локальный каталог остаётся доступным. Ручной запуск сбрасывает задержку.',
   'apps.storeSettings.saved': 'Настройки магазина сохранены.',
   'apps.storeSettings.statusIdle': 'Готово',
   'apps.storeSettings.statusSyncing': 'Синхронизация',

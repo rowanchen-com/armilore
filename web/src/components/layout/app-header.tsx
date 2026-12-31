@@ -1,6 +1,7 @@
 import {
   ArrowsClockwise,
   Check,
+  GearSix,
   List,
   MagnifyingGlass,
   MoonStars,
@@ -79,7 +80,7 @@ export function AppHeader({
           onClick={onOpenSearch}
           title={t('common.search')}
           className={cn(
-            'mr-1.5 inline-flex h-control cursor-pointer items-center rounded-[9px] border border-border bg-muted/55 text-xs text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground',
+            'mr-1.5 inline-flex h-control cursor-pointer items-center rounded-[8px] border border-border bg-muted/50 text-xs text-muted-foreground transition-colors hover:border-border-strong hover:bg-muted/80 hover:text-foreground',
             'w-control justify-center px-0 @min-[1060px]:w-auto @min-[1060px]:justify-between @min-[1060px]:gap-3 @min-[1060px]:px-3',
             topNavMode ? '@min-[1060px]:min-w-[180px]' : '@min-[1060px]:min-w-[240px]',
           )}
@@ -146,7 +147,13 @@ export function AppHeader({
 
       <LanguageMenu compact={mobile} />
 
-      <Button variant="ghost" size="icon" onClick={toggleDark} aria-label={t('common.toggleTheme')}>
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={toggleDark}
+        title={t('common.toggleTheme')}
+        aria-label={t('common.toggleTheme')}
+      >
         {dark ? <Sun className="size-[18px]" /> : <MoonStars className="size-[18px]" />}
       </Button>
 
@@ -165,6 +172,7 @@ export function AppHeader({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-[172px]">
           <DropdownMenuItem onSelect={() => navigate(targetPath('/settings'))}>
+            <GearSix weight="regular" />
             {t('nav.settings')}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
@@ -175,8 +183,8 @@ export function AppHeader({
               navigate('/login', { replace: true });
             }}
           >
+            <SignOut weight="regular" />
             {t('nav.logout')}
-            <SignOut weight="regular" className="size-4" />
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

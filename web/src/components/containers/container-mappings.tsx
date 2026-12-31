@@ -112,7 +112,7 @@ export function ContainerMappings({
           ) : (
             <>
               {tools && (
-                <label className="flex items-center gap-2">
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium select-none">
                   <Switch
                     size="sm"
                     checked={publishAll}

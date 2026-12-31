@@ -1,8 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { Plus, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { AsyncButton } from '@/components/common/async-button';
+import { FormField } from '@/components/common/form-section';
+import { PasswordInput } from '@/components/common/password-input';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -34,6 +36,8 @@ interface Props {
 
 export function AcmeTab({ isAdmin, sites, onCertificatesChanged }: Props) {
   const { t } = useI18n();
+  const fieldId = useId();
+  const submitAccount = useRef<HTMLButtonElement>(null);
   const [accounts, setAccounts] = useState<AcmeAccount[]>([]);
   const [dnsList, setDnsList] = useState<AcmeDns[]>([]);
 
@@ -144,7 +148,7 @@ export function AcmeTab({ isAdmin, sites, onCertificatesChanged }: Props) {
                     <TableRow key={a.id}>
                       <TableCell>
                         <div className="font-medium">{a.name}</div>
-                        <div className="font-mono text-2xs text-muted-foreground">{a.email}</div>
+                        <div className="font-mono text-xs text-muted-foreground">{a.email}</div>
                       </TableCell>
                       <TableCell>
                         <Badge variant="secondary">{acmeProviderName(a.provider, t)}</Badge>
@@ -230,65 +234,90 @@ export function AcmeTab({ isAdmin, sites, onCertificatesChanged }: Props) {
       </div>
 
       <Dialog open={acctOpen} onOpenChange={changeAccountDialog}>
-        <DialogContent>
+        <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{t('acme.addAccount')}</DialogTitle>
           </DialogHeader>
-          <div className="space-y-3">
-            <Input
-              value={acctName}
-              onChange={(e) => setAcctName(e.target.value)}
-              placeholder={t('common.name')}
-            />
-            <Input
-              value={acctEmail}
-              onChange={(e) => setAcctEmail(e.target.value)}
-              placeholder={t('acme.email')}
-            />
-            <NativeSelect
-              value={acctProvider}
-              onChange={(e) => {
-                resetEab();
-                setAcctProvider(e.target.value);
-              }}
-            >
-              {ACME_PROVIDERS.map((provider) => (
-                <NativeSelectOption value={provider} key={provider}>
-                  {acmeProviderName(provider, t)}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitAccount.current?.click();
+            }}
+          >
+            <FormField label={t('common.name')} htmlFor={`${fieldId}-name`} required>
+              <Input
+                id={`${fieldId}-name`}
+                autoFocus
+                value={acctName}
+                onChange={(e) => setAcctName(e.target.value)}
+                placeholder={t('common.name')}
+              />
+            </FormField>
+            <FormField label={t('acme.email')} htmlFor={`${fieldId}-email`} required>
+              <Input
+                id={`${fieldId}-email`}
+                type="email"
+                value={acctEmail}
+                onChange={(e) => setAcctEmail(e.target.value)}
+                placeholder={t('acme.email')}
+              />
+            </FormField>
+            <FormField label={t('acme.accounts')} htmlFor={`${fieldId}-provider`}>
+              <NativeSelect
+                id={`${fieldId}-provider`}
+                value={acctProvider}
+                onChange={(e) => {
+                  resetEab();
+                  setAcctProvider(e.target.value);
+                }}
+              >
+                {ACME_PROVIDERS.map((provider) => (
+                  <NativeSelectOption value={provider} key={provider}>
+                    {acmeProviderName(provider, t)}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </FormField>
             {acctProvider === 'zerossl' && (
               <>
-                <Input
-                  value={eabKid}
-                  onChange={(e) => setEabKid(e.target.value)}
-                  placeholder={t('acme.eabKid')}
-                />
-                <Input
-                  type="password"
-                  value={eabHmac}
-                  onChange={(e) => setEabHmac(e.target.value)}
-                  placeholder={t('acme.eabHmac')}
-                />
+                <FormField label={t('acme.eabKid')} htmlFor={`${fieldId}-kid`} required>
+                  <Input
+                    id={`${fieldId}-kid`}
+                    className="font-mono"
+                    value={eabKid}
+                    onChange={(e) => setEabKid(e.target.value)}
+                    placeholder={t('acme.eabKid')}
+                  />
+                </FormField>
+                <FormField label={t('acme.eabHmac')} htmlFor={`${fieldId}-hmac`} required>
+                  <PasswordInput
+                    id={`${fieldId}-hmac`}
+                    autoComplete="new-password"
+                    value={eabHmac}
+                    onChange={(e) => setEabHmac(e.target.value)}
+                    placeholder={t('acme.eabHmac')}
+                  />
+                </FormField>
               </>
             )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => changeAccountDialog(false)}>
-              {t('common.cancel')}
-            </Button>
-            <AsyncButton
-              disabled={
-                !acctName.trim() ||
-                !acctEmail.includes('@') ||
-                (acctProvider === 'zerossl' && (!eabHmac.trim() || !eabKid.trim()))
-              }
-              onClick={createAccount}
-            >
-              {t('common.create')}
-            </AsyncButton>
-          </DialogFooter>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => changeAccountDialog(false)}>
+                {t('common.cancel')}
+              </Button>
+              <AsyncButton
+                ref={submitAccount}
+                disabled={
+                  !acctName.trim() ||
+                  !acctEmail.includes('@') ||
+                  (acctProvider === 'zerossl' && (!eabHmac.trim() || !eabKid.trim()))
+                }
+                onClick={createAccount}
+              >
+                {t('common.create')}
+              </AsyncButton>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </CardContent>

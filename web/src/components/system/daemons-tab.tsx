@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useState } from 'react';
 import {
   ArrowsClockwise,
   ArrowSquareOut,
+  DotsThree,
   GitBranch,
   PencilSimple,
   Play,
@@ -16,6 +17,14 @@ import { AsyncButton } from '@/components/common/async-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { useConfirm } from '@/hooks/use-confirm';
 import { DaemonEditor } from './daemons/editor';
 import { ProjectEndpoint } from './daemons/endpoint';
 import { hostLogLink } from '@/components/logs/log-utils';
@@ -43,6 +52,7 @@ export function DaemonsTab({
   focus,
 }: { projects?: boolean; focus?: string | null } = {}) {
   const { t } = useI18n();
+  const confirm = useConfirm();
   const [items, setItems] = useState<DaemonItem[]>([]);
   const [editor, setEditor] = useState<{ editing?: DaemonItem; base?: DaemonItem }>();
   const [publishing, setPublishing] = useState<Publication>();
@@ -183,23 +193,23 @@ export function DaemonsTab({
                           {d.working_dir}
                         </Link>
                       )}
-                      <div className="text-2xs text-muted-foreground">
+                      <div className="text-xs text-muted-foreground">
                         {d.description || d.unit}
                       </div>
                       {(d.pid || d.restarts != null || d.memory_current_mb != null) && (
-                        <div className="text-2xs text-muted-foreground">
+                        <div className="text-xs text-muted-foreground">
                           {d.pid ? 'PID ' + d.pid : ''}
                           {d.memory_current_mb != null ? ' · ' + d.memory_current_mb + ' MiB' : ''}
                           {d.restarts != null ? ' · ' + t('sysx.restarts') + ' ' + d.restarts : ''}
                         </div>
                       )}
                       {d.enabled != null && (
-                        <div className="text-2xs text-muted-foreground">
+                        <div className="text-xs text-muted-foreground">
                           {d.enabled ? t('common.enabled') : t('common.disabled')}
                         </div>
                       )}
                       {(d.memory_limit_mb != null || d.restart_max != null) && (
-                        <div className="text-2xs text-muted-foreground">
+                        <div className="text-xs text-muted-foreground">
                           {[
                             d.memory_limit_mb != null && d.memory_limit_mb + ' MiB',
                             d.restart_max != null && t('sysx.burst') + ' ' + d.restart_max,
@@ -264,10 +274,10 @@ export function DaemonsTab({
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="inline-flex flex-wrap items-center justify-end gap-1">
+                      <div className="inline-flex items-center justify-end gap-1.5">
                         {d.project && (
                           <Button
-                            size="xs"
+                            size="sm"
                             variant="outline"
                             disabled={unavailable || d.status !== 'running'}
                             onClick={() => setPublishing({ item: d })}
@@ -275,93 +285,125 @@ export function DaemonsTab({
                             {t('project.publish')}
                           </Button>
                         )}
-                        {d.project && (
-                          <Button
-                            size="icon-sm"
+                        {canStart ? (
+                          <AsyncButton
+                            size="sm"
                             variant="outline"
-                            title={t('project.prepare')}
-                            aria-label={t('project.prepare') + ' · ' + d.name}
-                            disabled={unavailable}
-                            onClick={() => setEditor({ base: d })}
+                            disabled={!canStart}
+                            onClick={() => control(d, 'start')}
                           >
-                            <GitBranch className="size-3.5" />
-                          </Button>
+                            <Play className="size-3.5 text-success" />
+                            {t('sysx.start')}
+                          </AsyncButton>
+                        ) : (
+                          <AsyncButton
+                            size="sm"
+                            variant="outline"
+                            disabled={!canRestart}
+                            confirm={
+                              caution
+                                ? { ...caution, title: t('sysx.restart') + ' · ' + d.name }
+                                : undefined
+                            }
+                            onClick={() => control(d, 'restart')}
+                          >
+                            <ArrowsClockwise className="size-3.5" />
+                            {t('sysx.restart')}
+                          </AsyncButton>
                         )}
                         <Button
-                          size="icon-sm"
+                          size="sm"
                           variant="outline"
-                          title={t('common.edit')}
-                          aria-label={t('common.edit') + ' ' + d.name}
                           disabled={unavailable}
                           onClick={() => setEditor({ editing: d })}
                         >
                           <PencilSimple className="size-3.5" />
+                          {t('common.edit')}
                         </Button>
-                        <AsyncButton
-                          size="icon-sm"
-                          variant="outline"
-                          title={t('sysx.start')}
-                          disabled={!canStart}
-                          aria-label={t('sysx.start') + ' · ' + d.name}
-                          onClick={() => control(d, 'start')}
-                        >
-                          <Play className="size-3.5" />
-                        </AsyncButton>
-                        <AsyncButton
-                          size="icon-sm"
-                          variant="outline"
-                          title={t('sysx.stop')}
-                          disabled={!canStop}
-                          aria-label={t('sysx.stop') + ' · ' + d.name}
-                          confirm={
-                            caution
-                              ? { ...caution, title: t('sysx.stop') + ' · ' + d.name }
-                              : undefined
-                          }
-                          onClick={() => control(d, 'stop')}
-                        >
-                          <Stop className="size-3.5" />
-                        </AsyncButton>
-                        <AsyncButton
-                          size="icon-sm"
-                          variant="outline"
-                          title={t('sysx.restart')}
-                          disabled={!canRestart}
-                          aria-label={t('sysx.restart') + ' · ' + d.name}
-                          confirm={
-                            caution
-                              ? { ...caution, title: t('sysx.restart') + ' · ' + d.name }
-                              : undefined
-                          }
-                          onClick={() => control(d, 'restart')}
-                        >
-                          <ArrowsClockwise className="size-3.5" />
-                        </AsyncButton>
-                        <Button asChild size="icon-sm" variant="outline" title={t('sysx.viewLogs')}>
-                          <Link
-                            aria-label={t('sysx.viewLogs') + ' · ' + d.name}
-                            to={hostLogLink(d.unit)}
-                          >
-                            <ArrowSquareOut className="size-3.5" />
-                          </Link>
-                        </Button>
-                        <AsyncButton
-                          size="icon-sm"
-                          variant="ghost"
-                          disabled={!!pending || loading || !!d.websites.length}
-                          title={t(d.websites.length ? 'project.linked' : 'common.delete')}
-                          confirm={{
-                            title: t('common.delete') + ' · ' + d.name,
-                            description: d.project
-                              ? t('project.keepFiles', { path: d.working_dir })
-                              : d.unit,
-                            destructive: true,
-                          }}
-                          aria-label={t('common.delete') + ' · ' + d.name}
-                          onClick={() => control(d, 'delete')}
-                        >
-                          <Trash className="text-destructive" />
-                        </AsyncButton>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              type="button"
+                              size="icon-sm"
+                              variant="ghost"
+                              aria-label={t('common.actions') + ' · ' + d.name}
+                              title={t('common.actions')}
+                            >
+                              <DotsThree weight="bold" className="size-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="min-w-44">
+                            {d.project && (
+                              <DropdownMenuItem
+                                disabled={unavailable}
+                                onSelect={() => setEditor({ base: d })}
+                              >
+                                <GitBranch className="size-4" />
+                                {t('project.prepare')}
+                              </DropdownMenuItem>
+                            )}
+                            {canStart && (
+                              <DropdownMenuItem
+                                disabled={!canRestart}
+                                onSelect={async () => {
+                                  if (caution) {
+                                    const ok = await confirm({
+                                      ...caution,
+                                      title: t('sysx.restart') + ' · ' + d.name,
+                                    });
+                                    if (!ok) return;
+                                  }
+                                  await control(d, 'restart');
+                                }}
+                              >
+                                <ArrowsClockwise className="size-4" />
+                                {t('sysx.restart')}
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem
+                              disabled={!canStop}
+                              onSelect={async () => {
+                                if (caution) {
+                                  const ok = await confirm({
+                                    ...caution,
+                                    title: t('sysx.stop') + ' · ' + d.name,
+                                  });
+                                  if (!ok) return;
+                                }
+                                await control(d, 'stop');
+                              }}
+                            >
+                              <Stop className="size-4 text-destructive" />
+                              {t('sysx.stop')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem asChild>
+                              <Link to={hostLogLink(d.unit)}>
+                                <ArrowSquareOut className="size-4" />
+                                {t('sysx.viewLogs')}
+                              </Link>
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              variant="destructive"
+                              disabled={!!pending || loading || !!d.websites.length}
+                              title={d.websites.length ? t('project.linked') : undefined}
+                              onSelect={async () => {
+                                const ok = await confirm({
+                                  title: t('common.delete') + ' · ' + d.name,
+                                  description: d.project
+                                    ? t('project.keepFiles', { path: d.working_dir })
+                                    : d.unit,
+                                  destructive: true,
+                                });
+                                if (!ok) return;
+                                await control(d, 'delete');
+                              }}
+                            >
+                              <Trash className="size-4" />
+                              {t('common.delete')}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
                     </TableCell>
                   </TableRow>

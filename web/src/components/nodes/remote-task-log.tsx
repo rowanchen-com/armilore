@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { ArrowLeft } from '@phosphor-icons/react';
 import { StatusBadge } from '@/components/common/status-badge';
 import { LogTerminalViewer } from '@/components/logs/log-terminal-viewer';
 import { Button } from '@/components/ui/button';
@@ -18,14 +19,15 @@ type Output =
       before: number;
     };
 
-// Never feed a node's task ID into the controller's log, cancel or retry endpoints.
-export function RemoteTaskLog({
+export function RemoteTaskLogView({
   node,
   task,
+  onBack,
   onClose,
 }: {
   node: AgentTarget;
   task: RemoteTask;
+  onBack?: () => void;
   onClose: () => void;
 }) {
   const { t } = useI18n();
@@ -45,22 +47,21 @@ export function RemoteTaskLog({
   const bytes = useMemo(() => new TextEncoder().encode(output).length, [output]);
   const lines = useMemo(() => (output ? output.split('\n') : []), [output]);
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <DialogContent
-        scrollable={false}
-        className="flex h-[min(80dvh,760px)] max-w-5xl flex-col gap-3 p-5"
-        aria-describedby={undefined}
-      >
-        <DialogTitle className="truncate pr-10">
+    <>
+      <div className="flex min-h-16 shrink-0 items-center gap-2.5 border-b border-border/80 px-5 pr-14 sm:px-6">
+        {onBack && (
+          <Button size="sm" variant="outline" onClick={onBack} className="shrink-0">
+            <ArrowLeft className="size-3.5" />
+            {t('apps.back')}
+          </Button>
+        )}
+        <DialogTitle className="min-w-0 truncate text-base font-semibold">
           {node.name} · #{task.id} · {taskAction(task.action, t)} · {taskTarget(task, t)}
         </DialogTitle>
+        {result?.available && <StatusBadge className="shrink-0" status={result.status} />}
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 sm:px-6">
         <div className="flex flex-wrap items-center gap-2">
-          {result?.available && <StatusBadge status={result.status} />}
           <Button size="sm" variant="outline" onClick={refresh} disabled={loading}>
             {t('common.refresh')}
           </Button>
@@ -107,6 +108,35 @@ export function RemoteTaskLog({
             pagePosition={!live && follow ? 'bottom' : undefined}
           />
         )}
+      </div>
+      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border/80 bg-muted/20 px-5 py-3 sm:px-6">
+        <Button variant="outline" onClick={onClose}>
+          {t('common.close')}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+// Never feed a node's task ID into the controller's log, cancel or retry endpoints.
+export function RemoteTaskLog({
+  node,
+  task,
+  onClose,
+}: {
+  node: AgentTarget;
+  task: RemoteTask;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent drawer scrollable={false} className="max-w-4xl" aria-describedby={undefined}>
+        <RemoteTaskLogView node={node} task={task} onClose={onClose} />
       </DialogContent>
     </Dialog>
   );

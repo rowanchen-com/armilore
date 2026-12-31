@@ -1,53 +1,11 @@
-/* The shell handles header, footer and sidebar sizes. Fit the remaining workspace. */
-.overview-viewport {
-  padding: clamp(10px, 1.45dvh, 22px);
-  background: var(--workspace);
-}
-.overview-container {
-  container: workspace / size;
-  height: 100%;
-}
+/* Dashboard semantic chart/meter tokens and compact interactive helpers. */
 .overview {
   --metric-load: #7956c8;
   --metric-disk: #3979a7;
-  --gutter: clamp(12px, 1.5cqw, 26px);
-  --section-gap: clamp(10px, 1.75cqh, 22px);
-  font-size: var(--font-size-base);
-  line-height: 1.5;
-  display: grid;
-  gap: var(--section-gap);
-  min-height: 100%;
-  align-content: start;
-  grid-template-areas: 'host' 'chart' 'resources' 'apps' 'tasks' 'system';
-  grid-template-columns: minmax(0, 1fr);
-}
-.overview[data-viewer] {
-  grid-template-areas: 'host' 'chart' 'resources' 'apps' 'system';
 }
 .dark .overview {
   --metric-load: #bf9dff;
   --metric-disk: #74c6e9;
-}
-.overview > [data-slot='card'] {
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--card);
-  border-radius: 12px;
-  border-color: var(--border);
-}
-.overview [data-slot='card-header'] {
-  flex: none;
-  padding: clamp(9px, 1.65cqh, 23px) var(--gutter) clamp(6px, 1.1cqh, 16px);
-  min-height: 48px;
-}
-.overview [data-slot='card-content'] {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-  padding: 0 var(--gutter) clamp(10px, 1.65cqh, 24px);
 }
 .overview-action {
   display: inline-flex;
@@ -58,118 +16,27 @@
   font-size: var(--font-size-xs);
   font-weight: 500;
   min-height: 28px;
+  transition: color 150ms ease;
 }
 .overview-action:hover {
   color: var(--link);
 }
-.overview-host {
-  grid-area: host;
-  display: flex;
-  flex-wrap: wrap;
-  flex-direction: column;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  overflow: hidden;
-}
-.overview-host > [role='alert'] {
-  flex: 1 0 100%;
-  order: -1;
-}
-.overview-identity {
-  overflow: hidden;
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 10px;
-  padding: clamp(9px, 1.25cqh, 16px) var(--gutter);
-  border-bottom: 1px solid var(--border);
-}
-.overview-links {
-  display: grid;
-  min-width: 0;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  flex: 1;
-}
-.overview-links button {
-  position: relative;
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 9px 4px;
-  cursor: pointer;
-  transition:
-    background-color 0.16s,
-    color 0.16s;
-}
-.overview-links button + button::before {
-  position: absolute;
-  left: 0;
-  height: 48%;
-  width: 1px;
-  background: var(--border);
-  content: '';
-}
-.overview-links button:hover {
-  background: var(--muted);
-  color: var(--link);
-}
-.overview-links button:focus-visible {
-  outline-offset: -3px;
-}
-.overview-links button > span {
-  max-width: 100%;
-}
-.overview-links button svg {
-  color: var(--muted-foreground);
-}
-.overview-links button:hover svg {
-  color: var(--link);
-}
-.overview-chart {
-  grid-area: chart;
-  container: plot / inline-size;
-  min-height: 320px;
-}
-.overview-resources {
-  grid-area: resources;
-}
-.overview-system {
-  grid-area: system;
-}
-.overview-apps {
-  grid-area: apps;
-}
-.overview-tasks {
-  grid-area: tasks;
-}
-.overview-chart [data-slot='card-header'] {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 8px 12px;
-}
 .plot-choices {
   display: flex;
-  grid-area: 2/1/3/-1;
-  gap: clamp(10px, 2.2cqw, 30px);
+  gap: 18px;
   align-items: center;
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 .plot-choices button {
   flex: none;
   position: relative;
-  padding: 6px 0;
+  padding: 5px 0;
   cursor: pointer;
   color: var(--muted-foreground);
   font-size: var(--font-size-sm);
   font-weight: 500;
-  transition: color 160ms;
+  transition: color 150ms ease;
 }
 .plot-choices button:focus-visible {
   outline-offset: -2px;
@@ -197,18 +64,18 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px clamp(14px, 4cqw, 48px);
-  padding: clamp(2px, 1cqh, 16px) 0;
+  gap: 8px 28px;
+  padding: 2px 0 12px;
 }
 .plot-readings strong {
-  font-size: var(--font-size-kpi);
-  letter-spacing: -0.025em;
-  line-height: 1.35;
+  font-size: var(--font-size-title);
+  letter-spacing: -0.02em;
+  line-height: 1.3;
 }
 .plot-readings time {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 .plot-readings time::before {
   content: '';
@@ -217,299 +84,19 @@
   background: var(--success);
   border-radius: 50%;
 }
-@container plot (min-width: 670px) {
-  .overview-chart [data-slot='card-header'] {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: clamp(14px, 3cqw, 46px);
-  }
-  .plot-choices {
-    grid-area: auto;
-  }
-}
-@container plot (max-width: 490px) {
-  .plot-readings time {
-    display: none;
-  }
-  .plot-readings strong {
-    font-size: var(--font-size-title);
-  }
-  .plot-choices button {
-    font-size: var(--font-size-xs);
-  }
-}
-.meter-list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-auto-rows: minmax(42px, 1fr);
-  flex: 1;
-}
-.resource-meter {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  justify-content: center;
-  gap: clamp(6px, 1cqh, 13px);
-  text-align: left;
-  cursor: pointer;
-}
-.resource-meter:hover strong,
-.resource-meter:focus-visible strong {
-  color: var(--link);
-}
 .meter-track {
   display: block;
   width: 100%;
-  height: clamp(5px, 0.6cqh, 8px);
+  height: 6px;
   background: var(--accent);
-  border-radius: 2px;
+  border-radius: 999px;
   overflow: hidden;
 }
 .meter-track > span {
   display: block;
   height: 100%;
+  border-radius: 999px;
   transition:
     width 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
     background-color 0.25s;
-}
-.overview-rows {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-auto-rows: minmax(35px, 1fr);
-  flex: 1;
-}
-.overview-rows > * + * {
-  border-top: 1px solid var(--border);
-}
-.overview-apps .overview-rows {
-  grid-auto-rows: minmax(38px, 1fr);
-  align-content: start;
-}
-.quick-logo {
-  width: clamp(24px, 3.5cqh, 42px);
-  aspect-ratio: 1;
-}
-@container workspace (max-width: 640px) {
-  .overview-links button svg {
-    display: none;
-  }
-  .overview-links button > span {
-    font-size: var(--font-size-xs);
-    overflow-wrap: anywhere;
-    text-align: center;
-  }
-  .overview-links button > span > span {
-    white-space: normal;
-  }
-  .overview-identity {
-    padding-block: 10px;
-  }
-  .plot-readings > div {
-    min-width: 0;
-  }
-  .overview-apps .overview-rows {
-    gap: 4px;
-  }
-}
-@container workspace (min-width: 600px) {
-  .overview {
-    grid-template-areas: 'host host' 'chart chart' 'resources system' 'apps tasks';
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .overview[data-viewer] {
-    grid-template-areas: 'host host' 'chart chart' 'resources system' 'apps apps';
-  }
-}
-@container workspace (min-width: 730px) {
-  .overview-host {
-    flex-direction: row;
-  }
-  .overview-identity {
-    flex: 0 0 clamp(194px, 20cqw, 300px);
-    border-bottom: none;
-    border-inline-end: 1px solid var(--border);
-  }
-  .overview-links button > span {
-    gap: 5px;
-    font-size: var(--font-size-xs);
-  }
-  .overview {
-    height: 100%;
-    grid-template-areas: 'host host host' 'chart chart resources' 'apps tasks system';
-    grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.14fr) minmax(0, 1fr);
-    grid-template-rows: auto minmax(214px, 1.28fr) minmax(198px, 0.92fr);
-  }
-  .overview[data-viewer] {
-    grid-template-areas: 'host host host' 'chart chart resources' 'apps apps system';
-  }
-  .overview-chart {
-    min-height: 0;
-  }
-  .overview-rows {
-    grid-auto-rows: minmax(28px, 1fr);
-  }
-  .meter-list {
-    grid-auto-rows: minmax(36px, 1fr);
-  }
-}
-@container workspace (min-width: 1120px) {
-  .overview-links button {
-    flex-direction: row;
-    gap: clamp(10px, 1.2cqw, 26px);
-    padding: 10px;
-  }
-  .overview-links button > span {
-    font-size: var(--font-size-sm);
-    gap: 8px;
-  }
-  .overview-links button strong {
-    font-size: var(--font-size-kpi);
-  }
-}
-@container workspace (min-width: 730px) and (max-height: 680px) {
-  .overview [data-slot='card-header'] {
-    min-height: 40px;
-    padding-block: 7px 4px;
-  }
-  .overview [data-slot='card-content'] {
-    padding-bottom: 8px;
-  }
-  .plot-readings {
-    padding: 3px 0;
-    gap: 14px;
-  }
-  .plot-readings > div {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .plot-readings strong {
-    font-size: var(--font-size-title);
-  }
-  .overview-identity {
-    padding-block: 8px;
-  }
-}
-
-/* Keep the overview on one screen at common laptop heights without shrinking text. */
-@container workspace (min-width: 730px) and (min-height: 681px) and (max-height: 900px) {
-  .overview {
-    --section-gap: clamp(8px, 1.25cqh, 14px);
-    grid-template-rows: auto minmax(198px, 1.18fr) minmax(184px, 0.86fr);
-  }
-  .overview [data-slot='card-header'] {
-    padding-block: 8px 5px;
-  }
-  .overview [data-slot='card-content'] {
-    padding-bottom: 10px;
-  }
-  .overview-identity {
-    padding-block: 9px;
-  }
-}
-@container workspace (min-width: 730px) and (max-width: 949px) {
-  .overview {
-    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr) minmax(0, 1.07fr);
-  }
-  .overview [data-slot='card-header'] {
-    gap: 5px;
-  }
-  .overview [data-slot='tabs-trigger'] {
-    padding-inline: 6px;
-    font-size: var(--font-size-xs);
-  }
-  .overview-system [data-slot='tabs'] {
-    min-width: 0;
-  }
-  .overview-system [data-slot='card-header'] > div:last-child:not([data-slot='tabs']) {
-    flex-shrink: 0;
-  }
-  .overview-system [data-slot='tabs-list'] {
-    max-width: 100%;
-  }
-  .overview-tasks time span {
-    display: none;
-  }
-  .overview-links button svg {
-    display: none;
-  }
-  .overview-identity {
-    gap: 6px;
-    flex-basis: 190px;
-  }
-  .overview [data-slot='card-title'] {
-    font-size: var(--font-size-sm);
-  }
-  .overview-action {
-    white-space: nowrap;
-  }
-  .resource-meter strong {
-    width: 4em;
-  }
-}
-@container workspace (min-width: 730px) and (max-height: 565px) {
-  .overview {
-    grid-template-rows: auto minmax(222px, 1.2fr) minmax(215px, 1fr);
-    gap: 8px;
-  }
-  .overview-links button {
-    padding-block: 4px;
-    gap: 2px;
-  }
-  .overview-identity {
-    padding-block: 5px;
-  }
-  .overview [data-slot='card-header'] {
-    min-height: 36px;
-    padding-block: 4px 2px;
-  }
-  .overview [data-slot='card-content'] {
-    padding-bottom: 6px;
-  }
-  .overview-chart [data-slot='card-header'] {
-    row-gap: 1px;
-  }
-  .overview-chart .plot-readings {
-    padding: 0 0 3px;
-  }
-  .resource-meter {
-    gap: 4px;
-  }
-  .meter-list {
-    grid-auto-rows: minmax(33px, 1fr);
-  }
-  .overview-chart .plot-readings time {
-    display: none;
-  }
-}
-@container workspace (min-width: 730px) and (min-height: 1250px) {
-  .overview {
-    grid-template-rows: auto minmax(0, 1.55fr) minmax(0, 1fr);
-  }
-  .resource-meter strong,
-  .plot-readings strong {
-    font-size: var(--font-size-kpi);
-  }
-  .resource-meter span.text-sm {
-    font-size: var(--font-size-title);
-  }
-}
-/* A short list remains anchored beneath its heading. */
-@container workspace (min-width: 730px) {
-  .overview-tasks .overview-rows,
-  .overview-apps .overview-rows {
-    grid-auto-rows: minmax(32px, min(32%, 8cqh));
-    align-content: start;
-  }
-  .overview-tasks .overview-rows:has(> :nth-child(4)),
-  .overview-apps .overview-rows:has(> :nth-child(4)) {
-    grid-auto-rows: minmax(28px, 1fr);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .overview-links button svg {
-    transition: translate 165ms ease;
-  }
-  .overview-links button:hover svg {
-    translate: 0 -2px;
-  }
 }

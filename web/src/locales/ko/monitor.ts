@@ -122,6 +122,7 @@ export default {
   'mon.netOut': '네트워크 송신',
   'mon.diskRead': '디스크 읽기',
   'mon.diskWrite': '디스크 쓰기',
+  'mon.newAlert': '알림 규칙 만들기',
   'mon.ruleName': '규칙 이름 (선택 사항)',
   'mon.operator': '비교 방식',
   'mon.mount': '마운트 지점',

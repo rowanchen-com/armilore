@@ -23,7 +23,8 @@ import {
   instanceVersionAction,
 } from '@/lib/apps/instances';
 import { useInstanceAction } from '@/components/apps/use-instance-action';
-import { InstanceTask } from '@/components/apps/instance-task';
+import { InlineTaskBanner } from '@/components/apps/instance-task';
+import { TaskLogView } from '@/components/tasks/task-log-dialog';
 import {
   type AppAction,
   type AppPackage,
@@ -167,9 +168,11 @@ function AppWorkbenchBody({
   const configTarget = profile?.secondary_config_path ? selectedConfig : 'primary';
 
   const [selectedAction, setSelectedAction] = useState<AppAction | null>(null);
+  const [viewingTaskId, setViewingTaskId] = useState<number | null>(null);
   const {
     run: runManifestAction,
     task,
+    dismissTask,
     runningActionId,
     submitting,
     busy: actionBusy,
@@ -266,15 +269,26 @@ function AppWorkbenchBody({
       actions={
         <div className="flex flex-wrap items-center gap-1.5">
           <InstanceStatus instance={instance} />
-          <InstanceTask task={task} onNavigate={onClose} />
           <Badge variant="secondary" className="font-mono">
             {instanceVersionLabel(instance, t)}
           </Badge>
         </div>
       }
     >
-      {/* Top Tab Strip */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-popover px-5 [&_[data-slot=tabs]]:min-w-0 py-2.5">
+      {viewingTaskId !== null ? (
+        <TaskLogView
+          embedded
+          taskId={viewingTaskId}
+          title={instance.app_name}
+          onBack={() => setViewingTaskId(null)}
+          onClose={() => void leaveEditor(onClose)}
+          onNavigate={() => void leaveEditor(onClose)}
+          onCompleted={() => void onUpdated()}
+        />
+      ) : (
+        <>
+          {/* Top Tab Strip */}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/80 bg-muted/30 px-5 py-2.5 [&_[data-slot=tabs]]:min-w-0">
         <Tabs
           value={tab}
           onValueChange={(v) => {
@@ -322,6 +336,13 @@ function AppWorkbenchBody({
           </NativeSelect>
         )}
       </div>
+
+      <InlineTaskBanner
+        task={task}
+        busy={busy}
+        onOpenLog={setViewingTaskId}
+        onDismiss={dismissTask}
+      />
 
       <div className="min-h-0 min-w-0 flex-auto space-y-5 overflow-y-auto px-5 py-4 sm:px-6">
         <ConfigurationReview editor={editor} />
@@ -451,7 +472,7 @@ function AppWorkbenchBody({
         )}
       </div>
 
-      <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t px-5 py-3 justify-between">
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/80 bg-muted/20 px-5 py-3 sm:px-6">
         <div className="flex items-center gap-2">
           {versionAction && onOpenUpgrade && (
             <Button
@@ -497,6 +518,8 @@ function AppWorkbenchBody({
           {t('common.close')}
         </Button>
       </footer>
+        </>
+      )}
     </AppDialog>
   );
 }

@@ -1,4 +1,8 @@
 export default {
+  'sql.searchConnections': 'Tên, hệ quản trị, địa chỉ hoặc tài khoản',
+  'sql.invalidConnectionName': 'Nhập tên tối đa 128 byte, không dùng dấu gạch chéo, . hoặc ..',
+  'sql.invalidHost': 'Nhập tên máy chủ hoặc địa chỉ IP. Điền cổng riêng.',
+  'sql.invalidUsername': 'Nhập tên người dùng hợp lệ, tối đa 128 byte.',
   'sql.local': 'Cơ sở dữ liệu cục bộ',
   'sql.objects': 'Cơ sở dữ liệu',
   'sql.accounts': 'Tài khoản',
@@ -22,8 +26,7 @@ export default {
   'sql.emptyTarget': 'Chọn cơ sở dữ liệu trống có sẵn. Chỉ khôi phục bản sao đáng tin.',
   'sql.dropHint':
     'Tạo bản sao lưu trước khi xóa cơ sở dữ liệu. Các dịch vụ đang dùng sẽ gián đoạn.',
-  'sql.noInstance':
-    'Chưa có phiên bản SQL cục bộ. Hãy cài đặt cơ sở dữ liệu từ cửa hàng ứng dụng trước.',
+  'sql.noInstance': 'Chưa có phiên bản SQL cục bộ',
   'sql.linuxOnly':
     'Danh sách SQL cục bộ, tài khoản và sao lưu cần máy Linux và tự bật khi triển khai trên Linux.',
   'sql.passwordRule': '12–100 ký tự gồm chữ, số và _!@%+=.:-',
@@ -31,7 +34,6 @@ export default {
   'sql.editProfile': 'Sửa kết nối',
   'sql.keepPassword': 'Để trống để giữ mật khẩu. Nhập lại khi thay đổi đích.',
   'sql.clear': 'Xóa mật khẩu đã lưu',
-  'sql.invalid': 'Kiểm tra thông tin kết nối và cổng (1–65535).',
   'sql.profileOnly':
     'Kiểm tra dùng tài khoản này để chạy truy vấn chỉ đọc hoặc PING. Thao tác lưu chỉ cập nhật hồ sơ kết nối.',
   'sql.testConnection': 'Kiểm tra kết nối',
@@ -43,7 +45,7 @@ export default {
   'sql.selectTarget': 'Chọn cơ sở dữ liệu',
   'sql.source': 'Phiên bản cơ sở dữ liệu',
   'sql.unmanaged': 'Tên không đúng định dạng hỗ trợ và chỉ có thể đọc.',
-  'runtime.dbProfiles': 'Kết nối cơ sở dữ liệu từ xa',
+  'runtime.dbProfiles': 'Cơ sở dữ liệu từ xa',
   'runtime.addConnection': 'Thêm kết nối',
   'runtime.engine': 'Công cụ lưu trữ',
   'runtime.address': 'Địa chỉ',

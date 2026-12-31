@@ -183,8 +183,6 @@ export default {
   'apps.install': 'Install',
   'apps.installNew': 'New Instance',
   'apps.installedCount': '{count} installed',
-  'apps.singleInstanceInstalledHint':
-    'Single-instance app already installed. Manage it under the Installed tab.',
   'apps.manage': 'Manage',
   'apps.settings': 'Settings',
   'apps.params': 'Params',
@@ -410,17 +408,15 @@ export default {
   'apps.composeNameHint':
     'Start with a lowercase letter or digit. Use lowercase letters, digits, hyphens and underscores.',
   'apps.native.runtimeLog': 'Runtime Log',
-  'apps.storeSettings.title': 'App Store Settings',
-  'apps.storeSettings.desc':
-    'Configure the GitHub/Git catalog sync repository and default switches for install, upgrade, and uninstall flows.',
   'apps.storeSettings.repoTitle': 'Catalog Repository & Sync',
-  'apps.storeSettings.repoDesc':
-    'Pull the latest app templates from GitHub or a custom Git mirror while safely preserving local template edits.',
+  'apps.storeSettings.repoDescription':
+    'Set the catalog source, branch, and synchronization cadence.',
   'apps.storeSettings.repoUrl': 'Git Repository URL',
   'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/rowanchen-com/armilore-appstore.git',
   'apps.storeSettings.repoBranch': 'Branch',
   'apps.storeSettings.catalogPath': 'Active Catalog Directory',
   'apps.storeSettings.saveRepo': 'Save Repository',
+  'apps.storeSettings.saveAndSync': 'Save and sync',
   'apps.storeSettings.syncNow': 'Sync from Remote',
   'apps.storeSettings.lastSync': 'Last Sync',
   'apps.storeSettings.nextAutoSync': 'Next Auto-Sync',
@@ -429,8 +425,6 @@ export default {
   'apps.storeSettings.autoSyncManual': 'Manual Only (Air-gapped)',
   'apps.storeSettings.autoSyncHours': 'Every {hours} hours',
   'apps.storeSettings.autoSyncHoursRecommended': 'Every {hours} hours (Recommended)',
-  'apps.storeSettings.autoSyncHint':
-    'Background auto-sync refreshes the in-memory index only when remote commits change. If unreachable, it backs off exponentially and quietly pauses after 3 failures while keeping the local catalog usable; manual sync resets immediately.',
   'apps.storeSettings.saved': 'Store settings saved.',
   'apps.storeSettings.statusIdle': 'Ready',
   'apps.storeSettings.statusSyncing': 'Syncing',

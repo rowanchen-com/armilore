@@ -20,6 +20,10 @@ export default {
   'common.networkError':
     'Verbindung unterbrochen. Prüfen Sie Ihre Netzwerkverbindung und versuchen Sie es erneut.',
   'common.cancel': 'Abbrechen',
+  'common.moreActions': 'Weitere Aktionen',
+  'common.clearFilters': 'Filter löschen',
+  'common.noResults': 'Keine passenden Ergebnisse',
+  'common.selectPage': 'Diese Seite auswählen',
   'common.create': 'Erstellen',
   'common.delete': 'Löschen',
   'common.edit': 'Bearbeiten',

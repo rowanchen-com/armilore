@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CollapsibleSection } from '@/components/common/form-section';
 import { ServerPathField } from '@/components/common/server-path-field';
 import { TransferConflicts } from './transfer-conflicts';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -150,14 +151,12 @@ export function TransferDialog({ transfer, directory, onClose, onQueued }: Props
               <TransferConflicts plan={plan} single={!!single} disabled={pending} />
             )}
             {!single && (
-              <details
-                className="rounded-md border px-3 text-sm"
+              <CollapsibleSection
+                title={t('fs.transferSelected', { count: ready.length, total: items.length })}
                 open={transfer.retryNames ? true : undefined}
+                bodyClassName="px-3 py-1"
               >
-                <summary className="cursor-pointer py-2">
-                  {t('fs.transferSelected', { count: ready.length, total: items.length })}
-                </summary>
-                <ul className="max-h-[24dvh] divide-y overflow-y-auto">
+                <ul className="max-h-[24dvh] divide-y overflow-y-auto text-sm">
                   {items.map((row) => (
                     <li key={row.path} className="flex min-w-0 items-center gap-2 py-1.5">
                       <span className="min-w-0 flex-1 truncate" title={row.path}>
@@ -175,7 +174,7 @@ export function TransferDialog({ transfer, directory, onClose, onQueued }: Props
                     </li>
                   ))}
                 </ul>
-              </details>
+              </CollapsibleSection>
             )}
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">{t('fs.transferHint')}</p>

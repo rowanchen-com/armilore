@@ -1,20 +1,38 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { ArrowsClockwise, ArrowLeft, Plus } from '@phosphor-icons/react';
+import {
+  ArrowLeft,
+  Copy,
+  DotsThree,
+  Plus,
+  Trash as Trash2,
+  UploadSimple,
+  UserPlus,
+} from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { DatabaseBackupActions } from './database-backup-actions';
 import { BackupWorkspace } from '@/components/backups/backup-workspace';
+import { TaskLogView } from '@/components/tasks/task-log-dialog';
 import { useTaskJobs } from '@/components/tasks/use-task-jobs';
 import { CopyButton } from '@/components/common/copy-button';
+import { RefreshButton } from '@/components/common/refresh-button';
+import { SearchField } from '@/components/common/search-field';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
 import {
   Table,
@@ -166,56 +184,69 @@ export function RemoteDbOpsDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent
+        drawer
+        scrollable={false}
         showCloseButton={!busy}
         className={
-          detail?.kind === 'backup'
-            ? 'max-w-6xl'
-            : keys || diagnostics || detail?.kind === 'tables' || detail?.kind === 'remove'
-              ? 'max-w-5xl'
-              : 'max-w-3xl'
+          jobs.open !== null
+            ? 'max-w-4xl'
+            : detail?.kind === 'backup'
+              ? 'max-w-6xl'
+              : keys || diagnostics || detail?.kind === 'tables' || detail?.kind === 'remove'
+                ? 'max-w-5xl'
+                : 'max-w-4xl'
         }
       >
-        <DialogHeader>
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pr-3">
-            <DialogTitle className="flex min-w-0 items-center gap-2">
-              {detail && (
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label={t(tab === 'users' ? 'dbops.users' : 'dbops.databases')}
-                  disabled={busy}
-                  onClick={() => {
-                    setDetail(undefined);
-                    if (detail.kind === 'backup') refresh();
-                  }}
-                >
-                  <ArrowLeft className="size-4" />
-                </Button>
-              )}
-              <span className="truncate" title={title}>
-                {title}
-              </span>
-            </DialogTitle>
-            {connections.length > 1 && connections.some((p) => p.name === profile.name) && (
-              <ProfileSwitch
-                current={profile.name}
-                profiles={connections}
-                open={onSwitch}
-                disabled={busy}
-              />
-            )}
-            {!detail && !keys && !diagnostics && (
-              <Button size="sm" variant="outline" disabled={busy || !report} onClick={refresh}>
-                <ArrowsClockwise className="size-3.5" />
-                {t('common.refresh')}
-              </Button>
-            )}
-          </div>
-          <DialogDescription className="break-all">
-            {detail && profile.name + ' · '}
-            {engines[profile.engine].name} · {dbAddress(profile)}
-          </DialogDescription>
-        </DialogHeader>
+        {jobs.open !== null ? (
+          <TaskLogView
+            taskId={jobs.open}
+            title={profile.name}
+            onBack={jobs.close}
+            onClose={jobs.close}
+            onNavigate={onClose}
+            onCompleted={(_, output) => jobs.complete(jobs.open!, output)}
+          />
+        ) : (
+          <>
+            <DialogHeader>
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pr-3">
+                <DialogTitle className="flex min-w-0 items-center gap-2">
+                  {detail && (
+                    <Button
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label={t(tab === 'users' ? 'dbops.users' : 'dbops.databases')}
+                      disabled={busy}
+                      onClick={() => {
+                        setDetail(undefined);
+                        if (detail.kind === 'backup') refresh();
+                      }}
+                    >
+                      <ArrowLeft className="size-4" />
+                    </Button>
+                  )}
+                  <span className="truncate" title={title}>
+                    {title}
+                  </span>
+                </DialogTitle>
+                {connections.length > 1 && connections.some((p) => p.name === profile.name) && (
+                  <ProfileSwitch
+                    current={profile.name}
+                    profiles={connections}
+                    open={onSwitch}
+                    disabled={busy}
+                  />
+                )}
+                {!detail && !keys && !diagnostics && (
+                  <RefreshButton size="sm" loading={!report} disabled={busy} onClick={refresh} />
+                )}
+              </div>
+              <DialogDescription className="break-all">
+                {detail && profile.name + ' · '}
+                {engines[profile.engine].name} · {dbAddress(profile)}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody>
         {detail?.kind === 'import' || detail?.kind === 'copy' ? (
           <SqlTransfer
             kind={detail.kind}
@@ -302,7 +333,7 @@ export function RemoteDbOpsDialog({
                 setTab(key as Tab);
               }}
             >
-              <TabsList className="h-auto flex-wrap">
+              <TabsList>
                 {redis && <TabsTrigger value="keys">{t('kv.keys')}</TabsTrigger>}
                 <TabsTrigger value="dbs">
                   {t(redis ? 'dbops.redisInfo' : 'dbops.databases')}
@@ -427,13 +458,11 @@ export function RemoteDbOpsDialog({
                 )}
                 <div className="flex flex-wrap items-center gap-2">
                   {!focus && (
-                    <Input
-                      type="search"
-                      className="min-w-40 flex-1"
-                      placeholder={t('acct.searchDb')}
-                      aria-label={t('acct.searchDb')}
+                    <SearchField
+                      label={t('acct.searchDb')}
+                      className="min-w-40 flex-1 sm:w-auto"
                       value={filter}
-                      onChange={(e) => setFilter(e.target.value)}
+                      onChange={setFilter}
                     />
                   )}
                   <Button disabled={busy} onClick={() => setDetail({ kind: 'database' })}>
@@ -492,7 +521,7 @@ export function RemoteDbOpsDialog({
                             </div>
                           </TableCell>
                           <TableCell className="text-right">
-                            <div className="inline-flex flex-wrap justify-end gap-1.5">
+                            <div className="inline-flex items-center justify-end gap-1.5">
                               {choices.has(name) && (
                                 <Button
                                   size="sm"
@@ -503,28 +532,6 @@ export function RemoteDbOpsDialog({
                                   {t('sql.tables')}
                                 </Button>
                               )}
-                              {inventory.grantable.includes(name) && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={busy}
-                                  onClick={() => setDetail({ kind: 'account', database: name })}
-                                >
-                                  {t('sql.user')}
-                                </Button>
-                              )}
-                              {choices.has(name) &&
-                                (['import', 'copy'] as const).map((kind) => (
-                                  <Button
-                                    key={kind}
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={busy || jobs.active.length > 0}
-                                    onClick={() => setDetail({ kind, database: name })}
-                                  >
-                                    {t(kind === 'copy' ? 'dbCopy.title' : 'sqlImport.title')}
-                                  </Button>
-                                ))}
                               {inventory.selectable?.includes(name) && (
                                 <Button
                                   size="sm"
@@ -535,16 +542,66 @@ export function RemoteDbOpsDialog({
                                   {t('sql.dump')}
                                 </Button>
                               )}
-                              {choices.has(name) && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="text-destructive"
-                                  disabled={busy || jobs.active.length > 0}
-                                  onClick={() => setDetail({ kind: 'remove', database: name })}
-                                >
-                                  {t('sql.drop')}
-                                </Button>
+                              {(inventory.grantable.includes(name) || choices.has(name)) && (
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon-sm"
+                                      aria-label={t('common.actions')}
+                                      title={t('common.actions')}
+                                    >
+                                      <DotsThree weight="bold" className="size-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end" className="min-w-40">
+                                    {inventory.grantable.includes(name) && (
+                                      <DropdownMenuItem
+                                        disabled={busy}
+                                        onSelect={() =>
+                                          setDetail({ kind: 'account', database: name })
+                                        }
+                                      >
+                                        <UserPlus className="size-4" />
+                                        {t('sql.user')}
+                                      </DropdownMenuItem>
+                                    )}
+                                    {choices.has(name) && (
+                                      <>
+                                        <DropdownMenuItem
+                                          disabled={busy || jobs.active.length > 0}
+                                          onSelect={() =>
+                                            setDetail({ kind: 'import', database: name })
+                                          }
+                                        >
+                                          <UploadSimple className="size-4" />
+                                          {t('sqlImport.title')}
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem
+                                          disabled={busy || jobs.active.length > 0}
+                                          onSelect={() =>
+                                            setDetail({ kind: 'copy', database: name })
+                                          }
+                                        >
+                                          <Copy className="size-4" />
+                                          {t('dbCopy.title')}
+                                        </DropdownMenuItem>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem
+                                          variant="destructive"
+                                          disabled={busy || jobs.active.length > 0}
+                                          onSelect={() =>
+                                            setDetail({ kind: 'remove', database: name })
+                                          }
+                                        >
+                                          <Trash2 className="size-4" />
+                                          {t('sql.drop')}
+                                        </DropdownMenuItem>
+                                      </>
+                                    )}
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
                               )}
                             </div>
                           </TableCell>
@@ -570,8 +627,10 @@ export function RemoteDbOpsDialog({
             )}
           </div>
         )}
+            </DialogBody>
+          </>
+        )}
       </DialogContent>
-      {jobs.dialog}
     </Dialog>
   );
 }

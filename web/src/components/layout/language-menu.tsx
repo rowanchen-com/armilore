@@ -1,4 +1,4 @@
-import { useContext } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 import { Check, CaretDown as ChevronDown, Translate as Languages } from '@phosphor-icons/react';
 
 import { Spinner } from '@/components/ui/spinner';
@@ -11,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { LanguagePendingContext, useI18n } from '@/hooks/use-i18n';
-import { LOCALE_OPTIONS, browserLanguage, preloadLocale } from '@/lib/i18n';
+import { LOCALE_OPTIONS, browserLanguage, preloadLocale, type Locale } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 export function LanguageMenu({
@@ -26,11 +26,21 @@ export function LanguageMenu({
   const current = LOCALE_OPTIONS.find((option) => option.value === locale) ?? LOCALE_OPTIONS[0];
   const browser = browserLanguage(locale);
 
+  // Moving across the language list must not download every dictionary on the way.
+  const warmup = useRef<number | undefined>(undefined);
+  function cancelWarmup() {
+    window.clearTimeout(warmup.current);
+  }
+  useEffect(() => cancelWarmup, []);
+  function warmLocale(next: Locale) {
+    cancelWarmup();
+    if (next !== locale) warmup.current = window.setTimeout(() => preloadLocale(next), 100);
+  }
+
   return (
     <DropdownMenu
       onOpenChange={(open) => {
-        // Warm just one likely alternative when the user opens the menu.
-        if (open) preloadLocale(browser !== locale ? browser : 'en');
+        if (!open) cancelWarmup();
       }}
     >
       <DropdownMenuTrigger asChild>
@@ -54,12 +64,16 @@ export function LanguageMenu({
           )}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={compact ? 'end' : 'start'} className="min-w-40">
+      <DropdownMenuContent
+        align={compact ? 'end' : 'start'}
+        className="min-w-44 [&_[role=menuitemradio]]:justify-between"
+      >
         <DropdownMenuItem
           role="menuitemradio"
           aria-checked={preference === 'auto'}
-          onFocus={() => preloadLocale(browser)}
-          onPointerEnter={() => preloadLocale(browser)}
+          onFocus={() => warmLocale(browser)}
+          onBlur={cancelWarmup}
+          onPointerDown={() => preloadLocale(browser)}
           onSelect={() => setLocale('auto')}
           className={cn(preference === 'auto' && 'font-medium text-primary')}
         >
@@ -73,8 +87,9 @@ export function LanguageMenu({
             lang={option.value}
             role="menuitemradio"
             aria-checked={option.value === preference}
-            onFocus={() => preloadLocale(option.value)}
-            onPointerEnter={() => preloadLocale(option.value)}
+            onFocus={() => warmLocale(option.value)}
+            onBlur={cancelWarmup}
+            onPointerDown={() => preloadLocale(option.value)}
             onSelect={() => setLocale(option.value)}
             className={cn(option.value === preference && 'font-medium text-primary')}
           >

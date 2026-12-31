@@ -1,3 +1,4 @@
+import { usePageRefresh } from '@/hooks/use-page-refresh';
 import { useI18n } from '@/hooks/use-i18n';
 import { fileKind, preferReader } from './file-kind';
 import {
@@ -269,6 +270,7 @@ export function useFileBrowser() {
     if (failure) return load(failure.path, 'initial');
     return listing.path ? load(listing.path, 'refresh') : load(initialPath, 'initial');
   }
+  usePageRefresh(refresh);
 
   function refreshBackground() {
     const active = requests.current;

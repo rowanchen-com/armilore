@@ -159,8 +159,13 @@ export function ComposeServices({
         if (!open) close();
       }}
     >
-      <DialogContent scrollable={false} className="flex max-h-[90dvh] max-w-5xl flex-col gap-3">
-        <DialogHeader className="mb-0 min-w-0 flex-row flex-wrap items-center gap-2 pr-9">
+      <DialogContent
+        drawer
+        scrollable={false}
+        className="max-w-5xl"
+        aria-describedby={undefined}
+      >
+        <DialogHeader className="flex-row flex-wrap items-center gap-2">
           <DialogTitle className="min-w-0 flex-1 truncate" title={project}>
             {[node?.name, project, t('containers.services')].filter(Boolean).join(' · ')}
           </DialogTitle>
@@ -173,6 +178,7 @@ export function ComposeServices({
           </label>
           <RefreshButton loading={loading} onClick={refresh} />
         </DialogHeader>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-5 py-4 sm:px-6">
         <div className="flex flex-wrap items-center gap-2">
           <Input
             className="min-w-40 flex-1"
@@ -373,6 +379,7 @@ export function ComposeServices({
               )}
             </p>
           )}
+        </div>
         </div>
       </DialogContent>
     </Dialog>

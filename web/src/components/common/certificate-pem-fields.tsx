@@ -22,10 +22,8 @@ export function CertificatePemFields({ cert, privateKey, onCert, onKey }: PemFie
           ['key', t('web.keyPem'), 'PRIVATE KEY', privateKey, onKey],
         ] as const
       ).map(([name, label, type, content, onChange]) => (
-        <div key={name}>
-          <Label htmlFor={id + name} className="mb-1 text-xs font-normal text-muted-foreground">
-            {label}
-          </Label>
+        <div key={name} className="space-y-1.5">
+          <Label htmlFor={id + name}>{label}</Label>
           <Textarea
             id={id + name}
             value={content}

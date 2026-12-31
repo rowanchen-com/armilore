@@ -4,6 +4,7 @@ import { CopyButton } from '@/components/common/copy-button';
 import { DownloadButton } from '@/components/common/download-button';
 import { AppDialog } from '@/components/apps/app-dialog';
 import { Button } from '@/components/ui/button';
+import { ProgressBar } from '@/components/ui/progress';
 import { useI18n } from '@/hooks/use-i18n';
 import { apiProgress, ApiRequestError, errorMessage } from '@/lib/api';
 import { formatBytes } from '@/lib/format';
@@ -135,8 +136,8 @@ export function LocalCopy({ record }: { record: BackupRecord }) {
                   </span>
                   <span>{size > 0 ? Math.floor((bytes * 100) / size) : 0}%</span>
                 </div>
-                <progress
-                  className="h-2 w-full accent-primary"
+                <ProgressBar
+                  className="h-2"
                   aria-label={title}
                   max={size || 1}
                   value={bytes}

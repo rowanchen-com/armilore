@@ -2,6 +2,10 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/runtimes';
 
 export default {
+  'sql.searchConnections': 'Search by name, engine, host or user',
+  'sql.invalidConnectionName': 'Enter a name up to 128 bytes, without slashes. Avoid . and ..',
+  'sql.invalidHost': 'Enter the hostname or IP address. Use the port field for the port.',
+  'sql.invalidUsername': 'Enter a valid username up to 128 bytes.',
   'sql.local': 'Local databases',
   'sql.objects': 'Databases',
   'sql.accounts': 'Accounts',
@@ -25,7 +29,7 @@ export default {
   'sql.emptyTarget': 'Choose an existing empty database. Only restore backups you trust.',
   'sql.dropHint':
     'A backup is created before dropping the database. Services using it will be interrupted.',
-  'sql.noInstance': 'Install a local SQL server from the app store to get started.',
+  'sql.noInstance': 'No local SQL instances',
   'sql.linuxOnly':
     'Local SQL inventory, accounts, and backup operations require a Linux host and activate automatically on Linux deployments.',
   'sql.passwordRule': '12–100 characters using letters, numbers and _!@%+=.:-',
@@ -34,7 +38,6 @@ export default {
   'sql.keepPassword':
     'Leave blank to keep the password. Re-enter it when changing the destination.',
   'sql.clear': 'Clear saved password',
-  'sql.invalid': 'Check the connection fields and port (1–65535).',
   'sql.profileOnly':
     'Test runs a read-only query or PING with these credentials. Saving only updates the panel profile.',
   'sql.testConnection': 'Test Connection',
@@ -46,7 +49,7 @@ export default {
   'sql.selectTarget': 'Select a database',
   'sql.source': 'Database instance',
   'sql.unmanaged': 'This name is outside the supported format and is read-only.',
-  'runtime.dbProfiles': 'Remote Database Connections',
+  'runtime.dbProfiles': 'Remote databases',
   'runtime.addConnection': 'Add Connection',
   'runtime.engine': 'Engine',
   'runtime.address': 'Address',

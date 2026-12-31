@@ -73,7 +73,7 @@ const reasons = {
   in_use: 'siteBatch.inUse',
   folder: 'siteBatch.folder',
   directory: 'siteBatch.directory',
-  proxy: 'web.incompleteProxy',
+  proxy: 'web.invalidUpstream',
 } as const satisfies Record<string, MessageKey>;
 
 interface Issue {
@@ -82,8 +82,12 @@ interface Issue {
   detail: string;
 }
 
-export function useImportReview(content: string, kind: Kind) {
-  const parsed = useMemo(() => parseEntries(content, kind), [content, kind]);
+export function useImportReview(
+  content: string,
+  kind: Kind,
+  drafts: ReadonlyMap<string, string[]>,
+) {
+  const parsed = useMemo(() => parseEntries(content, kind, drafts), [content, kind, drafts]);
   const body = useMemo(() => {
     if (!parsed.length || parsed.length > 100) return '';
     const entries = parsed.filter((row) => !row.error).map((row) => row.entry);
@@ -91,9 +95,9 @@ export function useImportReview(content: string, kind: Kind) {
   }, [kind, parsed]);
   const review = useReview<Issue[]>('/websites/batches/review', body, 280);
   const issues = new Map(review.data?.map((issue) => [issue.line, issue]));
-  const entries = parsed.map(({ entry, error }) => {
+  const entries = parsed.map(({ entry, error, ...row }) => {
     const issue = issues.get(entry.line);
-    return { entry, error: issue ? reasons[issue.reason] : error, detail: issue?.detail };
+    return { entry, ...row, error: issue ? reasons[issue.reason] : error, detail: issue?.detail };
   });
   return { ...review, entries };
 }

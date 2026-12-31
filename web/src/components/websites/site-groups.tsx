@@ -23,7 +23,6 @@ export function GroupSelect({ groups, value, onChange, filter }: SelectProps) {
   return (
     <NativeSelect
       wrapperClassName={filter ? 'w-auto max-w-52' : 'w-full min-w-0'}
-      size={filter ? 'sm' : 'default'}
       aria-label={t('siteGroup.title')}
       value={value}
       onChange={(e) => onChange(Number(e.target.value))}
@@ -119,7 +118,6 @@ export function SiteGroups({ groups, reload, onClose }: ManagerProps) {
               </Button>
             )}
             <AsyncButton
-              size="sm"
               onClick={() => change()}
               disabled={
                 busy ||

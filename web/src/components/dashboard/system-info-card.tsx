@@ -15,12 +15,14 @@ export function SystemInfoCard({
   snap,
   isAdmin,
   memo,
+  dirty = false,
   onMemoChange,
   onSaveMemo,
 }: {
   snap?: OverviewSnapshot;
   isAdmin: boolean;
   memo: string;
+  dirty?: boolean;
   onMemoChange: (next: string) => void;
   onSaveMemo: () => Promise<void>;
 }) {
@@ -38,7 +40,7 @@ export function SystemInfoCard({
   const hostSummary = `${snap?.host.hostname || ''} | ${snap?.host.platform || ''} | ${snap?.host.ips?.[0] || ''}`;
 
   return (
-    <Card className="overview-system">
+    <Card className="flex flex-1 flex-col">
       <CardHeader>
         <Tabs value={infoTab} onValueChange={(value) => setInfoTab(value as InfoTab)}>
           <TabsList>
@@ -61,15 +63,18 @@ export function SystemInfoCard({
           </div>
         )}
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-1 flex-col">
         {infoTab === 'info' ? (
-          <dl className="overview-rows text-sm">
+          <dl className="divide-y divide-border/70 text-sm">
             {systemInfo.map(([label, value]) => (
-              <div key={label} className="flex min-w-0 items-center justify-between gap-3">
+              <div
+                key={label}
+                className="flex min-h-11 min-w-0 items-center justify-between gap-4 py-2 first:pt-0 last:pb-0"
+              >
                 <dt className="shrink-0 text-muted-foreground">{label}</dt>
                 <dd
                   title={value}
-                  className="min-w-0 truncate text-right font-medium text-foreground"
+                  className="min-w-0 truncate text-right font-medium text-foreground tabular-nums"
                 >
                   {value}
                 </dd>
@@ -77,7 +82,7 @@ export function SystemInfoCard({
             ))}
           </dl>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col gap-2">
+          <div className="flex min-h-0 flex-1 flex-col gap-3">
             {!isAdmin && (
               <Alert variant="warning" className="text-xs text-subtle-foreground">
                 <AlertDescription>{t('dash.memoReadOnly')}</AlertDescription>
@@ -89,12 +94,18 @@ export function SystemInfoCard({
               onChange={(e) => {
                 if (isAdmin) onMemoChange(e.target.value);
               }}
+              onKeyDown={(e) => {
+                if (isAdmin && dirty && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                  e.preventDefault();
+                  void onSaveMemo();
+                }
+              }}
               placeholder={t('dash.memoPlaceholder')}
-              className="min-h-[88px] flex-1 resize-none"
+              className="min-h-[210px] flex-1 resize-none"
             />
             {isAdmin && (
               <div className="flex justify-end">
-                <AsyncButton size="sm" onClick={onSaveMemo}>
+                <AsyncButton size="sm" disabled={!dirty} onClick={onSaveMemo}>
                   <Save className="size-3.5" />
                   {t('common.save')}
                 </AsyncButton>

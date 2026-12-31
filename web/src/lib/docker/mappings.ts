@@ -1,3 +1,4 @@
+import { canonicalIp } from '@/lib/network';
 import type { DockerList } from './api';
 import type { MessageKey } from '@/lib/i18n';
 
@@ -38,28 +39,16 @@ function parseRange(value: string) {
 
 function ipAddress(raw: string) {
   const ip = raw.trim();
-  if (
-    /^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip) &&
-    ip.split('.').every((n) => String(+n) === n && +n <= 255)
-  )
-    return ip;
-  const value = ip.replace(/^\[(.+)\]$/, '$1');
-  if (!value.includes(':') || !/^[a-fA-F0-9:.]+$/.test(value)) return;
-  try {
-    const canonical = new URL('http://[' + value + ']/').hostname.slice(1, -1);
-    const mapped = canonical.match(/^::ffff:([0-9a-f]+):([0-9a-f]+)$/);
-    if (mapped)
-      return mapped
-        .slice(1)
-        .flatMap((n) => {
-          const word = parseInt(n, 16);
-          return [word >> 8, word & 255];
-        })
-        .join('.');
-    return canonical;
-  } catch {
-    return;
-  }
+  const canonical = canonicalIp(ip.includes(':') ? ip.replace(/^\[(.+)\]$/, '$1') : ip);
+  const mapped = canonical?.match(/^::ffff:([0-9a-f]+):([0-9a-f]+)$/);
+  if (!mapped) return canonical;
+  return mapped
+    .slice(1)
+    .flatMap((n) => {
+      const word = parseInt(n, 16);
+      return [word >> 8, word & 255];
+    })
+    .join('.');
 }
 
 const overlaps = (a: Range, b: Range) => a.start <= b.end && b.start <= a.end;

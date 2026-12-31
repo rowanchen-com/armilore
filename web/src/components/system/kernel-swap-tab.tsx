@@ -129,12 +129,10 @@ export function KernelSwapTab() {
             </span>
           </CardHeader>
           <CardContent className="flex flex-wrap items-end gap-2">
-            <div className="min-w-40 flex-1 space-y-1">
-              <Label className="text-xs" htmlFor={field + '-swap'}>
-                {t('sysx.swapSizeMb')}
-              </Label>
+            <div className="min-w-40 flex-1 space-y-1.5">
+              <Label htmlFor={field + '-swap'}>{t('sysx.swapSizeMb')}</Label>
               <Input
-                className="font-mono"
+                className="font-mono tabular-nums"
                 id={field + '-swap'}
                 type="number"
                 min={1}
@@ -144,7 +142,6 @@ export function KernelSwapTab() {
               />
             </div>
             <AsyncButton
-              size="sm"
               disabled={!editable || !Number.isInteger(+swapMb) || +swapMb < 1 || +swapMb > 65536}
               confirm={{
                 title: t('sysx.applySwap') + ' · ' + swapMb + ' MiB',
@@ -155,7 +152,6 @@ export function KernelSwapTab() {
               {t('sysx.applySwap')}
             </AsyncButton>
             <AsyncButton
-              size="sm"
               variant="outline"
               disabled={!editable}
               confirm={{
@@ -167,7 +163,7 @@ export function KernelSwapTab() {
             >
               {t('sysx.disableSwap')}
             </AsyncButton>
-            <Button asChild variant="link" size="sm">
+            <Button asChild variant="link">
               <Link to="?tab=storage#fstab">{t('sysx.fstabTitle')}</Link>
             </Button>
           </CardContent>
@@ -179,21 +175,32 @@ export function KernelSwapTab() {
               <SlidersHorizontal className="size-4 text-primary" />
               {t('sysx.hostMeta')}
             </CardTitle>
-            <AsyncButton
-              size="sm"
-              disabled={
-                !editable || settings.hostname === '' || (!settings.hostname && !settings.timezone)
-              }
-              onClick={() => saveSettings(false)}
-            >
-              {t('common.save')}
-            </AsyncButton>
+            <div className="flex items-center gap-2">
+              <AsyncButton
+                size="sm"
+                variant="outline"
+                disabled={!editable}
+                confirm={{ title: t('sysx.sync'), description: t('sysx.syncConfirm') }}
+                onClick={syncClock}
+              >
+                {t('sysx.sync')}
+              </AsyncButton>
+              <AsyncButton
+                size="sm"
+                disabled={
+                  !editable ||
+                  settings.hostname === '' ||
+                  (!settings.hostname && !settings.timezone)
+                }
+                onClick={() => saveSettings(false)}
+              >
+                {t('common.save')}
+              </AsyncButton>
+            </div>
           </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
-              <Label className="text-xs" htmlFor={field + '-hostname'}>
-                {t('sysx.hostname')}
-              </Label>
+          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor={field + '-hostname'}>{t('sysx.hostname')}</Label>
               <Input
                 className="font-mono"
                 id={field + '-hostname'}
@@ -203,21 +210,8 @@ export function KernelSwapTab() {
                 onChange={(e) => setHostEdits({ ...hostEdits, hostname: e.target.value })}
               />
             </div>
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center justify-between gap-1">
-                <Label className="text-xs" htmlFor={field + '-timezone'}>
-                  {t('sysx.timezone')}
-                </Label>
-                <AsyncButton
-                  size="sm"
-                  variant="outline"
-                  disabled={!editable}
-                  confirm={{ title: t('sysx.sync'), description: t('sysx.syncConfirm') }}
-                  onClick={syncClock}
-                >
-                  {t('sysx.sync')}
-                </AsyncButton>
-              </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={field + '-timezone'}>{t('sysx.timezone')}</Label>
               <TimeZoneSelect
                 id={field + '-timezone'}
                 label={t('sysx.timezone')}
@@ -257,7 +251,7 @@ export function KernelSwapTab() {
           )}
           {keys.map((k) => (
             <div key={k} className="space-y-1">
-              <Label htmlFor={field + k} className="font-mono text-xs text-muted-foreground">
+              <Label htmlFor={field + k} className="font-mono text-xs font-medium text-foreground">
                 {k}
               </Label>
               <Input

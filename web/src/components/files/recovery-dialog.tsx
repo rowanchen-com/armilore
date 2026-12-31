@@ -1,12 +1,7 @@
 import { useState } from 'react';
-import {
-  ArrowClockwise,
-  ArrowUUpLeft,
-  File,
-  Folder,
-  FolderOpen,
-  Trash,
-} from '@phosphor-icons/react';
+import { ArrowUUpLeft, File, Folder, FolderOpen, Trash } from '@phosphor-icons/react';
+import { RefreshButton } from '@/components/common/refresh-button';
+import { SearchField } from '@/components/common/search-field';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -15,7 +10,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
@@ -105,14 +99,17 @@ export function RecoveryDialog({
       }}
     >
       <DialogContent
-        className="flex max-h-[88dvh] max-w-[920px] flex-col gap-0"
+        drawer
+        className="max-w-4xl"
         showCloseButton={!busy}
         scrollable={false}
+        aria-describedby={undefined}
       >
-        <DialogHeader className="shrink-0">
+        <DialogHeader>
           <DialogTitle>{t('fs.bin')}</DialogTitle>
         </DialogHeader>
-        <div className="mb-3 flex flex-wrap items-center gap-2" inert={busy}>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-5 py-4 sm:px-6">
+          <div className="flex flex-wrap items-center gap-2" inert={busy}>
           <NativeSelect
             aria-label={t('fs.bin')}
             wrapperClassName="w-fit max-w-full"
@@ -133,33 +130,26 @@ export function RecoveryDialog({
               </NativeSelectOption>
             ))}
           </NativeSelect>
-          <Input
-            className="min-w-32 flex-1"
-            type="search"
+          <SearchField
+            label={t('fs.findRecovery')}
+            className="min-w-32 flex-1 sm:w-auto"
             value={filter}
-            onChange={(e) => {
+            onChange={(value) => {
               reset();
-              setFilter(e.target.value);
+              setFilter(value);
             }}
-            placeholder={t('fs.findRecovery')}
-            aria-label={t('fs.findRecovery')}
           />
-          <Button
-            variant="outline"
-            size="icon"
-            disabled={view.loading}
-            title={t('common.refresh')}
-            aria-label={t('common.refresh')}
+          <RefreshButton
+            compact
+            loading={view.loading}
             onClick={() => {
               reset();
               view.refresh();
             }}
-          >
-            <ArrowClockwise />
-          </Button>
+          />
         </div>
         <div
-          className="mb-2 flex flex-wrap items-center gap-2 text-sm"
+          className="flex flex-wrap items-center gap-2 text-sm"
           inert={busy || view.loading}
         >
           <label className="flex cursor-pointer items-center gap-2 px-1">
@@ -300,7 +290,8 @@ export function RecoveryDialog({
             </ul>
           )}
         </div>
-        <DialogFooter className="mt-3 shrink-0 flex-wrap justify-between">
+        </div>
+        <DialogFooter className="flex-wrap justify-between">
           {progress ? (
             <div role="status" className="flex items-center gap-2 text-sm tabular-nums">
               <Spinner className="size-4" />

@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -82,50 +83,50 @@ export function McpKeyDialog({
       }}
     >
       <DialogContent
-        scrollable={false}
-        className="flex max-h-[85vh] max-w-2xl flex-col overflow-hidden p-0"
+        drawer
+        className="max-w-2xl"
         showCloseButton={!saving}
         onInteractOutside={(event) => {
           if (secret || saving) event.preventDefault();
         }}
       >
-        <DialogHeader className="mb-0 border-b px-5 py-4 pr-12">
+        <DialogHeader>
           <DialogTitle>{t('mcp.issueKeyTitle')}</DialogTitle>
           <DialogDescription>{t('mcp.keyOnce')}</DialogDescription>
         </DialogHeader>
         {secret ? (
-          <div className="min-h-0 space-y-4 overflow-y-auto p-5">
-            <OneTimeSecret value={secret} />
-            <div className="rounded-md border bg-muted/35 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-medium">{t('mcp.clientConfigTitle')}</span>
-                <CopyButton
-                  variant="outline"
-                  size="sm"
-                  text={mcpClientConfig(endpoint, secret)}
-                  showLabel
-                  label={t('mcp.copyClientConfig')}
-                  onCopyResult={(ok) => {
-                    if (ok) toast.success(t('mcp.configCopied'));
-                  }}
-                />
+          <>
+            <DialogBody className="space-y-4">
+              <OneTimeSecret value={secret} />
+              <div className="rounded-md border bg-muted/35 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-medium">{t('mcp.clientConfigTitle')}</span>
+                  <CopyButton
+                    variant="outline"
+                    size="sm"
+                    text={mcpClientConfig(endpoint, secret)}
+                    showLabel
+                    label={t('mcp.copyClientConfig')}
+                    onCopyResult={(ok) => {
+                      if (ok) toast.success(t('mcp.configCopied'));
+                    }}
+                  />
+                </div>
+                <pre className="mt-2 max-h-48 select-all overflow-auto whitespace-pre-wrap break-all rounded-md bg-card p-3 font-mono text-xs">
+                  {mcpClientConfig(endpoint, secret)}
+                </pre>
               </div>
-              <pre className="mt-2 max-h-48 select-all overflow-auto whitespace-pre-wrap break-all rounded-md bg-card p-3 font-mono text-xs">
-                {mcpClientConfig(endpoint, secret)}
-              </pre>
-            </div>
-            <DialogFooter>
+            </DialogBody>
+            <DialogFooter className="bg-muted/20">
               <Button type="button" onClick={onClose}>
                 {t('common.close')}
               </Button>
             </DialogFooter>
-          </div>
+          </>
         ) : (
-          <form className="flex min-h-0 flex-col" onSubmit={(event) => void create(event)}>
-            <fieldset
-              disabled={saving}
-              className="min-h-0 min-w-0 space-y-4 overflow-y-auto px-5 py-4"
-            >
+          <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void create(event)}>
+            <DialogBody>
+              <fieldset disabled={saving} className="min-w-0 space-y-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label htmlFor="mcp-key-name">{t('mcp.keyName')}</Label>
@@ -233,13 +234,14 @@ export function McpKeyDialog({
                   </fieldset>
                 );
               })}
-            </fieldset>
+              </fieldset>
+            </DialogBody>
             {error && (
-              <Alert variant="destructive">
+              <Alert variant="destructive" className="shrink-0 rounded-none border-x-0">
                 <AlertDescription role="alert">{error}</AlertDescription>
               </Alert>
             )}
-            <DialogFooter className="mt-0 border-t px-5 py-3">
+            <DialogFooter className="bg-muted/20">
               <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
                 {t('common.cancel')}
               </Button>

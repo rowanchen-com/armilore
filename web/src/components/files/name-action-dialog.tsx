@@ -73,7 +73,7 @@ export function NameActionDialog({
           </p>
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <AsyncButton

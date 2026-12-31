@@ -1,14 +1,14 @@
 import { useCallback, useState } from 'react';
-import { MagnifyingGlass, Trash } from '@phosphor-icons/react';
+import { Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
+import { SearchField } from '@/components/common/search-field';
 import { TablePagination } from '@/components/common/table-pagination';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import {
   Table,
@@ -164,19 +164,16 @@ export function PanelTaskLogsTab({
               ))}
             </NativeSelect>
 
-            <div className="relative w-full sm:w-60">
-              <MagnifyingGlass className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  resetPage();
-                }}
-                aria-label={t('tasks.searchPlaceholder')}
-                placeholder={t('tasks.searchPlaceholder')}
-                className="h-8 pl-8 text-sm"
-              />
-            </div>
+            <SearchField
+              size="sm"
+              label={t('tasks.searchPlaceholder')}
+              value={search}
+              onChange={(value) => {
+                setSearch(value);
+                resetPage();
+              }}
+              className="w-full sm:w-60"
+            />
 
             <RefreshButton
               loading={loading}

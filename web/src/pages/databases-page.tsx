@@ -1,6 +1,13 @@
 import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Database, PlugsConnected, Plus, Trash as Trash2 } from '@phosphor-icons/react';
+import {
+  Database,
+  DotsThree,
+  PencilSimple,
+  PlugsConnected,
+  Plus,
+  Trash as Trash2,
+} from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { AsyncButton } from '@/components/common/async-button';
@@ -9,8 +16,16 @@ import { LocalDatabases } from '@/components/databases/local-databases';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { ProfileDialog } from '@/components/databases/profile-dialog';
+import { useConfirm } from '@/hooks/use-confirm';
 import {
   connectionOf,
   dbAddress,
@@ -18,7 +33,6 @@ import {
   probeConnection,
   type DbProfile,
   type DbTestResult,
-  type SqlProfile,
 } from '@/lib/databases/profiles';
 import {
   Table,
@@ -32,10 +46,47 @@ import { useI18n } from '@/hooks/use-i18n';
 import { apiRequest } from '@/lib/api';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useTablePage } from '@/hooks/use-table-page';
+import { TablePagination } from '@/components/common/table-pagination';
+import { SearchField } from '@/components/common/search-field';
+import { RefreshButton } from '@/components/common/refresh-button';
+
 export function DatabasesPage() {
   const { t } = useI18n();
+  const [params, setParams] = useSearchParams();
+  const remote = params.has('profile') || params.get('section') === 'remote';
+
+  return (
+    <Tabs
+      className="gap-grid"
+      value={remote ? 'remote' : 'local'}
+      onValueChange={(section) => {
+        const next = new URLSearchParams(params);
+        for (const key of ['section', 'profile', 'profile_at', 'tab', 'db']) next.delete(key);
+        if (section === 'remote') next.set('section', 'remote');
+        setParams(next);
+      }}
+    >
+      <TabsList aria-label={t('nav.databases')}>
+        <TabsTrigger value="local">{t('sql.local')}</TabsTrigger>
+        <TabsTrigger value="remote">{t('runtime.dbProfiles')}</TabsTrigger>
+      </TabsList>
+      <TabsContent value="local" className="min-w-0">
+        <LocalDatabases />
+      </TabsContent>
+      <TabsContent value="remote" className="min-w-0">
+        <RemoteConnections />
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+function RemoteConnections() {
+  const { t } = useI18n();
+  const confirm = useConfirm();
   const [profiles, setProfiles] = useState<DbProfile[]>([]);
-  const [modal, setModal] = useState<{ editing?: DbProfile; initial?: SqlProfile }>();
+  const [modal, setModal] = useState<{ editing?: DbProfile }>();
   const [params, setParams] = useSearchParams();
   const requestedProfile = params.get('profile');
   const opsProfile = profiles.find(
@@ -55,9 +106,25 @@ export function DatabasesPage() {
     loadError: failure,
   } = usePolling(readProfiles, { pollMs: 0, delayMs: 0 });
 
+  const [query, setQuery] = useState('');
+  const term = query.trim().toLowerCase();
+  const filtered = term
+    ? profiles.filter((profile) =>
+        [profile.name, profile.username, dbAddress(profile), engines[profile.engine].name].some(
+          (value) => value.toLowerCase().includes(term),
+        ),
+      )
+    : profiles;
+  const page = useTablePage(filtered);
+  function search(value: string) {
+    page.first();
+    setQuery(value);
+  }
+
   function selectProfile(profile: DbProfile | null) {
     const next = new URLSearchParams(params);
     for (const key of ['profile', 'profile_at', 'tab', 'db']) next.delete(key);
+    next.set('section', 'remote');
     if (profile) {
       next.set('profile', profile.name);
       next.set('profile_at', String(profile.created_at));
@@ -99,15 +166,16 @@ export function DatabasesPage() {
           </AlertDescription>
         </Alert>
       )}
-      <LocalDatabases />
-
       <Card>
         <CardHeader>
-          <CardTitle>{t('runtime.dbProfiles')}</CardTitle>
-          <Button onClick={() => setModal({})}>
-            <Plus weight="bold" />
-            {t('runtime.addConnection')}
-          </Button>
+          <SearchField label={t('sql.searchConnections')} value={query} onChange={search} />
+          <div className="ml-auto flex items-center gap-2">
+            <RefreshButton compact loading={loading} onClick={refresh} />
+            <Button onClick={() => setModal({})}>
+              <Plus weight="bold" />
+              {t('runtime.addConnection')}
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="p-0">
           <Table>
@@ -122,10 +190,10 @@ export function DatabasesPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {loading || failure || profiles.length === 0 ? (
+              {(loading && !profiles.length) || failure || !filtered.length ? (
                 <TableRow>
                   <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                    {loading ? (
+                    {loading && !profiles.length ? (
                       t('common.loading')
                     ) : failure ? (
                       <div
@@ -137,13 +205,20 @@ export function DatabasesPage() {
                           {t('common.refresh')}
                         </Button>
                       </div>
+                    ) : term ? (
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        {t('common.noResults')}
+                        <Button variant="link" size="sm" onClick={() => search('')}>
+                          {t('common.clearFilters')}
+                        </Button>
+                      </div>
                     ) : (
                       t('common.empty')
                     )}
                   </TableCell>
                 </TableRow>
               ) : (
-                profiles.map((p) => {
+                page.rows.map((p) => {
                   const probe = probes.get(p);
                   return (
                     <TableRow key={p.name}>
@@ -171,7 +246,7 @@ export function DatabasesPage() {
                         )}
                       </TableCell>
                       <TableCell className="text-right">
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex items-center justify-end gap-1.5">
                           <Button variant="outline" size="sm" onClick={() => selectProfile(p)}>
                             <Database className="size-3.5" />
                             {t(p.engine === 'redis' ? 'kv.keys' : 'dbops.manage')}
@@ -184,28 +259,42 @@ export function DatabasesPage() {
                             <PlugsConnected className="size-3.5" />
                             {t('sql.testConnection')}
                           </AsyncButton>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setModal({ editing: p })}
-                          >
-                            {t('common.edit')}
-                          </Button>
-                          <AsyncButton
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={t('common.delete')}
-                            title={t('common.delete')}
-                            confirm={{
-                              title: t('runtime.deleteProfileTitle', { name: p.name }),
-                              description: t('runtime.deleteProfileDesc'),
-                              confirmText: t('common.delete'),
-                              destructive: true,
-                            }}
-                            onClick={() => deleteProfile(p)}
-                          >
-                            <Trash2 className="text-destructive" />
-                          </AsyncButton>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t('common.actions')}
+                                title={t('common.actions')}
+                              >
+                                <DotsThree weight="bold" className="size-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="min-w-36">
+                              <DropdownMenuItem onSelect={() => setModal({ editing: p })}>
+                                <PencilSimple className="size-4" />
+                                {t('common.edit')}
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onSelect={async () => {
+                                  const ok = await confirm({
+                                    title: t('runtime.deleteProfileTitle', { name: p.name }),
+                                    description: t('runtime.deleteProfileDesc'),
+                                    confirmText: t('common.delete'),
+                                    destructive: true,
+                                  });
+                                  if (!ok) return;
+                                  await deleteProfile(p);
+                                }}
+                              >
+                                <Trash2 className="size-4" />
+                                {t('common.delete')}
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -214,6 +303,7 @@ export function DatabasesPage() {
               )}
             </TableBody>
           </Table>
+          {!failure && page.pagination && <TablePagination {...page.pagination} />}
         </CardContent>
       </Card>
 
@@ -230,14 +320,9 @@ export function DatabasesPage() {
       {modal && (
         <ProfileDialog
           editing={modal.editing}
-          initial={modal.initial}
           onClose={() => setModal(undefined)}
-          onSaved={(profile, created_at) => {
-            if (modal.initial && profile.engine === 'redis') {
-              const saved = { ...profile, created_at };
-              setProfiles((items) => [saved, ...items.filter((item) => item.name !== saved.name)]);
-              selectProfile(saved);
-            }
+          onSaved={() => {
+            search('');
             refresh();
           }}
         />

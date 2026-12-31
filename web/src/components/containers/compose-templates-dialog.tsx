@@ -4,6 +4,7 @@ import { Eye, EyeSlash, Package } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { CollapsibleSection } from '@/components/common/form-section';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useI18n } from '@/hooks/use-i18n';
@@ -150,12 +151,11 @@ function TemplateForm({
           {error}
         </p>
       )}
-      <details className="border-t pt-3">
-        <summary className="cursor-pointer text-sm font-medium">{t('dk.tpl.preview')}</summary>
-        <pre className="mt-2 max-h-60 overflow-auto rounded border bg-muted/40 p-3 font-mono text-xs">
+      <CollapsibleSection title={t('dk.tpl.preview')}>
+        <pre className="max-h-60 overflow-auto rounded-md border bg-muted/40 p-3 font-mono text-xs">
           {render(true)}
         </pre>
-      </details>
+      </CollapsibleSection>
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="outline" onClick={back}>
           {t('apps.back')}
@@ -223,7 +223,7 @@ function TemplateChooser({ writable, onSelect }: Pick<Props, 'writable' | 'onSel
                       <Package className="size-4 shrink-0 text-primary" />
                       <span className="wrap-anywhere">{title(tpl)}</span>
                     </div>
-                    <Badge variant="secondary" className="text-2xs">
+                    <Badge variant="secondary" className="text-xs">
                       {category ? t(category) : tpl.category}
                     </Badge>
                   </div>

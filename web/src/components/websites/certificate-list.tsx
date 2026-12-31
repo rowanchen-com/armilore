@@ -4,12 +4,12 @@ import { toast } from 'sonner';
 
 import { AsyncButton } from '@/components/common/async-button';
 import { CopyButton } from '@/components/common/copy-button';
+import { SearchField } from '@/components/common/search-field';
 import { StatusBadge } from '@/components/common/status-badge';
 import { TablePagination } from '@/components/common/table-pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import {
   Table,
@@ -92,14 +92,12 @@ export function CertificateList({ certs, elapsed, isAdmin, reload }: Props) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <Input
-          className="min-w-0 flex-1 basis-60"
-          type="search"
-          placeholder={t('cert.search')}
-          aria-label={t('cert.search')}
+        <SearchField
+          label={t('cert.search')}
+          className="min-w-0 flex-1 basis-60 sm:w-auto"
           value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
+          onChange={(value) => {
+            setQuery(value);
             setCurrent(1);
           }}
         />

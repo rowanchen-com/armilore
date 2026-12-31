@@ -9,6 +9,7 @@ import { Link } from 'react-router';
 import { useI18n } from '@/hooks/use-i18n';
 import { CopyButton } from '@/components/common/copy-button';
 import { Button } from '@/components/ui/button';
+import { ProgressBar } from '@/components/ui/progress';
 import { StatusBadge } from '@/components/common/status-badge';
 import { CancelTask } from '@/components/tasks/task-actions';
 import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
@@ -93,13 +94,13 @@ export function DockerTaskStatus({
       )}
       {running && task.progress != null && (
         <div className="flex items-center gap-2">
-          <progress
-            className="h-1.5 w-24 accent-primary"
+          <ProgressBar
+            className="w-24"
             value={task.progress}
             max={100}
             aria-label={label}
           />
-          <span className="tabular-nums">{task.progress}%</span>
+          <span className="font-medium tabular-nums">{task.progress}%</span>
         </div>
       )}
       <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -275,7 +276,7 @@ export function DockerTaskStatus({
         !archive &&
         (!running || task.action === 'image.build' || committing) &&
         !hasReport && (
-          <pre className="max-h-28 w-full overflow-auto break-all whitespace-pre-wrap text-muted-foreground">
+          <pre className="max-h-28 w-full overflow-auto rounded-md border border-border/70 bg-card/80 px-2.5 py-2 font-mono text-xs break-all whitespace-pre-wrap text-muted-foreground">
             {running && !committing
               ? task.output.split('\n').slice(-5).join('\n')
               : taskOutput(task.output, t, task.action)}

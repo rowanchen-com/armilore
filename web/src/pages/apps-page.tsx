@@ -7,11 +7,11 @@ import {
   ArrowCircleUp,
   DotsSixVertical as GripVertical,
   Plus,
-  ArrowsClockwise as RefreshCw,
-  MagnifyingGlass as Search,
   Storefront as Store,
 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
+import { RefreshButton } from '@/components/common/refresh-button';
+import { SearchField } from '@/components/common/search-field';
 import { AppDetailDialog } from '@/components/apps/app-detail-dialog';
 import { AppInstallDialog } from '@/components/apps/app-install-dialog';
 import { AppManageDialog } from '@/components/apps/app-manage-dialog';
@@ -28,10 +28,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAuth } from '@/hooks/use-auth';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
@@ -242,20 +240,67 @@ export function AppsPage() {
   const activeManageInst = isAdmin && selected && !selected.deep_manage ? selected : null;
   const activeUpgradeInst = instById(upgradeInstallId);
   const activeUninstallInst = instById(uninstallInstallId);
+  const showFilters =
+    sortActive ||
+    groups.length > 2 ||
+    (group !== 'all' && groups.length > 1) ||
+    (tab === 'installed' && isAdmin && (installed.length > 1 || hasUpdates));
+  function managePackage(id: string) {
+    const matches = installed.filter((item) => item.package === id);
+    if (isAdmin && matches.length === 1 && instancesReady)
+      navigation.openInstance(matches[0], 'status');
+    else showList('installed', 'all', id);
+  }
+  const filtering = !!query.trim() || group !== 'all';
+  function emptyList() {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 py-14 text-center text-sm text-muted-foreground">
+        {filtering ? (
+          <>
+            <span>{t('common.noResults')}</span>
+            <Button variant="outline" onClick={() => showList(tab, 'all', '')}>
+              {t('common.clearFilters')}
+            </Button>
+          </>
+        ) : tab === 'installed' ? (
+          <>
+            <span>{t('apps.emptyInstalled')}</span>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="outline" onClick={() => showList('native', 'all', '')}>
+                {t('apps.nativeTab')}
+              </Button>
+              <Button variant="outline" onClick={() => showList('container', 'all', '')}>
+                {t('apps.containerTab')}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <span>{t('common.empty')}</span>
+            {isAdmin && (
+              <Button variant="outline" onClick={() => showList('settings')}>
+                {t('apps.settingsTab')}
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-5">
-      <div className="space-y-3 border-b border-border pb-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap">
+    <div className="min-w-0 space-y-grid">
+      <div className="min-w-0 space-y-3 border-b border-border pb-4">
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
           <Tabs
-            className="min-w-0 shrink"
+            className="max-w-full shrink-0"
             value={tab}
             onValueChange={(value) => {
               if (value !== 'installed' && sortMode) cancelSortMode();
               showList(value as typeof tab, 'all');
             }}
           >
-            <TabsList className="min-h-control max-w-full shrink-0 flex-nowrap justify-start overflow-x-auto">
+            <TabsList aria-label={t('nav.apps')}>
               <TabsTrigger value="native">
                 {t('apps.nativeTab')}
                 {loaded ? ` (${nativeApps.length})` : ''}
@@ -272,142 +317,128 @@ export function AppsPage() {
             </TabsList>
           </Tabs>
 
-          <div className="flex min-h-control min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
-            {tab !== 'settings' && (
-              <>
-                <form
-                  className="relative w-[200px] lg:w-[230px]"
-                  role="search"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    showList();
-                  }}
-                >
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    type="search"
-                    aria-label={t('apps.searchPlaceholder')}
-                    value={query}
-                    disabled={sortActive}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder={t('apps.searchPlaceholder')}
-                    className="pl-8"
-                  />
-                </form>
+          {tab !== 'settings' && (
+            <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 max-sm:w-full">
+              <form
+                className="min-w-0 flex-1 basis-40 sm:w-56 sm:flex-none lg:w-64"
+                role="search"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  showList();
+                }}
+              >
+                <SearchField
+                  label={t('apps.searchPlaceholder')}
+                  value={query}
+                  disabled={sortActive}
+                  onChange={setQuery}
+                  className="w-full sm:w-full"
+                />
+              </form>
 
-                {isAdmin && (
-                  <Button
-                    variant="outline"
-                    disabled={syncing || sortActive}
-                    title={
-                      syncing
-                        ? t('apps.storeSettings.statusSyncing')
-                        : storeSettings?.last_sync_message || t('apps.syncStore')
-                    }
-                    onClick={() => void handleSyncStore('remote')}
-                  >
-                    {syncing ? <Spinner /> : <CloudDownload className="size-4 text-primary" />}
-                    {t('apps.syncStore')}
-                  </Button>
-                )}
-
+              {isAdmin && (
                 <Button
                   variant="outline"
-                  size="icon"
-                  disabled={refreshing || sortActive}
-                  title={t('apps.refresh')}
-                  aria-label={t('apps.refresh')}
-                  onClick={() => void handleRefresh()}
+                  disabled={syncing || sortActive}
+                  title={
+                    syncing
+                      ? t('apps.storeSettings.statusSyncing')
+                      : storeSettings?.last_sync_message || t('apps.syncStore')
+                  }
+                  onClick={() => void handleSyncStore('remote')}
                 >
-                  {refreshing ? <Spinner /> : <RefreshCw weight="regular" className="size-4" />}
+                  {syncing ? <Spinner /> : <CloudDownload className="size-4 text-primary" />}
+                  {t('apps.syncStore')}
                 </Button>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
-          {tab !== 'settings' ? (
-            <>
-              {sortActive ? (
-                <span className="text-sm text-muted-foreground">{t('apps.sortHint')}</span>
-              ) : (
-                <div className="flex flex-wrap items-center gap-1">
-                  {groups.length > 2 &&
-                    groups.map((g) => (
-                      <button
-                        key={g}
-                        type="button"
-                        aria-pressed={group === g}
-                        onClick={() => showList(tab, g)}
-                        className={cn(
-                          'cursor-pointer rounded-[6px] px-3 py-1 text-sm font-medium transition-colors',
-                          group === g
-                            ? 'bg-primary text-primary-foreground'
-                            : 'text-subtle-foreground hover:bg-muted hover:text-foreground',
-                        )}
-                      >
-                        {g === 'all'
-                          ? t('apps.all')
-                          : GROUP_LABEL_KEYS[g]
-                            ? t(GROUP_LABEL_KEYS[g])
-                            : g}
-                      </button>
-                    ))}
-                </div>
               )}
 
-              {tab === 'installed' && (installed.length > 1 || hasUpdates) && isAdmin && (
-                <div className="ml-auto flex shrink-0 items-center gap-2">
-                  {!sortActive && hasUpdates && (
-                    <Button variant="outline" size="sm" onClick={() => setUpdatesOpen(true)}>
-                      <ArrowCircleUp className="size-4" />
-                      {t('apps.updates')}
-                      {updateCount > 0 && <Badge variant="secondary">{updateCount}</Badge>}
-                    </Button>
-                  )}
-                  {sortActive ? (
-                    <>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={savingOrder}
-                        onClick={cancelSortMode}
-                      >
-                        {t('apps.sortCancel')}
-                      </Button>
-                      <Button
-                        size="sm"
-                        disabled={savingOrder}
-                        aria-busy={savingOrder || undefined}
-                        onClick={() => void confirmSortOrder()}
-                      >
-                        {savingOrder && <Spinner />}
-                        {t('apps.sortDone')}
-                      </Button>
-                    </>
-                  ) : (
-                    installed.length > 1 && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          showList(tab, 'all', '');
-                          enterSortMode();
-                        }}
-                      >
-                        <GripVertical weight="regular" className="size-3.5" />
-                        {t('apps.sortMode')}
-                      </Button>
-                    )
-                  )}
-                </div>
-              )}
-            </>
-          ) : (
-            <span aria-hidden="true" />
+              <RefreshButton
+                compact
+                loading={refreshing}
+                disabled={sortActive}
+                onClick={() => void handleRefresh()}
+              />
+            </div>
           )}
         </div>
+        {tab !== 'settings' && showFilters && (
+          <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2">
+            {sortActive ? (
+              <span className="text-sm text-muted-foreground">{t('apps.sortHint')}</span>
+            ) : (
+              <div className="flex min-w-0 flex-wrap items-center gap-1">
+                {(groups.length > 2 || group !== 'all') &&
+                  groups.map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      aria-pressed={group === g}
+                      onClick={() => showList(tab, g)}
+                      className={cn(
+                        'min-h-8 cursor-pointer rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring',
+                        group === g
+                          ? 'bg-primary/10 text-primary ring-1 ring-primary/25'
+                          : 'text-subtle-foreground hover:bg-card hover:text-foreground',
+                      )}
+                    >
+                      {g === 'all'
+                        ? t('apps.all')
+                        : GROUP_LABEL_KEYS[g]
+                          ? t(GROUP_LABEL_KEYS[g])
+                          : g}
+                    </button>
+                  ))}
+              </div>
+            )}
+
+            {tab === 'installed' && (installed.length > 1 || hasUpdates) && isAdmin && (
+              <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
+                {!sortActive && hasUpdates && (
+                  <Button variant="outline" size="sm" onClick={() => setUpdatesOpen(true)}>
+                    <ArrowCircleUp className="size-4" />
+                    {t('apps.updates')}
+                    {updateCount > 0 && <Badge variant="secondary">{updateCount}</Badge>}
+                  </Button>
+                )}
+                {sortActive ? (
+                  <>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={savingOrder}
+                      onClick={cancelSortMode}
+                    >
+                      {t('apps.sortCancel')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      disabled={savingOrder}
+                      aria-busy={savingOrder || undefined}
+                      onClick={() => void confirmSortOrder()}
+                    >
+                      {savingOrder && <Spinner />}
+                      {t('apps.sortDone')}
+                    </Button>
+                  </>
+                ) : (
+                  installed.length > 1 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        showList(tab, 'all', '');
+                        enterSortMode();
+                      }}
+                    >
+                      <GripVertical weight="regular" className="size-3.5" />
+                      {t('apps.sortMode')}
+                    </Button>
+                  )
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <LoadStatus
@@ -447,11 +478,9 @@ export function AppsPage() {
 
       {(tab === 'native' || tab === 'container') &&
         (!loaded ? null : filteredCatalog.length === 0 ? (
-          <div className="rounded-[10px] border border-dashed py-14 text-center text-sm text-muted-foreground">
-            {t('common.empty')}
-          </div>
+          emptyList()
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-grid">
             {filteredCatalog.map((app) => {
               const desc = pickLocalized(app.description, locale, app.id);
               const focused = app.id === focusedId;
@@ -466,34 +495,34 @@ export function AppsPage() {
                   key={app.id}
                   ref={focused ? focusedCardRef : undefined}
                   className={cn(
-                    'group/app flex flex-col justify-between p-4 transition-[border-color,background-color,box-shadow] duration-150 hover:border-primary/50 hover:bg-muted/35 hover:ring-2 hover:ring-primary/10 dark:hover:border-primary/55 dark:hover:bg-accent/50 dark:hover:ring-primary/15',
+                    'group/app flex min-w-0 flex-col justify-between p-card transition-[border-color,box-shadow] duration-150 hover:border-primary/40 hover:shadow-sm',
                     focused && 'border-primary ring-2 ring-primary/25',
                   )}
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
                       <button
                         type="button"
                         onClick={() => setDetailId(app.id)}
-                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3.5 text-left"
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-left focus-visible:outline-2 focus-visible:outline-ring"
                       >
                         {app.has_logo ? (
-                          <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-muted/65 p-1.5 dark:bg-white/94">
+                          <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted/65 p-1.5 dark:bg-white/94">
                             <img
                               src={apiUrl(`/apps/${app.id}/logo?v=2`)}
-                              alt={app.name}
+                              alt=""
                               loading="lazy"
                               className="size-full object-contain"
                             />
                           </div>
                         ) : (
-                          <div className="flex size-16 shrink-0 items-center justify-center rounded-[14px] bg-muted text-primary">
+                          <div className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-muted text-primary">
                             <Store className="size-7" />
                           </div>
                         )}
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="truncate text-title leading-snug font-semibold tracking-tight text-foreground transition-colors group-hover/app:text-primary">
+                            <span className="text-title leading-snug font-semibold wrap-anywhere text-foreground">
                               {app.name}
                             </span>
                             {app.installed && (
@@ -511,69 +540,39 @@ export function AppsPage() {
                           </div>
                         </div>
                       </button>
-
-                      <div className="flex shrink-0 items-center">
-                        {app.installed && !multi ? (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <span className="inline-flex">
-                                <button
-                                  type="button"
-                                  disabled
-                                  className="h-8 shrink-0 cursor-not-allowed rounded-full border border-border/80 bg-muted/65 px-4 text-sm font-medium text-muted-foreground"
-                                >
-                                  {t('apps.installed')}
-                                </button>
-                              </span>
-                            </TooltipTrigger>
-                            <TooltipContent side="top">
-                              {t('apps.singleInstanceInstalledHint')}
-                            </TooltipContent>
-                          </Tooltip>
-                        ) : app.unavailable ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="max-w-32 whitespace-normal text-center"
-                            onClick={() => setDetailId(app.id)}
-                          >
-                            {t('apps.requirements')}
-                          </Button>
-                        ) : app.installed && multi ? (
-                          <button
-                            type="button"
-                            disabled={!isAdmin}
-                            title={!isAdmin ? t('apps.adminOnly') : undefined}
-                            onClick={() => setInstallId(app.id)}
-                            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors group-hover/app:border-foreground/30 hover:!border-primary hover:!bg-primary hover:!text-primary-foreground disabled:pointer-events-none disabled:opacity-50"
-                          >
-                            <Plus weight="bold" className="size-3.5" />
-                            {t('apps.installNew')}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={!isAdmin}
-                            title={!isAdmin ? t('apps.adminOnly') : undefined}
-                            onClick={() => setInstallId(app.id)}
-                            className="h-8 shrink-0 cursor-pointer rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors group-hover/app:border-foreground/30 hover:!border-primary hover:!bg-primary hover:!text-primary-foreground disabled:pointer-events-none disabled:opacity-50"
-                          >
-                            {t('apps.install')}
-                          </button>
-                        )}
-                      </div>
                     </div>
-
                     <p
-                      onClick={() => setDetailId(app.id)}
-                      className="mt-3.5 line-clamp-2 min-h-[42px] cursor-pointer text-sm leading-relaxed text-subtle-foreground"
+                      className="mt-3 line-clamp-2 text-sm leading-relaxed text-subtle-foreground wrap-anywhere"
+                      title={desc}
                     >
                       {desc}
                     </p>
                   </div>
-
-                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/70 pt-2.5 text-sm text-muted-foreground">
-                    <span>{deployLabel}</span>
+                  <div className="mt-4 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t pt-3">
+                    <span className="text-sm text-muted-foreground">{deployLabel}</span>
+                    <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">
+                      {app.installed && (
+                        <Button variant="outline" onClick={() => managePackage(app.id)}>
+                          {t('apps.manage')}
+                        </Button>
+                      )}
+                      {(!app.installed || multi) &&
+                        (app.unavailable ? (
+                          <Button variant="outline" onClick={() => setDetailId(app.id)}>
+                            {t('apps.requirements')}
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="outline"
+                            disabled={!isAdmin}
+                            title={!isAdmin ? t('apps.adminOnly') : undefined}
+                            onClick={() => setInstallId(app.id)}
+                          >
+                            {app.installed && <Plus weight="bold" />}
+                            {t(app.installed ? 'apps.installNew' : 'apps.install')}
+                          </Button>
+                        ))}
+                    </div>
                   </div>
                 </Card>
               );
@@ -583,11 +582,9 @@ export function AppsPage() {
 
       {tab === 'installed' &&
         (!instancesLoaded ? null : filteredInstalled.length === 0 ? (
-          <div className="rounded-[10px] border border-dashed py-14 text-center text-sm text-muted-foreground">
-            {installed.length === 0 ? t('apps.emptyInstalled') : t('common.empty')}
-          </div>
+          emptyList()
         ) : (
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,32rem),1fr))] gap-grid">
             {filteredInstalled.map((inst, idx) => (
               <InstalledAppCard
                 key={inst.install_id}
@@ -620,8 +617,9 @@ export function AppsPage() {
           </div>
         ))}
 
-      {tab === 'settings' && storeSettings && (
+      {storeSettings && (
         <AppStoreSettings
+          active={tab === 'settings'}
           settings={storeSettings}
           onChange={updateSettings}
           onSync={handleSyncStore}
@@ -633,6 +631,7 @@ export function AppsPage() {
         app={pkgById(detailId)}
         hostLimits={hostLimits}
         onClose={() => setDetailId(null)}
+        onManage={managePackage}
         onInstall={(target) => setInstallId(target.id)}
       />
 

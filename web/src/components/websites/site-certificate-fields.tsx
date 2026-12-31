@@ -29,9 +29,7 @@ export function SiteCertificateFields({
   return (
     <>
       <div className="space-y-1.5">
-        <Label htmlFor={`${fieldId}-cert`} className="text-sm font-medium text-subtle-foreground">
-          {t('web.cert')}
-        </Label>
+        <Label htmlFor={`${fieldId}-cert`}>{t('web.cert')}</Label>
         <NativeSelect
           id={`${fieldId}-cert`}
           value={certificate}
@@ -71,10 +69,10 @@ export function SiteCertificateFields({
         </p>
       )}
       {certificate && (
-        <div className="flex items-center justify-between rounded-md border border-border bg-muted/35 px-3 py-2">
-          <span className="text-xs font-medium text-foreground">{t('web.redirect')}</span>
+        <label className="flex min-h-control cursor-pointer items-center justify-between gap-3 rounded-md border border-border/80 bg-card px-3 py-2 text-sm select-none">
+          <span className="font-medium text-foreground">{t('web.redirect')}</span>
           <Switch aria-label={t('web.redirect')} checked={redirect} onCheckedChange={setRedirect} />
-        </div>
+        </label>
       )}
     </>
   );

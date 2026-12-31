@@ -1,6 +1,12 @@
 import { useCallback, useState } from 'react';
 import { useNavigate, Link } from 'react-router';
-import { ArrowCounterClockwise, ArrowsClockwise, Trash } from '@phosphor-icons/react';
+import {
+  ArrowCounterClockwise,
+  ArrowsClockwise,
+  CloudArrowDown,
+  DotsThree,
+  Trash,
+} from '@phosphor-icons/react';
 import type { SubmittedTask } from '@/lib/tasks/status';
 import { AppDialog } from '@/components/apps/app-dialog';
 import { DeploymentRollback } from '@/components/apps/deployment-rollback';
@@ -9,6 +15,13 @@ import { CopyButton } from '@/components/common/copy-button';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Table,
   TableBody,
@@ -484,7 +497,7 @@ export function BackupRecords({
                     <div>{r.storage_id ? r.storage_name : t('bk.localOnly')}</div>
                     {r.remote_path && (
                       <div
-                        className="max-w-44 truncate font-mono text-2xs text-muted-foreground"
+                        className="max-w-44 truncate font-mono text-xs text-muted-foreground"
                         title={r.remote_path}
                       >
                         {r.remote_path}
@@ -548,7 +561,7 @@ export function BackupRecords({
                         </Button>
                       )}
                     {r.error && (
-                      <div className="max-w-44 truncate text-2xs text-destructive" title={r.error}>
+                      <div className="max-w-44 truncate text-xs text-destructive" title={r.error}>
                         {r.error}
                       </div>
                     )}
@@ -557,145 +570,202 @@ export function BackupRecords({
                     {formatTimestamp(r.created_at)}
                   </TableCell>
                   <TableCell className="text-right">
-                    <fieldset disabled={!!r.active_task} className="inline-flex items-center gap-1">
-                      {r.local && r.has_storage && !r.remote_path && r.status === 'partial' && (
-                        <RetryUpload
-                          record={r}
-                          onSubmitted={onSubmitted}
-                          onBusy={setWorking}
-                          disabled={working || r.restore_state === 'applying'}
-                        />
-                      )}
-                      {!r.site_unavailable &&
+                    {(() => {
+                      const canSafetyRecover =
+                        !r.site_unavailable &&
                         !r.app_unavailable &&
                         r.safety_id > 0 &&
-                        r.safety_sha256 &&
-                        ['failed', 'interrupted'].includes(r.restore_state) && (
-                          <AsyncButton
-                            size="sm"
-                            disabled={
-                              working ||
-                              (!!r.safety_combined && (r.binding_changed || r.needs_maintenance))
-                            }
-                            onClick={() => restore(r, true)}
-                          >
-                            {t('bk.recover')}
-                          </AsyncButton>
-                        )}
-                      {!r.local && r.remote_path && (
-                        <AsyncButton
-                          variant="outline"
-                          size="sm"
-                          disabled={working}
-                          onClick={() =>
-                            change(async () => {
-                              onSubmitted(
-                                await api.post<SubmittedTask>(
-                                  '/backup-records/' + r.id + '/retrieve',
-                                  {},
-                                ),
-                              );
-                            })
-                          }
-                        >
-                          {t('bk.retrieve')}
-                        </AsyncButton>
-                      )}
-                      {r.rollback_install_id != null && r.local && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={working || r.restore_state === 'applying'}
-                          onClick={() => {
-                            setRollbackError('');
-                            setRollback(r);
-                          }}
-                        >
-                          <ArrowCounterClockwise className="size-3.5" />
-                          {t('bk.rollbackStopped')}
-                        </Button>
-                      )}
-                      {r.scope === 'native_database' &&
-                        r.native_source &&
-                        (r.local || (r.status === 'success' && r.remote_path && r.has_storage)) && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={
-                              working || r.status === 'uploading' || r.restore_state === 'applying'
-                            }
-                            onClick={() => setNativeRestore(r)}
-                          >
-                            <ArrowCounterClockwise className="size-3.5" />
-                            {t('bk.restore')}
-                          </Button>
-                        )}
-                      {r.scope !== 'panel' &&
+                        !!r.safety_sha256 &&
+                        ['failed', 'interrupted'].includes(r.restore_state);
+                      const canRetrieve = !r.local && !!r.remote_path;
+                      const canRollback = r.rollback_install_id != null && r.local;
+                      const canNativeRestore =
+                        r.scope === 'native_database' &&
+                        !!r.native_source &&
+                        (r.local || (r.status === 'success' && !!r.remote_path && r.has_storage));
+                      const canStandardRestore =
+                        r.scope !== 'panel' &&
                         r.scope !== 'native_database' &&
                         r.rollback_install_id == null &&
                         !r.site_unavailable &&
                         !r.app_unavailable &&
-                        (r.local || r.remote_path) && (
-                          <AsyncButton
-                            size="sm"
-                            variant="outline"
-                            disabled={
-                              working ||
-                              r.binding_changed ||
-                              r.needs_maintenance ||
-                              r.status === 'uploading' ||
-                              r.restore_state === 'applying'
-                            }
-                            onClick={async () =>
-                              r.scope === 'directory' || r.scope === 'compose'
-                                ? setRestoreDir(r)
-                                : restore(r)
-                            }
-                          >
-                            <ArrowCounterClockwise className="size-3.5" />
-                            {t(
-                              r.scope === 'compose'
-                                ? 'bk.restoreCompose'
-                                : r.scope === 'directory'
-                                  ? 'bk.restoreDirectory'
-                                  : 'bk.restore',
-                            )}
-                          </AsyncButton>
-                        )}
-                      {r.local && (
-                        <LocalCopy key={[r.id, r.revision, r.sha256].join(':')} record={r} />
-                      )}
-                      <AsyncButton
-                        disabled={
-                          working ||
-                          r.status === 'uploading' ||
-                          r.protected ||
-                          r.rollback_install_id != null ||
-                          r.restore_state === 'applying' ||
-                          (r.safety_id > 0 && ['failed', 'interrupted'].includes(r.restore_state))
-                        }
-                        aria-label={t('common.delete')}
-                        title={t('common.delete')}
-                        size="icon-sm"
-                        variant="ghost"
-                        confirm={{
-                          title: t('common.delete'),
-                          description: t(
-                            !r.local && r.remote_path ? 'bk.removeLastCloud' : 'bk.removeCopies',
-                            { name: r.filename },
-                          ),
-                          destructive: true,
-                        }}
-                        onClick={() =>
-                          change(async () => {
-                            await api.delete(`/backup-records/${r.id}`);
-                          })
-                        }
-                      >
-                        <Trash className="text-destructive" />
-                      </AsyncButton>
-                    </fieldset>
+                        (r.local || !!r.remote_path);
+                      const deleteDisabled =
+                        working ||
+                        r.status === 'uploading' ||
+                        r.protected ||
+                        r.rollback_install_id != null ||
+                        r.restore_state === 'applying' ||
+                        (r.safety_id > 0 && ['failed', 'interrupted'].includes(r.restore_state));
+                      const showOverflowRetrieve =
+                        canRetrieve &&
+                        (canSafetyRecover || canNativeRestore || canStandardRestore);
+                      return (
+                        <fieldset
+                          disabled={!!r.active_task}
+                          className="inline-flex items-center justify-end gap-1.5"
+                        >
+                          {r.local && r.has_storage && !r.remote_path && r.status === 'partial' && (
+                            <RetryUpload
+                              record={r}
+                              onSubmitted={onSubmitted}
+                              onBusy={setWorking}
+                              disabled={working || r.restore_state === 'applying'}
+                            />
+                          )}
+                          {canSafetyRecover && (
+                            <AsyncButton
+                              size="sm"
+                              disabled={
+                                working ||
+                                (!!r.safety_combined && (r.binding_changed || r.needs_maintenance))
+                              }
+                              onClick={() => restore(r, true)}
+                            >
+                              {t('bk.recover')}
+                            </AsyncButton>
+                          )}
+                          {canRetrieve && !showOverflowRetrieve && (
+                            <AsyncButton
+                              variant="outline"
+                              size="sm"
+                              disabled={working}
+                              onClick={() =>
+                                change(async () => {
+                                  onSubmitted(
+                                    await api.post<SubmittedTask>(
+                                      '/backup-records/' + r.id + '/retrieve',
+                                      {},
+                                    ),
+                                  );
+                                })
+                              }
+                            >
+                              {t('bk.retrieve')}
+                            </AsyncButton>
+                          )}
+                          {canRollback && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={working || r.restore_state === 'applying'}
+                              onClick={() => {
+                                setRollbackError('');
+                                setRollback(r);
+                              }}
+                            >
+                              <ArrowCounterClockwise className="size-3.5" />
+                              {t('bk.rollbackStopped')}
+                            </Button>
+                          )}
+                          {canNativeRestore && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={
+                                working ||
+                                r.status === 'uploading' ||
+                                r.restore_state === 'applying'
+                              }
+                              onClick={() => setNativeRestore(r)}
+                            >
+                              <ArrowCounterClockwise className="size-3.5" />
+                              {t('bk.restore')}
+                            </Button>
+                          )}
+                          {canStandardRestore && (
+                            <AsyncButton
+                              size="sm"
+                              variant="outline"
+                              disabled={
+                                working ||
+                                r.binding_changed ||
+                                r.needs_maintenance ||
+                                r.status === 'uploading' ||
+                                r.restore_state === 'applying'
+                              }
+                              onClick={async () =>
+                                r.scope === 'directory' || r.scope === 'compose'
+                                  ? setRestoreDir(r)
+                                  : restore(r)
+                              }
+                            >
+                              <ArrowCounterClockwise className="size-3.5" />
+                              {t(
+                                r.scope === 'compose'
+                                  ? 'bk.restoreCompose'
+                                  : r.scope === 'directory'
+                                    ? 'bk.restoreDirectory'
+                                    : 'bk.restore',
+                              )}
+                            </AsyncButton>
+                          )}
+                          {r.local && (
+                            <LocalCopy key={[r.id, r.revision, r.sha256].join(':')} record={r} />
+                          )}
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                type="button"
+                                size="icon-sm"
+                                variant="ghost"
+                                aria-label={t('common.actions')}
+                                title={t('common.actions')}
+                              >
+                                <DotsThree weight="bold" className="size-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="min-w-40">
+                              {showOverflowRetrieve && (
+                                <>
+                                  <DropdownMenuItem
+                                    disabled={working}
+                                    onSelect={() =>
+                                      void change(async () => {
+                                        onSubmitted(
+                                          await api.post<SubmittedTask>(
+                                            '/backup-records/' + r.id + '/retrieve',
+                                            {},
+                                          ),
+                                        );
+                                      })
+                                    }
+                                  >
+                                    <CloudArrowDown className="size-4" />
+                                    {t('bk.retrieve')}
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                </>
+                              )}
+                              <DropdownMenuItem
+                                variant="destructive"
+                                disabled={deleteDisabled}
+                                onSelect={async () => {
+                                  const ok = await confirm({
+                                    title: t('common.delete'),
+                                    description: t(
+                                      !r.local && r.remote_path
+                                        ? 'bk.removeLastCloud'
+                                        : 'bk.removeCopies',
+                                      { name: r.filename },
+                                    ),
+                                    destructive: true,
+                                  });
+                                  if (!ok) return;
+                                  await change(async () => {
+                                    await api.delete(`/backup-records/${r.id}`);
+                                  });
+                                }}
+                              >
+                                <Trash className="size-4" />
+                                {t('common.delete')}
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </fieldset>
+                      );
+                    })()}
                   </TableCell>
                 </TableRow>
               ))

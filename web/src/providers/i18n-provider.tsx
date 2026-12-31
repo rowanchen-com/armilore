@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import { toast } from 'sonner';
 
 import { I18nContext, LanguagePendingContext } from '@/hooks/use-i18n';
@@ -85,7 +93,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       () => {
         if (!current) return;
         if (requested.persist) savePreference(requested.preference);
-        setActive(requested);
+        // Repaint the translated tree without blocking the menu or in-progress input.
+        if (active) startTransition(() => setActive(requested));
+        else setActive(requested);
       },
       () => {
         if (!current) return;

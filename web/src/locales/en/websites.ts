@@ -74,7 +74,7 @@ export default {
   'siteBatch.proxyFormat':
     'One per line. Separate domains, upstream URL, name and note with vertical bars. The first two are required.',
   'siteBatch.importHint':
-    'Separate aliases with commas. Successful sites go live immediately. Review nonempty folders individually.',
+    'Use + in the preview to add domains to a site. Sites go live on creation. Review nonempty directories individually.',
   'maint.disable': 'Disable {domain}?',
   'maint.disableHint':
     'This removes the Nginx virtual host. Requests may reach the default site. For a temporary outage, turn on maintenance mode in site settings.',
@@ -188,6 +188,11 @@ export default {
   'web.accessLog': 'Access log',
   'web.errorLog': 'Error log',
   'web.logFilter': 'Filter by path, status or IP',
+  'web.addDomain': 'Add domain',
+  'web.invalidUpstream': 'Enter an HTTP or HTTPS URL, such as http://127.0.0.1:3000.',
+  'web.invalidRunDir': 'Use a relative path such as public or app/public.',
+  'web.invalidIndexes': 'Separate file names with spaces, for example index.html index.htm.',
+  'web.followDomain': 'Use primary domain',
   'web.aliasLimit': 'Add up to 64 other domains.',
   'web.aliasDuplicate': 'Duplicate domain',
   'web.aliases': 'Additional domains',
@@ -275,7 +280,7 @@ export default {
   'web.certSource': 'Source',
   'web.certSan': 'Domains / SAN',
   'web.certExpires': 'Valid Until',
-  'web.certDomains': 'Domains / IPs (comma separated)',
+  'web.certDomains': 'Domain or IP address',
   'web.certPem': 'Certificate PEM',
   'web.keyPem': 'Private Key PEM',
   'web.deleteTitle': 'Delete website {domain}?',

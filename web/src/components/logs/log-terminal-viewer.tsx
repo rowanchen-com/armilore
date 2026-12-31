@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, useDeferredValue, type ReactNode 
 import {
   ArrowUp,
   ArrowDown,
+  CaretDown,
+  Check,
   MagnifyingGlass,
   DownloadSimple,
   TextAlignLeft,
@@ -12,6 +14,12 @@ import { LogLine, type LogHighlightMode } from './log-line';
 import { LogFindBar } from './log-find-bar';
 
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { useI18n } from '@/hooks/use-i18n';
 import { formatBytes } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -203,22 +211,36 @@ export function LogTerminalViewer({
             <MagnifyingGlass />
             {t('logs.find')}
           </Button>
-          <select
-            aria-label={t('logs.fontSize')}
-            title={t('logs.fontSize')}
-            className="h-7 rounded-md bg-[#13161e] px-1 text-xs text-slate-200 hover:bg-white/10 focus-visible:outline-2"
-            value={fontSize}
-            onChange={(event) => {
-              setFontSize(Number(event.target.value));
-              localStorage.setItem('armilore.logs.fontSize', event.target.value);
-            }}
-          >
-            {fontSizes.map((size) => (
-              <option key={size} value={size} className="bg-[#13161e] text-slate-100">
-                {size} px
-              </option>
-            ))}
-          </select>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={t('logs.fontSize')}
+                title={t('logs.fontSize')}
+                className="h-7 gap-1 px-2 font-mono text-xs text-slate-200 tabular-nums hover:bg-white/10 hover:text-white"
+              >
+                {fontSize} px
+                <CaretDown className="size-3 opacity-75" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-24">
+              {fontSizes.map((size) => (
+                <DropdownMenuItem
+                  key={size}
+                  className="justify-between font-mono text-xs tabular-nums"
+                  onSelect={() => {
+                    setFontSize(size);
+                    localStorage.setItem('armilore.logs.fontSize', String(size));
+                  }}
+                >
+                  <span>{size} px</span>
+                  {fontSize === size && <Check weight="bold" className="size-3.5 text-primary" />}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button
             type="button"
             variant="ghost"

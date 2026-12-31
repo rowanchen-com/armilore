@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { AsyncButton } from '@/components/common/async-button';
 import { showBatchFailures } from '@/components/common/batch-failures';
+import { CollapsibleSection } from '@/components/common/form-section';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -129,6 +130,7 @@ export function PermissionDialog({
   onDone: (failed: string[]) => Promise<void>;
 }) {
   const { t } = useI18n();
+  const saveButton = useRef<HTMLButtonElement>(null);
   const [mode, setMode] = useState('');
   const [fileMode, setFileMode] = useState('');
   const [owner, setOwner] = useState('');
@@ -185,22 +187,29 @@ export function PermissionDialog({
         <DialogHeader>
           <DialogTitle>{t('fsx.recursivePerms')}</DialogTitle>
         </DialogHeader>
-        <fieldset disabled={saving} className="min-w-0 space-y-4">
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveButton.current?.click();
+          }}
+        >
+          <fieldset disabled={saving} className="min-w-0 space-y-4">
           {items.length === 1 ? (
             <p className="break-all rounded-md border bg-muted/40 px-3 py-2 font-mono text-xs">
               {items[0].path}
             </p>
           ) : (
-            <details className="rounded-md border bg-muted/30 px-3 py-2 text-sm">
-              <summary className="cursor-pointer">
-                {t('fsx.batchSelected', { count: items.length })}
-              </summary>
-              <ul className="mt-2 max-h-28 space-y-1 overflow-auto break-all font-mono text-xs">
+            <CollapsibleSection
+              title={t('fsx.batchSelected', { count: items.length })}
+              bodyClassName="p-3"
+            >
+              <ul className="max-h-28 space-y-1 overflow-auto break-all font-mono text-xs">
                 {items.map((entry) => (
                   <li key={entry.path}>{entry.path}</li>
                 ))}
               </ul>
-            </details>
+            </CollapsibleSection>
           )}
           <div className="grid grid-cols-2 gap-3">
             {(
@@ -225,7 +234,7 @@ export function PermissionDialog({
           </div>
           {!!directories.length && (
             <>
-              <label className="flex items-center justify-between gap-2 text-sm">
+              <label className="flex cursor-pointer items-center justify-between gap-2 text-sm select-none">
                 {t('fsx.recursive')}
                 <Switch checked={recursive} onCheckedChange={setRecursive} />
               </label>
@@ -258,10 +267,11 @@ export function PermissionDialog({
           )}
         </fieldset>
         <DialogFooter>
-          <Button disabled={saving} variant="outline" onClick={onClose}>
+          <Button type="button" disabled={saving} variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <AsyncButton
+            ref={saveButton}
             disabled={!valid || !changes.length}
             onClick={apply}
             confirm={
@@ -292,6 +302,7 @@ export function PermissionDialog({
             {t('common.save')}
           </AsyncButton>
         </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

@@ -1,9 +1,10 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
 import { AsyncButton } from '@/components/common/async-button';
+import { RefreshButton } from '@/components/common/refresh-button';
+import { SearchField } from '@/components/common/search-field';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
@@ -100,21 +101,18 @@ export function BackupSetReport({ sql, taskId, running, onOpen, onNavigate }: Pr
             {labels[key]} <span className="tabular-nums">{report?.counts[key] ?? '–'}</span>
           </Button>
         ))}
-        <Input
-          type="search"
-          className="ml-auto w-48 max-w-full"
+        <SearchField
+          size="sm"
+          label={t(sql ? 'jobs.findDb' : 'jobs.findDomain')}
+          className="ml-auto w-48 max-w-full sm:w-48"
           maxLength={253}
-          aria-label={t(sql ? 'jobs.findDb' : 'jobs.findDomain')}
-          placeholder={t(sql ? 'jobs.findDb' : 'jobs.findDomain')}
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
+          onChange={(value) => {
+            setSearch(value);
             page(0);
           }}
         />
-        <Button size="sm" variant="outline" disabled={loading} onClick={refresh}>
-          {t('common.refresh')}
-        </Button>
+        <RefreshButton loading={loading} onClick={refresh} />
       </div>
       {loadError && (
         <p role="alert" className="text-sm text-destructive">

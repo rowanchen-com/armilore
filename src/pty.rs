@@ -23,6 +23,8 @@ pub struct ExecQuery {
     pub cols: u16,
     #[serde(default = "default_rows")]
     pub rows: u16,
+    #[serde(default)]
+    pub cwd: Option<String>,
 }
 
 fn default_shell() -> String {

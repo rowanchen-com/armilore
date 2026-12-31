@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 
 import { AsyncButton } from '@/components/common/async-button';
 import { RefreshButton } from '@/components/common/refresh-button';
+import { SearchField } from '@/components/common/search-field';
 import { TablePagination } from '@/components/common/table-pagination';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -125,19 +126,17 @@ export function AccountsTab() {
           </TabsList>
         </Tabs>
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:justify-end">
-          <Input
-            type="search"
+          <SearchField
+            label={t('sysx.accountSearch')}
             className="min-w-36 flex-1 sm:max-w-xs"
             value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
+            onChange={(value) => {
+              setQuery(value);
               setPage(1);
             }}
-            placeholder={t('sysx.accountSearch')}
-            aria-label={t('sysx.accountSearch')}
           />
-          <RefreshButton loading={loading} onClick={refresh} />
-          <Button size="sm" onClick={() => setCreating(true)} disabled={loading || !!loadError}>
+          <RefreshButton size="default" loading={loading} onClick={refresh} />
+          <Button onClick={() => setCreating(true)} disabled={loading || !!loadError}>
             <Plus />
             {title}
           </Button>

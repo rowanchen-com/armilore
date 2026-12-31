@@ -199,8 +199,6 @@ export default {
   'apps.install': 'Installer',
   'apps.installNew': 'Nouvelle instance',
   'apps.installedCount': 'Installées : {count}',
-  'apps.singleInstanceInstalledHint':
-    'Cette application à instance unique est déjà installée. Gérez-la dans l’onglet Installées.',
   'apps.manage': 'Gérer',
   'apps.settings': 'Paramètres',
   'apps.params': 'Paramètres d’installation',
@@ -437,17 +435,15 @@ export default {
   'apps.composeNameHint':
     'Commencez par une minuscule ou un chiffre. Utilisez des minuscules, des chiffres, des tirets et des traits de soulignement.',
   'apps.native.runtimeLog': 'Journal d’exécution',
-  'apps.storeSettings.title': 'Paramètres du catalogue',
-  'apps.storeSettings.desc':
-    'Configurez le dépôt GitHub ou Git du catalogue et les options par défaut d’installation, de mise à niveau et de désinstallation.',
   'apps.storeSettings.repoTitle': 'Dépôt et synchronisation',
-  'apps.storeSettings.repoDesc':
-    'Récupérez les derniers modèles depuis GitHub ou un miroir Git personnalisé en conservant les modifications locales.',
+  'apps.storeSettings.repoDescription':
+    'Définir la source, la branche et la fréquence de synchronisation du catalogue.',
   'apps.storeSettings.repoUrl': 'URL du dépôt Git',
   'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/rowanchen-com/armilore-appstore.git',
   'apps.storeSettings.repoBranch': 'Branche',
   'apps.storeSettings.catalogPath': 'Dossier du catalogue actif',
   'apps.storeSettings.saveRepo': 'Enregistrer le dépôt',
+  'apps.storeSettings.saveAndSync': 'Enregistrer et synchroniser',
   'apps.storeSettings.syncNow': 'Synchroniser depuis le dépôt',
   'apps.storeSettings.lastSync': 'Dernière synchronisation',
   'apps.storeSettings.nextAutoSync': 'Prochaine synchronisation automatique',
@@ -456,8 +452,6 @@ export default {
   'apps.storeSettings.autoSyncManual': 'Manuelle uniquement (réseau isolé)',
   'apps.storeSettings.autoSyncHours': 'Toutes les {hours} heures',
   'apps.storeSettings.autoSyncHoursRecommended': 'Toutes les {hours} heures (recommandé)',
-  'apps.storeSettings.autoSyncHint':
-    'L’index en mémoire est actualisé uniquement si le dépôt distant a changé. En cas d’indisponibilité, le délai entre les tentatives augmente de façon exponentielle. Après 3 échecs, la synchronisation se suspend. Le catalogue local reste disponible. Une synchronisation manuelle réinitialise le délai.',
   'apps.storeSettings.saved': 'Paramètres de la boutique enregistrés.',
   'apps.storeSettings.statusIdle': 'Prêt',
   'apps.storeSettings.statusSyncing': 'Synchronisation…',

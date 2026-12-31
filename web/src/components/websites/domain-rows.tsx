@@ -1,0 +1,147 @@
+import { Plus, X } from '@phosphor-icons/react';
+import { useId, useLayoutEffect, useRef } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useI18n } from '@/hooks/use-i18n';
+
+import type { MessageKey } from '@/lib/i18n';
+
+interface DomainRowsProps {
+  label: string;
+  values: string[];
+  onChange: (values: string[]) => void;
+  issues: (MessageKey | undefined)[];
+  limit?: number;
+  limitMessage?: string;
+  fixedPrimary?: boolean;
+  placeholder?: string;
+  autoFocus?: boolean;
+  required?: boolean;
+  maxLength?: number;
+}
+
+export function DomainRows({
+  label,
+  values,
+  onChange,
+  issues,
+  limit = Infinity,
+  fixedPrimary,
+  limitMessage,
+  placeholder = 'example.com',
+  autoFocus,
+  required,
+  maxLength,
+}: DomainRowsProps) {
+  const { t } = useI18n();
+  const id = useId();
+  const inputs = useRef<(HTMLInputElement | null)[]>([]);
+  const nextFocus = useRef<number | null>(null);
+  const full = values.length >= limit;
+  const addButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (nextFocus.current === null) return;
+    (inputs.current[nextFocus.current] ?? addButton.current)?.focus();
+    nextFocus.current = null;
+  }, [values.length]);
+
+  function add() {
+    if (full) return;
+    nextFocus.current = values.length;
+    onChange([...values, '']);
+  }
+
+  function remove(index: number) {
+    nextFocus.current = Math.min(index, values.length - 2);
+    onChange(values.filter((_, i) => i !== index));
+  }
+
+  return (
+    <div className="min-w-0 space-y-1.5">
+      {!fixedPrimary && <Label htmlFor={id + '-0'}>{label}</Label>}
+      <div className="grid min-w-0 gap-2">
+        {values.map((value, index) => {
+          const field = id + '-' + index;
+          const error = issues[index];
+          const first = index === 0;
+          return (
+            <div key={field} className="min-w-0 space-y-1">
+              <div className="flex min-w-0 items-center gap-2">
+                {first && fixedPrimary ? (
+                  <div className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">
+                    {value || '—'}
+                  </div>
+                ) : (
+                  <Input
+                    ref={(node) => {
+                      inputs.current[index] = node;
+                    }}
+                    id={field}
+                    autoFocus={first && autoFocus}
+                    required={first && required}
+                    maxLength={first ? maxLength : undefined}
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    inputMode="url"
+                    spellCheck={false}
+                    value={value}
+                    aria-label={first ? undefined : t('web.aliases') + ' ' + index}
+                    placeholder={
+                      first ? placeholder : index === 1 ? 'www.example.com' : 'blog.example.com'
+                    }
+                    aria-invalid={!!error}
+                    aria-describedby={error ? field + '-error' : undefined}
+                    onChange={(event) =>
+                      onChange(values.map((item, i) => (i === index ? event.target.value : item)))
+                    }
+                  />
+                )}
+                {first ? (
+                  <Button
+                    ref={addButton}
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    disabled={full}
+                    aria-label={
+                      fixedPrimary ? t('web.addDomain') + ' · ' + value : t('web.addDomain')
+                    }
+                    title={full ? limitMessage : t('web.addDomain')}
+                    onClick={add}
+                  >
+                    <Plus weight="bold" />
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    className="text-muted-foreground hover:text-destructive"
+                    aria-label={
+                      t('common.delete') + ' · ' + (value || t('web.aliases') + ' ' + index)
+                    }
+                    title={t('common.delete')}
+                    onClick={() => remove(index)}
+                  >
+                    <X />
+                  </Button>
+                )}
+              </div>
+              {error && (
+                <p id={field + '-error'} className="text-xs wrap-anywhere text-destructive">
+                  {t(error)}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {full && limitMessage && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {limitMessage}
+        </p>
+      )}
+    </div>
+  );
+}

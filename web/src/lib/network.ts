@@ -10,11 +10,21 @@ export function validDomain(name: string) {
   );
 }
 
+// Canonicalize bare IP literals without accepting URL shorthand such as 127.1.
+export function canonicalIp(value: string): string | undefined {
+  if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(value)) {
+    if (value.split('.').every((part) => String(+part) === part && +part <= 255)) return value;
+    return;
+  }
+  if (!value.includes(':') || !/^[a-fA-F0-9:.]+$/.test(value)) return;
+  const url = 'http://[' + value + ']/';
+  if (URL.canParse(url)) return new URL(url).hostname.slice(1, -1);
+}
+
 // A panel listener is an IP socket, not a URL or a DNS name.
 export function validListener(value: string): boolean {
   const match = /^(\[[a-f0-9:.]+\]|(?:\d{1,3}\.){3}\d{1,3}):(\d{1,5})$/i.exec(value);
   if (!match || Number(match[2]) < 1 || Number(match[2]) > 65535) return false;
   const host = match[1];
-  if (host.startsWith('[')) return URL.canParse('http://' + host);
-  return host.split('.').every((octet) => String(Number(octet)) === octet && Number(octet) <= 255);
+  return !!canonicalIp(host.startsWith('[') ? host.slice(1, -1) : host);
 }

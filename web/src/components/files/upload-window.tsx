@@ -9,6 +9,7 @@ import {
 import { Link } from 'react-router';
 import { AsyncButton } from '@/components/common/async-button';
 import { Button } from '@/components/ui/button';
+import { ProgressBar } from '@/components/ui/progress';
 import { UploadSettingsDialog } from './upload-settings-dialog';
 import { useI18n } from '@/hooks/use-i18n';
 import { formatBytes, formatSpeed, formatTimestamp, formatRemaining } from '@/lib/format';
@@ -145,8 +146,7 @@ function ConfirmedProgress({ rows }: { rows: UploadRow[] }) {
         <span className="ml-auto font-medium">{percentage}%</span>
         {speed > 0 && <span className="text-muted-foreground">{formatSpeed(speed)}</span>}
       </div>
-      <progress
-        className="block h-1.5 w-full accent-primary"
+      <ProgressBar
         aria-label={label}
         max={total}
         value={confirmed}
@@ -193,10 +193,9 @@ const Entry = memo(function Entry({ row }: { row: UploadRow }) {
         </span>
       </div>
       {showProgress && (
-        <progress
+        <ProgressBar
           max={Math.max(row.size, 1)}
           value={loaded}
-          className="block h-1.5 w-full accent-primary"
           aria-label={name}
         />
       )}

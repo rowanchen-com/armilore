@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Archive,
+  ArrowSquareOut,
   Code as Code2,
   Copy,
   Plus,
   ArrowsClockwise as RefreshCw,
+  Scroll,
   ShieldCheck,
   SlidersHorizontal,
   Trash as Trash2,
@@ -12,7 +14,12 @@ import {
 import { Link, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 
-import { AsyncButton } from '@/components/common/async-button';
+import { ActionMenu } from '@/components/common/action-menu';
+import { CopyButton } from '@/components/common/copy-button';
+import { TablePagination } from '@/components/common/table-pagination';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
+import { usePageRefresh } from '@/hooks/use-page-refresh';
+import { useTablePage } from '@/hooks/use-table-page';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -118,14 +125,22 @@ export function WebsitesPage() {
   const port = Number(params.get('proxyPort'));
   const fromContainer = Number.isInteger(port) && port > 0 && port <= 65535;
 
-  const [selectedTab, setTab] = useState<WebsitesTab>('sites');
-  const tab = isAdmin && params.has('batch') ? 'sites' : selectedTab;
+  const requestedTab = params.get('tab');
+  const tab: WebsitesTab =
+    fromContainer || (isAdmin && params.has('batch'))
+      ? 'sites'
+      : requestedTab === 'certs' || (requestedTab === 'acme' && isAdmin)
+        ? requestedTab
+        : 'sites';
   const [sites, setSites] = useState<Website[]>([]);
   const [certs, setCerts] = useState<CertItem[]>([]);
   const [certsLoadedAt, setCertsLoadedAt] = useState(0);
   const elapsed = useCertificateElapsed(certsLoadedAt);
   const certById = new Map(certs.map((c) => [c.id, c]));
-  const [filter, setFilter] = useState(() => params.get('domain') ?? '');
+  const domainQuery = params.get('domain') ?? '';
+  const [searchDraft, setSearchDraft] = useState({ domainQuery, value: domainQuery });
+  const filter = searchDraft.domainQuery === domainQuery ? searchDraft.value : domainQuery;
+  const setFilter = (value: string) => setSearchDraft({ domainQuery, value });
   const [category, setCategory] = useState('all');
   const [groups, setGroups] = useState<SiteGroup[]>([]);
   const [groupFilter, setGroupFilter] = useState(-1);
@@ -133,12 +148,9 @@ export function WebsitesPage() {
   const groupNames = new Map(groups.map((g) => [g.id, g.name]));
   const newGroup = groupFilter >= 0 ? groupFilter : (groups.find((g) => g.is_default)?.id ?? 0);
 
-  const [siteModalOpen, setSiteModalOpen] = useState(fromContainer && isAdmin);
+  const [siteModalOpen, setSiteModalOpen] = useState(false);
   const [cloning, setCloning] = useState<Website>();
   const [editing, setEditing] = useState<Website>();
-  const [initialProxyPort, setInitialProxyPort] = useState<number | undefined>(
-    fromContainer ? port : undefined,
-  );
   const [certModalOpen, setCertModalOpen] = useState(false);
 
   const [expirySite, setExpirySite] = useState<Website>();
@@ -194,51 +206,59 @@ export function WebsitesPage() {
     };
   }, [load, cancelLoad]);
 
-  useEffect(() => {
-    if (fromContainer) {
-      setParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          next.delete('proxyPort');
-          next.delete('batch');
-          return next;
-        },
-        { replace: true },
-      );
-    }
-  }, [fromContainer, setParams]);
+  usePageRefresh(load);
+  function closeSite() {
+    setSiteModalOpen(false);
+    setEditing(undefined);
+    if (!fromContainer) return;
+    const next = new URLSearchParams(params);
+    next.delete('proxyPort');
+    next.delete('batch');
+    setParams(next, { replace: true });
+  }
 
   const clones = useSiteClones(isAdmin && tab === 'sites', load);
   const running = isAdmin ? clones.running : [];
   const activity = isAdmin ? [...running, ...clones.issues] : [];
   const pending = new Set(running.map((task) => task.target));
+  const search = filter.trim().toLowerCase();
+  const filtering = !!search || category !== 'all' || groupFilter >= 0;
   const filtered = sites.filter(
     (site) =>
       !pending.has(site.primary_domain) &&
       (groupFilter < 0 || (site.group_id ?? 0) === groupFilter) &&
       matchesCategory(site, category) &&
-      [
-        groupNames.get(site.group_id ?? 0) ?? '',
-        site.primary_domain,
-        site.name,
-        site.spec?.project?.name || '',
-        site.remark,
-        site.spec?.database?.name || '',
-        site.spec?.database?.profile || '',
-        ...(site.spec?.aliases || []),
-      ]
-        .join(' ')
-        .toLowerCase()
-        .includes(filter.trim().toLowerCase()),
+      (!search ||
+        [
+          groupNames.get(site.group_id ?? 0) ?? '',
+          site.primary_domain,
+          site.name,
+          site.spec?.project?.name || '',
+          site.remark,
+          site.spec?.database?.name || '',
+          site.spec?.database?.profile || '',
+          ...(site.spec?.aliases || []),
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(search)),
   );
 
   const batches = useSiteBatches(isAdmin && tab === 'sites' && !fromContainer, filtered, load);
   const selected = batches.selected.length;
+  const page = useTablePage(filtered);
+  const selectedHere = page.rows.filter((site) => batches.picked.has(site.id)).length;
+  function resetFilters() {
+    batches.selectAll(false);
+    setGroupFilter(-1);
+    setCategory('all');
+    setFilter('');
+    page.first();
+  }
   const locked = siteBusy !== null || !!batches.running;
 
   function openSite(site?: Website) {
     setEditing(site);
-    setInitialProxyPort(undefined);
     setSiteModalOpen(true);
   }
 
@@ -305,6 +325,16 @@ export function WebsitesPage() {
 
   async function handleDeleteSite(site: Website) {
     if (!isAdmin || siteBusy) return;
+    if (
+      !(await confirm({
+        title: t('web.deleteTitle', { domain: site.primary_domain }),
+        description: [t('web.deleteDesc'), t('bk.afterDeletion')].join(' '),
+        confirmText: t('common.delete'),
+        destructive: true,
+        typeToConfirm: site.primary_domain,
+      }))
+    )
+      return;
     setSiteBusy({ id: site.id, action: 'delete' });
     try {
       await api.delete(`/websites/${site.id}?revision=${site.revision}`);
@@ -338,7 +368,11 @@ export function WebsitesPage() {
             className="min-w-0"
             value={tab}
             onValueChange={(value) => {
-              setTab(value as WebsitesTab);
+              const next = new URLSearchParams(params);
+              if (value === 'sites') next.delete('tab');
+              else next.set('tab', value);
+              next.delete('batch');
+              setParams(next, { replace: true });
               if (tab === 'acme') void load();
             }}
           >
@@ -354,7 +388,7 @@ export function WebsitesPage() {
           </Tabs>
           {isAdmin &&
             (tab === 'sites' ? (
-              <Button size="lg" disabled={locked} onClick={() => openSite()}>
+              <Button disabled={locked} onClick={() => openSite()}>
                 <Plus weight="bold" />
                 {t('web.addSite')}
               </Button>
@@ -381,6 +415,7 @@ export function WebsitesPage() {
         {tab === 'sites' ? (
           <CardContent className="p-0">
             <SiteToolbar
+              onFilterChange={page.first}
               batches={batches}
               filter={filter}
               setFilter={setFilter}
@@ -424,16 +459,16 @@ export function WebsitesPage() {
                       <input
                         type="checkbox"
                         className="size-4 align-middle accent-primary"
-                        aria-label={t('siteBatch.select')}
-                        title={t('siteBatch.select')}
+                        aria-label={t('common.selectPage')}
+                        title={t('common.selectPage')}
                         ref={(element) => {
                           if (element)
                             element.indeterminate =
-                              selected > 0 && selected < Math.min(100, filtered.length);
+                              selectedHere > 0 && selectedHere < page.rows.length;
                         }}
-                        checked={selected > 0 && selected === Math.min(100, filtered.length)}
-                        disabled={locked || !filtered.length}
-                        onChange={(e) => batches.selectAll(e.currentTarget.checked)}
+                        checked={selectedHere > 0 && selectedHere === page.rows.length}
+                        disabled={locked || !page.rows.length || (selected >= 100 && !selectedHere)}
+                        onChange={(e) => batches.selectPage(page.rows, e.currentTarget.checked)}
                       />
                     </TableHead>
                   )}
@@ -454,26 +489,28 @@ export function WebsitesPage() {
                     dismiss={clones.dismiss}
                   />
                 ))}
-                {loadError ? (
+                {filtered.length === 0 && !activity.length && !loadError ? (
                   <TableRow>
                     <TableCell
                       colSpan={isAdmin ? 7 : 6}
                       className="py-10 text-center text-muted-foreground"
                     >
-                      {loadError}
-                    </TableCell>
-                  </TableRow>
-                ) : filtered.length === 0 && !activity.length ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={isAdmin ? 7 : 6}
-                      className="py-10 text-center text-muted-foreground"
-                    >
-                      {t(loading ? 'common.loading' : 'common.empty')}
+                      {t(
+                        loading
+                          ? 'common.loading'
+                          : filtering
+                            ? 'common.noResults'
+                            : 'common.empty',
+                      )}
+                      {!loading && filtering && (
+                        <Button variant="link" onClick={resetFilters}>
+                          {t('common.clearFilters')}
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filtered.map((s) => {
+                  page.rows.map((s) => {
                     const expired =
                       s.expires_at > 0 && s.expires_at <= s.server_time + (elapsed ?? 0);
                     const busyHere = siteBusy !== null && siteBusy.id === s.id;
@@ -496,7 +533,25 @@ export function WebsitesPage() {
                         )}
                         <TableCell className="font-medium tabular-nums">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="max-w-64 break-all">{s.primary_domain}</span>
+                            <a
+                              className="inline-flex max-w-64 items-center gap-1 font-medium text-foreground hover:text-primary hover:underline focus-visible:underline"
+                              href={
+                                (s.spec?.certificate_id ? 'https://' : 'http://') +
+                                s.primary_domain +
+                                '/'
+                              }
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              <span className="min-w-0 wrap-anywhere">{s.primary_domain}</span>
+                              <ArrowSquareOut className="size-3.5 shrink-0 text-muted-foreground" />
+                            </a>
+                            <CopyButton
+                              variant="ghost"
+                              size="icon-xs"
+                              text={s.primary_domain}
+                              label={t('common.copy') + ' · ' + s.primary_domain}
+                            />
                             {isAdmin && s.site_type !== 'proxy' && (
                               <Button
                                 size="xs"
@@ -530,7 +585,7 @@ export function WebsitesPage() {
                           </div>
                           {isAdmin && s.site_type !== 'proxy' && (
                             <Link
-                              className="mt-1 block max-w-64 truncate text-2xs font-normal text-primary hover:underline"
+                              className="mt-1 block max-w-64 truncate text-xs font-normal text-primary hover:underline"
                               title={s.document_root}
                               to={'/files?path=' + encodeURIComponent(s.document_root)}
                             >
@@ -554,6 +609,7 @@ export function WebsitesPage() {
                                   title={groupNames.get(s.group_id)}
                                   onClick={() => {
                                     batches.selectAll(false);
+                                    page.first();
                                     setGroupFilter(s.group_id!);
                                   }}
                                 >
@@ -675,14 +731,14 @@ export function WebsitesPage() {
                             )}
                             {s.apply_status === 'error' && s.apply_error && (
                               <span
-                                className="max-h-16 max-w-[260px] overflow-hidden text-2xs leading-snug break-all whitespace-pre-wrap text-destructive"
+                                className="max-h-16 max-w-[260px] overflow-hidden text-xs leading-snug break-all whitespace-pre-wrap text-destructive"
                                 title={s.apply_error}
                               >
                                 {s.apply_error}
                               </span>
                             )}
                             {s.apply_status === 'applied' && s.applied_at > 0 && (
-                              <span className="text-2xs leading-snug text-muted-foreground">
+                              <span className="text-xs leading-snug text-muted-foreground">
                                 {t('web.appliedAt')} {formatTimestamp(s.applied_at)}
                               </span>
                             )}
@@ -702,87 +758,71 @@ export function WebsitesPage() {
                           </div>
                         </TableCell>
                         <TableCell className="text-right">
-                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                            {isAdmin && (
+                          {isAdmin ? (
+                            <div className="inline-flex items-center justify-end gap-1">
                               <Button
                                 size="sm"
-                                variant="outline"
-                                disabled={locked}
-                                onClick={() => setWorkbenchSite(s)}
-                              >
-                                <SlidersHorizontal className="size-3.5" />
-                                {t('wb.btn')}
-                              </Button>
-                            )}
-                            {isAdmin && (
-                              <Button
-                                size="sm"
-                                variant="outline"
+                                variant="ghost"
                                 disabled={locked}
                                 onClick={() => openSite(s)}
                               >
                                 {t('common.edit')}
                               </Button>
-                            )}
-                            {isAdmin && (
                               <Button
                                 size="sm"
-                                variant="outline"
-                                disabled={locked}
-                                onClick={() => setCloning(s)}
-                              >
-                                <Copy className="size-3.5" />
-                                {t('clone.action')}
-                              </Button>
-                            )}
-                            {isAdmin && (
-                              <Button variant="outline" size="sm" onClick={() => setLogSite(s)}>
-                                {t('web.logs')}
-                              </Button>
-                            )}
-                            {(isAdmin || !s.custom_config) && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => void handlePreview(s.id)}
-                              >
-                                <Code2 className="size-3.5" />
-                                {t('web.preview')}
-                              </Button>
-                            )}
-                            {isAdmin && (
-                              <AsyncButton
-                                variant="secondary"
-                                size="sm"
-                                disabled={locked}
-                                onClick={() => handleApplySite(s)}
-                              >
-                                <RefreshCw weight="regular" className="size-3.5" />
-                                {applyingThis ? t('web.applying') : t('web.apply')}
-                              </AsyncButton>
-                            )}
-                            {isAdmin && (
-                              <AsyncButton
                                 variant="ghost"
-                                size="icon-sm"
                                 disabled={locked}
-                                aria-label={t('common.delete')}
-                                title={t('common.delete')}
-                                confirm={{
-                                  title: t('web.deleteTitle', { domain: s.primary_domain }),
-                                  description: [t('web.deleteDesc'), t('bk.afterDeletion')].join(
-                                    ' ',
-                                  ),
-                                  confirmText: t('common.delete'),
-                                  destructive: true,
-                                  typeToConfirm: s.primary_domain,
-                                }}
-                                onClick={() => handleDeleteSite(s)}
+                                onClick={() => setWorkbenchSite(s)}
                               >
-                                <Trash2 className="text-destructive" />
-                              </AsyncButton>
-                            )}
-                          </div>
+                                <SlidersHorizontal />
+                                {t('wb.btn')}
+                              </Button>
+                              <ActionMenu subject={s.primary_domain}>
+                                <DropdownMenuItem onSelect={() => setLogSite(s)}>
+                                  <Scroll />
+                                  {t('web.logs')}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => void handlePreview(s.id)}>
+                                  <Code2 />
+                                  {t('web.preview')}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem disabled={locked} onSelect={() => setCloning(s)}>
+                                  <Copy />
+                                  {t('clone.action')}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  title={t('web.applyHint')}
+                                  disabled={locked}
+                                  onSelect={() => void handleApplySite(s)}
+                                >
+                                  <RefreshCw />
+                                  {t('web.apply')}
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  disabled={locked}
+                                  variant="destructive"
+                                  onSelect={() => void handleDeleteSite(s)}
+                                >
+                                  <Trash2 />
+                                  {t('common.delete')}
+                                </DropdownMenuItem>
+                              </ActionMenu>
+                              {applyingThis && (
+                                <Spinner aria-label={t('web.applying')} className="size-4" />
+                              )}
+                            </div>
+                          ) : !s.custom_config ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => void handlePreview(s.id)}
+                            >
+                              {t('web.preview')}
+                            </Button>
+                          ) : (
+                            '—'
+                          )}
                         </TableCell>
                       </TableRow>
                     );
@@ -790,6 +830,7 @@ export function WebsitesPage() {
                 )}
               </TableBody>
             </Table>
+            {page.pagination && !loadError && <TablePagination {...page.pagination} />}
           </CardContent>
         ) : tab === 'certs' ? (
           <CertificatesTab
@@ -807,14 +848,14 @@ export function WebsitesPage() {
 
       {isAdmin && (
         <SiteFormDialog
-          open={siteModalOpen}
+          open={siteModalOpen || fromContainer}
           groups={groups}
           newGroup={newGroup}
-          editing={editing}
+          editing={fromContainer ? undefined : editing}
           elapsed={elapsed ?? 0}
-          initialProxyPort={initialProxyPort}
+          initialProxyPort={fromContainer ? port : undefined}
           certs={certs}
-          onClose={() => setSiteModalOpen(false)}
+          onClose={closeSite}
           onSaved={load}
         />
       )}

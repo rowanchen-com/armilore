@@ -1,3 +1,4 @@
+import { canonicalIp } from '@/lib/network';
 import { api } from '@/lib/api';
 import { formatAddress } from '@/lib/format';
 
@@ -53,4 +54,29 @@ export function probeConnection(
     ...connectionOf(connection),
     ...secret,
   });
+}
+
+const utf8 = new TextEncoder();
+export function validProfileName(name: string) {
+  const value = name.trim();
+  return (
+    value !== '' &&
+    value !== '.' &&
+    value !== '..' &&
+    !/[\p{Cc}/\\]/u.test(value) &&
+    utf8.encode(value).length <= 128
+  );
+}
+
+export function validProfileUsername({ engine, username }: Connection) {
+  return (
+    (engine === 'redis' || !!username) &&
+    !/\p{Cc}/u.test(username) &&
+    utf8.encode(username).length <= 128
+  );
+}
+
+export function validProfileHost(host: string) {
+  if (host.includes(':') || /^(?:\d+\.){3}\d+$/.test(host)) return !!canonicalIp(host);
+  return /^[a-zA-Z0-9_.-]{1,253}$/.test(host);
 }

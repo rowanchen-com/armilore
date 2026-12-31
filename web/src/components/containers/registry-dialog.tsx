@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
+import { PasswordInput } from '@/components/common/password-input';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -102,20 +103,19 @@ export function RegistryDialog({
           ))}
         </div>
         <form className="grid gap-4 text-sm sm:grid-cols-2" onSubmit={submit}>
-          <label className="grid gap-1.5 sm:col-span-2">
+          <label className="grid gap-1.5 font-medium sm:col-span-2">
             {t('dk.server')}
-            <Input name="server" required placeholder="docker.io" maxLength={261} />
+            <Input autoFocus name="server" required placeholder="docker.io" maxLength={261} />
           </label>
-          <label className="grid gap-1.5">
+          <label className="grid gap-1.5 font-medium">
             {t('login.username')}
             <Input required name="username" autoComplete="off" maxLength={256} />
           </label>
-          <label className="grid gap-1.5">
+          <label className="grid gap-1.5 font-medium">
             {t('login.password')}
-            <Input
+            <PasswordInput
               required
               name="password"
-              type="password"
               autoComplete="new-password"
               maxLength={16384}
             />

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { AsyncButton } from '@/components/common/async-button';
 import { Button } from '@/components/ui/button';
@@ -36,6 +36,8 @@ export function PortRuleDialog({
   onClose: () => void;
 }) {
   const { t } = useI18n();
+  const fieldId = useId();
+  const submitButton = useRef<HTMLButtonElement>(null);
   const presets = [
     ...data.ssh_ports.map((port) => ({
       port: String(port),
@@ -79,10 +81,16 @@ export function PortRuleDialog({
         <DialogHeader>
           <DialogTitle>{t('fw.addRuleTitle')}</DialogTitle>
         </DialogHeader>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitButton.current?.click();
+          }}
+        >
         <div className="space-y-4">
           {/* Common Port Presets */}
           <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">{t('fw.presets')}</Label>
+            <Label className="text-sm font-medium text-foreground">{t('fw.presets')}</Label>
             <div className="flex flex-wrap gap-1.5">
               {presets.map((preset) => (
                 <button
@@ -95,10 +103,10 @@ export function PortRuleDialog({
                     setComment(preset.comment);
                   }}
                   className={cn(
-                    'rounded-md border px-2.5 py-1 font-mono text-xs transition-colors',
+                    'cursor-pointer rounded-md border px-2.5 py-1 font-mono text-xs transition-colors',
                     port === preset.port && protocol === preset.protocol
                       ? 'border-primary bg-primary/10 text-primary'
-                      : 'border-border bg-card text-muted-foreground hover:border-foreground/30 hover:text-foreground',
+                      : 'border-border bg-card text-muted-foreground hover:border-border-strong hover:text-foreground',
                   )}
                 >
                   {preset.port} {preset.comment}
@@ -109,11 +117,12 @@ export function PortRuleDialog({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="fw.portLabel" className="text-xs font-medium">
+              <Label htmlFor={`${fieldId}-port`} className="text-xs font-medium">
                 {t('fw.portLabel')}
               </Label>
               <Input
-                id="fw.portLabel"
+                id={`${fieldId}-port`}
+                autoFocus
                 value={port}
                 onChange={(e) => setPort(e.target.value)}
                 placeholder={t('fw.portPlaceholder')}
@@ -121,11 +130,11 @@ export function PortRuleDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="common.protocol" className="text-xs font-medium">
+              <Label htmlFor={`${fieldId}-protocol`} className="text-xs font-medium">
                 {t('common.protocol')}
               </Label>
               <NativeSelect
-                id="common.protocol"
+                id={`${fieldId}-protocol`}
                 value={protocol}
                 onChange={(e) => setProtocol(e.target.value as 'tcp' | 'udp' | 'any')}
               >
@@ -139,15 +148,15 @@ export function PortRuleDialog({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label className="text-xs font-medium">{t('fw.policy')}</Label>
-              <div className="grid grid-cols-2 gap-1.5 rounded-md border border-border bg-muted/40 p-1">
+              <div className="grid h-control grid-cols-2 gap-1 rounded-[7px] border border-border bg-muted/60 p-[3px]">
                 <button
                   type="button"
                   aria-pressed={action === 'allow'}
                   onClick={() => setAction('allow')}
                   className={cn(
-                    'rounded px-3 py-1.5 text-xs font-medium transition-colors',
+                    'cursor-pointer rounded-[5px] px-3 text-xs font-medium transition-colors',
                     action === 'allow'
-                      ? 'bg-card text-emerald-600 shadow-xs dark:text-emerald-400'
+                      ? 'bg-card text-success shadow-xs'
                       : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
@@ -158,7 +167,7 @@ export function PortRuleDialog({
                   aria-pressed={action === 'deny'}
                   onClick={() => setAction('deny')}
                   className={cn(
-                    'rounded px-3 py-1.5 text-xs font-medium transition-colors',
+                    'cursor-pointer rounded-[5px] px-3 text-xs font-medium transition-colors',
                     action === 'deny'
                       ? 'bg-card text-destructive shadow-xs'
                       : 'text-muted-foreground hover:text-foreground',
@@ -169,11 +178,11 @@ export function PortRuleDialog({
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="fw.source" className="text-xs font-medium">
+              <Label htmlFor={`${fieldId}-source`} className="text-xs font-medium">
                 {t('fw.source')}
               </Label>
               <Input
-                id="fw.source"
+                id={`${fieldId}-source`}
                 value={source}
                 onChange={(e) => setSource(e.target.value)}
                 placeholder="0.0.0.0/0"
@@ -183,11 +192,11 @@ export function PortRuleDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="fw.comment" className="text-xs font-medium">
+            <Label htmlFor={`${fieldId}-comment`} className="text-xs font-medium">
               {t('fw.comment')}
             </Label>
             <Input
-              id="fw.comment"
+              id={`${fieldId}-comment`}
               maxLength={120}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
@@ -196,10 +205,11 @@ export function PortRuleDialog({
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onClose()}>
+          <Button type="button" variant="outline" onClick={() => onClose()}>
             {t('common.cancel')}
           </Button>
           <AsyncButton
+            ref={submitButton}
             disabled={disabled || !port.trim()}
             confirm={
               action === 'deny'
@@ -215,6 +225,7 @@ export function PortRuleDialog({
             {t('common.create')}
           </AsyncButton>
         </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

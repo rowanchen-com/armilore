@@ -24,6 +24,7 @@ type Props = Source & {
   setSelected: (names: string[]) => void;
   visible: string[];
   filter: string;
+  paged?: boolean;
   busy: boolean;
   onJob: (job: { task_id: number }) => void;
 };
@@ -55,9 +56,11 @@ export function DatabaseBackupActions(props: Props) {
               )
             }
           />
-          {filter.trim()
-            ? t('jobs.dbSelectVisible', { count: visibleChoices.size })
-            : t('jobs.allDbs')}
+          {props.paged
+            ? t('common.selectPage')
+            : filter.trim()
+              ? t('jobs.dbSelectVisible', { count: visibleChoices.size })
+              : t('jobs.allDbs')}
         </label>
         {picked.length > 0 && (
           <>

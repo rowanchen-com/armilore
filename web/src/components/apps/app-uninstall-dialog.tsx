@@ -223,7 +223,7 @@ function AppUninstallDialogBody({
                       {t('apps.uninstallForce')}
                     </span>
                   </label>
-                  <p className="pl-6 text-2xs text-muted-foreground">
+                  <p className="pl-6 text-xs text-muted-foreground">
                     {t('apps.uninstallForceHint')}
                   </p>
                 </div>
@@ -241,7 +241,7 @@ function AppUninstallDialogBody({
                       {t('apps.uninstallDeleteImage')}
                     </span>
                   </label>
-                  <p className="pl-6 text-2xs text-muted-foreground">
+                  <p className="pl-6 text-xs text-muted-foreground">
                     {t('apps.uninstallDeleteImageHint')}
                   </p>
                 </div>
@@ -259,7 +259,7 @@ function AppUninstallDialogBody({
                       {t('apps.uninstallDeleteData')}
                     </span>
                   </label>
-                  <p className="pl-6 text-2xs text-muted-foreground">
+                  <p className="pl-6 text-xs text-muted-foreground">
                     {t('apps.uninstallDeleteDataHint', {
                       dir: instance.install_dir || `/opt/armilore/docker/apps/${instance.name}`,
                     })}
@@ -297,7 +297,7 @@ function AppUninstallDialogBody({
               <Label htmlFor={inputId} className="text-xs font-medium text-foreground">
                 {t('apps.uninstallConfirmLabel', { name: confirmToken })}
               </Label>
-              <div className="flex items-stretch gap-2">
+              <div className="flex items-center gap-2">
                 <Input
                   id={inputId}
                   value={confirmText}
@@ -309,7 +309,6 @@ function AppUninstallDialogBody({
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
                   disabled={submitting}
                   onClick={() => setConfirmText(confirmToken)}
                   className="shrink-0"

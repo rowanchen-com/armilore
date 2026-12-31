@@ -294,8 +294,11 @@ export function MetricArchive({ rates, node }: { rates?: DeviceRates; node?: Age
             onChange={(e) => {
               if (e.target.value === 'custom') {
                 setCustom({
-                  start: localTime(report?.start ?? endLimit - 3600),
-                  end: localTime(report?.end ?? endLimit),
+                  start: localTime(
+                    report?.start ??
+                      (rolling ? endLimit - selection.minutes * 60 : selection.start),
+                  ),
+                  end: localTime(report?.end ?? (rolling ? endLimit : selection.end)),
                 });
               } else {
                 setCustom(undefined);

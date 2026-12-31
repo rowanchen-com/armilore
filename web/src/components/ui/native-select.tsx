@@ -16,7 +16,7 @@ function NativeSelect({
   return (
     <div
       className={cn(
-        'group/native-select relative w-full has-[select:disabled]:opacity-50',
+        'group/native-select relative w-full min-w-0 has-[select:disabled]:opacity-50',
         wrapperClassName,
       )}
       data-slot="native-select-wrapper"
@@ -25,8 +25,8 @@ function NativeSelect({
         data-slot="native-select"
         data-size={size}
         className={cn(
-          'block h-control w-full min-w-0 cursor-pointer appearance-none truncate whitespace-nowrap rounded-[7px] border border-input bg-card px-3 py-0 pr-8 text-sm leading-[calc(var(--control-height)-2px)] text-foreground transition-[color,box-shadow] outline-none disabled:pointer-events-none disabled:cursor-not-allowed data-[size=sm]:h-8 data-[size=sm]:leading-[30px]',
-          'focus-visible:border-ring focus-visible:ring-[2px] focus-visible:ring-ring/30',
+          'block h-control w-full min-w-0 cursor-pointer appearance-none truncate whitespace-nowrap rounded-[7px] border border-input bg-card px-3 py-0 pr-8 text-sm leading-[calc(var(--control-height)-2px)] text-foreground transition-[color,border-color,box-shadow] outline-none hover:border-border-strong disabled:pointer-events-none disabled:cursor-not-allowed data-[size=sm]:h-8 data-[size=sm]:leading-[30px]',
+          'focus-visible:border-ring focus-visible:ring-[2px] focus-visible:ring-ring/25',
           'aria-invalid:border-destructive aria-invalid:ring-destructive/20',
           className,
         )}

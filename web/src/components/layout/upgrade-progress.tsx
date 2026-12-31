@@ -1,4 +1,5 @@
 import { Badge } from '@/components/ui/badge';
+import { ProgressBar } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { formatBytes, formatTimestamp } from '@/lib/format';
@@ -115,8 +116,7 @@ export function UpgradeProgress({
           <span className="ms-auto text-xs tabular-nums">
             {formatBytes(received)} / {formatBytes(total)}
           </span>
-          <progress
-            className="h-1.5 w-full accent-primary"
+          <ProgressBar
             aria-label={t('set.updateDownloading')}
             max={total}
             value={received}

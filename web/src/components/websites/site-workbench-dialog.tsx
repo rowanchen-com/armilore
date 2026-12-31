@@ -1,8 +1,12 @@
+import { DomainRows } from './domain-rows';
+import { domainValues } from './domain-values';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowCounterClockwise, Plus, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { useConfirm } from '@/hooks/use-confirm';
+import { FormField, FormSection } from '@/components/common/form-section';
+import { PasswordInput } from '@/components/common/password-input';
 import { TextDiff } from '@/components/common/text-diff';
 import { CopyButton } from '@/components/common/copy-button';
 import { AsyncButton } from '@/components/common/async-button';
@@ -11,13 +15,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -100,7 +104,10 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
   const [hotlinkAllowEmpty, setHotlinkAllowEmpty] = useState(
     spec.hotlink?.allow_empty_referer ?? true,
   );
-  const [hotlinkDomains, setHotlinkDomains] = useState((spec.hotlink?.domains || []).join(' '));
+  const [hotlinkDomains, setHotlinkDomains] = useState(
+    spec.hotlink?.domains?.length ? spec.hotlink.domains : [''],
+  );
+  const referers = domainValues(hotlinkDomains, 'hotlink');
 
   const [authOn, setAuthOn] = useState(Boolean(spec.basic_auth?.enabled));
   const [authPath, setAuthPath] = useState(spec.basic_auth?.path || '/');
@@ -340,6 +347,11 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
       toast.error(t('pageCache.reserved'));
       return;
     }
+    if (hotlinkOn && !referers.valid) {
+      setTab('security');
+      toast.error(t(referers.issues.find(Boolean) ?? 'siteBatch.domain'));
+      return;
+    }
     const problem = limitError(limits);
     if (problem || (ipMode !== 'none' && !ipEntries.split(/[\s,]+/).some(Boolean))) {
       setTab('security');
@@ -368,10 +380,7 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
         extensions,
         enabled: hotlinkOn,
         allow_empty_referer: hotlinkAllowEmpty,
-        domains: hotlinkDomains
-          .split(/[\s,]+/)
-          .map((s) => s.trim())
-          .filter(Boolean),
+        domains: referers.names.filter(Boolean),
       },
       basic_auth: {
         enabled: authOn,
@@ -493,56 +502,59 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
       }}
     >
       <DialogContent
+        drawer
         showCloseButton={!busy}
-        scrollable={false}
-        className="flex max-h-[90dvh] max-w-3xl flex-col"
+        aria-describedby={undefined}
+        className="max-w-4xl"
       >
         <DialogHeader>
-          <DialogTitle>{t('wb.title', { domain: site.primary_domain })}</DialogTitle>
-          {maintenanceActive && <Badge variant="warning">{t('maint.title')}</Badge>}
+          <div className="flex flex-wrap items-center gap-2">
+            <DialogTitle>{t('wb.title', { domain: site.primary_domain })}</DialogTitle>
+            {maintenanceActive && <Badge variant="warning">{t('maint.title')}</Badge>}
+          </div>
         </DialogHeader>
-        {!maintenanceActive &&
-          baseline &&
-          ((authConfigured &&
-            (!baseline.includes('auth_basic_user_file') ||
-              (savedPath !== '/' && !baseline.includes('$armilore_auth_orig_')))) ||
-            (baseline.includes('fastcgi_pass ') &&
-              !baseline.includes('fastcgi_param PATH_INFO'))) && (
-            <Alert>
-              <AlertDescription>{t('sysx.authResave')}</AlertDescription>
-            </Alert>
-          )}
-
-        {review && <SiteChangeReview review={review} />}
-        <div
-          hidden={!!review}
-          ref={scrollArea}
-          inert={busy}
-          aria-busy={busy}
-          className="-mx-1 min-h-0 overflow-y-auto px-1 pb-1"
-        >
-          <Tabs
-            className="sticky top-0 z-10 bg-popover pb-3"
-            value={tab}
-            onValueChange={(v) => {
-              setPrevious(undefined);
-              setCompare(false);
-              setTab(v as WbTab);
-            }}
-          >
-            <TabsList className="h-auto min-h-control w-full flex-wrap justify-start [&>button]:h-auto [&>button]:min-h-8">
-              <TabsTrigger value="general">{t('wb.tabGeneral')}</TabsTrigger>
-              <TabsTrigger value="proxy">
-                {t('wb.tabProxy')} ({proxyRules.length})
-              </TabsTrigger>
-              <TabsTrigger value="redirects">
-                {t('redir.title')} ({redirects.length})
-              </TabsTrigger>
-              <TabsTrigger value="security">{t('wb.tabSecurity')}</TabsTrigger>
-              {php && <TabsTrigger value="cache">{t('pageCache.tab')}</TabsTrigger>}
-              <TabsTrigger value="raw">{t('wb.tabRaw')}</TabsTrigger>
-            </TabsList>
-          </Tabs>
+        {!review && (
+          <div className="shrink-0 border-b bg-muted/20 px-5 py-2.5 sm:px-6">
+            <Tabs
+              value={tab}
+              onValueChange={(v) => {
+                setPrevious(undefined);
+                setCompare(false);
+                setTab(v as WbTab);
+              }}
+            >
+              <TabsList className="w-fit max-w-full">
+                <TabsTrigger value="general">{t('wb.tabGeneral')}</TabsTrigger>
+                <TabsTrigger value="proxy">
+                  {t('wb.tabProxy')} ({proxyRules.length})
+                </TabsTrigger>
+                <TabsTrigger value="redirects">
+                  {t('redir.title')} ({redirects.length})
+                </TabsTrigger>
+                <TabsTrigger value="security">{t('wb.tabSecurity')}</TabsTrigger>
+                {php && <TabsTrigger value="cache">{t('pageCache.tab')}</TabsTrigger>}
+                <TabsTrigger value="raw">{t('wb.tabRaw')}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
+        )}
+        {review && (
+          <DialogBody className="flex flex-col">
+            <SiteChangeReview review={review} />
+          </DialogBody>
+        )}
+        <DialogBody hidden={!!review} ref={scrollArea} inert={busy} aria-busy={busy}>
+          {!maintenanceActive &&
+            baseline &&
+            ((authConfigured &&
+              (!baseline.includes('auth_basic_user_file') ||
+                (savedPath !== '/' && !baseline.includes('$armilore_auth_orig_')))) ||
+              (baseline.includes('fastcgi_pass ') &&
+                !baseline.includes('fastcgi_param PATH_INFO'))) && (
+              <Alert className="mb-4">
+                <AlertDescription>{t('sysx.authResave')}</AlertDescription>
+              </Alert>
+            )}
 
           {maintenance.enabled && tab !== 'general' && tab !== 'raw' && (
             <Alert className="mb-3" variant="info">
@@ -577,37 +589,36 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
               manual={!maintenanceReady}
               onChange={setMaintenance}
             />
-            {site.site_type !== 'proxy' && (
-              <SiteRewriteSelect
-                kind={site.site_type}
-                label={t('wb.rewritePreset')}
-                value={rewrite}
-                onChange={setRewrite}
-              />
-            )}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium">{t('wb.maxBodySize')}</Label>
-                <Input
-                  value={maxBody}
-                  onChange={(e) => setMaxBody(e.target.value)}
-                  placeholder="64m"
-                  className="font-mono"
+            <FormSection>
+              {site.site_type !== 'proxy' && (
+                <SiteRewriteSelect
+                  kind={site.site_type}
+                  label={t('wb.rewritePreset')}
+                  value={rewrite}
+                  onChange={setRewrite}
                 />
+              )}
+              <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
+                <FormField label={t('wb.maxBodySize')}>
+                  <Input
+                    value={maxBody}
+                    onChange={(e) => setMaxBody(e.target.value)}
+                    placeholder="64m"
+                    className="font-mono"
+                  />
+                </FormField>
+                <label className="flex h-control cursor-pointer items-center justify-between gap-3 rounded-md border border-border/80 bg-card px-3.5 text-sm font-medium select-none">
+                  <span>{t('wb.defaultServer')}</span>
+                  <Switch checked={defaultServer} onCheckedChange={setDefaultServer} />
+                </label>
               </div>
-              <div className="flex items-center justify-between rounded-md border border-border px-3 py-2">
-                <Label className="text-xs font-medium">{t('wb.defaultServer')}</Label>
-                <Switch checked={defaultServer} onCheckedChange={setDefaultServer} />
-              </div>
-            </div>
+            </FormSection>
           </div>
 
           {tab === 'proxy' && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground">
-                  {t('wb.proxyRules')}
-                </span>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-foreground">{t('wb.proxyRules')}</h3>
                 <Button
                   size="sm"
                   variant="outline"
@@ -629,61 +640,68 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
                 </Button>
               </div>
               {proxyRules.length === 0 ? (
-                <p className="rounded-md border border-dashed py-8 text-center text-xs text-muted-foreground">
+                <p className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">
                   {t('wb.noProxyRules')}
                 </p>
               ) : (
                 proxyRules.map((rule, idx) => (
-                  <div
-                    key={idx}
-                    className="space-y-2 rounded-md border border-border bg-muted/20 p-3"
-                  >
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
-                      <Input
-                        className="font-mono sm:col-span-3"
-                        placeholder="/api/"
-                        value={rule.path}
-                        onChange={(e) =>
-                          setProxyRules((prev) =>
-                            prev.map((r, i) => (i === idx ? { ...r, path: e.target.value } : r)),
-                          )
-                        }
-                      />
-                      <Input
-                        className="font-mono sm:col-span-5"
-                        placeholder="http://127.0.0.1:8080"
-                        value={rule.upstream}
-                        onChange={(e) =>
-                          setProxyRules((prev) =>
-                            prev.map((r, i) =>
-                              i === idx ? { ...r, upstream: e.target.value } : r,
-                            ),
-                          )
-                        }
-                      />
-                      <Input
-                        className="font-mono sm:col-span-3"
-                        placeholder={t('wb.hostHeader')}
-                        value={rule.host_header || ''}
-                        onChange={(e) =>
-                          setProxyRules((prev) =>
-                            prev.map((r, i) =>
-                              i === idx ? { ...r, host_header: e.target.value } : r,
-                            ),
-                          )
-                        }
-                      />
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        className="sm:col-span-1"
-                        onClick={() => setProxyRules((prev) => prev.filter((_, i) => i !== idx))}
-                      >
-                        <Trash className="text-destructive" />
-                      </Button>
+                  <FormSection key={idx} className="space-y-3">
+                    <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-12">
+                      <FormField label={t('sysx.authPath')} className="sm:col-span-3">
+                        <Input
+                          className="font-mono"
+                          placeholder="/api/"
+                          value={rule.path}
+                          onChange={(e) =>
+                            setProxyRules((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, path: e.target.value } : r)),
+                            )
+                          }
+                        />
+                      </FormField>
+                      <FormField label={t('web.upstream')} className="sm:col-span-5">
+                        <Input
+                          className="font-mono"
+                          placeholder="http://127.0.0.1:8080"
+                          value={rule.upstream}
+                          onChange={(e) =>
+                            setProxyRules((prev) =>
+                              prev.map((r, i) =>
+                                i === idx ? { ...r, upstream: e.target.value } : r,
+                              ),
+                            )
+                          }
+                        />
+                      </FormField>
+                      <FormField label={t('wb.hostHeader')} className="sm:col-span-3">
+                        <Input
+                          className="font-mono"
+                          placeholder="$host"
+                          value={rule.host_header || ''}
+                          onChange={(e) =>
+                            setProxyRules((prev) =>
+                              prev.map((r, i) =>
+                                i === idx ? { ...r, host_header: e.target.value } : r,
+                              ),
+                            )
+                          }
+                        />
+                      </FormField>
+                      <div className="flex justify-end sm:col-span-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={t('common.delete')}
+                          title={t('common.delete')}
+                          onClick={() => setProxyRules((prev) => prev.filter((_, i) => i !== idx))}
+                        >
+                          <Trash className="text-destructive" />
+                        </Button>
+                      </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-4 text-xs">
-                      <label className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-5 border-t border-border/70 pt-3 text-sm">
+                      <label className="flex cursor-pointer items-center gap-2 font-medium select-none">
                         <Switch
                           checked={Boolean(rule.websocket)}
                           onCheckedChange={(v) =>
@@ -694,13 +712,15 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
                         />
                         {t('wb.websocket')}
                       </label>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-muted-foreground">{t('wb.cacheSeconds')}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-medium text-muted-foreground">
+                          {t('wb.cacheSeconds')}
+                        </span>
                         <Input
                           type="number"
                           min={0}
                           max={2592000}
-                          className="h-7 w-24 font-mono"
+                          className="h-8 w-24 font-mono tabular-nums"
                           value={rule.cache_seconds ?? 0}
                           onChange={(e) =>
                             setProxyRules((prev) =>
@@ -714,7 +734,7 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
                         />
                       </div>
                     </div>
-                  </div>
+                  </FormSection>
                 ))
               )}
             </div>
@@ -722,82 +742,98 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
 
           {tab === 'security' && (
             <div className="space-y-4">
-              <div className="space-y-2 rounded-md border border-border p-3">
-                <div className="flex items-center justify-between">
-                  <Label className="text-xs font-semibold">{t('wb.hotlink')}</Label>
-                  <Switch checked={hotlinkOn} onCheckedChange={setHotlinkOn} />
-                </div>
+              <FormSection
+                title={t('wb.hotlink')}
+                extra={
+                  <Switch
+                    aria-label={t('wb.hotlink')}
+                    checked={hotlinkOn}
+                    onCheckedChange={setHotlinkOn}
+                  />
+                }
+              >
                 {hotlinkOn && (
-                  <div className="space-y-2 pt-1">
-                    <Input
-                      aria-label={t('wb.hotlink')}
-                      value={hotlinkDomains}
-                      onChange={(e) => setHotlinkDomains(e.target.value)}
-                      placeholder="example.com *.example.com"
-                      className="font-mono"
+                  <div className="space-y-3 border-t border-border/70 pt-3">
+                    <DomainRows
+                      label={t('redir.domain')}
+                      values={hotlinkDomains}
+                      issues={referers.issues}
+                      onChange={setHotlinkDomains}
+                      limit={64}
                     />
-                    <label className="grid gap-1.5 text-xs">
-                      {t('wb.extensions')}
+                    <FormField label={t('wb.extensions')}>
                       <Input
                         value={extensions}
                         onChange={(e) => setExtensions(e.target.value)}
                         placeholder="gif, jpg, jpeg, png, bmp, webp, svg, ico, mp4, flv"
                         className="font-mono"
                       />
-                    </label>
-                    <label className="flex items-center gap-2 text-xs">
+                    </FormField>
+                    <label className="flex cursor-pointer items-center gap-2 text-sm font-medium select-none">
                       <Switch checked={hotlinkAllowEmpty} onCheckedChange={setHotlinkAllowEmpty} />
                       {t('wb.hotlinkAllowEmpty')}
                     </label>
                   </div>
                 )}
-              </div>
+              </FormSection>
 
-              <div className="space-y-2 rounded-md border border-border p-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Label className="text-xs font-semibold">{t('wb.basicAuth')}</Label>
+              <FormSection
+                title={
+                  <span className="inline-flex items-center gap-2">
+                    {t('wb.basicAuth')}
                     {authConfigured && <Badge variant="secondary">{t('wb.authConfigured')}</Badge>}
-                  </div>
-                  <Switch checked={authOn} onCheckedChange={setAuthOn} />
-                </div>
+                  </span>
+                }
+                extra={
+                  <Switch
+                    aria-label={t('wb.basicAuth')}
+                    checked={authOn}
+                    onCheckedChange={setAuthOn}
+                  />
+                }
+              >
                 {authOn && (
-                  <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-3">
-                    <label className="space-y-1 text-xs sm:col-span-3">
-                      {t('sysx.authPath')}
+                  <div className="grid grid-cols-1 gap-3 border-t border-border/70 pt-3 sm:grid-cols-2">
+                    <FormField label={t('sysx.authPath')}>
                       <Input
                         className="font-mono"
                         placeholder="/"
                         value={authPath}
                         onChange={(e) => setAuthPath(e.target.value)}
                       />
-                    </label>
-                    <Input
-                      value={authRealm}
-                      onChange={(e) => setAuthRealm(e.target.value)}
-                      placeholder={t('wb.authRealm')}
-                    />
-                    <Input
-                      value={authUser}
-                      onChange={(e) => setAuthUser(e.target.value)}
-                      placeholder={t('wb.authUser')}
-                      className="font-mono"
-                    />
-                    <Input
-                      type="password"
-                      autoComplete="new-password"
-                      value={authPass}
-                      onChange={(e) => setAuthPass(e.target.value)}
-                      placeholder={t('wb.authPassword')}
-                    />
+                    </FormField>
+                    <FormField label={t('wb.authRealm')}>
+                      <Input
+                        value={authRealm}
+                        onChange={(e) => setAuthRealm(e.target.value)}
+                        placeholder="Restricted"
+                      />
+                    </FormField>
+                    <FormField label={t('wb.authUser')}>
+                      <Input
+                        value={authUser}
+                        onChange={(e) => setAuthUser(e.target.value)}
+                        placeholder="admin"
+                        className="font-mono"
+                      />
+                    </FormField>
+                    <FormField label={t('wb.authPassword')}>
+                      <PasswordInput
+                        autoComplete="new-password"
+                        value={authPass}
+                        onChange={(e) => setAuthPass(e.target.value)}
+                        placeholder={t('wb.authPassword')}
+                      />
+                    </FormField>
                   </div>
                 )}
-              </div>
+              </FormSection>
 
-              <div className="space-y-2 rounded-md border border-border p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <Label className="text-xs font-semibold">{t('wb.ipFilter')}</Label>
+              <FormSection
+                title={t('wb.ipFilter')}
+                extra={
                   <NativeSelect
+                    aria-label={t('wb.ipFilter')}
                     wrapperClassName="w-48"
                     value={ipMode}
                     onChange={(e) => setIpMode(e.target.value as 'none' | 'allow' | 'deny')}
@@ -806,7 +842,8 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
                     <NativeSelectOption value="allow">{t('wb.ipFilterAllow')}</NativeSelectOption>
                     <NativeSelectOption value="deny">{t('wb.ipFilterDeny')}</NativeSelectOption>
                   </NativeSelect>
-                </div>
+                }
+              >
                 {ipMode !== 'none' && (
                   <Textarea
                     rows={3}
@@ -816,13 +853,15 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
                     placeholder="10.0.0.0/8&#10;192.168.1.5"
                   />
                 )}
-              </div>
+              </FormSection>
 
               <SiteTrafficLimits value={limits} onChange={setLimits} />
-              <div className="space-y-2 rounded-md border border-border p-3">
-                <div className="flex items-center justify-between">
-                  <Label className="text-xs font-semibold">{t('wb.customHeaders')}</Label>
+
+              <FormSection
+                title={t('wb.customHeaders')}
+                extra={
                   <Button
+                    type="button"
                     size="sm"
                     variant="outline"
                     onClick={() =>
@@ -835,59 +874,72 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
                     <Plus weight="bold" className="size-3.5" />
                     {t('wb.addHeader')}
                   </Button>
-                </div>
-                {headers.map((h, idx) => (
-                  <div key={idx} className="grid grid-cols-12 gap-2">
-                    <Input
-                      className="col-span-5 font-mono"
-                      placeholder={t('wb.headerName')}
-                      value={h.name}
-                      onChange={(e) =>
-                        setHeaders((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, name: e.target.value } : r)),
-                        )
-                      }
-                    />
-                    <Input
-                      className="col-span-6 font-mono"
-                      placeholder={t('wb.headerValue')}
-                      value={h.value}
-                      onChange={(e) =>
-                        setHeaders((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)),
-                        )
-                      }
-                    />
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="col-span-1"
-                      onClick={() => setHeaders((prev) => prev.filter((_, i) => i !== idx))}
-                    >
-                      <Trash className="text-destructive" />
-                    </Button>
+                }
+              >
+                {headers.length > 0 && (
+                  <div className="space-y-2">
+                    {headers.map((h, idx) => (
+                      <div key={idx} className="grid grid-cols-12 items-center gap-2">
+                        <Input
+                          className="col-span-5 font-mono"
+                          aria-label={t('wb.headerName')}
+                          placeholder={t('wb.headerName')}
+                          value={h.name}
+                          onChange={(e) =>
+                            setHeaders((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, name: e.target.value } : r)),
+                            )
+                          }
+                        />
+                        <Input
+                          className="col-span-6 font-mono"
+                          aria-label={t('wb.headerValue')}
+                          placeholder={t('wb.headerValue')}
+                          value={h.value}
+                          onChange={(e) =>
+                            setHeaders((prev) =>
+                              prev.map((r, i) =>
+                                i === idx ? { ...r, value: e.target.value } : r,
+                              ),
+                            )
+                          }
+                        />
+                        <div className="col-span-1 flex justify-end">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={t('common.delete')}
+                            title={t('common.delete')}
+                            onClick={() => setHeaders((prev) => prev.filter((_, i) => i !== idx))}
+                          >
+                            <Trash className="text-destructive" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                )}
+              </FormSection>
 
-              <div className="space-y-2 rounded-md border border-border p-3">
-                <Label className="text-xs font-semibold">{t('wb.sslPolicy')}</Label>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <label className="flex items-center justify-between rounded border px-2.5 py-1.5 text-xs">
+              <FormSection title={t('wb.sslPolicy')}>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="flex h-control cursor-pointer items-center justify-between rounded-md border border-border/80 bg-card px-3 text-sm font-medium select-none">
                     {t('wb.http2')}
                     <Switch checked={http2} onCheckedChange={setHttp2} />
                   </label>
-                  <label className="flex items-center justify-between rounded border px-2.5 py-1.5 text-xs">
+                  <label className="flex h-control cursor-pointer items-center justify-between rounded-md border border-border/80 bg-card px-3 text-sm font-medium select-none">
                     {t('wb.hsts')}
                     <Switch checked={hsts} onCheckedChange={setHsts} />
                   </label>
                   {hsts && (
-                    <label className="flex items-center justify-between rounded border px-2.5 py-1.5 text-xs">
+                    <label className="flex h-control cursor-pointer items-center justify-between rounded-md border border-border/80 bg-card px-3 text-sm font-medium select-none">
                       {t('wb.hstsSubdomains')}
                       <Switch checked={hstsSub} onCheckedChange={setHstsSub} />
                     </label>
                   )}
                   <NativeSelect
+                    aria-label={t('wb.sslPolicy')}
                     value={tlsProfile}
                     onChange={(e) => setTlsProfile(e.target.value as 'modern' | 'intermediate')}
                   >
@@ -897,7 +949,7 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
                     <NativeSelectOption value="modern">{t('wb.tlsModern')}</NativeSelectOption>
                   </NativeSelect>
                 </div>
-              </div>
+              </FormSection>
             </div>
           )}
 
@@ -964,12 +1016,16 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
               )}
             </div>
           )}
-        </div>
-        {!revision && !issue && !stale && <p role="status">{t('common.loading')}</p>}
+        </DialogBody>
+        {!revision && !issue && !stale && (
+          <p role="status" className="shrink-0 border-t px-5 py-2.5 text-sm text-muted-foreground sm:px-6">
+            {t('common.loading')}
+          </p>
+        )}
         {(issue || stale) && (
           <div
             role="alert"
-            className="mt-3 max-h-32 overflow-auto break-all whitespace-pre-wrap rounded-md border border-destructive/40 p-2.5 text-sm text-destructive"
+            className="mx-5 mb-3 max-h-32 shrink-0 overflow-auto break-all whitespace-pre-wrap rounded-md border border-destructive/40 bg-destructive/5 p-2.5 text-sm text-destructive sm:mx-6"
           >
             {stale ? t('siteLink.changed') : issue}
             {!stale && !revision && (
@@ -979,7 +1035,7 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
             )}
           </div>
         )}
-        <DialogFooter className="shrink-0 flex-wrap justify-between gap-2">
+        <DialogFooter className="justify-between">
           <div>
             {tab !== 'raw' && !review && !custom && maintenanceReady && (
               <AsyncButton

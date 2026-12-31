@@ -97,7 +97,7 @@ export function ContainerExecDialog({ node, target, name, onClose }: Props) {
               <DialogTitle className="font-mono text-sm">
                 {t('dk.execTerminal')} · {name}
               </DialogTitle>
-              <Badge variant={connected ? 'success' : 'secondary'}>
+              <Badge variant={connected ? 'success' : 'secondary'} dot>
                 {connected ? t('common.connected') : t('common.disconnected')}
               </Badge>
             </div>
@@ -117,13 +117,12 @@ export function ContainerExecDialog({ node, target, name, onClose }: Props) {
               </NativeSelect>
               <Button
                 variant="outline"
-                size="sm"
                 onClick={() => {
                   setConnected(false);
                   setSeed((s) => s + 1);
                 }}
               >
-                <ArrowsClockwise className="size-3.5" />
+                <ArrowsClockwise className="size-4" />
                 {t('common.reconnect')}
               </Button>
             </div>
@@ -131,7 +130,7 @@ export function ContainerExecDialog({ node, target, name, onClose }: Props) {
         </DialogHeader>
         <div
           ref={hostRef}
-          className="h-[460px] w-full overflow-hidden rounded-md p-2"
+          className="h-[min(60dvh,520px)] min-h-[380px] w-full overflow-hidden rounded-md p-2"
           style={{ backgroundColor: TERMINAL_BG }}
         />
       </DialogContent>

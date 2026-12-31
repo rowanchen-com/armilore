@@ -3,7 +3,7 @@ import { useI18n } from '@/hooks/use-i18n';
 export function ImagePlatform({ disabled = false }: { disabled?: boolean }) {
   const { t } = useI18n();
   return (
-    <label className="grid gap-1.5">
+    <label className="grid gap-1.5 text-sm font-medium">
       {t('containers.platform')}
       <NativeSelect name="platform" disabled={disabled}>
         <NativeSelectOption value="">{t('containers.defaultPlatform')}</NativeSelectOption>

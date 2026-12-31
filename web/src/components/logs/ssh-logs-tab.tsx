@@ -1,13 +1,13 @@
 import { useCallback, useState } from 'react';
-import { DownloadSimple, MagnifyingGlass } from '@phosphor-icons/react';
+import { DownloadSimple } from '@phosphor-icons/react';
 
+import { SearchField } from '@/components/common/search-field';
 import { TablePagination } from '@/components/common/table-pagination';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import {
   Table,
@@ -141,18 +141,16 @@ export function SshLogsTab({
               <NativeSelectOption value="failed">{t('status.failed')}</NativeSelectOption>
             </NativeSelect>
 
-            <div className="relative w-[200px]">
-              <MagnifyingGlass className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                placeholder={t('logs.searchPlaceholder')}
-                className="h-8 pl-8 text-sm"
-              />
-            </div>
+            <SearchField
+              size="sm"
+              label={t('logs.searchPlaceholder')}
+              value={search}
+              onChange={(value) => {
+                setSearch(value);
+                setPage(1);
+              }}
+              className="w-[200px] sm:w-[200px]"
+            />
 
             <RefreshButton loading={loading} onClick={refresh} />
             <AutoRefreshSelect value={autoRefreshSec} onChange={onAutoRefreshChange} />

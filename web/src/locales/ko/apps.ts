@@ -189,8 +189,6 @@ export default {
   'apps.install': '설치',
   'apps.installNew': '새 인스턴스',
   'apps.installedCount': '{count}개 설치됨',
-  'apps.singleInstanceInstalledHint':
-    '이 앱은 인스턴스를 하나만 설치할 수 있습니다. ‘설치됨’에서 기존 인스턴스를 관리하세요.',
   'apps.manage': '관리',
   'apps.settings': '설정',
   'apps.params': '매개변수',
@@ -425,17 +423,14 @@ export default {
   'apps.composeNameHint':
     '영문 소문자나 숫자로 시작하고 영문 소문자, 숫자, 하이픈, 밑줄만 사용하세요.',
   'apps.native.runtimeLog': '서비스 실행 로그',
-  'apps.storeSettings.title': '앱 스토어 설정',
-  'apps.storeSettings.desc':
-    '앱 스토어를 동기화할 GitHub/Git 저장소와 설치, 업그레이드 및 제거 시 기본 동작을 설정합니다.',
   'apps.storeSettings.repoTitle': '앱 스토어 저장소 및 동기화',
-  'apps.storeSettings.repoDesc':
-    'GitHub 또는 지정한 Git 미러에서 최신 앱 템플릿을 가져옵니다. 직접 편집한 로컬 템플릿은 유지됩니다.',
+  'apps.storeSettings.repoDescription': '앱 카탈로그의 소스, 브랜치 및 동기화 주기를 설정합니다.',
   'apps.storeSettings.repoUrl': 'Git 저장소 주소',
   'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/rowanchen-com/armilore-appstore.git',
   'apps.storeSettings.repoBranch': '대상 브랜치',
   'apps.storeSettings.catalogPath': '현재 스토어 디렉터리',
   'apps.storeSettings.saveRepo': '저장소 설정 저장',
+  'apps.storeSettings.saveAndSync': '저장 후 동기화',
   'apps.storeSettings.syncNow': '원격 저장소에서 동기화',
   'apps.storeSettings.lastSync': '마지막 동기화',
   'apps.storeSettings.nextAutoSync': '다음 자동 동기화',
@@ -444,8 +439,6 @@ export default {
   'apps.storeSettings.autoSyncManual': '수동으로만 동기화 (내부망 및 오프라인 환경에 권장)',
   'apps.storeSettings.autoSyncHours': '{hours}시간마다',
   'apps.storeSettings.autoSyncHoursRecommended': '{hours}시간마다 (권장)',
-  'apps.storeSettings.autoSyncHint':
-    '원격 저장소에 새 커밋이 있을 때만 메모리 캐시를 갱신합니다. 연결에 실패하면 재시도 간격을 점차 늘리고 3회 연속 실패 시 자동 동기화를 일시 중지합니다. 로컬 스토어는 계속 사용할 수 있으며 수동으로 동기화하면 즉시 재개됩니다.',
   'apps.storeSettings.saved': '스토어 설정을 저장했습니다.',
   'apps.storeSettings.statusIdle': '준비됨',
   'apps.storeSettings.statusSyncing': '동기화 중',

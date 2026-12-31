@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { apiRequest, errorMessage } from '@/lib/api';
+import { usePageRefresh } from './use-page-refresh';
 
 export type PollFetcher = <T>(path: string) => Promise<T>;
 
@@ -89,6 +90,9 @@ export function usePolling(
   }, [options.pollMs, options.paused, execute]);
 
   const refresh = useCallback(() => setRefreshTick((n) => n + 1), []);
+  usePageRefresh(() => {
+    if (!options.paused) refresh();
+  });
   const refreshNow = useCallback(() => execute(false), [execute]);
 
   // Never display a previous resource's error while the next request is debounced.

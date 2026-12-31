@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { ArrowsClockwise, Plus, ShieldCheck } from '@phosphor-icons/react';
+import { useSearchParams } from 'react-router';
+import { Plus, ShieldCheck } from '@phosphor-icons/react';
+import { RefreshButton } from '@/components/common/refresh-button';
 import { Fail2banTab } from '@/components/firewall/fail2ban-tab';
 import { ForwardsTab } from '@/components/firewall/forwarding-tab';
 import { HostRules } from '@/components/firewall/host-rules';
@@ -15,14 +17,25 @@ import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useI18n } from '@/hooks/use-i18n';
-import { cn } from '@/lib/utils';
 
 type FirewallTab = 'ports' | 'forwards' | 'ip' | 'fail2ban';
+const FIREWALL_TABS: FirewallTab[] = ['ports', 'forwards', 'ip', 'fail2ban'];
 
 export function FirewallPage() {
   const { t } = useI18n();
-  const [fwTab, setFwTab] = useState<FirewallTab>('ports');
+  const [params, setParams] = useSearchParams();
+  const requestedTab = params.get('tab');
+  const fwTab: FirewallTab = FIREWALL_TABS.includes(requestedTab as FirewallTab)
+    ? (requestedTab as FirewallTab)
+    : 'ports';
   const [modal, setModal] = useState(false);
+
+  function changeTab(nextTab: string) {
+    const next = new URLSearchParams(params);
+    if (nextTab === 'ports') next.delete('tab');
+    else next.set('tab', nextTab);
+    setParams(next, { replace: true });
+  }
   const {
     data,
     loading,
@@ -98,8 +111,8 @@ export function FirewallPage() {
             </div>
             {hint && <p className="text-xs text-muted-foreground">{t(hint)}</p>}
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-2 rounded-md border border-border bg-muted/35 px-3 py-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex h-control items-center gap-2 rounded-md border border-border bg-muted/35 px-3">
               <span className="text-sm font-medium text-foreground">
                 {t(data?.backend === 'iptables' && !enabled ? 'fw.initialize' : 'fw.switchLabel')}
               </span>
@@ -112,8 +125,8 @@ export function FirewallPage() {
               />
             </div>
             {pingEnabled !== null && (
-              <div className="flex items-center gap-2 rounded-md border border-border bg-muted/35 px-3 py-1.5">
-                <span className="text-xs font-medium text-foreground">{t('fwx.pingToggle')}</span>
+              <div className="flex h-control items-center gap-2 rounded-md border border-border bg-muted/35 px-3">
+                <span className="text-sm font-medium text-foreground">{t('fwx.pingToggle')}</span>
                 <Switch
                   aria-label={t('fwx.pingToggle')}
                   checked={pingEnabled}
@@ -122,15 +135,14 @@ export function FirewallPage() {
                 />
               </div>
             )}
-            <Button variant="outline" size="sm" disabled={refreshing} onClick={refresh}>
-              <ArrowsClockwise
-                weight="regular"
-                className={cn('size-3.5', loading && 'animate-spin')}
-              />
-              {t('common.refresh')}
-            </Button>
+            <RefreshButton
+              size="default"
+              loading={loading}
+              disabled={refreshing}
+              onClick={refresh}
+            />
             {fwTab === 'ports' && (
-              <Button size="sm" disabled={!canEdit} onClick={() => setModal(true)}>
+              <Button disabled={!canEdit} onClick={() => setModal(true)}>
                 <Plus weight="bold" />
                 {t('fw.addRule')}
               </Button>
@@ -176,8 +188,8 @@ export function FirewallPage() {
       </Card>
 
       {/* Firewall Section Tabs */}
-      <Tabs value={fwTab} onValueChange={(v) => setFwTab(v as FirewallTab)}>
-        <TabsList className="h-auto flex-wrap">
+      <Tabs value={fwTab} onValueChange={changeTab}>
+        <TabsList>
           <TabsTrigger value="ports">{t('fwx.tabPorts')}</TabsTrigger>
           <TabsTrigger value="forwards">{t('fwx.tabForwards')}</TabsTrigger>
           <TabsTrigger value="ip">{t('fwx.tabIpRules')}</TabsTrigger>

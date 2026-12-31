@@ -43,7 +43,7 @@ export function SystemPage() {
         setParams(next);
       }}
     >
-      <TabsList className="h-auto max-w-full flex-wrap justify-start [&_button]:h-control">
+      <TabsList className="max-w-full overflow-x-auto">
         {visibleTabs.map(([name, key]) => (
           <TabsTrigger key={name} value={name}>
             {t(key)}

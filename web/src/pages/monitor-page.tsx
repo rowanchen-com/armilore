@@ -56,7 +56,13 @@ export function MonitorPage() {
   const loadSnap = useCallback(async (read: PollFetcher) => {
     setSnap(await read<SystemSnap>('/system/info'));
   }, []);
-  const snapshot = usePolling(loadSnap, { pollMs: 5000, delayMs: 0 });
+  const snapshot = usePolling(loadSnap, {
+    // The alert form needs the device list once, not live process rankings.
+    pollMs: 5000,
+    paused: alerts,
+    delayMs: 0,
+    refreshKey: Number(alerts),
+  });
   const errorNotice = ({ loadError, refresh }: typeof snapshot) =>
     loadError && (
       <div role="alert" className="text-sm text-destructive">
@@ -93,98 +99,131 @@ export function MonitorPage() {
         <TabsTrigger value="metrics">{t('nav.monitor')}</TabsTrigger>
         <TabsTrigger value="alerts">{t('mon.alerts')}</TabsTrigger>
       </TabsList>
-      {errorNotice(snapshot)}
       <TabsContent value="metrics" className="min-w-0 space-y-grid">
+        {errorNotice(snapshot)}
         <MetricArchive rates={snapshot.loadError ? undefined : snap?.io} />
-        <Card>
-          <CardHeader className="flex-wrap">
-            <CardTitle>{t('mon.cpuCores', { count: snap?.cpu.cores ?? 0 })}</CardTitle>
-            <span className="text-xs text-muted-foreground break-words">
-              {snap?.cpu.model_name}
-            </span>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
-              {(snap?.cpu.per_core || []).map((val, idx) => (
-                <div key={idx} className="rounded-md border bg-muted p-2.5">
-                  <div className="flex items-center justify-between text-xs tabular-nums">
-                    <span className="text-muted-foreground">C{idx}</span>
-                    <span className="font-semibold">{formatPercent(val)}</span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-border">
-                    <div
-                      className="h-full rounded-full bg-primary transition-all"
-                      style={{ width: `${Math.min(100, val)}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        <div className="grid grid-cols-1 gap-grid lg:grid-cols-2">
-          {rankings.map(({ source, title, columns }) => (
-            <Card key={source}>
-              <CardHeader>
-                <CardTitle>{t(title)}</CardTitle>
+        {snap ? (
+          <>
+            <Card>
+              <CardHeader className="flex-wrap">
+                <CardTitle>{t('mon.cpuCores', { count: snap.cpu.cores })}</CardTitle>
+                <span className="text-xs text-muted-foreground break-words">
+                  {snap.cpu.model_name}
+                </span>
               </CardHeader>
-              <CardContent className="p-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{t('mon.pid')}</TableHead>
-                      <TableHead>{t('common.name')}</TableHead>
-                      {columns.map((metric) => (
-                        <TableHead key={metric}>{t(`mon.${metric}`)}</TableHead>
-                      ))}
-                      {isAdmin && (
-                        <TableHead className="w-12 text-right">{t('common.actions')}</TableHead>
-                      )}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {(snap?.[source] || []).map((p) => (
-                      <TableRow key={p.pid}>
-                        <TableCell className="tabular-nums">{p.pid}</TableCell>
-                        <TableCell title={p.name} className="font-medium break-all">
-                          {p.name}
-                        </TableCell>
-                        {columns.map((metric) => (
-                          <TableCell key={metric} className="tabular-nums">
-                            {metric === 'cpu' ? formatPercent(p.cpu) : formatBytes(p.rss)}
-                          </TableCell>
-                        ))}
-                        {isAdmin && (
-                          <TableCell className="text-right">
-                            <AsyncButton
-                              variant="ghost"
-                              size="icon-sm"
-                              disabled={!!snapshot.loadError || !p.can_terminate}
-                              aria-label={t('mon.killProcess')}
-                              title={t('mon.killProcess')}
-                              confirm={{
-                                title: t('mon.killTitle', { name: p.name, pid: p.pid }),
-                                description: t('mon.killDesc'),
-                                confirmText: t('mon.killProcess'),
-                                destructive: true,
-                              }}
-                              onClick={() => killProcess(p.pid)}
-                            >
-                              <XCircle className="size-4 text-destructive" />
-                            </AsyncButton>
-                          </TableCell>
-                        )}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+              <CardContent>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+                  {snap.cpu.per_core.map((val, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-md border border-border/75 bg-muted/45 p-2.5"
+                    >
+                      <div className="flex items-center justify-between text-xs tabular-nums">
+                        <span className="text-muted-foreground">C{idx}</span>
+                        <span className="font-semibold">{formatPercent(val)}</span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-border">
+                        <div
+                          className={
+                            val >= 85
+                              ? 'h-full rounded-full bg-destructive transition-all'
+                              : val >= 65
+                                ? 'h-full rounded-full bg-warning transition-all'
+                                : 'h-full rounded-full bg-primary transition-all'
+                          }
+                          style={{ width: `${Math.min(100, val)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </CardContent>
             </Card>
-          ))}
-        </div>
+
+            <div className="grid grid-cols-1 gap-grid lg:grid-cols-2">
+              {rankings.map(({ source, title, columns }) => (
+                <Card key={source}>
+                  <CardHeader>
+                    <CardTitle>{t(title)}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="p-0">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>{t('mon.pid')}</TableHead>
+                          <TableHead>{t('common.name')}</TableHead>
+                          {columns.map((metric) => (
+                            <TableHead key={metric}>{t(`mon.${metric}`)}</TableHead>
+                          ))}
+                          {isAdmin && (
+                            <TableHead className="w-12 text-right">{t('common.actions')}</TableHead>
+                          )}
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {snap[source].map((p) => (
+                          <TableRow key={p.pid}>
+                            <TableCell className="tabular-nums">{p.pid}</TableCell>
+                            <TableCell
+                              title={p.name}
+                              className="max-w-[200px] truncate font-medium"
+                            >
+                              {p.name}
+                            </TableCell>
+                            {columns.map((metric) => (
+                              <TableCell key={metric} className="tabular-nums">
+                                {metric === 'cpu' ? formatPercent(p.cpu) : formatBytes(p.rss)}
+                              </TableCell>
+                            ))}
+                            {isAdmin && (
+                              <TableCell className="text-right">
+                                <AsyncButton
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  disabled={!!snapshot.loadError || !p.can_terminate}
+                                  aria-label={t('mon.killProcess')}
+                                  title={t('mon.killProcess')}
+                                  confirm={{
+                                    title: t('mon.killTitle', { name: p.name, pid: p.pid }),
+                                    description: t('mon.killDesc'),
+                                    confirmText: t('mon.killProcess'),
+                                    destructive: true,
+                                  }}
+                                  onClick={() => killProcess(p.pid)}
+                                >
+                                  <XCircle className="size-4 text-destructive" />
+                                </AsyncButton>
+                              </TableCell>
+                            )}
+                          </TableRow>
+                        ))}
+                        {!snap[source].length && (
+                          <TableRow>
+                            <TableCell
+                              colSpan={isAdmin ? 5 : 4}
+                              className="py-6 text-center text-muted-foreground"
+                            >
+                              {t('common.empty')}
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </TableBody>
+                    </Table>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </>
+        ) : (
+          snapshot.loading && (
+            <div role="status" className="py-4 text-center text-sm text-muted-foreground">
+              {t('common.loading')}
+            </div>
+          )
+        )}
       </TabsContent>
-      <TabsContent value="alerts" className="min-w-0">
+      <TabsContent value="alerts" className="min-w-0 space-y-grid">
+        {errorNotice(snapshot)}
         <AlertCenter
           devices={Object.keys(snap?.io.disk ?? {})}
           disks={snap?.disks.map((d) => d.path) ?? []}

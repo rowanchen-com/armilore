@@ -1,7 +1,17 @@
 import { Link, useSearchParams } from 'react-router';
 import { useCallback, useState } from 'react';
-import { Plus, Copy, ArrowsClockwise, Trash as Trash2 } from '@phosphor-icons/react';
+import {
+  ClockCounterClockwise,
+  Copy,
+  DotsThree,
+  Pause,
+  Play,
+  Plus,
+  Trash as Trash2,
+} from '@phosphor-icons/react';
 import { toast } from 'sonner';
+import { RefreshButton } from '@/components/common/refresh-button';
+import { SearchField } from '@/components/common/search-field';
 
 import type { SiteGroup } from '@/components/websites/types';
 import { ChannelManager } from '@/components/notifications/channel-manager';
@@ -19,6 +29,13 @@ import { AsyncButton } from '@/components/common/async-button';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import type { StorageTarget } from '@/lib/backups/storage';
 import {
   Table,
@@ -34,7 +51,6 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
 import { ScheduleHistory } from '@/components/schedules/schedule-history';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
-import { Input } from '@/components/ui/input';
 import { ruleLabel } from '@/lib/schedules/rules';
 import { browserZone, formatTimestamp } from '@/lib/format';
 
@@ -244,34 +260,28 @@ export function SchedulesPage() {
               {onlyUndelivered && ' ×'}
             </Button>
           )}
-          <Input
+          <SearchField
+            label={t('jobs.filter')}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-52 max-w-full"
-            placeholder={t('jobs.filter')}
-            aria-label={t('jobs.filter')}
+            onChange={setSearch}
+            className="w-52 max-w-full sm:w-52"
           />
-          <Button
-            size="icon"
-            title={t('common.refresh')}
-            aria-label={t('common.refresh')}
-            variant="outline"
-            disabled={loading}
+          <RefreshButton
+            compact
+            loading={loading}
             onClick={() => {
               refresh();
               storage.refresh();
               reloadGroups();
             }}
-          >
-            <ArrowsClockwise />
-          </Button>
-          <ChannelManager onChanged={() => refresh()} />
+          />
+          <ChannelManager size="default" onChanged={() => refresh()} />
           <Button
             disabled={busy || (grouped && !currentGroup)}
             onClick={() => edit(grouped ? siteBackupJob([], group) : newJob())}
           >
             <Plus weight="bold" />
-            {t('common.create')}
+            {t('jobs.newSchedule')}
           </Button>
         </div>
       </CardHeader>
@@ -439,12 +449,9 @@ export function SchedulesPage() {
                   )}
                 </TableCell>
                 <TableCell>
-                  <div className="flex justify-end gap-1">
-                    <Button size="sm" variant="ghost" onClick={() => setHistory({ job: row })}>
-                      {t('jobs.history')}
-                    </Button>
+                  <div className="flex items-center justify-end gap-1.5">
                     <AsyncButton
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
                       disabled={
                         busy ||
@@ -465,72 +472,92 @@ export function SchedulesPage() {
                       {t('jobs.run')}
                     </AsyncButton>
                     <Button
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
                       disabled={busy || row.last_status === 'running'}
                       onClick={() => void openSchedule(row)}
                     >
                       {t('common.edit')}
                     </Button>
-                    <AsyncButton
-                      variant="ghost"
-                      size="sm"
-                      disabled={
-                        busy ||
-                        (!row.enabled && !!row.timing_error) ||
-                        (!row.enabled &&
-                          (row.native_changed ||
-                            row.website_missing ||
-                            row.website_database_changed ||
-                            row.app_missing ||
-                            missingStorage(row) ||
-                            row.last_status === 'running'))
-                      }
-                      confirm={
-                        !row.enabled &&
-                        (row.project_revision ||
-                          row.website_database ||
-                          row.include_site_databases ||
-                          retentionLabel(row))
-                          ? {
-                              title: row.name,
-                              description: executionSummary(row),
-                              confirmText: t('jobs.resume'),
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t('common.actions')}
+                          title={t('common.actions')}
+                        >
+                          <DotsThree weight="bold" className="size-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="min-w-40">
+                        <DropdownMenuItem onSelect={() => setHistory({ job: row })}>
+                          <ClockCounterClockwise className="size-4" />
+                          {t('jobs.history')}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          disabled={
+                            busy ||
+                            (!row.enabled && !!row.timing_error) ||
+                            (!row.enabled &&
+                              (row.native_changed ||
+                                row.website_missing ||
+                                row.website_database_changed ||
+                                row.app_missing ||
+                                missingStorage(row) ||
+                                row.last_status === 'running'))
+                          }
+                          onSelect={async () => {
+                            if (
+                              !row.enabled &&
+                              (row.project_revision ||
+                                row.website_database ||
+                                row.include_site_databases ||
+                                retentionLabel(row))
+                            ) {
+                              const ok = await confirm({
+                                title: row.name,
+                                description: executionSummary(row),
+                                confirmText: t('jobs.resume'),
+                              });
+                              if (!ok) return;
                             }
-                          : undefined
-                      }
-                      onClick={() => perform({ ...row, enabled: !row.enabled }, 'save')}
-                    >
-                      {t(row.enabled ? 'jobs.pause' : 'jobs.resume')}
-                    </AsyncButton>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      title={t('jobs.copy')}
-                      aria-label={t('jobs.copy')}
-                      disabled={busy}
-                      onClick={() => void openSchedule(row, true)}
-                    >
-                      <Copy />
-                    </Button>
-                    <AsyncButton
-                      variant="ghost"
-                      size="icon-sm"
-                      disabled={busy || row.last_status === 'running'}
-                      aria-label={t('common.delete')}
-                      title={t('common.delete')}
-                      confirm={{
-                        title: t('jobs.removeTitle', { name: row.name }),
-                        description: row.notice
-                          ? t('jobs.removeDesc') + ' ' + t('notice.deleteRule')
-                          : t('jobs.removeDesc'),
-                        confirmText: t('common.delete'),
-                        destructive: true,
-                      }}
-                      onClick={() => perform(row, 'remove')}
-                    >
-                      <Trash2 className="text-destructive" />
-                    </AsyncButton>
+                            await perform({ ...row, enabled: !row.enabled }, 'save');
+                          }}
+                        >
+                          {row.enabled ? <Pause className="size-4" /> : <Play className="size-4" />}
+                          {t(row.enabled ? 'jobs.pause' : 'jobs.resume')}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          disabled={busy}
+                          onSelect={() => void openSchedule(row, true)}
+                        >
+                          <Copy className="size-4" />
+                          {t('jobs.copy')}
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          disabled={busy || row.last_status === 'running'}
+                          onSelect={async () => {
+                            const ok = await confirm({
+                              title: t('jobs.removeTitle', { name: row.name }),
+                              description: row.notice
+                                ? t('jobs.removeDesc') + ' ' + t('notice.deleteRule')
+                                : t('jobs.removeDesc'),
+                              confirmText: t('common.delete'),
+                              destructive: true,
+                            });
+                            if (!ok) return;
+                            await perform(row, 'remove');
+                          }}
+                        >
+                          <Trash2 className="size-4" />
+                          {t('common.delete')}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                 </TableCell>
               </TableRow>

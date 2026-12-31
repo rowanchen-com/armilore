@@ -70,7 +70,7 @@ export default {
   'siteBatch.proxyFormat':
     'Mỗi dòng một trang. Dùng dấu gạch đứng để tách tên miền, URL đích, tên và ghi chú. Bắt buộc hai mục đầu.',
   'siteBatch.importHint':
-    'Dùng dấu phẩy để tách tên miền. Trang tạo thành công sẽ được bật ngay. Kiểm tra riêng thư mục đã có tệp.',
+    'Dùng dấu + trong bản xem trước để thêm tên miền. Trang được kích hoạt ngay khi tạo. Kiểm tra riêng các thư mục không trống.',
   'maint.disable': 'Tắt {domain}?',
   'maint.disableHint':
     'Thao tác này gỡ máy chủ ảo Nginx. Yêu cầu có thể tới trang mặc định. Để tạm ngưng dịch vụ, hãy bật chế độ bảo trì trong phần cài đặt trang.',
@@ -184,6 +184,11 @@ export default {
   'web.accessLog': 'Nhật ký truy cập',
   'web.errorLog': 'Nhật ký lỗi',
   'web.logFilter': 'Lọc theo đường dẫn, trạng thái hoặc IP',
+  'web.addDomain': 'Thêm tên miền',
+  'web.invalidUpstream': 'Nhập URL HTTP hoặc HTTPS, ví dụ http://127.0.0.1:3000.',
+  'web.invalidRunDir': 'Nhập đường dẫn tương đối như public hoặc app/public.',
+  'web.invalidIndexes': 'Phân cách các tên tệp bằng dấu cách, ví dụ index.html index.htm.',
+  'web.followDomain': 'Dùng tên miền chính',
   'web.aliasLimit': 'Có thể thêm tối đa 64 tên miền khác.',
   'web.aliasDuplicate': 'Tên miền bị trùng',
   'web.aliases': 'Tên miền bổ sung',
@@ -269,7 +274,7 @@ export default {
   'web.certSource': 'Nguồn',
   'web.certSan': 'Tên miền / SAN',
   'web.certExpires': 'Hiệu lực đến',
-  'web.certDomains': 'Tên miền / IP cách nhau bằng dấu phẩy',
+  'web.certDomains': 'Tên miền hoặc địa chỉ IP',
   'web.certPem': 'Chứng chỉ PEM',
   'web.keyPem': 'Khóa riêng PEM',
   'web.deleteTitle': 'Xóa trang {domain}?',

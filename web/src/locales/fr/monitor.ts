@@ -123,6 +123,7 @@ export default {
   'mon.netOut': 'Envoi réseau',
   'mon.diskRead': 'Lecture disque',
   'mon.diskWrite': 'Écriture disque',
+  'mon.newAlert': 'Créer une règle d’alerte',
   'mon.ruleName': 'Nom de la règle (facultatif)',
   'mon.operator': 'Comparaison',
   'mon.mount': 'Point de montage',

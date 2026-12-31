@@ -1,21 +1,36 @@
 import { InstanceStatus } from './instance-status';
 import {
+  ArrowClockwise as RotateCw,
   ArrowLeft,
   ArrowRight,
   ArrowSquareOut as ExternalLink,
+  ArrowsClockwise as RefreshCw,
+  ArrowUp,
+  DotsSixVertical as GripVertical,
+  DotsThree,
   FileText,
   FolderOpen,
-  DotsSixVertical as GripVertical,
-  SlidersHorizontal as Settings2,
+  Play,
   SlidersHorizontal,
+  SlidersHorizontal as Settings2,
+  Stop as Square,
   Storefront as Store,
   TerminalWindow as Terminal,
+  Trash as Trash2,
+  Wrench,
 } from '@phosphor-icons/react';
 import { useNavigate } from 'react-router';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n } from '@/hooks/use-i18n';
@@ -30,15 +45,6 @@ import {
 import { type HostLimits, type InstalledAppInstance } from '@/lib/apps/types';
 import { formatTimestamp } from '@/lib/format';
 import { cn } from '@/lib/utils';
-
-const PILL_BTN_BASE =
-  'inline-flex h-control cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-border-strong hover:bg-muted/60 disabled:pointer-events-none disabled:border-border/60 disabled:bg-muted/70 disabled:text-muted-foreground';
-
-const PILL_BTN_PRIMARY =
-  'inline-flex h-control cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border-strong bg-card px-3.5 text-sm font-semibold text-foreground shadow-[0_1px_1px_rgba(16,18,24,0.04)] transition-colors hover:border-foreground/40 hover:bg-muted/70 disabled:pointer-events-none disabled:opacity-50 dark:shadow-none';
-
-const PILL_BTN_DANGER =
-  'inline-flex h-control cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-destructive/45 hover:text-destructive disabled:pointer-events-none disabled:opacity-50';
 
 interface InstalledAppCardProps {
   instance: InstalledAppInstance;
@@ -96,6 +102,7 @@ export function InstalledAppCard({
   const hasStop = hasAction('stop');
   const hasRestart = hasAction('restart');
   const hasReload = hasAction('reload');
+  const hasRebuild = containerMode && hasAction('rebuild');
   const versionAction = instanceVersionAction(instance);
   const hasUninstall = hasAction('uninstall');
   const hasLogs = hasAction('logs') || instance.deep_manage;
@@ -110,12 +117,56 @@ export function InstalledAppCard({
   const deployLabel = installationLabel(instance, t);
   const showInstanceSlug = Boolean(
     instance.name &&
-    instance.name !== instance.package &&
-    instance.name !== `${instance.package}-${instance.version}`,
+      instance.name !== instance.package &&
+      instance.name !== `${instance.package}-${instance.version}`,
   );
 
   const disabledAll = !isAdmin || installing || busy;
   const serviceDisabled = installing || busy || !instance.can_operate;
+
+  // Decide concise primary CTA & contextual quick service CTA
+  const primaryMode: 'settings' | 'params' | 'manage' | null = !isAdmin
+    ? null
+    : instance.deep_manage
+      ? 'settings'
+      : containerMode && instance.runner_available && hasParams
+        ? 'params'
+        : 'manage';
+
+  const quickService: 'restart' | 'start' | null =
+    running && hasRestart
+      ? 'restart'
+      : !running && hasStart
+        ? 'start'
+        : hasRestart
+          ? 'restart'
+          : null;
+
+  const showUpgradePill = Boolean(
+    isAdmin && versionAction === 'apps.upgrade' && instance.update && !instance.update.ignored,
+  );
+
+  // Secondary items tucked cleanly into the overflow menu
+  const showOverflowManage =
+    isAdmin && primaryMode === 'params' && (!containerMode || instance.runner_available);
+  const showOverflowParams = isAdmin && hasParams && primaryMode !== 'params';
+  const showOverflowStart = hasStart && quickService !== 'start';
+  const showOverflowRestart = hasRestart && quickService !== 'restart';
+  const showOverflowReload = !containerMode && hasReload;
+  const showOverflowStop = hasStop;
+  const showOverflowRebuild = isAdmin && hasRebuild;
+  const showOverflowVersion = isAdmin && Boolean(versionAction) && !showUpgradePill;
+  const showOverflowUninstall = isAdmin && hasUninstall;
+
+  const hasConfigGroup = showOverflowManage || showOverflowParams;
+  const hasLifecycleGroup =
+    showOverflowStart ||
+    showOverflowRestart ||
+    showOverflowReload ||
+    showOverflowStop ||
+    showOverflowRebuild;
+  const hasAnyOverflow =
+    hasConfigGroup || hasLifecycleGroup || showOverflowVersion || showOverflowUninstall;
 
   return (
     <Card
@@ -131,7 +182,7 @@ export function InstalledAppCard({
         if (sortMode) onDrop();
       }}
       className={cn(
-        'flex flex-col justify-between p-5 transition-[border-color,background-color,box-shadow] duration-150 hover:border-primary/45 hover:bg-muted/25 hover:ring-2 hover:ring-primary/10',
+        'flex flex-col justify-between p-5 transition-[border-color,box-shadow] duration-150 hover:border-primary/40 hover:shadow-sm',
         sortMode && 'cursor-grab border-dashed hover:border-primary',
         focused && 'border-primary ring-2 ring-primary/25',
       )}
@@ -142,7 +193,7 @@ export function InstalledAppCard({
             <button
               type="button"
               onClick={onOpenDetail}
-              className="flex size-14 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-[13px] bg-muted/65 p-1.5 dark:bg-white/94"
+              className="flex size-13 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-[12px] border border-border/60 bg-muted/50 p-1.5 dark:bg-white/94"
               title={t('apps.detail')}
             >
               {instance.has_logo ? (
@@ -170,7 +221,7 @@ export function InstalledAppCard({
                   {instance.app_name}
                 </button>
                 {showInstanceSlug && (
-                  <span className="truncate rounded-md bg-muted px-2 py-0.5 text-sm text-subtle-foreground">
+                  <span className="truncate rounded-md bg-muted px-2 py-0.5 text-xs text-subtle-foreground">
                     {instance.name}
                   </span>
                 )}
@@ -189,7 +240,7 @@ export function InstalledAppCard({
                   <InstanceStatus instance={instance} dot />
                 )}
                 {(!instance.runner_available || instance.catalog_missing) && (
-                  <Badge variant="warning" className="text-sm">
+                  <Badge variant="warning" className="text-xs">
                     {t(
                       !instance.runner_available
                         ? 'apps.status.offlineReadOnly'
@@ -243,7 +294,13 @@ export function InstalledAppCard({
                     <TooltipTrigger asChild>
                       <button
                         type="button"
-                        onClick={() => navigate('/terminal')}
+                        onClick={() =>
+                          navigate(
+                            instance.install_dir
+                              ? `/terminal?cwd=${encodeURIComponent(instance.install_dir)}`
+                              : '/terminal',
+                          )
+                        }
                         className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
                         aria-label={t('apps.openTerminal')}
                       >
@@ -284,18 +341,18 @@ export function InstalledAppCard({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="inline-flex items-center rounded-md border border-border bg-muted/50 px-2.5 py-0.5 text-sm text-foreground tabular-nums">
-            {t('apps.version')}: {instanceVersionLabel(instance, t)}
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="inline-flex items-center rounded-md border border-border/80 bg-muted/45 px-2 py-0.5 font-medium text-foreground tabular-nums">
+            {instanceVersionLabel(instance, t)}
           </span>
           {deployLabel && (
-            <span className="inline-flex items-center rounded-md border border-border bg-muted/50 px-2.5 py-0.5 text-sm text-subtle-foreground">
+            <span className="inline-flex items-center rounded-md border border-border/80 bg-muted/45 px-2 py-0.5 text-subtle-foreground">
               {deployLabel}
             </span>
           )}
           {instance.port && (
-            <span className="inline-flex items-center rounded-md border border-border bg-muted/50 px-2.5 py-0.5 text-sm text-foreground tabular-nums">
-              {t('apps.port')}: {instance.port}
+            <span className="inline-flex items-center rounded-md border border-border/80 bg-muted/45 px-2 py-0.5 font-mono text-foreground tabular-nums">
+              :{instance.port}
             </span>
           )}
           {accessUrl && (
@@ -303,143 +360,210 @@ export function InstalledAppCard({
               href={accessUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-md border border-border-strong bg-card px-2.5 py-0.5 text-sm font-medium text-foreground transition-colors hover:border-foreground/40 hover:bg-muted/60"
+              className="inline-flex items-center gap-1 rounded-md border border-border-strong bg-card px-2 py-0.5 font-medium text-foreground transition-colors hover:border-primary/45 hover:text-primary"
             >
               {t('apps.openWebUI')}
               <ExternalLink className="size-3" />
             </a>
           )}
           {instance.installed_at ? (
-            <span className="ml-auto text-sm text-muted-foreground tabular-nums">
+            <span className="ml-auto text-xs text-muted-foreground tabular-nums">
               {formatTimestamp(instance.installed_at)}
             </span>
           ) : null}
         </div>
       </div>
 
-      {!sortMode && (
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border/80 pt-3.5">
-          {isAdmin &&
-            (instance.deep_manage ? (
-              <button
-                type="button"
-                disabled={disabledAll}
-                className={PILL_BTN_PRIMARY}
-                onClick={() => onOpenInstance('status')}
-              >
-                <Settings2 className="size-3.5" />
-                {t('apps.settings')}
-              </button>
-            ) : (
-              <>
-                {containerMode && hasAction('rebuild') && (
-                  <button
-                    type="button"
-                    disabled={disabledAll}
-                    className={PILL_BTN_BASE}
-                    onClick={() => onQuickOperate('rebuild')}
-                  >
-                    {t('apps.rebuild')}
-                  </button>
-                )}
-                {(!containerMode || !instance.runner_available) && (
-                  <button
-                    type="button"
-                    disabled={disabledAll}
-                    className={PILL_BTN_PRIMARY}
-                    onClick={() => onOpenInstance('status')}
-                  >
-                    {t(
-                      canManageRecipe(instance) && !instance.runner_available
-                        ? 'apps.recipe'
-                        : 'apps.manage',
-                    )}
-                  </button>
-                )}
-              </>
-            ))}
-
-          {hasRestart && (
-            <button
+      {!sortMode && (primaryMode || quickService || showUpgradePill || hasAnyOverflow) && (
+        <div className="mt-4 flex items-center gap-2 border-t border-border/80 pt-3.5">
+          {primaryMode === 'settings' && (
+            <Button
               type="button"
-              disabled={serviceDisabled}
-              className={PILL_BTN_BASE}
-              onClick={() => onQuickOperate('restart')}
-            >
-              {t('apps.restart')}
-            </button>
-          )}
-
-          {!containerMode && hasReload && (
-            <button
-              type="button"
-              disabled={serviceDisabled || !running}
-              className={PILL_BTN_BASE}
-              onClick={() => onQuickOperate('reload')}
-            >
-              {t('apps.reload')}
-            </button>
-          )}
-
-          {hasStart && (
-            <button
-              type="button"
-              disabled={serviceDisabled || running}
-              className={PILL_BTN_BASE}
-              onClick={() => onQuickOperate('start')}
-            >
-              {t('apps.start')}
-            </button>
-          )}
-
-          {hasStop && (
-            <button
-              type="button"
-              disabled={serviceDisabled || !running}
-              className={PILL_BTN_BASE}
-              onClick={() => onQuickOperate('stop')}
-            >
-              {t('apps.stop')}
-            </button>
-          )}
-
-          {isAdmin && versionAction && (
-            <button
-              type="button"
+              variant="outline"
+              size="sm"
               disabled={disabledAll}
-              className={PILL_BTN_BASE}
-              onClick={onOpenUpgrade}
+              onClick={() => onOpenInstance('status')}
             >
-              {t(versionAction)}
-              {versionAction === 'apps.upgrade' && instance.update && !instance.update.ignored && (
-                <span className="font-mono tabular-nums text-primary">
-                  {instance.update.version}
-                </span>
-              )}
-            </button>
+              <Settings2 className="size-3.5" />
+              {t('apps.settings')}
+            </Button>
           )}
 
-          {isAdmin && hasUninstall && (
-            <button
+          {primaryMode === 'params' && (
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               disabled={disabledAll}
-              className={PILL_BTN_DANGER}
-              onClick={onOpenUninstall}
-            >
-              {t('apps.uninstall')}
-            </button>
-          )}
-
-          {isAdmin && hasParams && (
-            <button
-              type="button"
-              disabled={disabledAll}
-              className={PILL_BTN_PRIMARY}
               onClick={onOpenParams}
             >
               <SlidersHorizontal className="size-3.5" />
               {t('apps.params')}
-            </button>
+            </Button>
+          )}
+
+          {primaryMode === 'manage' && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={disabledAll}
+              onClick={() => onOpenInstance('status')}
+            >
+              <Settings2 className="size-3.5" />
+              {t(
+                canManageRecipe(instance) && !instance.runner_available
+                  ? 'apps.recipe'
+                  : 'apps.manage',
+              )}
+            </Button>
+          )}
+
+          {quickService === 'restart' && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={serviceDisabled}
+              onClick={() => onQuickOperate('restart')}
+            >
+              <RotateCw className="size-3.5" />
+              {t('apps.restart')}
+            </Button>
+          )}
+
+          {quickService === 'start' && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={serviceDisabled}
+              onClick={() => onQuickOperate('start')}
+            >
+              <Play className="size-3.5 text-success" />
+              {t('apps.start')}
+            </Button>
+          )}
+
+          {showUpgradePill && instance.update && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={disabledAll}
+              className="border-primary/40 text-primary hover:border-primary/60 hover:bg-primary/5 hover:text-primary"
+              onClick={onOpenUpgrade}
+            >
+              <ArrowUp className="size-3.5" />
+              {t('apps.upgrade')}
+              <span className="font-mono text-xs tabular-nums">{instance.update.version}</span>
+            </Button>
+          )}
+
+          {hasAnyOverflow && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="ml-auto"
+                  aria-label={t('common.actions')}
+                  title={t('common.actions')}
+                >
+                  <DotsThree weight="bold" className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-40">
+                {showOverflowManage && (
+                  <DropdownMenuItem
+                    disabled={disabledAll}
+                    onSelect={() => onOpenInstance('status')}
+                  >
+                    <Settings2 className="size-4" />
+                    {t('apps.manage')}
+                  </DropdownMenuItem>
+                )}
+                {showOverflowParams && (
+                  <DropdownMenuItem disabled={disabledAll} onSelect={onOpenParams}>
+                    <SlidersHorizontal className="size-4" />
+                    {t('apps.params')}
+                  </DropdownMenuItem>
+                )}
+                {hasConfigGroup && (hasLifecycleGroup || showOverflowVersion) && (
+                  <DropdownMenuSeparator />
+                )}
+                {showOverflowStart && (
+                  <DropdownMenuItem
+                    disabled={serviceDisabled || running}
+                    onSelect={() => onQuickOperate('start')}
+                  >
+                    <Play className="size-4 text-success" />
+                    {t('apps.start')}
+                  </DropdownMenuItem>
+                )}
+                {showOverflowRestart && (
+                  <DropdownMenuItem
+                    disabled={serviceDisabled}
+                    onSelect={() => onQuickOperate('restart')}
+                  >
+                    <RotateCw className="size-4" />
+                    {t('apps.restart')}
+                  </DropdownMenuItem>
+                )}
+                {showOverflowReload && (
+                  <DropdownMenuItem
+                    disabled={serviceDisabled || !running}
+                    onSelect={() => onQuickOperate('reload')}
+                  >
+                    <RefreshCw className="size-4" />
+                    {t('apps.reload')}
+                  </DropdownMenuItem>
+                )}
+                {showOverflowStop && (
+                  <DropdownMenuItem
+                    disabled={serviceDisabled || !running}
+                    onSelect={() => onQuickOperate('stop')}
+                  >
+                    <Square className="size-4 text-destructive" />
+                    {t('apps.stop')}
+                  </DropdownMenuItem>
+                )}
+                {showOverflowRebuild && (
+                  <DropdownMenuItem
+                    disabled={disabledAll}
+                    onSelect={() => onQuickOperate('rebuild')}
+                  >
+                    <Wrench className="size-4" />
+                    {t('apps.rebuild')}
+                  </DropdownMenuItem>
+                )}
+                {showOverflowVersion && versionAction && (
+                  <>
+                    {hasLifecycleGroup && <DropdownMenuSeparator />}
+                    <DropdownMenuItem disabled={disabledAll} onSelect={onOpenUpgrade}>
+                      <ArrowUp className="size-4" />
+                      {t(versionAction)}
+                    </DropdownMenuItem>
+                  </>
+                )}
+                {showOverflowUninstall && (
+                  <>
+                    {(hasConfigGroup || hasLifecycleGroup || showOverflowVersion) && (
+                      <DropdownMenuSeparator />
+                    )}
+                    <DropdownMenuItem
+                      variant="destructive"
+                      disabled={disabledAll}
+                      onSelect={onOpenUninstall}
+                    >
+                      <Trash2 className="size-4" />
+                      {t('apps.uninstall')}
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
       )}

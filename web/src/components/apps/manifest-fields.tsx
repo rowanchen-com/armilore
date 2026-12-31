@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { Eye, EyeSlash as EyeOff, Sparkle as Sparkles, X } from '@phosphor-icons/react';
+import { CollapsibleSection } from '@/components/common/form-section';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -159,20 +160,19 @@ function MultiChoiceField({
           ))}
         </ul>
       )}
-      {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+      {hint && <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p>}
       {custom && (
-        <details className="text-sm">
-          <summary className="w-fit cursor-pointer font-medium">{t('apps.editPackages')}</summary>
+        <CollapsibleSection title={t('apps.editPackages')}>
           <Textarea
             aria-label={t('apps.editPackages')}
             rows={2}
             spellCheck={false}
-            className="mt-2 font-mono text-sm"
+            className="font-mono text-xs"
             value={value}
             onChange={(event) => onChange(event.target.value.replace(/\s+/g, ''))}
           />
-          <p className="mt-1 text-muted-foreground">{t('apps.packageHelp')}</p>
-        </details>
+          <p className="text-xs text-muted-foreground">{t('apps.packageHelp')}</p>
+        </CollapsibleSection>
       )}
     </fieldset>
   );
@@ -185,17 +185,12 @@ export function ManifestFields(props: ManifestFieldsProps) {
   return (
     <div className="space-y-4">
       <FieldGrid {...props} fields={props.fields.filter((f) => !f.advanced)} />
-      <details className="group min-w-0 border-t pt-3 text-sm">
-        <summary className="cursor-pointer font-medium">
-          {t('apps.advanced')}
-          <span className="ml-2 font-normal text-muted-foreground group-open:hidden">
-            {extra.map((f) => pickLocalized(f.label, locale, f.key)).join(' · ')}
-          </span>
-        </summary>
-        <div className="pt-3">
-          <FieldGrid {...props} fields={extra} />
-        </div>
-      </details>
+      <CollapsibleSection
+        title={t('apps.advanced')}
+        summary={extra.map((f) => pickLocalized(f.label, locale, f.key)).join(' · ')}
+      >
+        <FieldGrid {...props} fields={extra} />
+      </CollapsibleSection>
     </div>
   );
 }
@@ -351,7 +346,7 @@ function FieldGrid({
                     onChange(field.key, generateStrongPassword(16));
                     setRevealed((prev) => ({ ...prev, [field.key]: true }));
                   }}
-                  className="inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-primary hover:underline disabled:pointer-events-none disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-primary hover:underline disabled:pointer-events-none disabled:opacity-50"
                 >
                   <Sparkles className="size-3.5" />
                   {t('apps.generatePassword')}
@@ -495,7 +490,7 @@ function FieldGrid({
               )
             )}
             {hint && (
-              <p className="text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+              <p className="text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
                 {hint}
               </p>
             )}

@@ -179,8 +179,6 @@ export default {
   'apps.install': 'Cài đặt',
   'apps.installNew': 'Phiên bản mới',
   'apps.installedCount': 'Đã cài {count}',
-  'apps.singleInstanceInstalledHint':
-    'Ứng dụng chỉ cho phép một bản cài đặt. Quản lý trong mục Đã cài.',
   'apps.manage': 'Quản lý',
   'apps.settings': 'Cài đặt',
   'apps.params': 'Tham số',
@@ -403,17 +401,15 @@ export default {
   'apps.composeNameHint':
     'Bắt đầu bằng chữ thường hoặc chữ số. Chỉ dùng chữ thường, chữ số, dấu gạch ngang và gạch dưới.',
   'apps.native.runtimeLog': 'Nhật ký hoạt động',
-  'apps.storeSettings.title': 'Cài đặt kho ứng dụng',
-  'apps.storeSettings.desc':
-    'Chọn kho GitHub/Git để đồng bộ và thiết lập mặc định khi cài, nâng cấp và gỡ.',
   'apps.storeSettings.repoTitle': 'Kho và đồng bộ',
-  'apps.storeSettings.repoDesc':
-    'Tải mẫu mới từ GitHub hoặc bản sao Git và giữ các chỉnh sửa cục bộ.',
+  'apps.storeSettings.repoDescription':
+    'Thiết lập nguồn, nhánh và chu kỳ đồng bộ danh mục ứng dụng.',
   'apps.storeSettings.repoUrl': 'URL kho Git',
   'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/rowanchen-com/armilore-appstore.git',
   'apps.storeSettings.repoBranch': 'Nhánh',
   'apps.storeSettings.catalogPath': 'Thư mục kho hiện hành',
   'apps.storeSettings.saveRepo': 'Lưu kho',
+  'apps.storeSettings.saveAndSync': 'Lưu và đồng bộ',
   'apps.storeSettings.syncNow': 'Đồng bộ từ xa',
   'apps.storeSettings.lastSync': 'Đồng bộ lần cuối',
   'apps.storeSettings.nextAutoSync': 'Lần tự đồng bộ tiếp theo',
@@ -422,8 +418,6 @@ export default {
   'apps.storeSettings.autoSyncManual': 'Chỉ thủ công (mạng cách ly)',
   'apps.storeSettings.autoSyncHours': 'Mỗi {hours} giờ',
   'apps.storeSettings.autoSyncHoursRecommended': 'Mỗi {hours} giờ (khuyên dùng)',
-  'apps.storeSettings.autoSyncHint':
-    'Chỉ cập nhật chỉ mục trong bộ nhớ khi có commit mới. Khi mất kết nối, khoảng chờ tăng theo cấp số nhân. Sau 3 lỗi, tự đồng bộ tạm dừng nhưng vẫn dùng được kho cục bộ. Đồng bộ thủ công sẽ đặt lại thời gian chờ.',
   'apps.storeSettings.saved': 'Đã lưu cài đặt kho ứng dụng.',
   'apps.storeSettings.statusIdle': 'Sẵn sàng',
   'apps.storeSettings.statusSyncing': 'Đang đồng bộ',

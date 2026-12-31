@@ -26,6 +26,14 @@ export default {
   'dk.gateway': 'ゲートウェイ',
   'dk.parent': 'ホストのインターフェース',
   'dk.internal': '内部ネットワークのみ',
+  'dk.invalidSubnet':
+    '無効なサブネットです。CIDR プレフィックス付きのネットワークアドレスを入力してください。',
+  'dk.needSubnet': 'ゲートウェイまたは割り当てプールを指定するにはサブネットも必要です。',
+  'dk.invalidGateway': 'ゲートウェイはサブネット内である必要があります。',
+  'dk.invalidPool': '割り当てプールはサブネット内である必要があります。',
+  'dk.invalidAddress': '有効なアドレスを入力してください。',
+  'dk.addressOutside': 'アドレスは選択したサブネット内である必要があります。',
+  'dk.addressGateway': 'アドレスにネットワークゲートウェイは指定できません。',
   'dk.subnetHelp': 'サブネットとゲートウェイを空欄にすると、Docker が自動で割り当てます。',
   'dk.overlayHelp': 'このネットワークは Docker Swarm のマネージャーノードで作成してください。',
   'dk.paused': '一時停止中',
@@ -180,7 +188,7 @@ export default {
   'acme.email': '連絡先メールアドレス',
   'acme.eabKid': 'EAB キー ID（ZeroSSL では必須）',
   'acme.eabHmac': 'EAB HMAC キー（ZeroSSL では必須）',
-  'acme.domains': 'ドメイン（カンマ区切り、DNS-01 では *.example.com も指定可能）',
+  'acme.domains': 'ドメイン',
   'acme.challenge': 'チャレンジの種類',
   'acme.dnsProvider': 'DNS プロバイダーの認証情報',
   'acme.autoRenew': '自動更新',
@@ -749,6 +757,8 @@ export default {
   'notice.discard':
     '保存すると、以前のルールで保留中の通知が取り消され、失敗した通知の再送が無効になり、失敗回数がリセットされます。',
   'notice.scope': '手動実行とスケジュール実行の両方に適用されます。',
+  'jobs.newSchedule': 'スケジュールを作成',
+  'notice.newChannel': '通知先を追加',
   'notice.channels': '通知チャネル',
   'notice.payload':
     '公開 HTTPS エンドポイントに JSON を送信します。ジョブの通知には名前、結果、実行時刻を、アラートにはホスト名、指標、対象、測定値を含めます。ログとリクエスト本文は含めません。',

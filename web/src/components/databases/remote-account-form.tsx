@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { AsyncButton } from '@/components/common/async-button';
+import { FormSection } from '@/components/common/form-section';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -30,6 +31,7 @@ export function RemoteAccountForm({
   onCreated,
 }: Props) {
   const { t } = useI18n();
+  const submitButton = useRef<HTMLButtonElement>(null);
   const [account, setAccount] = useState(emptyAccount);
   const [database, setDatabase] = useState(initialDatabase);
   const { valid, body } = accountValues(profile, account);
@@ -51,36 +53,44 @@ export function RemoteAccountForm({
   }
 
   return (
-    <>
-      <fieldset disabled={busy} className="grid min-w-0 gap-4 text-sm sm:grid-cols-2">
-        <AccountFields profile={profile} draft={account} onChange={setAccount} database={database}>
-          <label className="grid min-w-0 gap-1.5">
-            {t('dbops.grantDb')}
-            <NativeSelect
-              value={database}
-              onChange={(e) => {
-                setDatabase(e.target.value);
-                setAccount({ ...account, privilege: 'readonly' });
-              }}
-            >
-              <NativeSelectOption value="">{t('dbops.noGrant')}</NativeSelectOption>
-              {choices.map((db) => (
-                <NativeSelectOption key={db} value={db}>
-                  {db}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </label>
-        </AccountFields>
-      </fieldset>
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submitButton.current?.click();
+      }}
+    >
+      <FormSection>
+        <fieldset disabled={busy} className="grid min-w-0 gap-4 text-sm sm:grid-cols-2">
+          <AccountFields profile={profile} draft={account} onChange={setAccount} database={database}>
+            <label className="grid min-w-0 gap-1.5 font-medium">
+              {t('dbops.grantDb')}
+              <NativeSelect
+                value={database}
+                onChange={(e) => {
+                  setDatabase(e.target.value);
+                  setAccount({ ...account, privilege: 'readonly' });
+                }}
+              >
+                <NativeSelectOption value="">{t('dbops.noGrant')}</NativeSelectOption>
+                {choices.map((db) => (
+                  <NativeSelectOption key={db} value={db}>
+                    {db}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </label>
+          </AccountFields>
+        </fieldset>
+      </FormSection>
       <DialogFooter>
-        <Button variant="outline" disabled={busy} onClick={onCancel}>
+        <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
           {t('common.cancel')}
         </Button>
-        <AsyncButton disabled={busy || !valid} onClick={save}>
+        <AsyncButton ref={submitButton} disabled={busy || !valid} onClick={save}>
           {t('sql.user')}
         </AsyncButton>
       </DialogFooter>
-    </>
+    </form>
   );
 }

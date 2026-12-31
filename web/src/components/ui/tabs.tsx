@@ -7,7 +7,7 @@ function Tabs({ className, ...props }: React.ComponentProps<typeof TabsPrimitive
   return (
     <TabsPrimitive.Root
       data-slot="tabs"
-      className={cn('flex flex-col gap-2', className)}
+      className={cn('flex min-w-0 flex-col gap-2', className)}
       {...props}
     />
   );
@@ -19,7 +19,7 @@ function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimi
     <TabsPrimitive.List
       data-slot="tabs-list"
       className={cn(
-        'inline-flex h-control w-fit items-center justify-center gap-0.5 rounded-[8px] bg-muted p-[3px] text-subtle-foreground',
+        'inline-flex h-control w-fit max-w-full items-center justify-start gap-0.5 rounded-[8px] bg-muted p-[3px] text-subtle-foreground',
         className,
       )}
       {...props}

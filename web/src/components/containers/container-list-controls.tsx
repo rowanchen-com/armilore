@@ -79,7 +79,7 @@ export function ContainerListControls({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
-            size="icon-sm"
+            size="icon"
             variant="outline"
             title={t('containers.columns')}
             aria-label={t('containers.columns')}

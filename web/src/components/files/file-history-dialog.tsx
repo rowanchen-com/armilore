@@ -4,6 +4,7 @@ import { FileDiff } from './file-diff';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -57,44 +58,46 @@ export function FileHistoryDialog({ path, current, onClose, onApply }: Props) {
         if (!open) onClose();
       }}
     >
-      <DialogContent className="max-w-4xl">
+      <DialogContent drawer scrollable={false} className="max-w-4xl" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>{t('fs.history')}</DialogTitle>
           <p title={path} className="truncate font-mono text-xs text-muted-foreground">
             {path}
           </p>
         </DialogHeader>
-        {items && items.length > 0 && (
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <NativeSelect
-              value={id}
-              aria-label={t('fs.history')}
-              onChange={(e) => {
-                setSelected(e.target.value);
-                setFailure(undefined);
-              }}
-            >
-              {items.map((row) => (
-                <NativeSelectOption key={row.id} value={row.id}>
-                  {formatTimestamp(row.time)} · {row.id.slice(0, 8)}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-            <RecoveryPager view={view} />
-            <span className="text-muted-foreground">{t('fs.historyGuide')}</span>
-          </div>
-        )}
-        {error ? (
-          <p className="text-sm text-destructive" role="alert">
-            {error}
-          </p>
-        ) : items?.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">{t('fs.noVersions')}</p>
-        ) : snapshot === undefined ? (
-          <Spinner className="mx-auto my-10 size-5" />
-        ) : (
-          <FileDiff original={current} modified={snapshot} />
-        )}
+        <DialogBody className="space-y-4">
+          {items && items.length > 0 && (
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <NativeSelect
+                value={id}
+                aria-label={t('fs.history')}
+                onChange={(e) => {
+                  setSelected(e.target.value);
+                  setFailure(undefined);
+                }}
+              >
+                {items.map((row) => (
+                  <NativeSelectOption key={row.id} value={row.id}>
+                    {formatTimestamp(row.time)} · {row.id.slice(0, 8)}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+              <RecoveryPager view={view} />
+              <span className="text-muted-foreground">{t('fs.historyGuide')}</span>
+            </div>
+          )}
+          {error ? (
+            <p className="text-sm text-destructive" role="alert">
+              {error}
+            </p>
+          ) : items?.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">{t('fs.noVersions')}</p>
+          ) : snapshot === undefined ? (
+            <Spinner className="mx-auto my-10 size-5" />
+          ) : (
+            <FileDiff original={current} modified={snapshot} />
+          )}
+        </DialogBody>
         <DialogFooter>
           {error && (
             <Button variant="outline" onClick={view.refresh}>

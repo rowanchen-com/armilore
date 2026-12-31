@@ -3,10 +3,12 @@ import { useComposePlan } from '@/components/backups/use-compose-plan';
 import { ComposePreview, ComposeTarget } from '@/components/backups/compose-backup';
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
+import { FormSection } from '@/components/common/form-section';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { ProjectOption, type ProjectBackupPlan } from '@/components/backups/project-backup';
 import { useDeploymentReview } from '@/components/apps/use-deployment-review';
@@ -38,6 +40,7 @@ import { ScheduleTime } from './schedule-time';
 import type { StorageTarget } from '@/lib/backups/storage';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -171,88 +174,114 @@ export function ScheduleEditor({
   const nameId = `${fieldId}-name`;
   const retainId = `${fieldId}-retain`;
   const enabledId = `${fieldId}-enabled`;
+  const confirm = useConfirm();
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+
+  async function requestClose() {
+    if (saving) return;
+    if (dirty) {
+      const ok = await confirm({
+        title: t('fs.discard'),
+        confirmText: t('common.confirm'),
+        destructive: true,
+      });
+      if (!ok) return;
+    }
+    close();
+  }
 
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !saving) close();
+        if (!open) void requestClose();
       }}
     >
       <DialogContent
+        drawer
         showCloseButton={!saving}
-        scrollable={false}
-        className={draft.action === 'http' ? 'flex max-w-2xl flex-col' : 'flex max-w-xl flex-col'}
+        className={draft.action === 'http' ? 'max-w-2xl' : 'max-w-xl'}
       >
         <DialogHeader>
           <DialogTitle>{t('nav.schedules')}</DialogTitle>
         </DialogHeader>
 
         <form
-          className="flex min-h-0 min-w-0 flex-col"
+          className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
             void save();
           }}
         >
-          <div className="-mx-5 min-h-0 overflow-y-auto overscroll-contain px-5 py-1">
+          <DialogBody>
             <fieldset disabled={saving} className="min-w-0 space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor={nameId}>{t('common.name')}</Label>
-                <Input
-                  id={nameId}
-                  maxLength={100}
-                  required
-                  value={draft.name}
-                  onChange={(e) => edit({ ...draft, name: e.target.value })}
-                />
-              </div>
-              {fixed ? (
-                <div className="rounded-md border bg-muted/30 p-3 text-sm">
-                  <p className="font-medium">{t(fixed.label)}</p>
-                  <p className="mt-1 break-all font-mono">{fixed.description}</p>
+              <FormSection>
+                <div className="space-y-1.5">
+                  <Label htmlFor={nameId}>{t('common.name')}</Label>
+                  <Input
+                    id={nameId}
+                    autoFocus
+                    maxLength={100}
+                    required
+                    value={draft.name}
+                    onChange={(e) => edit({ ...draft, name: e.target.value })}
+                  />
                 </div>
-              ) : (
-                <Tabs
-                  className="max-w-full overflow-x-auto"
-                  value={draft.action}
-                  onValueChange={(action) =>
-                    edit({
-                      ...draft,
-                      action: action as JobAction,
-                      http_requests:
-                        action === 'http'
-                          ? (draft.http_requests ?? [emptyCall()])
-                          : draft.http_requests,
-                    })
-                  }
-                >
-                  <TabsList className="flex h-auto w-full flex-wrap">
-                    {JOB_ACTIONS.map((action) => (
-                      <TabsTrigger key={action} value={action}>
-                        {t(`jobs.${action}`)}
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                </Tabs>
-              )}
-              <ScheduleTime
-                expression={draft.expression}
-                timezone={draft.timezone}
-                timing={timing}
-                onZoneChange={(timezone) => edit({ ...draft, timezone })}
-                onChange={(expression) => edit({ ...draft, expression })}
-              />
-              {draft.action === 'http' && (
-                <HttpRequests
-                  calls={draft.http_requests ?? []}
-                  onChange={(http_requests) => edit({ ...draft, http_requests })}
+                {fixed ? (
+                  <div className="rounded-md border border-border/70 bg-card p-3 text-sm">
+                    <p className="font-medium">{t(fixed.label)}</p>
+                    <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
+                      {fixed.description}
+                    </p>
+                  </div>
+                ) : (
+                  <Tabs
+                    className="max-w-full overflow-x-auto"
+                    value={draft.action}
+                    onValueChange={(action) =>
+                      edit({
+                        ...draft,
+                        action: action as JobAction,
+                        http_requests:
+                          action === 'http'
+                            ? (draft.http_requests ?? [emptyCall()])
+                            : draft.http_requests,
+                      })
+                    }
+                  >
+                    <TabsList className="w-full overflow-x-auto">
+                      {JOB_ACTIONS.map((action) => (
+                        <TabsTrigger key={action} value={action}>
+                          {t(`jobs.${action}`)}
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                  </Tabs>
+                )}
+              </FormSection>
+
+              <FormSection>
+                <ScheduleTime
+                  expression={draft.expression}
+                  timezone={draft.timezone}
+                  timing={timing}
+                  onZoneChange={(timezone) => edit({ ...draft, timezone })}
+                  onChange={(expression) => edit({ ...draft, expression })}
                 />
+              </FormSection>
+
+              {draft.action === 'http' && (
+                <FormSection>
+                  <HttpRequests
+                    calls={draft.http_requests ?? []}
+                    onChange={(http_requests) => edit({ ...draft, http_requests })}
+                  />
+                </FormSection>
               )}
               {draft.action === 'object_backup' && (
-                <div className="space-y-2">
+                <FormSection className="space-y-3">
                   {!fixed && (
-                    <>
+                    <div className="space-y-2">
                       <Label>{t('bk.scope')}</Label>
                       <NativeSelect
                         aria-label={t('bk.scope')}
@@ -400,7 +429,7 @@ export function ScheduleEditor({
                           />
                         )
                       )}
-                    </>
+                    </div>
                   )}
                   {compose && <ComposePreview plan={stack} disabled={saving} />}
                   {container && (
@@ -416,7 +445,7 @@ export function ScheduleEditor({
                     />
                   )}
                   {changedProject && (
-                    <label className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+                    <label className="flex cursor-pointer items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm select-none">
                       <input
                         type="checkbox"
                         className="mt-0.5 size-4 shrink-0 accent-primary"
@@ -437,7 +466,7 @@ export function ScheduleEditor({
                           className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm"
                         >
                           <p>{t('bk.directoryReplaced')}</p>
-                          <label className="mt-2 flex items-center gap-2">
+                          <label className="mt-2 flex cursor-pointer items-center gap-2 select-none">
                             <input
                               className="size-4 accent-primary"
                               type="checkbox"
@@ -458,106 +487,119 @@ export function ScheduleEditor({
                       onChange={(directory_excludes) => edit({ ...draft, directory_excludes })}
                     />
                   )}
-                  <Label>{t('bk.storage')}</Label>
-                  <StorageSelect
-                    targets={targets}
-                    value={draft.storage_id ?? 0}
-                    onChange={(id) => edit({ ...draft, storage_id: id, local_retain: -1 })}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {t(
-                      separate
-                        ? 'jobs.perObject'
-                        : databases
-                          ? 'jobs.dbRetention'
-                          : multiple
-                            ? draft.include_site_databases
-                              ? 'jobs.setPairRetention'
-                              : 'jobs.setRetention'
-                            : 'jobs.objectHint',
-                    )}
-                  </p>
-                </div>
+                  <div className="space-y-1.5 border-t border-border/70 pt-3">
+                    <Label>{t('bk.storage')}</Label>
+                    <StorageSelect
+                      targets={targets}
+                      value={draft.storage_id ?? 0}
+                      onChange={(id) => edit({ ...draft, storage_id: id, local_retain: -1 })}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      {t(
+                        separate
+                          ? 'jobs.perObject'
+                          : databases
+                            ? 'jobs.dbRetention'
+                            : multiple
+                              ? draft.include_site_databases
+                                ? 'jobs.setPairRetention'
+                                : 'jobs.setRetention'
+                              : 'jobs.objectHint',
+                      )}
+                    </p>
+                  </div>
+                </FormSection>
               )}
               {(draft.action === 'backup' || draft.action === 'object_backup') && (
-                <div className="space-y-1.5">
-                  <Label htmlFor={retainId}>
-                    {t(separate ? 'jobs.cloudRetain' : 'jobs.retain')}
-                  </Label>
-                  <Input
-                    id={retainId}
-                    type="number"
-                    required
-                    min={0}
-                    max={365}
-                    value={draft.retain}
-                    onChange={(e) => edit({ ...draft, retain: Number(e.target.value) })}
-                  />
-                </div>
-              )}
-              {cloud && (
-                <div className="space-y-3 rounded-md border p-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <Label htmlFor={retainId + '-separate'}>{t('jobs.separateLocal')}</Label>
-                    <Switch
-                      id={retainId + '-separate'}
-                      checked={separate}
-                      onCheckedChange={(checked) =>
-                        edit({ ...draft, local_retain: checked ? 1 : -1 })
-                      }
+                <FormSection className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor={retainId}>
+                      {t(separate ? 'jobs.cloudRetain' : 'jobs.retain')}
+                    </Label>
+                    <Input
+                      id={retainId}
+                      type="number"
+                      required
+                      min={0}
+                      max={365}
+                      value={draft.retain}
+                      onChange={(e) => edit({ ...draft, retain: Number(e.target.value) })}
                     />
                   </div>
-                  {separate && (
-                    <div className="space-y-2">
-                      <Label htmlFor={retainId + '-local'}>{t('jobs.localRetain')}</Label>
-                      <Input
-                        id={retainId + '-local'}
-                        type="number"
-                        required
-                        min={0}
-                        max={maxLocal}
-                        value={Number.isNaN(local) ? '' : local}
-                        aria-invalid={invalidRetention}
-                        onChange={(e) => edit({ ...draft, local_retain: e.target.valueAsNumber })}
-                      />
-                      <p className="text-xs leading-relaxed text-muted-foreground">
-                        {t('jobs.localPolicy')}
-                      </p>
-                      {invalidRetention ? (
-                        <p role="alert" className="text-xs text-destructive">
-                          {t('jobs.localRange', { max: maxLocal })}
-                        </p>
-                      ) : (
-                        local === 0 && (
-                          <p
-                            role="status"
-                            className="text-xs font-medium text-amber-800 dark:text-amber-300"
-                          >
-                            {t('jobs.cloudOnly')}
+                  {cloud && (
+                    <div className="space-y-3 rounded-md border border-border/70 bg-card p-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <Label htmlFor={retainId + '-separate'}>{t('jobs.separateLocal')}</Label>
+                        <Switch
+                          id={retainId + '-separate'}
+                          checked={separate}
+                          onCheckedChange={(checked) =>
+                            edit({ ...draft, local_retain: checked ? 1 : -1 })
+                          }
+                        />
+                      </div>
+                      {separate && (
+                        <div className="space-y-2">
+                          <Label htmlFor={retainId + '-local'}>{t('jobs.localRetain')}</Label>
+                          <Input
+                            id={retainId + '-local'}
+                            type="number"
+                            required
+                            min={0}
+                            max={maxLocal}
+                            value={Number.isNaN(local) ? '' : local}
+                            aria-invalid={invalidRetention}
+                            onChange={(e) =>
+                              edit({ ...draft, local_retain: e.target.valueAsNumber })
+                            }
+                          />
+                          <p className="text-xs leading-relaxed text-muted-foreground">
+                            {t('jobs.localPolicy')}
                           </p>
-                        )
+                          {invalidRetention ? (
+                            <p role="alert" className="text-xs text-destructive">
+                              {t('jobs.localRange', { max: maxLocal })}
+                            </p>
+                          ) : (
+                            local === 0 && (
+                              <p
+                                role="status"
+                                className="text-xs font-medium text-amber-800 dark:text-amber-300"
+                              >
+                                {t('jobs.cloudOnly')}
+                              </p>
+                            )
+                          )}
+                        </div>
                       )}
                     </div>
                   )}
-                </div>
+                </FormSection>
               )}
-              <ScheduleNotice
-                value={draft.notice}
-                existing={initial.id ? initial.notice : null}
-                change={(notice) => edit({ ...draft, notice })}
-              />
-              <div className="flex items-center justify-between gap-3 rounded-md border bg-muted px-3 py-2.5">
-                <Label htmlFor={enabledId}>{t('common.enabled')}</Label>
-                <Switch
-                  id={enabledId}
-                  checked={draft.enabled}
-                  onCheckedChange={(checked) => edit({ ...draft, enabled: checked })}
+              <FormSection>
+                <ScheduleNotice
+                  value={draft.notice}
+                  existing={initial.id ? initial.notice : null}
+                  change={(notice) => edit({ ...draft, notice })}
                 />
-              </div>
+                <div className="flex items-center justify-between gap-3 rounded-md border border-border/70 bg-card px-3.5 py-2.5">
+                  <Label htmlFor={enabledId}>{t('common.enabled')}</Label>
+                  <Switch
+                    id={enabledId}
+                    checked={draft.enabled}
+                    onCheckedChange={(checked) => edit({ ...draft, enabled: checked })}
+                  />
+                </div>
+              </FormSection>
             </fieldset>
-          </div>
-          <DialogFooter className="mt-4 shrink-0">
-            <Button type="button" variant="outline" onClick={close} disabled={saving}>
+          </DialogBody>
+          <DialogFooter className="bg-muted/20">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void requestClose()}
+              disabled={saving}
+            >
               {t('common.cancel')}
             </Button>
             <Button

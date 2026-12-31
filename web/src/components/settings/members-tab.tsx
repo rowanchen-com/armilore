@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Plus, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { AsyncButton } from '@/components/common/async-button';
+import { FormField } from '@/components/common/form-section';
+import { PasswordInput } from '@/components/common/password-input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,7 +17,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import {
@@ -48,6 +49,9 @@ interface ServiceChoice {
 
 export function MembersSettingsTab() {
   const { t } = useI18n();
+  const fieldId = useId();
+  const createButton = useRef<HTMLButtonElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -290,42 +294,56 @@ export function MembersSettingsTab() {
       </Card>
 
       <Dialog open={newMemberOpen} onOpenChange={toggleCreate}>
-        <DialogContent>
+        <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{t('set.addMember')}</DialogTitle>
           </DialogHeader>
-          <div className="space-y-3">
-            <Input
-              autoComplete="username"
-              aria-label={t('set.username')}
-              value={mUser}
-              onChange={(e) => setMUser(e.target.value)}
-              placeholder={t('set.username')}
-            />
-            <Input
-              type="password"
-              autoComplete="new-password"
-              aria-label={t('set.initialPassword')}
-              value={mPass}
-              onChange={(e) => setMPass(e.target.value)}
-              placeholder={t('set.initialPassword')}
-            />
-            <NativeSelect
-              aria-label={t('set.role')}
-              value={mRole}
-              onChange={(e) => setMRole(e.target.value)}
-            >
-              <NativeSelectOption value="operator">{t('set.roleOperator')}</NativeSelectOption>
-              <NativeSelectOption value="viewer">{t('set.roleViewer')}</NativeSelectOption>
-              <NativeSelectOption value="admin">{t('set.roleAdmin')}</NativeSelectOption>
-            </NativeSelect>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => toggleCreate(false)}>
-              {t('common.cancel')}
-            </Button>
-            <AsyncButton onClick={createMember}>{t('common.create')}</AsyncButton>
-          </DialogFooter>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              createButton.current?.click();
+            }}
+          >
+            <FormField label={t('set.username')} htmlFor={`${fieldId}-user`} required>
+              <Input
+                id={`${fieldId}-user`}
+                autoFocus
+                autoComplete="username"
+                value={mUser}
+                onChange={(e) => setMUser(e.target.value)}
+                placeholder={t('set.username')}
+              />
+            </FormField>
+            <FormField label={t('set.initialPassword')} htmlFor={`${fieldId}-pass`} required>
+              <PasswordInput
+                id={`${fieldId}-pass`}
+                autoComplete="new-password"
+                value={mPass}
+                onChange={(e) => setMPass(e.target.value)}
+                placeholder={t('set.initialPassword')}
+              />
+            </FormField>
+            <FormField label={t('set.role')} htmlFor={`${fieldId}-role`}>
+              <NativeSelect
+                id={`${fieldId}-role`}
+                value={mRole}
+                onChange={(e) => setMRole(e.target.value)}
+              >
+                <NativeSelectOption value="operator">{t('set.roleOperator')}</NativeSelectOption>
+                <NativeSelectOption value="viewer">{t('set.roleViewer')}</NativeSelectOption>
+                <NativeSelectOption value="admin">{t('set.roleAdmin')}</NativeSelectOption>
+              </NativeSelect>
+            </FormField>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => toggleCreate(false)}>
+                {t('common.cancel')}
+              </Button>
+              <AsyncButton ref={createButton} onClick={createMember}>
+                {t('common.create')}
+              </AsyncButton>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 
@@ -344,11 +362,16 @@ export function MembersSettingsTab() {
               {t('set.editMemberTitle', { name: editMember?.username || '' })}
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-medium">{t('set.role')}</Label>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              editButton.current?.click();
+            }}
+          >
+            <FormField label={t('set.role')} htmlFor={`${fieldId}-edit-role`}>
               <NativeSelect
-                aria-label={t('set.role')}
+                id={`${fieldId}-edit-role`}
                 value={editRole}
                 onChange={(e) => setEditRole(e.target.value)}
               >
@@ -356,10 +379,10 @@ export function MembersSettingsTab() {
                 <NativeSelectOption value="operator">{t('set.roleOperator')}</NativeSelectOption>
                 <NativeSelectOption value="viewer">{t('set.roleViewer')}</NativeSelectOption>
               </NativeSelect>
-            </div>
+            </FormField>
             {editRole === 'operator' && (
               <fieldset className="space-y-1.5">
-                <legend className="text-xs font-medium text-foreground">
+                <legend className="text-sm font-medium text-foreground">
                   {t('set.allowedServices')}
                 </legend>
                 <p className="text-xs text-muted-foreground">{t('set.operatorHint')}</p>
@@ -370,7 +393,7 @@ export function MembersSettingsTab() {
                   {serviceChoices.map((item) => (
                     <label
                       key={item.install_id}
-                      className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm transition-colors hover:bg-muted/60"
+                      className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm transition-colors hover:bg-muted/60 select-none"
                     >
                       <input
                         type="checkbox"
@@ -396,7 +419,7 @@ export function MembersSettingsTab() {
                 </div>
               </fieldset>
             )}
-            <div className="flex items-center justify-between rounded-md border border-border bg-muted/35 px-3 py-2.5">
+            <div className="flex items-center justify-between rounded-lg border border-border/80 bg-muted/25 px-3.5 py-2.5">
               <div className="space-y-0.5">
                 <div className="text-sm font-medium">{t('set.memberActive')}</div>
                 <div className="text-xs text-muted-foreground">{t('set.memberActiveDesc')}</div>
@@ -407,19 +430,17 @@ export function MembersSettingsTab() {
                 onCheckedChange={setEditEnabled}
               />
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-medium">{t('set.resetPasswordLabel')}</Label>
-              <Input
-                type="password"
+            <FormField label={t('set.resetPasswordLabel')} htmlFor={`${fieldId}-edit-pass`}>
+              <PasswordInput
+                id={`${fieldId}-edit-pass`}
                 autoComplete="new-password"
-                aria-label={t('set.resetPasswordLabel')}
                 value={editPassword}
                 onChange={(e) => setEditPassword(e.target.value)}
                 placeholder={t('set.resetPasswordPlaceholder')}
               />
-            </div>
+            </FormField>
             {editMember?.mfa_enabled && (
-              <label className="flex cursor-pointer items-center gap-2.5 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs text-foreground">
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2.5 text-sm text-foreground select-none">
                 <input
                   type="checkbox"
                   className="size-4 shrink-0 rounded border-border accent-amber-500"
@@ -429,19 +450,22 @@ export function MembersSettingsTab() {
                 {t('set.resetMfaLabel')}
               </label>
             )}
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setEditMember(null);
-                setEditPassword('');
-              }}
-            >
-              {t('common.cancel')}
-            </Button>
-            <AsyncButton onClick={saveEditMember}>{t('common.save')}</AsyncButton>
-          </DialogFooter>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setEditMember(null);
+                  setEditPassword('');
+                }}
+              >
+                {t('common.cancel')}
+              </Button>
+              <AsyncButton ref={editButton} onClick={saveEditMember}>
+                {t('common.save')}
+              </AsyncButton>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </>

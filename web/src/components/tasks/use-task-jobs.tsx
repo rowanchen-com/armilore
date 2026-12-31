@@ -56,8 +56,11 @@ export function useTaskJobs(
   return {
     version,
     active,
+    open,
     submitted,
     show: setOpen,
+    close: () => setOpen(null),
+    complete: finished,
     dialog: open !== null && (
       <TaskLogDialog
         taskId={open}

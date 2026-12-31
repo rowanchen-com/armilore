@@ -33,18 +33,24 @@ function ResourceMeter({
 }) {
   const clamped = Math.max(0, Math.min(100, percent ?? 0));
   const meter = (
-    <button type="button" className="resource-meter" onClick={onSelect}>
-      <span className="flex w-full min-w-0 items-baseline gap-2">
-        <span className="truncate text-sm font-medium" title={label}>
+    <button
+      type="button"
+      onClick={onSelect}
+      className="group flex min-w-0 cursor-pointer flex-col justify-between gap-2.5 rounded-lg border border-border/80 bg-muted/20 p-3.5 text-left transition-[border-color,background-color,box-shadow] duration-150 hover:border-primary/40 hover:bg-card hover:shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      <div className="flex w-full min-w-0 items-baseline justify-between gap-2">
+        <span className="truncate text-sm font-medium text-subtle-foreground transition-colors group-hover:text-foreground" title={label}>
           {label}
         </span>
-        <span className="ml-auto truncate text-xs text-muted-foreground">{subtext}</span>
-        <strong className="w-[4.75em] shrink-0 text-right font-semibold">
+        <strong className="shrink-0 text-xl font-semibold tracking-tight text-foreground tabular-nums transition-colors group-hover:text-primary">
           {percent === undefined ? '—' : formatPercent(percent, 1)}
         </strong>
-      </span>
+      </div>
       <span aria-hidden className="meter-track">
         <span style={{ backgroundColor: color, width: `${clamped}%` }} />
+      </span>
+      <span className="truncate text-xs text-muted-foreground tabular-nums" title={subtext}>
+        {subtext}
       </span>
     </button>
   );
@@ -54,7 +60,7 @@ function ResourceMeter({
     <Tooltip>
       <TooltipTrigger asChild>{meter}</TooltipTrigger>
       <TooltipContent
-        side="left"
+        side="bottom"
         align="center"
         sideOffset={8}
         className="w-max max-w-[320px] rounded-md border bg-popover p-3 text-popover-foreground shadow-lg"
@@ -105,8 +111,14 @@ export function HostStatusCard({
   const { t } = useI18n();
   const navigate = useNavigate();
 
+  const disks = (snap?.disks || []).slice(0, 2);
+  const gridCols =
+    disks.length >= 2
+      ? 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5'
+      : 'grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4';
+
   return (
-    <Card className="overview-resources">
+    <Card>
       <CardHeader>
         <CardTitle>
           {t('dash.hostStatus')}
@@ -114,7 +126,7 @@ export function HostStatusCard({
             <button
               type="button"
               onClick={() => navigate('/monitor?tab=alerts&status=open')}
-              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-destructive hover:bg-destructive/10"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-destructive/25 bg-destructive/8 px-2 py-0.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/15"
               aria-label={t('mon.openCount', { n: openAlerts })}
               title={t('mon.openCount', { n: openAlerts })}
             >
@@ -129,7 +141,7 @@ export function HostStatusCard({
         </button>
       </CardHeader>
       <CardContent>
-        <div className="meter-list">
+        <div className={gridCols}>
           <ResourceMeter
             label={t('dash.load')}
             percent={loadPct}
@@ -209,7 +221,7 @@ export function HostStatusCard({
                 : undefined
             }
           />
-          {(snap?.disks || []).slice(0, 2).map((d) => (
+          {disks.map((d) => (
             <ResourceMeter
               key={d.path}
               label={d.path === '/' ? `${t('dash.disk')} /` : d.path}

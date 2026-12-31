@@ -36,8 +36,9 @@ import {
   Stack as Layers3,
   ShareNetwork as Network,
   Plus,
-  ArrowsClockwise as RefreshCw,
 } from '@phosphor-icons/react';
+import { RefreshButton } from '@/components/common/refresh-button';
+import { SearchField } from '@/components/common/search-field';
 import { DockerIcon as Container } from '@/components/containers/docker-icon';
 import { RegistryDialog } from '@/components/containers/registry-dialog';
 import { DockerOverview } from '@/components/containers/docker-overview';
@@ -51,7 +52,6 @@ import { DaemonConfigDialog } from '@/components/containers/daemon-config-dialog
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DockerSetup } from './docker-setup';
@@ -300,32 +300,22 @@ export function DockerWorkspace({
               <>
                 <Button
                   variant="outline"
-                  size="sm"
                   disabled={!result?.writable || pending}
                   onClick={() => setRegistries(true)}
                 >
                   {t('dk.registry')}
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => setTemplatesOpen(true)}>
-                  <Boxes className="size-3.5" />
+                <Button variant="outline" onClick={() => setTemplatesOpen(true)}>
+                  <Boxes className="size-4" />
                   {t('dk.templates')}
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => setDaemonOpen(true)}>
-                  <GearSix className="size-3.5" />
+                <Button variant="outline" onClick={() => setDaemonOpen(true)}>
+                  <GearSix className="size-4" />
                   {t('dk.daemonConfig')}
                 </Button>
               </>
             )}
-            <Button
-              variant="outline"
-              size="icon"
-              title={t('common.refresh')}
-              aria-label={t('common.refresh')}
-              disabled={loading}
-              onClick={reload}
-            >
-              <RefreshCw weight="regular" className={loading ? 'animate-spin' : ''} />
-            </Button>
+            <RefreshButton compact loading={loading} onClick={reload} />
             {(!node || result?.writable) && (
               <Button
                 disabled={!result?.writable || !!warning || loading || pending}
@@ -410,18 +400,15 @@ export function DockerWorkspace({
                 <p className="px-card text-xs text-muted-foreground">{t('containers.readOnly')}</p>
               )}
               <div className="flex flex-wrap items-center gap-2 px-card py-3">
-                <Input
-                  type="search"
+                <SearchField
+                  label={t(searchLabels[tab])}
                   className="max-w-xs"
-                  placeholder={t(searchLabels[tab])}
-                  aria-label={t(searchLabels[tab])}
                   value={query}
-                  onChange={(e) => changeFilter(filter, e.target.value)}
+                  onChange={(value) => changeFilter(filter, value)}
                 />
                 {tab === 'volumes' && result.writable && result.volume_snapshots && (
                   <Button
                     variant="outline"
-                    size="sm"
                     disabled={pending}
                     onClick={() => setSnapshotsOpen(true)}
                   >
@@ -431,7 +418,6 @@ export function DockerWorkspace({
                 {tab === 'compose' && result.writable && result.compose_history && (
                   <Button
                     variant="outline"
-                    size="sm"
                     disabled={pending}
                     onClick={() => setArchivesOpen(true)}
                   >
@@ -450,7 +436,6 @@ export function DockerWorkspace({
                 {selectable && result.container_tools?.image_check && (
                   <div className="flex max-w-full flex-wrap items-center gap-1">
                     <Button
-                      size="sm"
                       variant="outline"
                       disabled={
                         loading ||
@@ -467,7 +452,6 @@ export function DockerWorkspace({
                     </Button>
                     {imageChecks.canConfigure && !lastCheck && (
                       <Button
-                        size="sm"
                         variant="ghost"
                         disabled={imageChecks.busy}
                         onClick={() => imageChecks.last(checkRows)}
@@ -477,7 +461,6 @@ export function DockerWorkspace({
                     )}
                     {lastCheck && (
                       <Button
-                        size="sm"
                         variant="ghost"
                         disabled={imageChecks.busy}
                         title={formatTimestamp(lastCheck.finished_at ?? lastCheck.created_at)}
@@ -523,7 +506,6 @@ export function DockerWorkspace({
                     </NativeSelect>
                     {result.writable && (
                       <Button
-                        size="sm"
                         variant="outline"
                         disabled={pending || loading || volumeSizes.loading}
                         onClick={volumeSizes.scan}
@@ -564,7 +546,6 @@ export function DockerWorkspace({
                     {result.writable && (
                       <>
                         <Button
-                          size="sm"
                           variant="outline"
                           disabled={pending}
                           onClick={() => setImageOp({ action: 'image.build' })}
@@ -572,7 +553,6 @@ export function DockerWorkspace({
                           {t('containers.imageBuild')}
                         </Button>
                         <Button
-                          size="sm"
                           variant="outline"
                           disabled={pending}
                           onClick={() => setImageOp({ action: 'image.load' })}
@@ -586,7 +566,6 @@ export function DockerWorkspace({
                 {pruneAction &&
                   (tab === 'images' ? result.writable && result.image_tools : canPrune) && (
                     <Button
-                      size="sm"
                       variant="outline"
                       disabled={pending || loading}
                       onClick={() => setPrune(pruneAction)}

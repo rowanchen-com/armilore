@@ -1,10 +1,9 @@
 import { useCallback, useState } from 'react';
-import { MagnifyingGlass } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { RefreshButton } from '@/components/common/refresh-button';
+import { SearchField } from '@/components/common/search-field';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
@@ -180,17 +179,13 @@ export function WorkbenchExtensionsTab({ instance, busy, isAdmin, onRun }: Props
             </NativeSelectOption>
           ))}
         </NativeSelect>
-        <div className="relative min-w-36 flex-1">
-          <MagnifyingGlass className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            value={search}
-            aria-label={t('apps.native.extSearch')}
-            placeholder={t('apps.native.extSearch')}
-            className="h-8 pl-8"
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
+        <SearchField
+          size="sm"
+          label={t('apps.native.extSearch')}
+          value={search}
+          onChange={setSearch}
+          className="min-w-36 flex-1 sm:w-auto"
+        />
         {supportsMany(install) && !!catalog.size && (
           <SelectionTemplates
             packageId={instance.package}

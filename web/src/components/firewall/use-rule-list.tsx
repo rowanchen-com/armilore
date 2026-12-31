@@ -1,6 +1,6 @@
 import { useState } from 'react';
+import { SearchField } from '@/components/common/search-field';
 import { TablePagination } from '@/components/common/table-pagination';
-import { Input } from '@/components/ui/input';
 import { useI18n } from '@/hooks/use-i18n';
 
 export function useRuleList<T>(
@@ -26,15 +26,13 @@ export function useRuleList<T>(
     rows,
     total: filtered.length,
     search: (records.length > 0 || !!query) && (
-      <Input
-        type="search"
-        aria-label={t(placeholder)}
-        placeholder={t(placeholder)}
+      <SearchField
+        label={t(placeholder)}
         value={query}
         className="w-full sm:w-64"
-        onChange={(e) => {
+        onChange={(value) => {
           setPage(1);
-          setQuery(e.target.value);
+          setQuery(value);
         }}
       />
     ),

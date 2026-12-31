@@ -33,7 +33,7 @@ export function AppDialog({
           wide && 'h-[min(86dvh,60rem)] max-w-[min(92vw,75rem)]',
         )}
       >
-        <header className="flex shrink-0 flex-wrap items-center gap-3 border-b px-5 py-4 pr-14">
+        <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border/80 px-5 py-4 pr-14">
           <DialogTitle className="text-base font-semibold">{title}</DialogTitle>
           {actions}
         </header>

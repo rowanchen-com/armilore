@@ -196,8 +196,6 @@ export default {
   'apps.install': 'Installieren',
   'apps.installNew': 'Neue Instanz',
   'apps.installedCount': '{count} installiert',
-  'apps.singleInstanceInstalledHint':
-    'Diese App ist bereits installiert und unterstützt nur eine Instanz. Verwalten Sie sie unter „Installiert“.',
   'apps.manage': 'Verwalten',
   'apps.settings': 'Einstellungen',
   'apps.params': 'Parameter',
@@ -432,17 +430,15 @@ export default {
   'apps.composeNameHint':
     'Beginnen Sie mit einem Kleinbuchstaben oder einer Ziffer. Erlaubt sind Kleinbuchstaben, Ziffern, Binde- und Unterstriche.',
   'apps.native.runtimeLog': 'Dienstprotokoll',
-  'apps.storeSettings.title': 'App-Store-Einstellungen',
-  'apps.storeSettings.desc':
-    'Konfigurieren Sie die Git-Quelle des App-Katalogs und die Standardoptionen für Installation, Upgrade und Deinstallation.',
   'apps.storeSettings.repoTitle': 'Katalog-Repository & Synchronisierung',
-  'apps.storeSettings.repoDesc':
-    'Rufen Sie aktuelle App-Vorlagen von GitHub oder einem eigenen Git-Spiegel ab. Lokale Vorlagenänderungen bleiben erhalten.',
+  'apps.storeSettings.repoDescription':
+    'Quelle, Branch und Synchronisationsrhythmus für den Anwendungskatalog festlegen.',
   'apps.storeSettings.repoUrl': 'URL des Git-Repositorys',
   'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/rowanchen-com/armilore-appstore.git',
   'apps.storeSettings.repoBranch': 'Branch',
   'apps.storeSettings.catalogPath': 'Aktives Katalogverzeichnis',
   'apps.storeSettings.saveRepo': 'Repository speichern',
+  'apps.storeSettings.saveAndSync': 'Speichern und synchronisieren',
   'apps.storeSettings.syncNow': 'Mit Remote synchronisieren',
   'apps.storeSettings.lastSync': 'Letzte Synchronisierung',
   'apps.storeSettings.nextAutoSync': 'Nächste automatische Synchronisierung',
@@ -451,8 +447,6 @@ export default {
   'apps.storeSettings.autoSyncManual': 'Nur manuell (isoliertes Netzwerk)',
   'apps.storeSettings.autoSyncHours': 'Alle {hours} Stunden',
   'apps.storeSettings.autoSyncHoursRecommended': 'Alle {hours} Stunden (empfohlen)',
-  'apps.storeSettings.autoSyncHint':
-    'Der Index im Arbeitsspeicher wird nur bei neuen Remote-Commits aktualisiert. Ist die Quelle nicht erreichbar, wächst die Wartezeit exponentiell. Nach 3 Fehlversuchen pausiert die automatische Synchronisierung. Der lokale Katalog bleibt nutzbar. Eine manuelle Synchronisierung setzt die Wartezeit sofort zurück.',
   'apps.storeSettings.saved': 'Store-Einstellungen gespeichert.',
   'apps.storeSettings.statusIdle': 'Bereit',
   'apps.storeSettings.statusSyncing': 'Synchronisierung läuft',

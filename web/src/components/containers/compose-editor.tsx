@@ -177,12 +177,14 @@ export default function ComposeEditor({
       }}
     >
       <DialogContent
+        drawer
         showCloseButton={!saving}
         scrollable={false}
-        className="flex max-h-[92dvh] max-w-4xl flex-col"
+        className="max-w-4xl"
+        aria-describedby={undefined}
       >
         <DialogHeader>
-          <DialogTitle className="truncate pr-8">
+          <DialogTitle className="truncate">
             {node && node.name + ' · '}
             {target || persisted
               ? (initial?.archived ? t('containers.archivedProjects') : t('common.edit')) +
@@ -192,7 +194,7 @@ export default function ComposeEditor({
           </DialogTitle>
         </DialogHeader>
         <form
-          className="flex min-h-0 flex-col text-sm"
+          className="flex min-h-0 flex-1 flex-col text-sm"
           onSubmit={save}
           onKeyDown={(e) => {
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -201,7 +203,7 @@ export default function ComposeEditor({
             }
           }}
         >
-          <div className="min-h-0 space-y-3 overflow-y-auto px-1 py-1">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4 sm:px-6">
             {!target && !persisted && (
               <label className="grid gap-1.5">
                 {t('containers.project')}
@@ -371,7 +373,7 @@ export default function ComposeEditor({
               </p>
             )}
           {!history && (
-            <DialogFooter className="mt-3 shrink-0 flex-wrap border-t pt-3">
+            <DialogFooter className="flex-wrap">
               {canApply && initial && (
                 <label className="mr-auto flex items-center gap-2 text-xs">
                   <input

@@ -1,8 +1,9 @@
 import { showBatchFailures } from '@/components/common/batch-failures';
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowSquareOut,
   ArrowsClockwise,
+  DotsThree,
   PencilSimple,
   PlugsConnected,
   Plus,
@@ -19,6 +20,7 @@ import { NodeAgentDialog } from '@/components/nodes/node-agent-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { FormField } from '@/components/common/form-section';
 import {
   Dialog,
   DialogContent,
@@ -26,8 +28,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { useConfirm } from '@/hooks/use-confirm';
 import {
   Table,
   TableBody,
@@ -52,7 +61,9 @@ interface ProbeResult {
 export function NodesPage() {
   const navigate = useNavigate();
   const { t } = useI18n();
+  const confirm = useConfirm();
   const fieldId = useId();
+  const saveButton = useRef<HTMLButtonElement>(null);
   const { nodes, loading, error, reload: load } = useOutletContext<NodeDirectory>();
   const [groupFilter, setGroupFilter] = useState('');
   const [open, setOpen] = useState(false);
@@ -174,9 +185,9 @@ export function NodesPage() {
                     aria-pressed={activeGroup === g}
                     onClick={() => setGroupFilter(g)}
                     className={cn(
-                      'cursor-pointer rounded-[6px] px-2.5 py-1 text-xs font-medium transition-colors',
+                      'cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring',
                       activeGroup === g
-                        ? 'bg-primary text-primary-foreground'
+                        ? 'bg-primary/10 text-primary ring-1 ring-primary/25'
                         : 'text-subtle-foreground hover:bg-muted hover:text-foreground',
                     )}
                   >
@@ -188,12 +199,12 @@ export function NodesPage() {
           </div>
           <div className="flex items-center gap-2">
             {nodes.length > 0 && (
-              <AsyncButton variant="outline" size="sm" onClick={handleProbeAll}>
-                <ArrowsClockwise weight="regular" className="size-3.5" />
+              <AsyncButton variant="outline" onClick={handleProbeAll}>
+                <ArrowsClockwise weight="regular" className="size-4" />
                 {t('nodes.probeAll')}
               </AsyncButton>
             )}
-            <Button size="sm" onClick={() => openModal()}>
+            <Button onClick={() => openModal()}>
               <Plus weight="bold" />
               {t('nodes.add')}
             </Button>
@@ -294,48 +305,67 @@ export function NodesPage() {
                       {n.last_seen_at ? formatTimestamp(n.last_seen_at) : '—'}
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        {isAgentTarget(n) && (
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {isAgentTarget(n) ? (
                           <Button
                             size="sm"
-                            variant="ghost"
+                            variant="outline"
                             onClick={() => navigate(agentPath('/', n))}
                           >
                             {t('agx.open')}
                           </Button>
+                        ) : (
+                          <Button variant="outline" size="sm" onClick={() => setAgentNode(n)}>
+                            <ShieldCheck className="size-3.5" />
+                            {t('agx.btn')}
+                          </Button>
                         )}
-                        <Button variant="outline" size="sm" onClick={() => setAgentNode(n)}>
-                          <ShieldCheck className="size-3.5" />
-                          {t('agx.btn')}
-                        </Button>
                         <AsyncButton variant="outline" size="sm" onClick={() => handleProbe(n)}>
                           <PlugsConnected className="size-3.5" />
                           {t('nodes.probe')}
                         </AsyncButton>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t('common.edit')}
-                          title={t('common.edit')}
-                          onClick={() => openModal(n)}
-                        >
-                          <PencilSimple className="size-4" />
-                        </Button>
-                        <AsyncButton
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t('common.delete')}
-                          title={t('common.delete')}
-                          confirm={{
-                            title: t('nodes.deleteTitle', { name: n.name }),
-                            description: t('nodes.deleteDesc'),
-                            confirmText: t('common.delete'),
-                            destructive: true,
-                          }}
-                          onClick={() => handleDelete(n)}
-                        >
-                          <Trash2 className="text-destructive" />
-                        </AsyncButton>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={t('common.actions')}
+                              title={t('common.actions')}
+                            >
+                              <DotsThree weight="bold" className="size-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="min-w-36">
+                            {isAgentTarget(n) && (
+                              <DropdownMenuItem onSelect={() => setAgentNode(n)}>
+                                <ShieldCheck className="size-4" />
+                                {t('agx.btn')}
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem onSelect={() => openModal(n)}>
+                              <PencilSimple className="size-4" />
+                              {t('common.edit')}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onSelect={async () => {
+                                const ok = await confirm({
+                                  title: t('nodes.deleteTitle', { name: n.name }),
+                                  description: t('nodes.deleteDesc'),
+                                  confirmText: t('common.delete'),
+                                  destructive: true,
+                                });
+                                if (!ok) return;
+                                await handleDelete(n);
+                              }}
+                            >
+                              <Trash2 className="size-4" />
+                              {t('common.delete')}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -351,45 +381,39 @@ export function NodesPage() {
           <DialogHeader>
             <DialogTitle>{editing ? t('nodes.edit') : t('nodes.add')}</DialogTitle>
           </DialogHeader>
-          <div className="space-y-3.5">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label
-                  htmlFor={`${fieldId}-name`}
-                  className="text-xs font-medium text-subtle-foreground"
-                >
-                  {t('common.name')}
-                </Label>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              saveButton.current?.click();
+            }}
+          >
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <FormField label={t('common.name')} htmlFor={`${fieldId}-name`} required>
                 <Input
                   id={`${fieldId}-name`}
+                  autoFocus
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={t('nodes.namePlaceholder')}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <Label
-                  htmlFor={`${fieldId}-group`}
-                  className="text-xs font-medium text-subtle-foreground"
-                >
-                  {t('nodes.group')}
-                </Label>
+              </FormField>
+              <FormField label={t('nodes.group')} htmlFor={`${fieldId}-group`}>
                 <Input
                   id={`${fieldId}-group`}
                   value={group}
                   onChange={(e) => setGroup(e.target.value)}
                   placeholder={t('nodes.groupPlaceholder')}
                 />
-              </div>
+              </FormField>
             </div>
-            <div className="grid grid-cols-12 gap-3">
-              <div className="col-span-12 space-y-1.5 sm:col-span-6">
-                <Label
-                  htmlFor={`${fieldId}-host`}
-                  className="text-xs font-medium text-subtle-foreground"
-                >
-                  {t('nodes.host')}
-                </Label>
+            <div className="grid grid-cols-12 gap-3.5">
+              <FormField
+                label={t('nodes.host')}
+                htmlFor={`${fieldId}-host`}
+                required
+                className="col-span-12 sm:col-span-6"
+              >
                 <Input
                   id={`${fieldId}-host`}
                   value={host}
@@ -397,14 +421,12 @@ export function NodesPage() {
                   placeholder="10.0.0.10"
                   className="font-mono"
                 />
-              </div>
-              <div className="col-span-6 space-y-1.5 sm:col-span-3">
-                <Label
-                  htmlFor={`${fieldId}-port`}
-                  className="text-xs font-medium text-subtle-foreground"
-                >
-                  {t('nodes.port')}
-                </Label>
+              </FormField>
+              <FormField
+                label={t('nodes.port')}
+                htmlFor={`${fieldId}-port`}
+                className="col-span-6 sm:col-span-3"
+              >
                 <Input
                   id={`${fieldId}-port`}
                   type="number"
@@ -416,14 +438,12 @@ export function NodesPage() {
                   placeholder="22"
                   className="font-mono"
                 />
-              </div>
-              <div className="col-span-6 space-y-1.5 sm:col-span-3">
-                <Label
-                  htmlFor={`${fieldId}-user`}
-                  className="text-xs font-medium text-subtle-foreground"
-                >
-                  {t('nodes.sshUser')}
-                </Label>
+              </FormField>
+              <FormField
+                label={t('nodes.sshUser')}
+                htmlFor={`${fieldId}-user`}
+                className="col-span-6 sm:col-span-3"
+              >
                 <Input
                   id={`${fieldId}-user`}
                   value={sshUser}
@@ -431,15 +451,9 @@ export function NodesPage() {
                   placeholder="root"
                   className="font-mono"
                 />
-              </div>
+              </FormField>
             </div>
-            <div className="space-y-1.5">
-              <Label
-                htmlFor={`${fieldId}-endpoint`}
-                className="text-xs font-medium text-subtle-foreground"
-              >
-                {t('nodes.endpoint')}
-              </Label>
+            <FormField label={t('nodes.endpoint')} htmlFor={`${fieldId}-endpoint`}>
               <Input
                 id={`${fieldId}-endpoint`}
                 type="url"
@@ -448,13 +462,14 @@ export function NodesPage() {
                 placeholder={t('nodes.endpointPlaceholder')}
                 className="font-mono"
               />
-            </div>
+            </FormField>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>
+            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               {t('common.cancel')}
             </Button>
             <AsyncButton
+              ref={saveButton}
               onClick={handleSave}
               disabled={!name.trim() || !host.trim() || !validPort}
               confirm={
@@ -471,6 +486,7 @@ export function NodesPage() {
               {editing ? t('common.save') : t('common.create')}
             </AsyncButton>
           </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 

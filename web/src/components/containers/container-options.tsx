@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { CaretRight } from '@phosphor-icons/react';
+import { CollapsibleSection } from '@/components/common/form-section';
 import type { ContainerTools } from '@/lib/docker/mappings';
 import type { InspectData } from './docker-inspect';
 import { ContainerUlimits } from './container-ulimits';
@@ -10,21 +10,19 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 
 export function OptionSection({
   title,
+  summary,
   children,
   open = false,
 }: {
   title: string;
+  summary?: ReactNode;
   children: ReactNode;
   open?: boolean;
 }) {
   return (
-    <details className="group/section min-w-0 rounded-md border" open={open}>
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm font-medium select-none hover:bg-muted/50">
-        <CaretRight className="size-3.5 text-muted-foreground transition-transform group-open/section:rotate-90 motion-reduce:transition-none" />
-        {title}
-      </summary>
-      <div className="grid min-w-0 gap-3 border-t p-3">{children}</div>
-    </details>
+    <CollapsibleSection title={title} summary={summary} open={open} bodyClassName="grid gap-3">
+      {children}
+    </CollapsibleSection>
   );
 }
 
@@ -52,7 +50,7 @@ function Numeric({
   error?: string;
 }) {
   return (
-    <label hidden={inactive} className="grid min-w-0 content-start gap-1.5">
+    <label hidden={inactive} className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
       {label}
       <Input
         name={name}
@@ -69,7 +67,7 @@ function Numeric({
         ref={(input) => input?.setCustomValidity(error ?? '')}
       />
       {error && (
-        <span role="alert" className="text-xs text-destructive">
+        <span role="alert" className="text-xs font-normal text-destructive">
           {error}
         </span>
       )}
@@ -99,7 +97,7 @@ export function ResourceFields({
   return (
     <OptionSection title={t('containers.resources')} open={!creating}>
       <div className="grid gap-3 sm:grid-cols-3">
-        <label className="grid min-w-0 gap-1.5">
+        <label className="grid min-w-0 gap-1.5 text-sm font-medium">
           {t('containers.restartPolicy')}
           <NativeSelect
             name="restart"
@@ -147,9 +145,10 @@ export function ResourceFields({
         />
       </div>
       {((creating && tools) || autoRemove) && (
-        <label className="flex items-center gap-2">
+        <label className="flex cursor-pointer items-center gap-2 text-sm font-medium select-none">
           <input
             type="checkbox"
+            className="size-4 shrink-0 accent-primary"
             name="opt.auto_remove"
             checked={autoRemove}
             disabled={!creating}
@@ -171,7 +170,7 @@ export function StartupFields({ tools }: { tools: ContainerTools }) {
   return (
     <OptionSection title={t('containers.startup')}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1.5">
+        <label className="grid gap-1.5 text-sm font-medium">
           {t('containers.hostname')}
           <Input
             name="opt.hostname"
@@ -180,7 +179,7 @@ export function StartupFields({ tools }: { tools: ContainerTools }) {
             placeholder="web"
           />
         </label>
-        <label className="grid gap-1.5">
+        <label className="grid gap-1.5 text-sm font-medium">
           {t('containers.user')}
           <Input
             name="opt.user"
@@ -188,11 +187,11 @@ export function StartupFields({ tools }: { tools: ContainerTools }) {
             placeholder="1000:1000"
           />
         </label>
-        <label className="grid gap-1.5">
+        <label className="grid gap-1.5 text-sm font-medium">
           {t('containers.workdir')}
           <Input name="opt.workdir" pattern="/.*" maxLength={4096} placeholder="/app" />
         </label>
-        <label className="grid gap-1.5">
+        <label className="grid gap-1.5 text-sm font-medium">
           {t('containers.entrypoint')}
           <Input
             name="opt.entrypoint"
@@ -203,7 +202,7 @@ export function StartupFields({ tools }: { tools: ContainerTools }) {
         </label>
         {tools && (
           <>
-            <label className="grid min-w-0 gap-1.5">
+            <label className="grid min-w-0 gap-1.5 text-sm font-medium">
               {t('containers.stopSignal')}
               <Input
                 name="opt.stop_signal"
@@ -226,7 +225,7 @@ export function StartupFields({ tools }: { tools: ContainerTools }) {
           </>
         )}
       </div>
-      <label className="grid gap-1.5">
+      <label className="grid gap-1.5 text-sm font-medium">
         {t('containers.command')}
         <Textarea
           className="min-h-20 font-mono text-xs"
@@ -236,31 +235,43 @@ export function StartupFields({ tools }: { tools: ContainerTools }) {
           placeholder={'server.js\n--port\n8080'}
         />
       </label>
-      <div className="flex flex-wrap gap-x-5 gap-y-2">
-        <label className="flex items-center gap-2">
-          <input type="checkbox" name="opt.init" />
+      <div className="flex flex-wrap gap-x-5 gap-y-2.5 rounded-md border border-border/70 bg-muted/20 px-3.5 py-2.5">
+        <label className="flex cursor-pointer items-center gap-2 text-sm font-medium select-none">
+          <input type="checkbox" className="size-4 shrink-0 accent-primary" name="opt.init" />
           Init
         </label>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" name="opt.tty" />
+        <label className="flex cursor-pointer items-center gap-2 text-sm font-medium select-none">
+          <input type="checkbox" className="size-4 shrink-0 accent-primary" name="opt.tty" />
           TTY
         </label>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" name="opt.read_only" />
+        <label className="flex cursor-pointer items-center gap-2 text-sm font-medium select-none">
+          <input type="checkbox" className="size-4 shrink-0 accent-primary" name="opt.read_only" />
           {t('containers.readOnlyRoot')}
         </label>
         {tools && (
           <>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" name="opt.open_stdin" />
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium select-none">
+              <input
+                type="checkbox"
+                className="size-4 shrink-0 accent-primary"
+                name="opt.open_stdin"
+              />
               {t('containers.openStdin')}
             </label>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" name="opt.no_new_privileges" />
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium select-none">
+              <input
+                type="checkbox"
+                className="size-4 shrink-0 accent-primary"
+                name="opt.no_new_privileges"
+              />
               {t('containers.noNewPrivileges')}
             </label>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" name="opt.drop_caps" />
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium select-none">
+              <input
+                type="checkbox"
+                className="size-4 shrink-0 accent-primary"
+                name="opt.drop_caps"
+              />
               {t('containers.dropCaps')}
             </label>
           </>
@@ -276,7 +287,7 @@ export function HealthFields() {
   const [rotate, setRotate] = useState(false);
   return (
     <OptionSection title={t('containers.healthAndLogs')}>
-      <label className="grid gap-1.5">
+      <label className="grid gap-1.5 text-sm font-medium">
         {t('containers.health')}
         <NativeSelect name="health.mode" value={health} onChange={(e) => setHealth(e.target.value)}>
           <NativeSelectOption value="">{t('containers.inherit')}</NativeSelectOption>
@@ -289,7 +300,7 @@ export function HealthFields() {
         disabled={health !== 'custom'}
         className="grid min-w-0 gap-3"
       >
-        <label className="grid gap-1.5">
+        <label className="grid gap-1.5 text-sm font-medium">
           {t('containers.healthCommand')}
           <Input
             name="health.command"
@@ -313,8 +324,13 @@ export function HealthFields() {
           <Numeric name="health.retries" label={t('containers.retries')} initial={3} max={1000} />
         </div>
       </fieldset>
-      <label className="flex items-center gap-2">
-        <input type="checkbox" checked={rotate} onChange={(e) => setRotate(e.target.checked)} />
+      <label className="flex cursor-pointer items-center gap-2 text-sm font-medium select-none">
+        <input
+          type="checkbox"
+          className="size-4 shrink-0 accent-primary"
+          checked={rotate}
+          onChange={(e) => setRotate(e.target.checked)}
+        />
         {t('containers.rotation')}
       </label>
       <fieldset hidden={!rotate} disabled={!rotate} className="grid min-w-0 gap-3 sm:grid-cols-2">

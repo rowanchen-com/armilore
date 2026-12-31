@@ -91,10 +91,10 @@ export function LocalActionDialog({
           }}
         >
           {canProvision && (
-            <label className="flex items-center gap-2 font-medium">
+            <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border/80 bg-muted/25 px-3 py-2.5 font-medium select-none">
               <input
                 type="checkbox"
-                className="accent-primary"
+                className="size-4 shrink-0 accent-primary"
                 checked={withAccount}
                 disabled={busy}
                 onChange={(event) => enable(event.target.checked)}
@@ -137,7 +137,7 @@ export function LocalActionDialog({
             if (f.type === 'select') {
               const mode = key === 'target_mode' && op === 'restore';
               return (
-                <label key={key} className="grid gap-1.5">
+                <label key={key} className="grid gap-1.5 font-medium">
                   {pickLocalized(f.label, locale, key)}
                   <NativeSelect
                     name={key}
@@ -175,7 +175,7 @@ export function LocalActionDialog({
               !!operation.name &&
               (key === 'user' || key === 'database' || key === 'archive');
             return (
-              <label key={key} className="grid gap-1.5">
+              <label key={key} className="grid gap-1.5 font-medium">
                 {key === 'database'
                   ? t('sql.database')
                   : key === 'user'
@@ -187,6 +187,7 @@ export function LocalActionDialog({
                   <>
                     <Input
                       required
+                      autoFocus
                       name={key}
                       value={target}
                       maxLength={48}
@@ -211,6 +212,7 @@ export function LocalActionDialog({
                   <>
                     <Input
                       required
+                      autoFocus={op === 'user'}
                       name={key}
                       value={username}
                       maxLength={31}
@@ -263,9 +265,10 @@ export function LocalActionDialog({
             );
           })}
           {typed && expected && validTarget && (
-            <label className="grid gap-1.5">
+            <label className="grid gap-1.5 font-medium">
               {t('common.typeToConfirm', { text: expected })}
               <Input
+                autoFocus={removing}
                 value={confirmation}
                 autoComplete="off"
                 onChange={(e) => setConfirmation(e.target.value)}

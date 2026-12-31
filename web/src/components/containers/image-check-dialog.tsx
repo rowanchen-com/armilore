@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { ProgressBar } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { errorMessage } from '@/lib/api';
@@ -214,8 +215,8 @@ export function ImageCheckDialog({ rows, node, close, submit, pending, compose, 
           <span>
             {completed} / {total}
           </span>
-          <progress
-            className="h-1.5 min-w-12 flex-1 accent-primary"
+          <ProgressBar
+            className="min-w-12 flex-1"
             max={total || 1}
             value={completed}
             aria-label={t('containers.checkImages')}

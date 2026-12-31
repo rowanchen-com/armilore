@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Plus } from '@phosphor-icons/react';
+import { SearchField } from '@/components/common/search-field';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
   Table,
   TableHeader,
@@ -30,14 +30,12 @@ export function RemoteAccounts({ mysql, users, create, manage }: Props) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <Input
-          type="search"
-          className="min-w-36 flex-1"
+        <SearchField
+          label={t('acct.search')}
+          className="min-w-36 flex-1 sm:w-auto"
           value={filter}
           disabled={!users}
-          placeholder={t('acct.search')}
-          aria-label={t('acct.search')}
-          onChange={(e) => setFilter(e.target.value)}
+          onChange={setFilter}
         />
         <Button onClick={create}>
           <Plus weight="bold" className="size-4" />

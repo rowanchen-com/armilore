@@ -31,13 +31,12 @@ export function SiteDatabaseFields({
   const { t } = useI18n();
   const id = useId();
   return (
-    <div className="space-y-3 rounded-md border border-border bg-muted/25 p-3 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="min-w-0 space-y-3 text-sm">
+      <div className="space-y-1.5">
         <Label htmlFor={id}>{t('siteLink.database')}</Label>
         <NativeSelect
           id={id}
           value={draft?.mode ?? 'none'}
-          wrapperClassName="w-auto max-w-full"
           onChange={(e) => {
             const mode = e.target.value;
             if (mode === 'new') onChange({ mode, charset: 'utf8mb4', account: newSiteAccount() });
@@ -116,7 +115,7 @@ export function NewDatabaseFields({
             {target.username} @ {dbAddress(target)}
           </div>
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-            <label className="grid min-w-0 content-start gap-1.5">
+            <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium text-foreground">
               {t('dbops.dbName')}
               <Input
                 value={name}
@@ -125,13 +124,13 @@ export function NewDatabaseFields({
                 onChange={(e) => onChange({ ...draft, name: e.target.value })}
               />
               {!validName && (
-                <span className="text-xs text-muted-foreground">
+                <span className="text-xs font-normal text-muted-foreground">
                   {t('dbops.nameRule', { max })}
                 </span>
               )}
             </label>
             {mysql && !cloning && (
-              <label className="grid content-start gap-1.5">
+              <label className="grid content-start gap-1.5 text-sm font-medium text-foreground">
                 {t('sql.encoding')}
                 <NativeSelect
                   value={draft.charset}
