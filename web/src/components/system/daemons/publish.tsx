@@ -234,7 +234,13 @@ export function ProjectPublish({ item, rollback, onClose, onSaved }: Props) {
                   <SiteDomainFields {...address.names} placeholder="api.example.com" />
                   <SiteEngineField environment={environment} />
                   {certs ? (
-                    <SiteCertificateFields {...address.tls} />
+                    <SiteCertificateFields
+                      {...address.tls}
+                      refresh={async () => {
+                        const items = await apiRequest<CertItem[]>('/certificates');
+                        setCerts({ items, loaded: Date.now() });
+                      }}
+                    />
                   ) : certError ? (
                     <div
                       role="alert"

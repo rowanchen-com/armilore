@@ -4,7 +4,7 @@ import { api, apiRequest, ApiRequestError, errorMessage } from '@/lib/api';
 import type { InstalledAppInstance, WorkbenchProfile } from '@/lib/apps/types';
 import { useI18n } from '@/hooks/use-i18n';
 
-export function useConfiguration(instance: InstalledAppInstance) {
+export function useConfiguration(instance: Pick<InstalledAppInstance,'install_id' | 'version' | 'deep_manage'>) {
   const { t } = useI18n();
   const { install_id, version, deep_manage } = instance;
   const [profile, setProfile] = useState<WorkbenchProfile | null>(null);

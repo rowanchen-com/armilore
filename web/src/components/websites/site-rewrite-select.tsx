@@ -10,6 +10,7 @@ interface Preset {
   id: string;
   name: string;
   kind: string;
+  snippet: string;
 }
 
 interface Props {
@@ -17,6 +18,8 @@ interface Props {
   value: string;
   label: string;
   onChange: (id: string) => void;
+  content?: string;
+  onEdit?: (content: string) => void;
 }
 
 const labels = new Map<string, MessageKey>([
@@ -25,7 +28,7 @@ const labels = new Map<string, MessageKey>([
   ['front', 'web.front'],
 ]);
 
-export function SiteRewriteSelect({ kind, value, label, onChange }: Props) {
+export function SiteRewriteSelect({ kind, value, label, onChange, content, onEdit }: Props) {
   const id = useId();
   const { t } = useI18n();
   const [all, setAll] = useState<Preset[]>([]);
@@ -35,6 +38,7 @@ export function SiteRewriteSelect({ kind, value, label, onChange }: Props) {
   const { loadError, refresh, loading } = usePolling(readPresets, { pollMs: 0, delayMs: 0 });
   const choices = all.filter((item) => item.kind === 'all' || item.kind === kind);
   const current = labels.get(value);
+  const snippet = choices.find((item) => item.id === value)?.snippet;
   return (
     <div className="min-w-0 space-y-1.5">
       <Label htmlFor={id} className="text-sm font-medium text-subtle-foreground">
@@ -44,7 +48,10 @@ export function SiteRewriteSelect({ kind, value, label, onChange }: Props) {
         id={id}
         value={value}
         disabled={!choices.length}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          onChange(e.target.value);
+          onEdit?.('');
+        }}
       >
         {!choices.some((item) => item.id === value) && (
           <NativeSelectOption value={value}>{current ? t(current) : value}</NativeSelectOption>
@@ -58,6 +65,22 @@ export function SiteRewriteSelect({ kind, value, label, onChange }: Props) {
           );
         })}
       </NativeSelect>
+      {onEdit && (snippet || content) && (
+        <>
+          <textarea
+            className="min-h-52 w-full resize-y rounded-md border border-input bg-card p-3 font-mono text-sm"
+            aria-label={t('web.rewrite')}
+            spellCheck={false}
+            value={content || snippet || ''}
+            onChange={(e) => onEdit(e.target.value === snippet ? '' : e.target.value)}
+          />
+          {!!content && (
+            <Button variant="link" size="sm" onClick={() => onEdit('')}>
+              {t('web.pageReset')}
+            </Button>
+          )}
+        </>
+      )}
       {loadError && (
         <p className="text-xs text-destructive">
           {loadError}{' '}

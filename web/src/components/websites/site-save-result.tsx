@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Eye, EyeSlash } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { CopyButton } from '@/components/common/copy-button';
+import { AsyncButton } from '@/components/common/async-button';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -16,20 +17,26 @@ import { dbAddress, profileDatabaseLink } from '@/lib/databases/profiles';
 import type { databaseRequest } from './site-database';
 import type { ApplyResponse } from './types';
 
-export function SiteDatabaseResult({
+export function SiteSaveResult({
   result,
   domain,
   request,
+  loading,
+  reload,
+  edit,
   onClose,
 }: {
   result: ApplyResponse;
   domain: string;
-  request: NonNullable<ReturnType<typeof databaseRequest>['create_database']>;
+  request?: ReturnType<typeof databaseRequest>['create_database'];
+  loading: boolean;
+  reload: () => Promise<void>;
+  edit?: () => void;
   onClose: () => void;
 }) {
   const { t } = useI18n();
   const [showPassword, setShowPassword] = useState(false);
-  const { profile, database: name, account } = request;
+  const account = request?.account;
   return (
     <Dialog
       open
@@ -37,24 +44,51 @@ export function SiteDatabaseResult({
         if (!open) onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>
-            {result.applied ? t('web.applySuccess') : t('siteLink.savedDisabled')}
+            {result.applied
+              ? t('web.applySuccess')
+              : request
+                ? t('siteLink.savedDisabled')
+                : t('web.applyError')}
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-3 text-sm wrap-anywhere">
           <p>
-            {domain.trim()} · {profile} / {name}
+            {domain.trim()} · #{result.id}
+            {request && ` · ${request.profile} / ${request.database}`}
           </p>
-          <div className="flex items-center gap-2">
-            <span>{dbAddress(request.expected)}</span>
-            <CopyButton text={dbAddress(request.expected)} variant="ghost" size="icon-sm" />
-          </div>
+          {request && (
+            <div className="flex items-center gap-2">
+              <span>{dbAddress(request.expected)}</span>
+              <CopyButton text={dbAddress(request.expected)} variant="ghost" size="icon-sm" />
+            </div>
+          )}
+          {!!result.firewall_errors?.length && (
+            <div role="alert" className="space-y-1 text-destructive wrap-anywhere">
+              <p>{t('web.firewallFailed')}</p>
+              {result.firewall_errors.map(({ port, error }) => (
+                <p key={port}>
+                  TCP {port} · {error}
+                </p>
+              ))}
+            </div>
+          )}
           {!result.applied && (
             <div role="alert" className="space-y-1 text-destructive">
-              <p>{t(result.account_failed ? 'siteLink.grantFailed' : 'siteLink.applyFailed')}</p>
-              <p>{result.apply_error}</p>
+              <p>
+                {t(
+                  result.account_failed
+                    ? 'siteLink.grantFailed'
+                    : request
+                      ? 'siteLink.applyFailed'
+                      : 'web.savedApplyFailed',
+                )}
+              </p>
+              <p className="max-h-40 overflow-auto whitespace-pre-wrap">
+                {result.apply_error || t('web.applyError')}
+              </p>
             </div>
           )}
           {account && (
@@ -92,16 +126,32 @@ export function SiteDatabaseResult({
           )}
         </div>
         <DialogFooter>
-          <Button asChild variant="outline">
-            <Link
-              target="_blank"
-              rel="noopener noreferrer"
-              to={profileDatabaseLink(profile, name, result.account_failed)}
-            >
-              {t('nav.databases')}
-            </Link>
+          {request && (
+            <Button asChild variant="outline">
+              <Link
+                target="_blank"
+                rel="noopener noreferrer"
+                to={profileDatabaseLink(request.profile, request.database, result.account_failed)}
+              >
+                {t('nav.databases')}
+              </Link>
+            </Button>
+          )}
+          <Button
+            variant={result.applied || result.account_failed ? 'default' : 'outline'}
+            onClick={onClose}
+          >
+            {t('common.close')}
           </Button>
-          <Button onClick={onClose}>{t('common.close')}</Button>
+          {!result.applied &&
+            !result.account_failed &&
+            (edit ? (
+              <Button onClick={edit}>{t('web.editSite')}</Button>
+            ) : (
+              <AsyncButton disabled={loading} onClick={reload}>
+                {t(loading ? 'common.loading' : 'common.refresh')}
+              </AsyncButton>
+            ))}
         </DialogFooter>
       </DialogContent>
     </Dialog>

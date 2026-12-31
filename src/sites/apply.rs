@@ -11,11 +11,12 @@ pub(crate) mod project;
 mod review;
 pub(crate) use review::{ConfigView, ExpectedConfig, inspect_config, review_change};
 mod runtime;
+mod sockets;
 mod worker;
 
 use crate::catalog::fastcgi;
 use crate::sites::nginx::{
-    self, NginxPaths, NginxSiteRender, SiteOptions, config_file_name, render_site,
+    self, NginxPaths, NginxSiteRender, SiteOptions, config_file_name_for, render_site,
 };
 use crate::state::AppState;
 use config_files::{
@@ -99,8 +100,10 @@ struct PreparedSite {
     docroot: PathBuf,
     site_type: String,
     socket: Option<PathBuf>,
+    listeners: Option<sockets::Listeners>,
     enabled: bool,
     page_cache: bool,
+    proxy_cache: bool,
 }
 
 impl PreparedSite {
@@ -153,7 +156,7 @@ pub fn render(state: &AppState, site: &Site) -> Result<String, String> {
         return render_managed(state, site);
     }
     let paths = site.paths(state).map_err(|e| e.to_string())?;
-    let (bytes, _) = read_owned_config(&paths, site.id)?;
+    let (bytes, _) = read_owned_config(&paths, site.id, &site.site_type)?;
     custom_content(site, bytes.as_deref())
 }
 
@@ -269,6 +272,13 @@ fn commit_application(
     report: &ApplyReport,
     fingerprint: &str,
 ) -> anyhow::Result<()> {
+    let mut spec = site.spec.clone();
+    if site.enabled
+        && !site.in_maintenance()
+        && let Some(object) = spec.as_object_mut()
+    {
+        object.remove("initial_pages");
+    }
     state.db.with_conn(|c|{
         let tx=c.unchecked_transaction()?;
         // Move the schedule with its site, without changing unrelated jobs
@@ -277,13 +287,13 @@ fn commit_application(
             "UPDATE schedules SET target=?2,enabled=CASE WHEN ?3 THEN 0 ELSE enabled END
              WHERE action='object_backup' AND backup_scope='website' AND website_id=?1
                AND (target<>?2 OR (?3 AND enabled=1))",
-            params![site.id, site.primary_domain, site.site_type=="proxy"],
+            params![site.id, site.primary_domain, matches!(site.site_type.as_str(), "proxy" | "stream")],
         )?;
         let rows=tx.execute(
             "UPDATE websites SET name=?1, primary_domain=?2, provider=?3, site_type=?4,
                 enabled=?5, remark=?6, spec_json=?7, updated_at=?8,custom_config=?10,revision=revision+1 WHERE id=?9 AND revision=?11",
             params![site.name,site.primary_domain,site.provider,site.site_type,site.enabled,
-                site.remark, serde_json::to_string(&site.spec)?,report.applied_at,site.id,site.custom_config,site.revision],
+                site.remark, serde_json::to_string(&spec)?,report.applied_at,site.id,site.custom_config,site.revision],
         )?;
         anyhow::ensure!(rows==1,"site disappeared during apply");
         tx.execute(
@@ -300,16 +310,30 @@ fn commit_application(
 }
 
 fn prepare_site(state: &AppState, site: &Site) -> Result<PreparedSite, String> {
-    let domain = nginx::normalize_domain(&site.primary_domain).map_err(|err| err.to_string())?;
     let site_type = nginx::normalize_site_type(&site.site_type).map_err(|err| err.to_string())?;
-    let paths = site.paths(state).map_err(|err| err.to_string())?;
-    let default_docroot = state.layout.sites_dir.join(&domain);
-    let docroot = nginx::resolve_docroot(
-        site.spec.get("root").and_then(Value::as_str),
-        &default_docroot,
-    )
+    let domain = if site_type == "stream" {
+        nginx::normalize_stream_name(&site.primary_domain)
+    } else {
+        nginx::normalize_site_domain(&site.primary_domain)
+    }
     .map_err(|err| err.to_string())?;
-    if !docroot.starts_with(&state.layout.sites_dir) || docroot == state.layout.sites_dir {
+    let paths = site.paths(state).map_err(|err| err.to_string())?;
+    let default_docroot = state
+        .layout
+        .sites_dir
+        .join(crate::sites::nginx::site_folder(&domain));
+    let mut docroot = if site_type == "stream" {
+        PathBuf::new()
+    } else {
+        nginx::resolve_docroot(
+            site.spec.get("root").and_then(Value::as_str),
+            &default_docroot,
+        )
+        .map_err(|err| err.to_string())?
+    };
+    if site_type != "stream"
+        && (!docroot.starts_with(&state.layout.sites_dir) || docroot == state.layout.sites_dir)
+    {
         return Err("site root must be inside the panel sites directory".into());
     }
     let upstream = if site_type == "proxy" {
@@ -331,7 +355,7 @@ fn prepare_site(state: &AppState, site: &Site) -> Result<PreparedSite, String> {
     } else {
         None
     };
-    let docroot = if site_type != "proxy" && !opts.run_dir.is_empty() {
+    docroot = if site_type != "stream" && !opts.run_dir.is_empty() {
         docroot.join(&opts.run_dir)
     } else {
         docroot
@@ -349,15 +373,18 @@ fn prepare_site(state: &AppState, site: &Site) -> Result<PreparedSite, String> {
         socket.as_deref(),
     )
     .map_err(|err| err.to_string())?;
-    let file = config_file_name(site.id);
+    let file = config_file_name_for(site.id, &site_type);
     Ok(PreparedSite {
         config,
         config_path: paths.available.join(&file),
         enabled_path: paths.enabled.join(&file),
         docroot,
         page_cache: opts.active_cache(&site_type).is_some(),
-        site_type,
+        proxy_cache: opts.proxy_cache_enabled(),
         socket,
+        listeners: sockets::Listeners::for_site(&opts, &site_type)
+            .map_err(|err| err.to_string())?,
+        site_type,
         enabled: site.enabled,
         paths,
     })
@@ -400,7 +427,7 @@ pub(crate) async fn check_new_engine(
 /// rechecks the same inputs because sockets and files can change in between.
 pub(crate) async fn check_before_provision(state: &AppState, site: &Site) -> Result<(), String> {
     let prepared = prepare_site(state, site)?;
-    checked_runtime(state, &prepared).await?;
+    checked_runtime(state, site, &prepared).await?;
     let binding = super::engine::Binding {
         package: site.provider.clone(),
         install_id: site.spec["provider_install_id"]
@@ -416,9 +443,17 @@ pub(crate) async fn check_before_provision(state: &AppState, site: &Site) -> Res
 
 async fn checked_runtime(
     state: &AppState,
+    site: &Site,
     prepared: &PreparedSite,
 ) -> Result<NginxRuntime, String> {
-    if prepared.site_type != "proxy" && prepared.enabled {
+    nginx::listeners::check_active(state, site).map_err(|e| e.to_string())?;
+    if prepared.enabled
+        && site.custom_config.is_empty()
+        && let Some(ports) = &prepared.listeners
+    {
+        ports.check(&prepared.paths, false).await?;
+    }
+    if nginx::uses_directory(&prepared.site_type, site.spec["root"].as_str()) && prepared.enabled {
         for path in prepared
             .docroot
             .ancestors()
@@ -494,7 +529,7 @@ async fn attempt_apply(
     intent: ApplyIntent,
 ) -> Result<ApplyReport, String> {
     let mut prepared = prepare_site(state, site)?;
-    let (old_config, old_enabled) = read_owned_config(&prepared.paths, site.id)?;
+    let (old_config, old_enabled) = read_owned_config(&prepared.paths, site.id, &site.site_type)?;
     let mode = match &intent {
         ApplyIntent::Save(_) => Publication::Website,
         ApplyIntent::RefreshCache(_) => Publication::Cache,
@@ -568,7 +603,7 @@ async fn attempt_apply(
     {
         review::check_plan(&prepared, cert_files.as_ref(), plan)?;
     }
-    let runtime = checked_runtime(state, &prepared).await?;
+    let runtime = checked_runtime(state, site, &prepared).await?;
 
     for dir in [
         &prepared.paths.available,
@@ -577,7 +612,13 @@ async fn attempt_apply(
     ] {
         fs::create_dir_all(dir).map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
     }
-    if prepared.site_type != "proxy" && prepared.enabled && !site.in_maintenance() {
+    if nginx::uses_directory(&prepared.site_type, site.spec["root"].as_str())
+        && prepared.enabled
+        && !site.in_maintenance()
+    {
+        if !site.spec["subsite_parent_id"].is_null() && !prepared.docroot.is_dir() {
+            return Err("selected subsite directory is missing".into());
+        }
         fs::create_dir_all(&prepared.docroot).map_err(|err| {
             format!(
                 "cannot create site root {}: {err}",
@@ -600,7 +641,7 @@ async fn attempt_apply(
 
 pub(crate) fn actual_config(state: &AppState, site: &Site) -> Result<Option<Vec<u8>>, String> {
     let paths = site.paths(state).map_err(|e| e.to_string())?;
-    Ok(read_owned_config(&paths, site.id)?.0)
+    Ok(read_owned_config(&paths, site.id, &site.site_type)?.0)
 }
 
 pub(super) async fn publish_raw(
@@ -613,7 +654,7 @@ pub(super) async fn publish_raw(
         return Err("exit maintenance mode before editing or restoring Nginx configuration".into());
     }
     let mut prepared = prepare_site(state, site)?;
-    let (old_config, old_enabled) = read_owned_config(&prepared.paths, site.id)?;
+    let (old_config, old_enabled) = read_owned_config(&prepared.paths, site.id, &site.site_type)?;
     review::check_revision(old_config.as_deref(), old_enabled, expected)?;
     let runtime = nginx_runtime(&prepared.paths)?;
     for dir in [
@@ -670,8 +711,12 @@ async fn publish(
         site.check_project().await?;
     }
     let keep_snapshot = mode != Publication::Cache;
+    if prepared.proxy_cache && site.custom_config.is_empty() && prepared.enabled {
+        super::page_cache::prepare_directory(&prepared.paths, site.id, true)
+            .map_err(|e| e.to_string())?;
+    }
     if prepared.page_cache && site.custom_config.is_empty() && prepared.enabled {
-        super::page_cache::prepare_directory(&prepared.paths, site.id)
+        super::page_cache::prepare_directory(&prepared.paths, site.id, false)
             .map_err(|err| format!("cannot prepare the site cache: {err}"))?;
     }
     let mut writes: Vec<(PathBuf, Vec<u8>)> = Vec::new();
@@ -729,6 +774,12 @@ async fn publish(
             writes.push((snapshot, old.clone()));
         }
     }
+    if prepared.site_type == "stream"
+        && prepared.enabled
+        && let Some(main_config) = runtime::stream_context_update(&prepared.paths)?
+    {
+        writes.push((prepared.paths.conf.clone(), main_config));
+    }
     let paths = writes.iter().map(|(p, _)| p.as_path()).collect::<Vec<_>>();
     let mut side = crate::ops::FileBackup::capture_optional(&paths).map_err(|e| e.to_string())?;
     let mut auth_backup = None;
@@ -741,7 +792,7 @@ async fn publish(
             .collect::<Vec<_>>();
         side.apply_writes(&files)
             .map_err(|e| format!("cannot prepare site files: {e}"))?;
-        let (current, linked) = read_owned_config(&prepared.paths, site.id)?;
+        let (current, linked) = read_owned_config(&prepared.paths, site.id, &site.site_type)?;
         if current != old_config || linked != old_enabled {
             return Err("Nginx configuration changed during apply".into());
         }
@@ -759,11 +810,38 @@ async fn publish(
                     .map_err(|e| format!("cannot publish site credentials: {e}"))?,
             );
         }
+        let pages = if !matches!(prepared.site_type.as_str(), "proxy" | "stream")
+            && site.spec["initial_pages"] == true
+            && prepared.enabled
+            && site.custom_config.is_empty()
+            && !site.in_maintenance()
+            && let Some(index) = super::defaults::Page::index(
+                &site.site_type,
+                site.spec["indexes"].as_str().unwrap_or(""),
+            ) {
+            Some(
+                super::defaults::InitialPages::create(
+                    &state.db,
+                    &state.layout.sites_dir,
+                    &prepared.docroot,
+                    index,
+                )
+                .map_err(|e| format!("cannot initialize website pages: {e:#}"))?,
+            )
+        } else {
+            None
+        };
         sent = true;
         run_nginx(runtime, false).await?;
         // Keep the old vhost recoverable until the selected service answers
         // with the public Host header after reload. No database commit yet.
         if mode == Publication::Website {
+            if prepared.enabled
+                && site.custom_config.is_empty()
+                && let Some(ports) = &prepared.listeners
+            {
+                ports.check(&prepared.paths, true).await?;
+            }
             site.check_project()
                 .await
                 .map_err(|e| format!("project check failed after reload: {e}"))?;
@@ -774,13 +852,21 @@ async fn publish(
         };
         commit_application(state, site, &report, &applied_fingerprint)
             .map_err(|e| format!("cannot commit website: {e}"))?;
+        if let Some(pages) = pages {
+            pages.commit();
+        }
         Ok::<_, String>(report)
     }
     .await;
     match result {
         Ok(report) => {
+            if site.custom_config.is_empty() && (!prepared.enabled || !prepared.proxy_cache) {
+                super::page_cache::retire(&prepared.paths, site.id, old_config.as_deref(), true)
+                    .await;
+            }
             if site.custom_config.is_empty() && (!prepared.enabled || !prepared.page_cache) {
-                super::page_cache::retire(&prepared.paths, site.id, old_config.as_deref()).await;
+                super::page_cache::retire(&prepared.paths, site.id, old_config.as_deref(), false)
+                    .await;
             }
             Ok(report)
         }
@@ -816,7 +902,7 @@ pub(crate) fn matches_managed(state: &AppState, site: &Site, content: &[u8]) -> 
 /// Do not require a still-valid PHP runtime, certificate or upstream to delete a broken site.
 async fn cleanup_site_files(state: &AppState, site: &Site) -> Result<(), String> {
     let paths = site.paths(state).map_err(|err| err.to_string())?;
-    let file = config_file_name(site.id);
+    let file = config_file_name_for(site.id, &site.site_type);
     let prepared = PreparedSite {
         config: String::new(),
         config_path: paths.available.join(&file),
@@ -825,10 +911,12 @@ async fn cleanup_site_files(state: &AppState, site: &Site) -> Result<(), String>
         docroot: PathBuf::new(),
         site_type: site.site_type.clone(),
         socket: None,
+        listeners: None,
         enabled: false,
         page_cache: false,
+        proxy_cache: false,
     };
-    let (old_config, old_enabled) = read_owned_config(&prepared.paths, site.id)?;
+    let (old_config, old_enabled) = read_owned_config(&prepared.paths, site.id, &site.site_type)?;
     let previously_live=site.enabled && state.db.with_conn(|c| {
         Ok(c.query_row("SELECT EXISTS(SELECT 1 FROM website_applications WHERE website_id=?1 AND applied_at>0)",[site.id],|r|r.get::<_,bool>(0))?)
     }).map_err(|e|e.to_string())?;
@@ -864,6 +952,10 @@ async fn cleanup_site_files(state: &AppState, site: &Site) -> Result<(), String>
                      AND backup_scope='website' AND website_id=?1 AND enabled=1",
                     [site.id],
                 )?;
+                tx.execute(
+                    "DELETE FROM settings WHERE key='website.favorite.'||?1",
+                    [site.id],
+                )?;
                 let rows = tx.execute("DELETE FROM websites WHERE id=?1", [site.id])?;
                 anyhow::ensure!(rows == 1, "site disappeared during deletion");
                 tx.commit()?;
@@ -882,7 +974,8 @@ async fn cleanup_site_files(state: &AppState, site: &Site) -> Result<(), String>
         )
         .await);
     }
-    super::page_cache::retire(&prepared.paths, site.id, old_config.as_deref()).await;
+    super::page_cache::retire(&prepared.paths, site.id, old_config.as_deref(), true).await;
+    super::page_cache::retire(&prepared.paths, site.id, old_config.as_deref(), false).await;
     for path in [
         site_snapshot_path(state, site.id),
         prepared

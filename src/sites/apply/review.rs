@@ -1,6 +1,6 @@
 //! Read-only inspection and publication checks shared by the website editors.
 use super::{
-    CertificateFiles, PreparedSite, Site, certificate_files, checked_runtime, config_file_name,
+    CertificateFiles, PreparedSite, Site, certificate_files, checked_runtime, config_file_name_for,
     prepare_site, read_owned_config,
 };
 use crate::auth::sha256_hex;
@@ -41,7 +41,7 @@ pub(super) fn check_revision(
 
 pub(crate) fn inspect_config(state: &AppState, site: &Site) -> Result<ConfigView, String> {
     let paths = site.paths(state).map_err(|err| err.to_string())?;
-    let (disk, linked) = read_owned_config(&paths, site.id)?;
+    let (disk, linked) = read_owned_config(&paths, site.id, &site.site_type)?;
     let revision = disk_revision(disk.as_deref(), linked);
     let on_disk = disk.is_some();
     // A missing PHP installation must not prevent an admin from seeing the
@@ -58,12 +58,23 @@ pub(crate) fn inspect_config(state: &AppState, site: &Site) -> Result<ConfigView
         });
     let content = match disk {
         Some(bytes) => String::from_utf8(bytes).map_err(|e| e.to_string())?,
-        None if managed => prepared.map(|p| p.config).unwrap_or_default(),
+        None if managed => prepared
+            .as_ref()
+            .map(|p| p.config.clone())
+            .unwrap_or_default(),
         None => String::new(),
     };
+    let path = prepared
+        .as_ref()
+        .map(|item| item.config_path.clone())
+        .unwrap_or_else(|| {
+            paths
+                .available
+                .join(config_file_name_for(site.id, &site.site_type))
+        });
     Ok(ConfigView {
         content,
-        path: paths.available.join(config_file_name(site.id)),
+        path,
         revision,
         managed,
         cache_refreshable,
@@ -128,7 +139,7 @@ pub(crate) async fn review_change(
 ) -> Result<PublicationPlan, String> {
     let candidate = site.for_publication();
     let prepared = prepare_site(state, &candidate)?;
-    checked_runtime(state, &prepared).await?;
+    checked_runtime(state, &candidate, &prepared).await?;
     let cert = certificate_files(state, &candidate)?;
     Ok(PublicationPlan {
         domains: candidate.domains()?,

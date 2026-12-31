@@ -2,7 +2,7 @@
 //! The caller holds the website lock, so the snapshot stays valid through reload.
 use super::{auth_file, runtime};
 use crate::{
-    sites::{engine, nginx::config_file_name},
+    sites::{engine, nginx::config_file_name_for},
     state::AppState,
 };
 use anyhow::{Context, Result, ensure};
@@ -11,13 +11,14 @@ struct PublishedSite {
     id: i64,
     install_id: i64,
     enabled: bool,
+    site_type: String,
     uses_auth: bool,
 }
 
 fn published(state: &AppState, provider: &str) -> Result<Vec<PublishedSite>> {
     state.db.with_conn(|c| {
         let mut stmt = c.prepare(
-            "SELECT w.id, w.enabled, w.spec_json, w.custom_config=''
+            "SELECT w.id, w.enabled, w.spec_json, w.custom_config='', w.site_type
              FROM websites w LEFT JOIN website_applications a ON a.website_id=w.id
              WHERE w.provider=?1 AND (w.enabled=0 OR a.applied_at>0)",
         )?;
@@ -32,6 +33,7 @@ fn published(state: &AppState, provider: &str) -> Result<Vec<PublishedSite>> {
                     .as_i64()
                     .context("missing website provider instance")?,
                 enabled,
+                site_type: row.get(4)?,
                 uses_auth: enabled
                     && row.get::<_, bool>(3)?
                     && spec["maintenance"]["enabled"] != true
@@ -83,7 +85,7 @@ pub(super) async fn verify(
         .await
         .map_err(anyhow::Error::msg)?;
     for site in sites {
-        let file = config_file_name(site.id);
+        let file = config_file_name_for(site.id, &site.site_type);
         let enabled = paths.enabled.join(&file);
         let available = paths.available.join(&file);
         dump.verify(&enabled, &available, site.enabled)

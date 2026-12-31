@@ -1,5 +1,4 @@
-import { domainValues, SITE_DOMAIN_LIMIT } from '../domain-values';
-import { normalizeCertificateName } from '../certificate';
+import { domainValues, siteName, siteFolder, SITE_DOMAIN_LIMIT } from '../domain-values';
 import { validSiteFolder, validUpstream } from '../site-validation';
 import type { MessageKey } from '@/lib/i18n';
 import type { Maintenance, Website } from '../types';
@@ -84,14 +83,30 @@ export function matchesCategory(site: Website, category: string) {
     case 'error':
       return site.apply_status === 'error';
     case 'nocert':
-      return !site.spec?.certificate_id;
+      return site.site_type !== 'stream' && !site.spec?.certificate_id;
+    case 'deployment':
+      return !!site.spec?.deployment_target_key;
+    case 'subsite':
+      return !!site.spec?.subsite_parent_id;
+    case 'php':
+      return !site.spec?.subsite_parent_id && (site.site_type === 'php' || !!site.spec?.project);
     default:
-      return site.site_type === category;
+      return (
+        !site.spec?.project &&
+        !site.spec?.deployment_target_key &&
+        !site.spec?.subsite_parent_id &&
+        site.site_type === category
+      );
   }
 }
 
 export function issue(site: Website, action: Action): MessageKey | undefined {
-  if (site.custom_config && !['apply', 'enable', 'disable', 'group'].includes(action))
+  if (
+    site.site_type === 'stream' &&
+    !['apply', 'enable', 'disable', 'group', 'delete'].includes(action)
+  )
+    return 'web.httpOnly';
+  if (site.custom_config && !['apply', 'enable', 'disable', 'group', 'delete'].includes(action))
     return 'siteBatch.custom';
   if (action === 'php' && site.site_type !== 'php') return 'siteBatch.nonPhp';
   if (action === 'https' && !site.spec?.certificate_id) return 'siteBatch.noCert';
@@ -117,7 +132,7 @@ export function parseEntries(value: string, kind: Kind, drafts: ReadonlyMap<stri
     if (!line.trim()) return [];
     const parts = line.split('|').map((v) => v.trim());
     const [raw, destination = '', name = '', remark = ''] = parts;
-    const domain = normalizeCertificateName(raw);
+    const domain = siteName(raw);
     const duplicate = seen.has(domain);
     seen.add(domain);
     const values = [raw, ...(duplicate ? [] : (drafts.get(domain) ?? []))];
@@ -136,7 +151,7 @@ export function parseEntries(value: string, kind: Kind, drafts: ReadonlyMap<stri
     const rowError = issues.slice(1).find(Boolean);
     if (!error && rowError) error = rowError;
     if (!error && kind === 'proxy' && !validUpstream(destination)) error = 'web.invalidUpstream';
-    if (!error && kind !== 'proxy' && !validSiteFolder(destination || domain))
+    if (!error && kind !== 'proxy' && !validSiteFolder(destination || siteFolder(domain)))
       error = 'siteBatch.folder';
     return [
       {

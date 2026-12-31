@@ -287,7 +287,7 @@ pub(super) async fn create_schedule(
     let target = if let Some(requests) = &calls {
         http_requests::summary(requests).map_err(|err| ApiError::bad_request(err.to_string()))?
     } else if scope == "website" {
-        crate::sites::nginx::normalize_domain(target)
+        crate::sites::nginx::normalize_site_domain(target)
             .map_err(|e| ApiError::bad_request(e.to_string()))?
     } else {
         target.to_owned()
@@ -304,7 +304,7 @@ pub(super) async fn create_schedule(
         let site_id = if scope == "website" {
             use rusqlite::OptionalExtension;
             let selected = c.query_row(
-                "SELECT id FROM websites WHERE primary_domain=?1 AND site_type<>'proxy'",
+                "SELECT id FROM websites WHERE primary_domain=?1 AND site_type IN ('static','php')",
                 [&target], |r| r.get::<_,i64>(0)
             ).optional()?;
             match selected {

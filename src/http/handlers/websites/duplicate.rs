@@ -37,6 +37,8 @@ pub struct CloneRequest {
     #[serde(default)]
     remark: String,
     aliases: Vec<String>,
+    #[serde(default)]
+    bindings: Vec<crate::sites::nginx::listeners::Binding>,
     files: bool,
     #[serde(default)]
     exclude_names: BTreeSet<String>,
@@ -71,6 +73,10 @@ impl CloneRequest {
             .context("missing destination web server")?;
         ensure!(self.remark.chars().count() <= 2000, "remark is too long");
         let kind = &original.site_type;
+        ensure!(
+            kind != "stream",
+            "create a new stream proxy with distinct ports"
+        );
         let proxy = kind == "proxy";
         ensure!(!proxy || !self.files, "a proxy site has no files to copy");
         ensure!(
@@ -105,7 +111,7 @@ impl CloneRequest {
             "domain is too long for the site name"
         );
         let mut spec = json!({
-            "aliases":self.aliases,"provider_install_id":engine.install_id,
+            "aliases":self.aliases,"bindings":self.bindings,"provider_install_id":engine.install_id,
             "certificate_id":self.certificate_id,"force_https":self.force_https,
             "default_server":false,
         });
@@ -136,6 +142,7 @@ impl CloneRequest {
                 "run_dir",
                 "indexes",
                 "rewrite",
+                "ipv6",
                 "client_max_body_size",
                 "proxy_rules",
                 "hotlink",
@@ -143,6 +150,8 @@ impl CloneRequest {
                 "ip_filter",
                 "rate_limit",
                 "custom_headers",
+                "cors",
+                "real_ip",
                 "ssl_policy",
             ] {
                 if let Some(value) = original.spec.get(key) {
@@ -208,7 +217,7 @@ pub async fn clone_website(
     headers: HeaderMap,
     Json(mut request): Json<CloneRequest>,
 ) -> ApiResult {
-    request.domain = nginx::normalize_domain(&request.domain)
+    request.domain = nginx::normalize_site_domain(&request.domain)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
     let original = apply::fetch_site(&state, id)?
         .ok_or_else(|| ApiError::not_found("source site not found"))?;

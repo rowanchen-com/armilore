@@ -9,6 +9,8 @@ export interface ProxyRule {
   host_header?: string;
   websocket?: boolean;
   cache_seconds?: number;
+  proxy_cache_seconds?: number;
+  request_headers?: CustomHeader[];
 }
 
 interface HotlinkConfig {
@@ -37,6 +39,23 @@ export interface CustomHeader {
   value: string;
 }
 
+export interface CorsConfig {
+  enabled: boolean;
+  allow_origins: string;
+  allow_methods: string;
+  allow_headers: string;
+  allow_credentials: boolean;
+  preflight: boolean;
+}
+
+export interface RealIpConfig {
+  enabled: boolean;
+  trusted: string[];
+  header: 'X-Forwarded-For' | 'X-Real-IP' | 'CF-Connecting-IP' | 'custom';
+  custom_header: string;
+  recursive: boolean;
+}
+
 export interface TrafficLimits {
   enabled: boolean;
   req_per_sec: number;
@@ -61,6 +80,7 @@ export interface PageCache {
 
 interface SslPolicy {
   http2: boolean;
+  http3?: boolean;
   hsts: boolean;
   hsts_subdomains?: boolean;
   tls_profile: 'modern' | 'intermediate';
@@ -82,6 +102,7 @@ interface ProjectLink {
 }
 
 export interface Website {
+  favorite?: boolean;
   server_time: number;
   expires_at: number;
   group_id: number | null;
@@ -110,8 +131,28 @@ export interface Website {
   applied_at: number;
 }
 
+export interface SiteBinding {
+  domain: string;
+  port: number;
+  ssl: boolean;
+}
+
+export interface StreamUpstream {
+  strategy: 'primary' | 'backup' | 'down';
+  server: string;
+  weight: number;
+  max_fails: number;
+  fail_timeout: number;
+  fail_timeout_unit: 's' | 'm' | 'h';
+  max_conns: number;
+}
+
+export type StreamAlgorithm = 'default' | 'round_robin' | 'ip_hash' | 'least_conn';
+
 export interface SiteSpec {
   provider_install_id: number;
+  bindings?: SiteBinding[];
+  ipv6?: boolean;
   aliases?: string[];
   proxy_pass?: string;
   project?: ProjectLink;
@@ -122,6 +163,7 @@ export interface SiteSpec {
   run_dir?: string;
   indexes?: string;
   rewrite?: string;
+  rewrite_content?: string;
   certificate_id?: number;
   force_https?: boolean;
   root?: string;
@@ -136,10 +178,21 @@ export interface SiteSpec {
   rate_limit?: Partial<TrafficLimits>;
   page_cache?: PageCache;
   custom_headers?: CustomHeader[];
+  cors?: CorsConfig;
+  real_ip?: RealIpConfig;
   ssl_policy?: SslPolicy;
+  stream_ports?: number[];
+  stream_udp?: boolean;
+  stream_ipv6?: boolean;
+  stream_algorithm?: StreamAlgorithm;
+  stream_upstreams?: StreamUpstream[];
+  deployment_target_key?: string;
+  subsite_parent_id?: number;
+  subsite_directory?: string;
 }
 
 export interface ApplyResponse {
+  firewall_errors?: { port: number; error: string }[];
   database_created?: boolean;
   account_failed?: boolean;
   id: number;
@@ -170,12 +223,7 @@ export interface ToggleResponse extends ApplyResponse {
   enabled: boolean;
 }
 
-type SiteAction = 'apply' | 'toggle' | 'delete';
-
-export interface SiteBusy {
-  id: number;
-  action: SiteAction;
-}
+export type SiteAction = 'apply' | 'toggle';
 
 export type WebsitesTab = 'sites' | 'certs' | 'acme';
 export type CertSource = 'self_signed' | 'manual';
@@ -193,5 +241,6 @@ export interface CertItem {
   server_time: number;
   bound_panel: boolean;
   bound_acme: boolean;
+  acme_account?: { id: number; name: string; provider: string } | null;
   sites: { name: string; domain: string; enabled: number }[];
 }

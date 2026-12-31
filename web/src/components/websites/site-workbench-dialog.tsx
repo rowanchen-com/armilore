@@ -1,6 +1,22 @@
+import { SiteDomainFields } from './site-domain-fields';
+import { SiteCertificateFields } from './site-certificate-fields';
+import { useSiteAddress } from './use-site-address';
+import { SiteLogViewer } from './site-logs-dialog';
+import { SiteProxyField } from './site-proxy-field';
+import { validIndexes, validRunDir, validUpstream } from './site-validation';
+import type { CertItem } from './types';
 import { DomainRows } from './domain-rows';
 import { domainValues } from './domain-values';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { ArrowCounterClockwise, Plus, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
@@ -39,6 +55,7 @@ import type {
   ApplyResponse,
   CustomHeader,
   ProxyRule,
+  RealIpConfig,
   SiteReview,
   SiteSpec,
   Website,
@@ -58,16 +75,56 @@ interface Snapshot {
 
 interface Props {
   site: Website;
+  certs: CertItem[];
+  elapsed: number;
+  initialTls: boolean;
+  edit: () => void;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }
 
-type WbTab = 'general' | 'proxy' | 'redirects' | 'cache' | 'security' | 'raw';
+type WbTab =
+  | 'domains'
+  | 'tls'
+  | 'logs'
+  | 'general'
+  | 'proxy'
+  | 'redirects'
+  | 'cache'
+  | 'security'
+  | 'raw';
 
-export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
+export function SiteWorkbenchDialog({
+  site,
+  onClose,
+  onSaved,
+  certs,
+  elapsed,
+  initialTls,
+  edit,
+}: Props) {
   const { t } = useI18n();
   const spec: SiteSpec = site.spec ?? { provider_install_id: 0 };
-  const [tab, setTab] = useState<WbTab>('general');
+  const stream = site.site_type === 'stream';
+  const [tab, setTab] = useState<WbTab>(stream ? 'raw' : initialTls ? 'tls' : 'general');
+  const address = useSiteAddress(certs, elapsed, site);
+  const [ipv6, setIpv6] = useState(!!spec.ipv6);
+  const [root, setRoot] = useState(site.document_root);
+  const [runDir, setRunDir] = useState(spec.run_dir ?? '');
+  const [indexes, setIndexes] = useState(spec.indexes ?? '');
+  const [upstream, setUpstream] = useState(spec.proxy_pass ?? '');
+  const [rewriteContent, setRewriteContent] = useState(spec.rewrite_content ?? '');
+  const addressFields = JSON.stringify([
+    address.names.rows,
+    address.tls.certificate,
+    address.tls.https,
+    address.tls.redirect,
+    address.tls.source,
+  ]);
+  const [savedAddress, setSavedAddress] = useState(addressFields);
+  const [activeDomain, setActiveDomain] = useState(site.primary_domain);
+  const [savedBindings, setSavedBindings] = useState<Partial<SiteSpec>>({});
+  const addressChanged = addressFields !== savedAddress;
   const scrollArea = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     scrollArea.current?.scrollTo({ top: 0 });
@@ -91,7 +148,7 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
     maintenance.enabled !== maintenanceActive ||
     maintenance.message !== savedMaintenance.message ||
     maintenance.retry_minutes !== savedMaintenance.retry_minutes;
-  const bound = boundNames(site.primary_domain, spec.aliases ?? []);
+  const bound = boundNames(address.primary, address.spec.aliases);
   const redirectIssues = redirectErrors(redirects, bound);
   const [limits, setLimits] = useState(() => trafficLimits(spec.rate_limit));
   const php = site.site_type === 'php';
@@ -121,7 +178,22 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
   const [ipEntries, setIpEntries] = useState((spec.ip_filter?.entries || []).join('\n'));
 
   const [headers, setHeaders] = useState<CustomHeader[]>(spec.custom_headers || []);
+  const securityId = useId();
+  const [corsOn, setCorsOn] = useState(Boolean(spec.cors?.enabled));
+  const [corsOrigins, setCorsOrigins] = useState(spec.cors?.allow_origins || '');
+  const [corsMethods, setCorsMethods] = useState(spec.cors?.allow_methods || '');
+  const [corsHeaders, setCorsHeaders] = useState(spec.cors?.allow_headers || '');
+  const [corsCredentials, setCorsCredentials] = useState(Boolean(spec.cors?.allow_credentials));
+  const [corsPreflight, setCorsPreflight] = useState(spec.cors?.preflight ?? true);
+  const [realIpOn, setRealIpOn] = useState(Boolean(spec.real_ip?.enabled));
+  const [realIpTrusted, setRealIpTrusted] = useState((spec.real_ip?.trusted ?? []).join('\n'));
+  const [realIpHeader, setRealIpHeader] = useState<RealIpConfig['header']>(
+    spec.real_ip?.header || 'X-Real-IP',
+  );
+  const [realIpCustomHeader, setRealIpCustomHeader] = useState(spec.real_ip?.custom_header ?? '');
+  const [realIpRecursive, setRealIpRecursive] = useState(spec.real_ip?.recursive ?? true);
 
+  const [http3, setHttp3] = useState(!!spec.ssl_policy?.http3);
   const [http2, setHttp2] = useState(spec.ssl_policy?.http2 ?? true);
   const [hsts, setHsts] = useState(Boolean(spec.ssl_policy?.hsts));
   const [hstsSub, setHstsSub] = useState(spec.ssl_policy?.hsts_subdomains ?? false);
@@ -148,6 +220,13 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
   const confirm = useConfirm();
   const rawDirty = rawContent !== baseline;
   const fields = JSON.stringify([
+    addressFields,
+    ipv6,
+    root,
+    runDir,
+    indexes,
+    upstream,
+    rewriteContent,
     rewrite,
     defaultServer,
     maxBody,
@@ -166,7 +245,19 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
     ipMode,
     ipEntries,
     headers,
+    corsOn,
+    corsOrigins,
+    corsMethods,
+    corsHeaders,
+    corsCredentials,
+    corsPreflight,
+    realIpOn,
+    realIpTrusted,
+    realIpHeader,
+    realIpCustomHeader,
+    realIpRecursive,
     http2,
+    http3,
     hsts,
     hstsSub,
     tlsProfile,
@@ -299,6 +390,36 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
   }
 
   async function saveStructured(reviewOnly = false) {
+    if (stream) return;
+    if (addressChanged && !address.valid) {
+      const tls = address.tls.selection.certificateBlocked;
+      setTab(tls ? 'tls' : 'domains');
+      toast.error(
+        t(tls ? 'web.noMatchingCertificate' : (address.names.issues.find(Boolean) ?? 'web.domain')),
+      );
+      return;
+    }
+    if (
+      site.site_type !== 'proxy' &&
+      (!root.trim() || !validRunDir(runDir.trim()) || !validIndexes(indexes.trim()))
+    ) {
+      setTab('general');
+      toast.error(
+        t(
+          !root.trim()
+            ? 'siteLink.rootRule'
+            : !validRunDir(runDir.trim())
+              ? 'web.invalidRunDir'
+              : 'web.invalidIndexes',
+        ),
+      );
+      return;
+    }
+    if (site.site_type === 'proxy' && !validUpstream(upstream.trim())) {
+      setTab('proxy');
+      toast.error(t('web.invalidUpstream'));
+      return;
+    }
     if (
       maintenance.enabled &&
       (!maintenanceReady ||
@@ -363,8 +484,42 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
       toast.error(t('web.incompleteHeader'));
       return;
     }
+    if (corsOn && !corsOrigins.trim()) {
+      setTab('security');
+      toast.error(t('wb.corsOriginRequired'));
+      return;
+    }
+    if (corsOn && corsCredentials && corsOrigins.trim() === '*') {
+      setTab('security');
+      toast.error(t('wb.corsHint'));
+      return;
+    }
+    const trustedRealIp = realIpTrusted
+      .split(/[\s,]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (realIpOn && !trustedRealIp.length) {
+      setTab('security');
+      toast.error(t('wb.realIpTrustedRequired'));
+      return;
+    }
+    if (realIpOn && realIpHeader === 'custom' && !realIpCustomHeader.trim()) {
+      setTab('security');
+      toast.error(t('wb.realIpHeaderRequired'));
+      return;
+    }
     const nextSpec = {
       ...spec,
+      ...savedBindings,
+      ...(addressChanged ? address.spec : {}),
+      ipv6: ipv6 || address.requiresIpv6,
+      root: site.site_type === 'proxy' ? spec.root : root.trim(),
+      run_dir: runDir.trim(),
+      indexes: indexes.trim(),
+      proxy_pass: site.site_type === 'proxy' ? upstream.trim() : undefined,
+      deployment_target_key:
+        upstream.trim() === spec.proxy_pass ? spec.deployment_target_key : undefined,
+      rewrite_content: rewriteContent || undefined,
       rewrite,
       default_server: defaultServer,
       client_max_body_size: maxBody.trim() || '64m',
@@ -397,8 +552,24 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
           .filter(Boolean),
       },
       custom_headers: headers,
+      cors: {
+        enabled: corsOn,
+        allow_origins: corsOrigins.trim(),
+        allow_methods: corsMethods.trim(),
+        allow_headers: corsHeaders.trim(),
+        allow_credentials: corsCredentials,
+        preflight: corsPreflight,
+      },
+      real_ip: {
+        enabled: realIpOn,
+        trusted: trustedRealIp,
+        header: realIpHeader,
+        custom_header: realIpHeader === 'custom' ? realIpCustomHeader.trim() : '',
+        recursive: realIpRecursive,
+      },
       ssl_policy: {
         http2,
+        http3,
         hsts,
         hsts_subdomains: hstsSub,
         tls_profile: tlsProfile,
@@ -411,7 +582,7 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
       regenerate: review?.manual ?? false,
       plan_revision: review?.plan.revision,
       name: site.name,
-      primary_domain: site.primary_domain,
+      primary_domain: addressChanged ? address.primary : activeDomain,
       provider: site.provider,
       site_type: site.site_type,
       enabled: site.enabled,
@@ -447,28 +618,37 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
       }))
     )
       return;
-    await mutate(async () => {
-      if (maintenanceDirty && !settingsDirty && !review?.manual) {
-        const result = await api.put<ApplyResponse>('/websites/' + site.id + '/maintenance', {
-          revision: siteRevision,
-          config_revision: revision,
-          plan_revision: review?.plan.revision,
-          maintenance,
-        });
+    await mutate(
+      async () => {
+        if (maintenanceDirty && !settingsDirty && !review?.manual) {
+          const result = await api.put<ApplyResponse>('/websites/' + site.id + '/maintenance', {
+            revision: siteRevision,
+            config_revision: revision,
+            plan_revision: review?.plan.revision,
+            maintenance,
+          });
+          if (!result.applied) throw new Error(result.apply_error || t('web.applyError'));
+          setSavedMaintenance(maintenance);
+          toast.success(t('wb.savedWorkbench'));
+          return;
+        }
+        const result = await api.post<ApplyResponse>('/websites', payload);
         if (!result.applied) throw new Error(result.apply_error || t('web.applyError'));
+        if (addressChanged) {
+          setSavedAddress(addressFields);
+          setActiveDomain(address.primary);
+          setSavedBindings(address.spec);
+        }
+        setSavedFields(fields);
         setSavedMaintenance(maintenance);
+        setAuthPass('');
+        setAuthConfigured(authOn);
+        setSavedPath(authPath.trim() || '/');
         toast.success(t('wb.savedWorkbench'));
-        return;
-      }
-      const result = await api.post<ApplyResponse>('/websites', payload);
-      if (!result.applied) throw new Error(result.apply_error || t('web.applyError'));
-      setSavedFields(fields);
-      setSavedMaintenance(maintenance);
-      setAuthPass('');
-      setAuthConfigured(authOn);
-      setSavedPath(authPath.trim() || '/');
-      toast.success(t('wb.savedWorkbench'));
-    });
+      },
+      upstream.trim() !== (spec.proxy_pass ?? '') ||
+        (addressChanged && address.primary !== activeDomain),
+    );
   }
 
   async function saveRaw() {
@@ -510,6 +690,17 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
         <DialogHeader>
           <div className="flex flex-wrap items-center gap-2">
             <DialogTitle>{t('wb.title', { domain: site.primary_domain })}</DialogTitle>
+            {stream && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  if (!dirty || (await discard())) edit();
+                }}
+              >
+                {t('web.editSite')}
+              </Button>
+            )}
             {maintenanceActive && <Badge variant="warning">{t('maint.title')}</Badge>}
           </div>
         </DialogHeader>
@@ -524,16 +715,23 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
               }}
             >
               <TabsList className="w-fit max-w-full">
-                <TabsTrigger value="general">{t('wb.tabGeneral')}</TabsTrigger>
-                <TabsTrigger value="proxy">
-                  {t('wb.tabProxy')} ({proxyRules.length})
-                </TabsTrigger>
-                <TabsTrigger value="redirects">
-                  {t('redir.title')} ({redirects.length})
-                </TabsTrigger>
-                <TabsTrigger value="security">{t('wb.tabSecurity')}</TabsTrigger>
-                {php && <TabsTrigger value="cache">{t('pageCache.tab')}</TabsTrigger>}
+                {!stream && (
+                  <>
+                    <TabsTrigger value="general">{t('wb.tabGeneral')}</TabsTrigger>
+                    <TabsTrigger value="domains">{t('web.domainBindings')}</TabsTrigger>
+                    <TabsTrigger value="tls">HTTPS</TabsTrigger>
+                    <TabsTrigger value="proxy">
+                      {t('wb.tabProxy')} ({proxyRules.length})
+                    </TabsTrigger>
+                    <TabsTrigger value="redirects">
+                      {t('redir.title')} ({redirects.length})
+                    </TabsTrigger>
+                    <TabsTrigger value="security">{t('wb.tabSecurity')}</TabsTrigger>
+                    {php && <TabsTrigger value="cache">{t('pageCache.tab')}</TabsTrigger>}
+                  </>
+                )}
                 <TabsTrigger value="raw">{t('wb.tabRaw')}</TabsTrigger>
+                <TabsTrigger value="logs">{t('web.logs')}</TabsTrigger>
               </TabsList>
             </Tabs>
           </div>
@@ -583,40 +781,141 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
               onChange={setRedirects}
             />
           )}
-          <div hidden={tab !== 'general'} className="space-y-4">
-            <SiteMaintenance
-              value={maintenance}
-              manual={!maintenanceReady}
-              onChange={setMaintenance}
-            />
+          {tab === 'logs' && <SiteLogViewer site={site} />}
+          {tab === 'domains' && (
             <FormSection>
-              {site.site_type !== 'proxy' && (
-                <SiteRewriteSelect
-                  kind={site.site_type}
-                  label={t('wb.rewritePreset')}
-                  value={rewrite}
-                  onChange={setRewrite}
+              <SiteDomainFields {...address.names} />
+              <label className="flex items-center justify-between gap-2 text-sm">
+                {t('web.ipv6')}
+                <Switch
+                  checked={ipv6 || address.requiresIpv6}
+                  disabled={address.requiresIpv6}
+                  onCheckedChange={setIpv6}
                 />
-              )}
-              <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
-                <FormField label={t('wb.maxBodySize')}>
-                  <Input
-                    value={maxBody}
-                    onChange={(e) => setMaxBody(e.target.value)}
-                    placeholder="64m"
-                    className="font-mono"
-                  />
-                </FormField>
-                <label className="flex h-control cursor-pointer items-center justify-between gap-3 rounded-md border border-border/80 bg-card px-3.5 text-sm font-medium select-none">
-                  <span>{t('wb.defaultServer')}</span>
-                  <Switch checked={defaultServer} onCheckedChange={setDefaultServer} />
-                </label>
-              </div>
+              </label>
             </FormSection>
-          </div>
+          )}
+          {tab === 'tls' && (
+            <div className="space-y-4">
+              <FormSection>
+                <SiteCertificateFields {...address.tls} refresh={onSaved} />
+              </FormSection>
+              {address.tls.https && (
+                <FormSection title={t('wb.sslPolicy')}>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="flex h-control cursor-pointer items-center justify-between rounded-md border border-border/80 bg-card px-3 text-sm font-medium select-none">
+                      {t('wb.http2')}
+                      <Switch checked={http2} onCheckedChange={setHttp2} />
+                    </label>
+                    <label className="flex h-control cursor-pointer items-center justify-between rounded-md border border-border/80 bg-card px-3 text-sm font-medium select-none">
+                      HTTP/3 (QUIC)
+                      <Switch checked={http3} onCheckedChange={setHttp3} />
+                    </label>
+                    <label className="flex h-control cursor-pointer items-center justify-between rounded-md border border-border/80 bg-card px-3 text-sm font-medium select-none">
+                      {t('wb.hsts')}
+                      <Switch checked={hsts} onCheckedChange={setHsts} />
+                    </label>
+                    {hsts && (
+                      <label className="flex h-control cursor-pointer items-center justify-between rounded-md border border-border/80 bg-card px-3 text-sm font-medium select-none">
+                        {t('wb.hstsSubdomains')}
+                        <Switch checked={hstsSub} onCheckedChange={setHstsSub} />
+                      </label>
+                    )}
+                    <NativeSelect
+                      aria-label={t('wb.sslPolicy')}
+                      value={tlsProfile}
+                      onChange={(e) => setTlsProfile(e.target.value as 'modern' | 'intermediate')}
+                    >
+                      <NativeSelectOption value="intermediate">
+                        {t('wb.tlsIntermediate')}
+                      </NativeSelectOption>
+                      <NativeSelectOption value="modern">{t('wb.tlsModern')}</NativeSelectOption>
+                    </NativeSelect>
+                  </div>
+                </FormSection>
+              )}
+            </div>
+          )}
+          {tab === 'general' && (
+            <div className="space-y-4">
+              <SiteMaintenance
+                value={maintenance}
+                manual={!maintenanceReady}
+                onChange={setMaintenance}
+              />
+              <FormSection>
+                {site.site_type !== 'proxy' && (
+                  <>
+                    <FormField label={t('siteLink.root')}>
+                      <Input
+                        className="font-mono"
+                        readOnly={!!spec.subsite_parent_id}
+                        value={root}
+                        onChange={(event) => setRoot(event.target.value)}
+                      />
+                    </FormField>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <FormField label={t('web.runDir')}>
+                        <Input
+                          className="font-mono"
+                          value={runDir}
+                          onChange={(event) => setRunDir(event.target.value)}
+                        />
+                      </FormField>
+                      <FormField label={t('web.indexes')}>
+                        <Input
+                          className="font-mono"
+                          value={indexes}
+                          onChange={(event) => setIndexes(event.target.value)}
+                        />
+                      </FormField>
+                    </div>
+                    <SiteRewriteSelect
+                      content={rewriteContent}
+                      onEdit={setRewriteContent}
+                      kind={site.site_type}
+                      label={t('wb.rewritePreset')}
+                      value={rewrite}
+                      onChange={setRewrite}
+                    />
+                  </>
+                )}
+                <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
+                  <FormField label={t('wb.maxBodySize')}>
+                    <Input
+                      value={maxBody}
+                      onChange={(e) => setMaxBody(e.target.value)}
+                      placeholder="64m"
+                      className="font-mono"
+                    />
+                  </FormField>
+                  <label className="flex h-control cursor-pointer items-center justify-between gap-3 rounded-md border border-border/80 bg-card px-3.5 text-sm font-medium select-none">
+                    <span>{t('wb.defaultServer')}</span>
+                    <Switch checked={defaultServer} onCheckedChange={setDefaultServer} />
+                  </label>
+                </div>
+              </FormSection>
+            </div>
+          )}
 
           {tab === 'proxy' && (
             <div className="space-y-4">
+              {site.site_type === 'proxy' && (
+                <FormSection>
+                  <SiteProxyField
+                    value={upstream}
+                    onChange={setUpstream}
+                    editing={site}
+                    fromContainer={false}
+                    invalid={!validUpstream(upstream.trim())}
+                  />
+                  {spec.project && upstream.trim() !== spec.proxy_pass && (
+                    <p className="text-xs text-muted-foreground">
+                      {t('project.detach', { name: spec.project.name })}
+                    </p>
+                  )}
+                </FormSection>
+              )}
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-foreground">{t('wb.proxyRules')}</h3>
                 <Button
@@ -733,7 +1032,36 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
                           }
                         />
                       </div>
+                      <FormField label={t('web.proxyCacheTime')}>
+                        <Input
+                          type="number"
+                          className="w-28 font-mono"
+                          min={0}
+                          max={2592000}
+                          value={rule.proxy_cache_seconds ?? 0}
+                          onChange={(event) =>
+                            setProxyRules((prev) =>
+                              prev.map((r, i) =>
+                                i === idx
+                                  ? { ...r, proxy_cache_seconds: Number(event.target.value) }
+                                  : r,
+                              ),
+                            )
+                          }
+                        />
+                      </FormField>
                     </div>
+                    {!!rule.proxy_cache_seconds && (
+                      <p className="text-xs text-muted-foreground">{t('web.proxyCacheHint')}</p>
+                    )}
+                    <ProxyRequestHeaders
+                      value={rule.request_headers ?? []}
+                      onChange={(items) =>
+                        setProxyRules((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, request_headers: items } : r)),
+                        )
+                      }
+                    />
                   </FormSection>
                 ))
               )}
@@ -742,6 +1070,134 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
 
           {tab === 'security' && (
             <div className="space-y-4">
+              <FormSection
+                title={t('wb.cors')}
+                extra={
+                  <Switch
+                    aria-label={t('wb.corsEnabled')}
+                    checked={corsOn}
+                    onCheckedChange={(enabled) => {
+                      setCorsOn(enabled);
+                      if (enabled && !corsOrigins && !corsCredentials) {
+                        setCorsOrigins('*');
+                        setCorsMethods('GET,POST,OPTIONS,PUT,DELETE');
+                      }
+                    }}
+                  />
+                }
+              >
+                {corsOn && (
+                  <div className="mt-4 space-y-3">
+                    <FormField
+                      label={t('wb.corsOrigins')}
+                      htmlFor={securityId + '-corsOrigins'}
+                      hint={t('wb.corsHint')}
+                    >
+                      <Textarea
+                        id={securityId + '-corsOrigins'}
+                        value={corsOrigins}
+                        rows={2}
+                        placeholder="*"
+                        onChange={(e) => setCorsOrigins(e.target.value)}
+                      />
+                    </FormField>
+                    <FormField label={t('wb.corsMethods')} htmlFor={securityId + '-corsMethods'}>
+                      <Input
+                        id={securityId + '-corsMethods'}
+                        value={corsMethods}
+                        placeholder="GET,POST,OPTIONS,PUT,DELETE"
+                        onChange={(e) => setCorsMethods(e.target.value)}
+                      />
+                    </FormField>
+                    <FormField label={t('wb.corsHeaders')} htmlFor={securityId + '-corsHeaders'}>
+                      <Input
+                        id={securityId + '-corsHeaders'}
+                        value={corsHeaders}
+                        placeholder="Content-Type, Authorization"
+                        onChange={(e) => setCorsHeaders(e.target.value)}
+                      />
+                    </FormField>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <label className="flex h-control cursor-pointer items-center justify-between gap-3 rounded-md border border-border/80 bg-card px-3.5 text-sm select-none">
+                        <span>{t('wb.corsCredentials')}</span>
+                        <Switch checked={corsCredentials} onCheckedChange={setCorsCredentials} />
+                      </label>
+                      <label className="flex h-control cursor-pointer items-center justify-between gap-3 rounded-md border border-border/80 bg-card px-3.5 text-sm select-none">
+                        <span>{t('wb.corsPreflight')}</span>
+                        <Switch checked={corsPreflight} onCheckedChange={setCorsPreflight} />
+                      </label>
+                    </div>
+                  </div>
+                )}
+              </FormSection>
+              <FormSection
+                title={t('wb.realIp')}
+                extra={
+                  <Switch
+                    aria-label={t('wb.realIpEnabled')}
+                    checked={realIpOn}
+                    onCheckedChange={(enabled) => {
+                      setRealIpOn(enabled);
+                      if (enabled && !realIpTrusted.trim()) setRealIpTrusted('127.0.0.1');
+                    }}
+                  />
+                }
+              >
+                {realIpOn && (
+                  <div className="mt-4 space-y-3">
+                    <FormField
+                      label={t('wb.realIpTrusted')}
+                      htmlFor={securityId + '-realIpTrusted'}
+                      hint={t('wb.realIpHint')}
+                    >
+                      <Textarea
+                        id={securityId + '-realIpTrusted'}
+                        rows={3}
+                        className="font-mono text-xs"
+                        value={realIpTrusted}
+                        placeholder={'127.0.0.1\n10.0.0.0/8'}
+                        onChange={(e) => setRealIpTrusted(e.target.value)}
+                      />
+                    </FormField>
+                    <FormField label={t('wb.realIpHeader')} htmlFor={securityId + '-realIpHeader'}>
+                      <NativeSelect
+                        id={securityId + '-realIpHeader'}
+                        value={realIpHeader}
+                        onChange={(e) => setRealIpHeader(e.target.value as RealIpConfig['header'])}
+                      >
+                        <NativeSelectOption value="X-Real-IP">X-Real-IP</NativeSelectOption>
+                        <NativeSelectOption value="X-Forwarded-For">
+                          X-Forwarded-For
+                        </NativeSelectOption>
+                        <NativeSelectOption value="CF-Connecting-IP">
+                          CF-Connecting-IP
+                        </NativeSelectOption>
+                        <NativeSelectOption value="custom">
+                          {t('wb.realIpCustom')}
+                        </NativeSelectOption>
+                      </NativeSelect>
+                    </FormField>
+                    {realIpHeader === 'custom' && (
+                      <FormField
+                        label={t('wb.realIpCustomHeader')}
+                        htmlFor={securityId + '-realIpCustomHeader'}
+                      >
+                        <Input
+                          id={securityId + '-realIpCustomHeader'}
+                          value={realIpCustomHeader}
+                          placeholder="X-Client-IP"
+                          onChange={(e) => setRealIpCustomHeader(e.target.value)}
+                        />
+                      </FormField>
+                    )}
+                    <label className="flex h-control cursor-pointer items-center justify-between gap-3 rounded-md border border-border/80 bg-card px-3.5 text-sm select-none">
+                      <span>{t('wb.realIpRecursive')}</span>
+                      <Switch checked={realIpRecursive} onCheckedChange={setRealIpRecursive} />
+                    </label>
+                  </div>
+                )}
+              </FormSection>
+
               <FormSection
                 title={t('wb.hotlink')}
                 extra={
@@ -898,9 +1354,7 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
                           value={h.value}
                           onChange={(e) =>
                             setHeaders((prev) =>
-                              prev.map((r, i) =>
-                                i === idx ? { ...r, value: e.target.value } : r,
-                              ),
+                              prev.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)),
                             )
                           }
                         />
@@ -920,35 +1374,6 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
                     ))}
                   </div>
                 )}
-              </FormSection>
-
-              <FormSection title={t('wb.sslPolicy')}>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label className="flex h-control cursor-pointer items-center justify-between rounded-md border border-border/80 bg-card px-3 text-sm font-medium select-none">
-                    {t('wb.http2')}
-                    <Switch checked={http2} onCheckedChange={setHttp2} />
-                  </label>
-                  <label className="flex h-control cursor-pointer items-center justify-between rounded-md border border-border/80 bg-card px-3 text-sm font-medium select-none">
-                    {t('wb.hsts')}
-                    <Switch checked={hsts} onCheckedChange={setHsts} />
-                  </label>
-                  {hsts && (
-                    <label className="flex h-control cursor-pointer items-center justify-between rounded-md border border-border/80 bg-card px-3 text-sm font-medium select-none">
-                      {t('wb.hstsSubdomains')}
-                      <Switch checked={hstsSub} onCheckedChange={setHstsSub} />
-                    </label>
-                  )}
-                  <NativeSelect
-                    aria-label={t('wb.sslPolicy')}
-                    value={tlsProfile}
-                    onChange={(e) => setTlsProfile(e.target.value as 'modern' | 'intermediate')}
-                  >
-                    <NativeSelectOption value="intermediate">
-                      {t('wb.tlsIntermediate')}
-                    </NativeSelectOption>
-                    <NativeSelectOption value="modern">{t('wb.tlsModern')}</NativeSelectOption>
-                  </NativeSelect>
-                </div>
               </FormSection>
             </div>
           )}
@@ -1018,7 +1443,10 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
           )}
         </DialogBody>
         {!revision && !issue && !stale && (
-          <p role="status" className="shrink-0 border-t px-5 py-2.5 text-sm text-muted-foreground sm:px-6">
+          <p
+            role="status"
+            className="shrink-0 border-t px-5 py-2.5 text-sm text-muted-foreground sm:px-6"
+          >
             {t('common.loading')}
           </p>
         )}
@@ -1037,7 +1465,7 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
         )}
         <DialogFooter className="justify-between">
           <div>
-            {tab !== 'raw' && !review && !custom && maintenanceReady && (
+            {tab !== 'raw' && tab !== 'logs' && !review && !custom && maintenanceReady && (
               <AsyncButton
                 variant="outline"
                 disabled={stale || !revision || busy}
@@ -1082,7 +1510,7 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
             <Button variant="outline" disabled={busy} onClick={() => void close()}>
               {t(review ? 'siteReview.back' : 'common.close')}
             </Button>
-            {tab === 'raw' && maintenanceActive ? (
+            {tab === 'logs' ? null : tab === 'raw' && maintenanceActive ? (
               <Button variant="outline" onClick={() => setTab('general')} disabled={busy}>
                 {t('maint.title')}
               </Button>
@@ -1120,6 +1548,7 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
               <AsyncButton
                 disabled={stale || !revision || busy}
                 variant={review?.manual ? 'destructive' : 'default'}
+                confirm={addressChanged && !review && !custom ? address.confirmStaging : undefined}
                 onClick={() => saveStructured()}
               >
                 {t(
@@ -1135,5 +1564,57 @@ export function SiteWorkbenchDialog({ site, onClose, onSaved }: Props) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function ProxyRequestHeaders({
+  value,
+  onChange,
+}: {
+  value: CustomHeader[];
+  onChange: (items: CustomHeader[]) => void;
+}) {
+  const { t } = useI18n();
+  const update = (index: number, patch: Partial<CustomHeader>) =>
+    onChange(value.map((header, i) => (i === index ? { ...header, ...patch } : header)));
+  return (
+    <div className="space-y-2 border-t pt-2">
+      <div className="flex items-center justify-between text-sm">
+        {t('web.requestHeaders')}
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={value.length >= 32}
+          onClick={() => onChange([...value, { name: '', value: '' }])}
+        >
+          <Plus />
+          {t('wb.addHeader')}
+        </Button>
+      </div>
+      {value.map((item, index) => (
+        <div key={index} className="flex items-center gap-2">
+          <Input
+            aria-label={t('wb.headerName')}
+            placeholder={t('wb.headerName')}
+            value={item.name}
+            onChange={(e) => update(index, { name: e.target.value })}
+          />
+          <Input
+            aria-label={t('wb.headerValue')}
+            placeholder={t('wb.headerValue')}
+            value={item.value}
+            onChange={(e) => update(index, { value: e.target.value })}
+          />
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t('common.delete')}
+            onClick={() => onChange(value.filter((_, i) => i !== index))}
+          >
+            <Trash />
+          </Button>
+        </div>
+      ))}
+    </div>
   );
 }

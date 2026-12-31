@@ -20,7 +20,7 @@ pub(crate) fn selections(c: &Connection) -> Result<HashMap<i64, Selection>> {
                 g.id IS NULL AND w.id IS NULL
          FROM schedule_site_targets t
          LEFT JOIN website_groups g ON g.id=t.group_id
-         LEFT JOIN websites w ON w.id=t.website_id AND w.site_type<>'proxy'
+         LEFT JOIN websites w ON w.id=t.website_id AND w.site_type IN ('static','php')
          ORDER BY t.schedule_id,t.group_id IS NULL,4",
     )?;
     let mut rows = query.query([])?;
@@ -68,7 +68,7 @@ pub(crate) fn save(
     )?;
     let mut add_site = c.prepare(
         "INSERT INTO schedule_site_targets(schedule_id,website_id,label)
-         SELECT ?1,id,primary_domain FROM websites WHERE id=?2 AND site_type<>'proxy'",
+         SELECT ?1,id,primary_domain FROM websites WHERE id=?2 AND site_type IN ('static','php')",
     )?;
     for group in groups.iter().collect::<std::collections::BTreeSet<_>>() {
         ensure!(
@@ -93,13 +93,13 @@ pub(super) fn snapshot(c: &Connection, schedule: i64, task: i64, mode: &str) -> 
     c.execute(
         "INSERT INTO schedule_backup_results(task_id,website_id,revision,target)
          SELECT ?1,w.id,w.revision,w.primary_domain FROM websites w
-         WHERE w.site_type<>'proxy' AND (?2 OR
+         WHERE w.site_type IN ('static','php') AND (?2 OR
            w.id IN (SELECT website_id FROM schedule_site_targets WHERE schedule_id=?3)
            OR w.group_id IN (SELECT group_id FROM schedule_site_targets WHERE schedule_id=?3))
          UNION ALL
          SELECT ?1,t.website_id,-1,t.label FROM schedule_site_targets t
          WHERE NOT ?2 AND t.schedule_id=?3 AND t.website_id IS NOT NULL AND NOT EXISTS(
-           SELECT 1 FROM websites w WHERE w.id=t.website_id AND w.site_type<>'proxy')",
+           SELECT 1 FROM websites w WHERE w.id=t.website_id AND w.site_type IN ('static','php'))",
         params![task, mode == "all", schedule],
     )?;
     let include: bool = c.query_row(

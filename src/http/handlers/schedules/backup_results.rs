@@ -68,7 +68,7 @@ pub async fn report(
              LEFT JOIN backup_records b ON b.id=x.record_id AND b.website_id=x.website_id
                  AND b.database_name=x.database_name AND b.target_name=x.target AND b.website_database IS x.website_database
                  AND b.scope=CASE WHEN x.website_id>0 THEN 'website' WHEN x.native_archive IS NOT NULL THEN 'native_database' ELSE 'database' END
-             LEFT JOIN websites w ON w.id=x.website_id AND w.site_type<>'proxy'
+             LEFT JOIN websites w ON w.id=x.website_id AND w.site_type IN ('static','php')
              LEFT JOIN backup_targets storage ON storage.id=b.storage_id
              WHERE x.task_id=?1 AND (?2='' OR x.status=?2) AND (?3='' OR instr(lower(x.target||' '||x.database_name||' '||
                 coalesce(json_extract(x.website_database,'$.profile'),'')||' '||

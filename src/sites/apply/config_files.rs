@@ -1,6 +1,6 @@
 //! Ownership checks, atomic publication and rollback of both site files.
 use super::PreparedSite;
-use crate::sites::nginx::config_file_name;
+use crate::sites::nginx::config_file_name_for;
 use std::{fs, io::Write, path::Path};
 
 /// Writes a new temporary file next to `path`, syncs it, then renames it over `path`.
@@ -106,13 +106,14 @@ pub(super) fn rollback_site(
 pub(super) fn read_owned_config(
     paths: &super::NginxPaths,
     id: i64,
+    site_type: &str,
 ) -> Result<(Option<Vec<u8>>, bool), String> {
     for dir in [&paths.enabled, &paths.available, &paths.logs] {
         if dir.is_symlink() {
             return Err(format!("expected a real directory: {}", dir.display()));
         }
     }
-    let file = config_file_name(id);
+    let file = config_file_name_for(id, site_type);
     let path = &paths.available.join(&file);
     let enabled_path = paths.enabled.join(&file);
     let config = match fs::symlink_metadata(path) {

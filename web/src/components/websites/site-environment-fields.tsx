@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
+import { useId } from 'react';
 import { ArrowsClockwise as RefreshCw } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -8,15 +8,8 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { instanceLink } from '@/lib/apps/instances';
 import { runtimeLabel } from '@/lib/apps/fastcgi';
 import { useI18n } from '@/hooks/use-i18n';
-import { useAuth } from '@/hooks/use-auth';
 import type { useSiteEnvironment } from './use-site-environment';
 import type { Website } from './types';
-import { dockerList } from '@/lib/docker/api';
-import { containerPorts, portSource, portTarget, proxyPort } from '@/lib/docker/ports';
-import type { DockerRow } from '@/lib/docker/resources';
-import { apiRequest } from '@/lib/api';
-import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
-import type { InstalledAppInstance } from '@/lib/apps/types';
 
 type Environment = ReturnType<typeof useSiteEnvironment>;
 
@@ -40,15 +33,7 @@ export function SiteEngineField({ environment }: { environment: Environment }) {
   const target = selectedEngine
     ? instanceLink(selectedEngine.package, selectedEngine.install_id)
     : '/apps';
-  const reason = environment.missingFastCgi
-    ? 'web.fastCgiParamsMissing'
-    : selectedEngine?.status === 'stopped'
-      ? 'web.engineStopped'
-      : selectedEngine?.status === 'incomplete'
-        ? 'web.engineIncomplete'
-        : selectedEngine?.status === 'unknown'
-          ? 'web.engineUnknown'
-          : 'web.noEngine';
+  const reason = environment.engineIssue();
   return (
     <div className="min-w-0 space-y-1.5 rounded-lg border border-border/80 bg-muted/30 px-3.5 py-2 text-sm">
       <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -313,230 +298,14 @@ export function SiteDirectoryField({
           onChange={(e) => setDirectory(e.target.value)}
         />
       </div>
+      {validDirectory && environment.newRoot && (
+        <code className="block break-all text-xs text-muted-foreground">{environment.newRoot}</code>
+      )}
       {!validDirectory && (
         <p role="alert" id={id + '-invalid'} className="text-xs text-destructive">
           {t('siteLink.rootRule')}
         </p>
       )}
-    </div>
-  );
-}
-
-type ProxyTarget = {
-  key: string;
-  label: string;
-  name: string;
-  published: number;
-  source: string;
-  target: string;
-};
-
-function buildProxyTargets(rows: DockerRow[], fallback: string): ProxyTarget[] {
-  return rows.flatMap((row) => {
-    const name = (row.Names || row.Name || row.ID || fallback).replace(/^\//, '');
-    return containerPorts(row.Ports || '')
-      .map((port) => {
-        const published = proxyPort(port);
-        if (!published) return undefined;
-        return {
-          key: `${row.ID || name}:${published}`,
-          label: fallback,
-          name,
-          published,
-          source: portSource(port),
-          target: portTarget(port),
-        };
-      })
-      .filter((item): item is ProxyTarget => !!item);
-  });
-}
-
-function buildAppTargets(rows: InstalledAppInstance[], label: string): ProxyTarget[] {
-  return rows.flatMap((row) => {
-    if (!['running', 'healthy', 'up'].includes(row.service_status.toLowerCase())) return [];
-    const port = Number(row.port.match(/(?:^|:)(\d+)(?:\/|$)/)?.[1]);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) return [];
-    return [
-      {
-        key: `app:${row.install_id}:${port}`,
-        label,
-        name: row.app_name || row.name,
-        published: port,
-        source: `127.0.0.1:${port}`,
-        target: row.web_ui || row.package,
-      },
-    ];
-  });
-}
-
-type ManagedDaemon = {
-  name?: string;
-  status?: string;
-  project?: { settings?: { port?: number } } | null;
-};
-
-function buildProjectTargets(rows: ManagedDaemon[], label: string): ProxyTarget[] {
-  return rows.flatMap((row) => {
-    const port = row.project?.settings?.port;
-    if (row.status !== 'running' || !port || port < 1 || port > 65535) return [];
-    return [
-      {
-        key: `project:${row.name}:${port}`,
-        label,
-        name: row.name || label,
-        published: port,
-        source: `127.0.0.1:${port}`,
-        target: 'managed project',
-      },
-    ];
-  });
-}
-
-export function SiteProxyField({
-  fieldId,
-  value,
-  onChange,
-  initialPort,
-  invalid,
-  errorId,
-}: {
-  fieldId: string;
-  value: string;
-  onChange: (value: string) => void;
-  initialPort?: number;
-  invalid?: boolean;
-  errorId?: string;
-}) {
-  const { t } = useI18n();
-  const { isAdmin } = useAuth();
-  const [rows, setRows] = useState<DockerRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [choice, setChoice] = useState('manual');
-  const requestRef = useRef<AbortController | null>(null);
-
-  const [extraTargets, setExtraTargets] = useState<ProxyTarget[]>([]);
-  const targets = useMemo(
-    () => [...buildProxyTargets(rows, t('nav.containers')), ...extraTargets],
-    [rows, extraTargets, t],
-  );
-
-  async function loadTargets() {
-    requestRef.current?.abort();
-    const controller = new AbortController();
-    requestRef.current = controller;
-    setLoading(true);
-    try {
-      const dockerPath = '/containers?kind=containers';
-      const appPath = '/apps/installed';
-      const daemonPath = '/toolbox/daemons';
-      const dockerCached = getCachedResponse<Awaited<ReturnType<typeof dockerList>>>(
-        dockerPath,
-        30_000,
-      );
-      const appsCached = getCachedResponse<InstalledAppInstance[]>(appPath, 30_000);
-      const daemonsCached = getCachedResponse<ManagedDaemon[]>(daemonPath, 30_000);
-      const [dockerResult, appsResult, daemonsResult] = await Promise.allSettled([
-        dockerCached ?? dockerList('containers', undefined, controller.signal, true),
-        appsCached ??
-          apiRequest<InstalledAppInstance[]>(appPath, { signal: controller.signal, silent: true }),
-        isAdmin
-          ? (daemonsCached ??
-            apiRequest<ManagedDaemon[]>(daemonPath, { signal: controller.signal, silent: true }))
-          : Promise.resolve([] as ManagedDaemon[]),
-      ]);
-      if (controller.signal.aborted) return;
-      const docker = dockerResult.status === 'fulfilled' ? dockerResult.value : undefined;
-      const apps = appsResult.status === 'fulfilled' ? appsResult.value : [];
-      const daemons = daemonsResult.status === 'fulfilled' ? daemonsResult.value : [];
-      if (docker && !dockerCached) setCachedResponse(dockerPath, docker);
-      if (appsResult.status === 'fulfilled' && !appsCached) setCachedResponse(appPath, apps);
-      if (daemonsResult.status === 'fulfilled' && !daemonsCached)
-        setCachedResponse(daemonPath, daemons);
-      const nextRows = (docker?.containers || []).filter((row) => row.State === 'running');
-      setRows(nextRows);
-      const nextTargets = [
-        ...buildAppTargets(apps, t('nav.apps')),
-        ...buildProjectTargets(daemons, t('nav.system')),
-      ];
-      setExtraTargets(nextTargets);
-      const port =
-        initialPort ?? Number(value.match(/^https?:\/\/(?:127\.0\.0\.1|localhost):([0-9]+)/)?.[1]);
-      const target = [...buildProxyTargets(nextRows, t('nav.containers')), ...nextTargets].find(
-        (item) => item.published === port,
-      );
-      if (target) setChoice(target.key);
-    } catch {
-      setRows([]);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  const refreshTargets = useEffectEvent(loadTargets);
-
-  useEffect(() => {
-    // The initial fetch synchronizes this selector with the Docker daemon.
-    const timer = window.setTimeout(() => void refreshTargets(), 0);
-    return () => {
-      window.clearTimeout(timer);
-      requestRef.current?.abort();
-    };
-  }, []);
-
-  return (
-    <div className="min-w-0 space-y-2">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-8 px-2"
-          onClick={() => void loadTargets()}
-          disabled={loading}
-        >
-          <RefreshCw className={loading ? 'motion-safe:animate-spin' : undefined} />
-          {t('common.refresh')}
-        </Button>
-      </div>
-      <NativeSelect
-        id={fieldId}
-        aria-label={t('web.upstream')}
-        value={choice}
-        onChange={(event) => {
-          const next = event.target.value;
-          setChoice(next);
-          const target = targets.find((item) => item.key === next);
-          if (target) onChange(`http://127.0.0.1:${target.published}`);
-        }}
-      >
-        <NativeSelectOption value="manual">
-          {loading ? t('common.loading') : t('web.manualUpstream')}
-        </NativeSelectOption>
-        {targets.map((target) => (
-          <NativeSelectOption key={target.key} value={target.key}>
-            {target.label} · {target.name} · {target.source} → {target.target}
-          </NativeSelectOption>
-        ))}
-        {!loading && !targets.length && (
-          <NativeSelectOption value="none" disabled>
-            {t('containers.noMatches')}
-          </NativeSelectOption>
-        )}
-      </NativeSelect>
-      <Input
-        value={value}
-        required
-        inputMode="url"
-        autoComplete="off"
-        spellCheck={false}
-        placeholder="http://127.0.0.1:3000"
-        onChange={(event) => {
-          setChoice('manual');
-          onChange(event.target.value);
-        }}
-        aria-invalid={invalid}
-        aria-describedby={invalid ? errorId : undefined}
-      />
     </div>
   );
 }

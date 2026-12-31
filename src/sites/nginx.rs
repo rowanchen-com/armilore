@@ -12,6 +12,8 @@ use anyhow::{Result, bail, ensure};
 use std::fmt::Write as _;
 use std::path::{Component, Path, PathBuf};
 
+pub(crate) mod listeners;
+
 /// Every operation on a website uses one set of paths from the same deployment.
 #[derive(Debug, Clone)]
 pub struct NginxPaths {
@@ -75,6 +77,14 @@ pub fn config_file_name(id: i64) -> String {
     format!("armilore-{id}.conf")
 }
 
+pub fn config_file_name_for(id: i64, site_type: &str) -> String {
+    if site_type == "stream" {
+        format!("armilore-{id}.stream")
+    } else {
+        config_file_name(id)
+    }
+}
+
 /// Accept a normal ASCII hostname or IPv4 address. Returns the lower-cased
 /// canonical form; rejects whitespace, shell metacharacters and empty labels.
 pub fn normalize_domain(raw: &str) -> Result<String> {
@@ -100,11 +110,191 @@ pub fn normalize_domain(raw: &str) -> Result<String> {
     Ok(domain)
 }
 
+/// Server names have a wider grammar than outbound hosts, redirect targets
+/// or ACME identifiers. Keep that grammar local to website bindings.
+pub(crate) fn normalize_site_domain(raw: &str) -> Result<String> {
+    let raw = raw.trim();
+    ensure!(
+        !raw.chars().any(|c| c.is_whitespace() || c.is_control()),
+        "invalid website host"
+    );
+    if raw.contains(':') {
+        let ip = raw
+            .strip_prefix('[')
+            .and_then(|v| v.strip_suffix(']'))
+            .unwrap_or(raw);
+        let ip = ip
+            .parse::<std::net::Ipv6Addr>()
+            .map_err(|_| anyhow::anyhow!("invalid IPv6 address. Enter the port separately"))?;
+        return Ok(url::Host::<String>::Ipv6(ip).to_string());
+    }
+    let name = raw.trim_end_matches('.');
+    let (prefix, dns, suffix) = if let Some(zone) = name.strip_prefix("*.") {
+        ("*.", zone, "")
+    } else if let Some(zone) = name.strip_suffix(".*") {
+        ("", zone, ".*")
+    } else {
+        ("", name, "")
+    };
+    let ascii = if dns.is_ascii() {
+        normalize_domain(dns)?
+    } else {
+        ensure!(
+            dns.chars()
+                .all(|c| !c.is_ascii() || c.is_ascii_alphanumeric() || matches!(c, '.' | '-')),
+            "invalid international domain"
+        );
+        let url::Host::Domain(domain) = url::Host::parse(dns)? else {
+            bail!("expected a DNS name")
+        };
+        normalize_domain(&domain)?
+    };
+    if ascii.split('.').count() == 4 && ascii.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        ensure!(
+            prefix.is_empty() && suffix.is_empty() && ascii.parse::<std::net::Ipv4Addr>().is_ok(),
+            "invalid IPv4 address"
+        );
+    }
+    let domain = format!("{prefix}{ascii}{suffix}");
+    ensure!(domain.len() <= 253, "domain is too long");
+    Ok(domain)
+}
+
+pub(crate) fn normalize_stream_name(raw: &str) -> Result<String> {
+    let name = raw.trim().to_ascii_lowercase();
+    ensure!(!name.is_empty(), "stream name is required");
+    ensure!(name.len() <= 100, "stream name is too long");
+    ensure!(
+        name.bytes().all(|b| b.is_ascii_lowercase()
+            || b.is_ascii_digit()
+            || b == b'.'
+            || b == b'_'
+            || b == b'-'),
+        "stream name contains unsupported characters"
+    );
+    ensure!(
+        !name.starts_with('.') && !name.ends_with('.'),
+        "invalid stream name"
+    );
+    Ok(name)
+}
+
+pub(crate) fn site_folder(domain: &str) -> String {
+    domain.replace(['*', ':', '[', ']'], "_")
+}
+
 pub fn normalize_site_type(raw: &str) -> Result<String> {
     let value = raw.trim().to_ascii_lowercase();
     match value.as_str() {
-        "static" | "proxy" | "php" => Ok(value),
+        "static" | "proxy" | "php" | "stream" => Ok(value),
         _ => bail!("unsupported site type: {}", raw.trim()),
+    }
+}
+
+pub fn normalize_stream_upstream(raw: &str) -> Result<String> {
+    let value = raw.trim();
+    ensure!(!value.is_empty(), "stream upstream is required");
+    ensure!(value.len() <= 512, "stream upstream is too long");
+    ensure!(
+        !value.chars().any(|c| c.is_whitespace()
+            || c.is_control()
+            || matches!(c, ';' | '{' | '}' | '"' | '\'' | '\\' | '$' | '#' | '`')),
+        "stream upstream contains unsupported characters"
+    );
+    let (host, port) = if let Some(rest) = value.strip_prefix('[') {
+        let (host, port) = rest
+            .split_once("]:")
+            .ok_or_else(|| anyhow::anyhow!("stream upstream must be host:port"))?;
+        (format!("[{host}]"), port)
+    } else {
+        let (host, port) = value
+            .rsplit_once(':')
+            .ok_or_else(|| anyhow::anyhow!("stream upstream must be host:port"))?;
+        (host.to_ascii_lowercase(), port)
+    };
+    ensure!(
+        !host.is_empty() && !port.is_empty(),
+        "stream upstream must be host:port"
+    );
+    let port = port
+        .parse::<u16>()
+        .map_err(|_| anyhow::anyhow!("invalid stream upstream port"))?;
+    ensure!(port > 0, "stream upstream port must be between 1 and 65535");
+    if host.starts_with('[') {
+        ensure!(
+            host.ends_with(']')
+                && host[1..host.len() - 1]
+                    .parse::<std::net::Ipv6Addr>()
+                    .is_ok(),
+            "invalid stream upstream IPv6 address"
+        );
+    } else {
+        let valid = host.parse::<std::net::Ipv4Addr>().is_ok()
+            || (host.len() <= 253
+                && host.split('.').all(|label| {
+                    !label.is_empty()
+                        && label.len() <= 63
+                        && label
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                        && !label.starts_with('-')
+                        && !label.ends_with('-')
+                }));
+        ensure!(valid, "invalid stream upstream host");
+    }
+    Ok(format!("{host}:{port}"))
+}
+
+#[derive(Debug, Clone, Default, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct StreamUpstream {
+    pub server: String,
+    pub strategy: String,
+    #[serde(default = "default_stream_weight")]
+    pub weight: u16,
+    #[serde(default)]
+    pub max_fails: u16,
+    #[serde(default = "default_stream_fail_timeout")]
+    pub fail_timeout: u32,
+    #[serde(default = "default_stream_fail_timeout_unit")]
+    pub fail_timeout_unit: String,
+    #[serde(default)]
+    pub max_conns: u32,
+}
+
+fn default_stream_weight() -> u16 {
+    1
+}
+
+fn default_stream_fail_timeout() -> u32 {
+    10
+}
+
+fn default_stream_fail_timeout_unit() -> String {
+    "s".into()
+}
+
+fn default_stream_algorithm() -> String {
+    "default".into()
+}
+
+impl StreamUpstream {
+    fn validate(mut self) -> Result<Self> {
+        self.server = normalize_stream_upstream(&self.server)?;
+        ensure!(
+            matches!(self.strategy.as_str(), "primary" | "backup" | "down"),
+            "invalid stream node strategy"
+        );
+        ensure!(self.weight > 0, "stream upstream weight must be positive");
+        ensure!(
+            self.fail_timeout > 0 && self.fail_timeout <= 86400,
+            "stream fail timeout is invalid"
+        );
+        ensure!(
+            matches!(self.fail_timeout_unit.as_str(), "s" | "m" | "h"),
+            "stream fail timeout unit is invalid"
+        );
+        Ok(self)
     }
 }
 
@@ -141,6 +331,11 @@ pub fn normalize_upstream(raw: &str) -> Result<String> {
     Ok(value.to_string())
 }
 
+pub(crate) fn uses_directory(kind: &str, root: Option<&str>) -> bool {
+    matches!(kind, "static" | "php")
+        || (kind == "proxy" && root.is_some_and(|path| !path.is_empty()))
+}
+
 pub fn resolve_docroot(spec_root: Option<&str>, default: &Path) -> Result<PathBuf> {
     let Some(raw) = spec_root else {
         return Ok(default.to_path_buf());
@@ -173,10 +368,35 @@ pub struct NginxSiteRender<'a> {
     pub paths: &'a NginxPaths,
 }
 
+#[derive(Default, serde::Deserialize, serde::Serialize)]
+#[serde(default)]
+pub struct CorsConfig {
+    pub enabled: bool,
+    pub allow_origins: String,
+    pub allow_methods: String,
+    pub allow_headers: String,
+    pub allow_credentials: bool,
+    pub preflight: bool,
+}
+
+#[derive(Default, serde::Deserialize, serde::Serialize)]
+#[serde(default)]
+pub struct RealIpConfig {
+    pub enabled: bool,
+    pub trusted: Vec<String>,
+    pub header: String,
+    pub custom_header: String,
+    pub recursive: bool,
+}
+
 #[derive(Default, serde::Deserialize)]
 #[serde(default)]
 pub struct SiteOptions {
     pub aliases: Vec<String>,
+    pub(crate) bindings: Vec<listeners::Binding>,
+    #[serde(default)]
+    pub ipv6: bool,
+    pub default_404: bool,
     pub run_dir: String,
     pub indexes: String,
     pub php: String,
@@ -184,6 +404,7 @@ pub struct SiteOptions {
     #[serde(default)]
     pub fastcgi_pool: String,
     pub rewrite: String,
+    pub rewrite_content: String,
     pub certificate_id: Option<i64>,
     pub force_https: bool,
     pub default_server: bool,
@@ -197,7 +418,15 @@ pub struct SiteOptions {
     pub(super) page_cache: PageCache,
     pub ip_filter: IpFilterConfig,
     pub custom_headers: Vec<CustomHeader>,
+    pub cors: CorsConfig,
+    pub real_ip: RealIpConfig,
     pub ssl_policy: SslPolicy,
+    pub stream_ports: Vec<u16>,
+    pub stream_udp: bool,
+    pub stream_ipv6: bool,
+    #[serde(default = "default_stream_algorithm")]
+    pub stream_algorithm: String,
+    pub stream_upstreams: Vec<StreamUpstream>,
 }
 
 fn valid_part(s: &str) -> bool {
@@ -209,24 +438,46 @@ fn valid_part(s: &str) -> bool {
 }
 
 impl SiteOptions {
+    pub(super) fn proxy_cache_enabled(&self) -> bool {
+        !self.maintenance.enabled && self.proxy_rules.iter().any(|r| r.proxy_cache_seconds > 0)
+    }
+
     /// New sites, edits and clones persist the same normalized rules.
     pub fn for_save(spec: &mut serde_json::Value, domain: &str, kind: &str) -> Result<Self> {
         use serde_json::json;
-        if kind != "php"
-            && let Some(object) = spec.as_object_mut()
-        {
-            object.remove("page_cache");
-            object.insert(
-                "fastcgi_pool".into(),
-                serde_json::Value::String(String::new()),
-            );
+        if let Some(object) = spec.as_object_mut() {
+            if kind == "stream" {
+                object.retain(|key, _| key.starts_with("stream_") || key == "provider_install_id");
+            } else {
+                object.retain(|key, _| !key.starts_with("stream_"));
+                if kind != "php" {
+                    object.remove("page_cache");
+                    object.remove("fastcgi_pool");
+                    object.remove("php");
+                }
+            }
         }
         let options = Self::parse(spec, domain, kind)?;
+        if kind == "stream" {
+            spec["stream_ports"] = json!(options.stream_ports);
+            spec["stream_udp"] = json!(options.stream_udp);
+            spec["stream_ipv6"] = json!(options.stream_ipv6);
+            spec["stream_algorithm"] = json!(options.stream_algorithm);
+            spec["stream_upstreams"] = json!(options.stream_upstreams);
+            return Ok(options);
+        }
         ensure!(
             options.ip_filter.mode == "none" || !options.ip_filter.entries.is_empty(),
             "an enabled IP filter requires at least one address"
         );
         spec["aliases"] = json!(options.aliases);
+        if !options.bindings.is_empty() {
+            spec["bindings"] = json!(options.bindings);
+        }
+        if kind != "proxy" {
+            spec["indexes"] = json!(options.indexes);
+        }
+        spec["ipv6"] = json!(options.ipv6);
         spec["proxy_rules"] = json!(options.proxy_rules);
         spec["redirects"] = json!(options.redirects);
         spec["maintenance"] = json!(options.maintenance);
@@ -238,6 +489,16 @@ impl SiteOptions {
             spec["page_cache"] = json!(options.page_cache);
         }
         spec["custom_headers"] = json!(options.custom_headers);
+        if options.cors.enabled {
+            spec["cors"] = json!(options.cors);
+        } else if let Some(object) = spec.as_object_mut() {
+            object.remove("cors");
+        }
+        if options.real_ip.enabled {
+            spec["real_ip"] = json!(options.real_ip);
+        } else if let Some(object) = spec.as_object_mut() {
+            object.remove("real_ip");
+        }
         spec["ssl_policy"] = json!(options.ssl_policy);
         spec["client_max_body_size"] = json!(options.client_max_body_size);
         spec["default_server"] = json!(options.default_server);
@@ -246,6 +507,59 @@ impl SiteOptions {
 
     pub fn parse(spec: &serde_json::Value, domain: &str, kind: &str) -> Result<Self> {
         let mut opts: Self = serde_json::from_value(spec.clone())?;
+        if kind == "stream" {
+            ensure!(
+                !opts.stream_ports.is_empty() && opts.stream_ports.len() <= 64,
+                "select between 1 and 64 stream ports"
+            );
+            let mut ports = std::collections::BTreeSet::new();
+            for port in &opts.stream_ports {
+                ensure!(
+                    *port > 0 && ports.insert(*port),
+                    "stream ports must be unique values between 1 and 65535"
+                );
+            }
+            ensure!(
+                matches!(
+                    opts.stream_algorithm.as_str(),
+                    "default" | "round_robin" | "ip_hash" | "least_conn"
+                ),
+                "invalid stream load-balancing algorithm"
+            );
+            ensure!(
+                !opts.stream_upstreams.is_empty() && opts.stream_upstreams.len() <= 64,
+                "add between 1 and 64 stream upstreams"
+            );
+            opts.stream_upstreams = opts
+                .stream_upstreams
+                .into_iter()
+                .map(StreamUpstream::validate)
+                .collect::<Result<Vec<_>>>()?;
+            ensure!(
+                opts.stream_upstreams
+                    .iter()
+                    .any(|s| s.strategy == "primary"),
+                "enable at least one primary upstream"
+            );
+            ensure!(
+                opts.stream_algorithm != "ip_hash"
+                    || opts.stream_upstreams.iter().all(|s| s.strategy != "backup"),
+                "backup nodes are unavailable with IP hash"
+            );
+            ensure!(
+                opts.aliases.is_empty(),
+                "stream sites do not use domain aliases"
+            );
+            ensure!(
+                opts.bindings.is_empty(),
+                "stream sites do not use HTTP bindings"
+            );
+            ensure!(
+                opts.certificate_id.is_none() && !opts.force_https,
+                "stream sites do not use HTTP certificates"
+            );
+            return Ok(opts);
+        }
         if kind != "php" {
             ensure!(
                 opts.fastcgi_pool.is_empty(),
@@ -268,9 +582,17 @@ impl SiteOptions {
         ensure!(opts.aliases.len() <= 64, "too many aliases");
         let mut names = std::collections::HashSet::from([domain.to_owned()]);
         for alias in &mut opts.aliases {
-            *alias = normalize_domain(alias)?;
+            *alias = normalize_site_domain(alias)?;
             ensure!(names.insert(alias.clone()), "duplicate domain: {alias}");
         }
+        if names.iter().any(|name| name.starts_with('[')) {
+            opts.ipv6 = true;
+        }
+        ensure!(
+            opts.certificate_id.is_none() || !names.iter().any(|name| name.ends_with(".*")),
+            "HTTPS cannot cover a wildcard top-level domain"
+        );
+        listeners::validate(&mut opts, domain)?;
         redirects::validate(&mut opts.redirects, domain, &opts.aliases)?;
         opts.maintenance.validate()?;
         if kind != "proxy" {
@@ -297,6 +619,9 @@ impl SiteOptions {
                 .collect::<Vec<_>>()
                 .join(" ");
             presets::rewrite_snippet(kind, &opts.rewrite)?;
+            if !opts.rewrite_content.is_empty() {
+                presets::validate_rewrite(&opts.rewrite_content)?;
+            }
         }
         opts.client_max_body_size =
             presets::validate_client_max_body_size(&opts.client_max_body_size)?;
@@ -318,6 +643,17 @@ impl SiteOptions {
         opts.ip_filter = presets::validate_ip_filter(&opts.ip_filter)?;
         opts.rate_limit.validate()?;
         opts.custom_headers = presets::validate_custom_headers(&opts.custom_headers)?;
+        opts.cors = opts.cors.validate()?;
+        if opts.cors.enabled {
+            ensure!(
+                !opts
+                    .custom_headers
+                    .iter()
+                    .any(|h| h.name.to_ascii_lowercase().starts_with("access-control-")),
+                "manage Access-Control headers in the CORS settings"
+            );
+        }
+        opts.real_ip = opts.real_ip.validate()?;
         opts.page_cache.validate()?;
         if opts.page_cache.enabled {
             ensure!(kind == "php", "page caching requires a PHP website");
@@ -339,6 +675,82 @@ impl SiteOptions {
     }
 }
 
+mod cors;
+
+impl RealIpConfig {
+    fn validate(mut self) -> Result<Self> {
+        if !self.enabled {
+            return Ok(Self::default());
+        }
+        ensure!(
+            self.trusted.len() <= 256,
+            "too many trusted proxy addresses"
+        );
+        self.trusted = self
+            .trusted
+            .iter()
+            .map(|raw| raw.trim())
+            .filter(|value| !value.is_empty())
+            .map(|value| {
+                let range = value.parse::<crate::ops::ip::IpRange>()?;
+                ensure!(
+                    range.prefix != Some(0),
+                    "trusted proxies must not include every address"
+                );
+                Ok(range.to_string())
+            })
+            .collect::<Result<Vec<_>>>()?;
+        ensure!(
+            !self.trusted.is_empty(),
+            "trusted proxy addresses are required"
+        );
+        self.header = self.header.trim().to_string();
+        self.custom_header = self.custom_header.trim().to_string();
+        ensure!(
+            matches!(
+                self.header.as_str(),
+                "X-Forwarded-For" | "X-Real-IP" | "CF-Connecting-IP" | "custom"
+            ),
+            "invalid real IP header"
+        );
+        if self.header == "custom" {
+            ensure!(
+                !self.custom_header.is_empty()
+                    && self.custom_header.len() <= 64
+                    && self
+                        .custom_header
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'-'),
+                "invalid custom real IP header"
+            );
+        } else {
+            self.custom_header.clear();
+        }
+        Ok(self)
+    }
+
+    fn render(&self, out: &mut String) {
+        if !self.enabled {
+            return;
+        }
+        for trusted in &self.trusted {
+            writeln!(out, "    set_real_ip_from {trusted};").unwrap();
+        }
+        let header = if self.header == "custom" {
+            self.custom_header.as_str()
+        } else {
+            self.header.as_str()
+        };
+        writeln!(out, "    real_ip_header {header};").unwrap();
+        writeln!(
+            out,
+            "    real_ip_recursive {};",
+            if self.recursive { "on" } else { "off" }
+        )
+        .unwrap();
+    }
+}
+
 #[cfg(test)]
 fn render_nginx_site(site: &NginxSiteRender<'_>) -> Result<String> {
     let opts = SiteOptions::parse(&serde_json::json!({}), site.domain, site.site_type)?;
@@ -353,8 +765,80 @@ pub fn render_site(
     opts: &SiteOptions,
     socket: Option<&Path>,
 ) -> Result<String> {
-    let domain = normalize_domain(site.domain)?;
     let site_type = normalize_site_type(site.site_type)?;
+    let domain = if site_type == "stream" {
+        normalize_stream_name(site.domain)?
+    } else {
+        normalize_site_domain(site.domain)?
+    };
+    if site_type == "stream" {
+        let mut out = String::new();
+        writeln!(
+            out,
+            "# Managed by Armilore. site_id={}; stream={domain}",
+            site.id
+        )
+        .unwrap();
+        writeln!(
+            out,
+            "# Do not edit this file directly; changes are overwritten on apply."
+        )
+        .unwrap();
+        writeln!(out, "upstream armilore_stream_{} {{", site.id).unwrap();
+        match opts.stream_algorithm.as_str() {
+            "least_conn" => writeln!(out, "    least_conn;").unwrap(),
+            "ip_hash" => writeln!(out, "    hash $remote_addr consistent;").unwrap(),
+            _ => {}
+        }
+        for upstream in &opts.stream_upstreams {
+            let strategy = match upstream.strategy.as_str() {
+                "backup" => " backup",
+                "down" => " down",
+                _ => "",
+            };
+            let max_conns = if upstream.max_conns > 0 {
+                format!(" max_conns={}", upstream.max_conns)
+            } else {
+                String::new()
+            };
+            writeln!(
+                out,
+                "    server {} weight={} max_fails={} fail_timeout={}{}{}{strategy};",
+                upstream.server,
+                upstream.weight,
+                upstream.max_fails,
+                upstream.fail_timeout,
+                upstream.fail_timeout_unit,
+                max_conns
+            )
+            .unwrap();
+        }
+        writeln!(out, "}}").unwrap();
+        let access = site.paths.logs.join(format!("site-{}.access.log", site.id));
+        let error = site.paths.logs.join(format!("site-{}.error.log", site.id));
+        writeln!(out, "log_format armilore_stream_{} '$remote_addr [$time_local] $protocol $status $bytes_sent $bytes_received $session_time';", site.id).unwrap();
+        for port in &opts.stream_ports {
+            let udp = if opts.stream_udp { " udp" } else { "" };
+            writeln!(out, "server {{").unwrap();
+            writeln!(out, "    listen {port}{udp};").unwrap();
+            if opts.stream_ipv6 {
+                writeln!(out, "    listen [::]:{port}{udp};").unwrap();
+            }
+            writeln!(
+                out,
+                "    access_log {} armilore_stream_{};",
+                access.display(),
+                site.id
+            )
+            .unwrap();
+            writeln!(out, "    error_log {} warn;", error.display()).unwrap();
+            writeln!(out, "    proxy_pass armilore_stream_{};", site.id).unwrap();
+            writeln!(out, "    proxy_connect_timeout 5s;").unwrap();
+            writeln!(out, "    proxy_timeout 1h;").unwrap();
+            writeln!(out, "}}").unwrap();
+        }
+        return Ok(out);
+    }
     let docroot = site.docroot.to_string_lossy();
     ensure!(
         !docroot.chars().any(|c| c.is_control()
@@ -376,11 +860,7 @@ pub fn render_site(
         "# Do not edit this file directly; changes are overwritten on apply."
     )
     .unwrap();
-    let default_flag = if opts.default_server {
-        " default_server"
-    } else {
-        ""
-    };
+    let ports = listeners::Plan::from_options(opts)?;
     let htpasswd_path = site
         .paths
         .auth_dir
@@ -391,21 +871,42 @@ pub fn render_site(
         cache.render_zone(&mut out, site.id, site.paths)?;
     }
     if !maintenance {
+        if opts.proxy_cache_enabled() {
+            let id = site.id;
+            let dir = site.paths.cache_dir.join(format!("proxy-{id}"));
+            writeln!(out,"proxy_cache_path \"{}\" levels=1:2 keys_zone=armilore_proxy_{id}:2m inactive=60m max_size=128m use_temp_path=off;",dir.display()).unwrap();
+            writeln!(out,"map \"$request_method:$http_authorization:$http_cookie:$http_upgrade:$args:$http_range\" $armilore_proxy_skip_{id} {{").unwrap();
+            writeln!(
+                out,
+                "    default 1;\n    \"GET:::::\" 0;\n    \"HEAD:::::\" 0;\n}}"
+            )
+            .unwrap();
+        }
+        opts.cors.render_maps(&mut out, site.id);
         opts.rate_limit.render_zones(&mut out, site.id);
         presets::render_hotlink_map(&mut out, site.id, &opts.hotlink);
         presets::render_basic_auth_maps(&mut out, site.id, &htpasswd_path, &opts.basic_auth);
     }
+    let bound = ports.render_bindings(&mut out, site.id, opts)?;
     writeln!(out, "server {{").unwrap();
-    writeln!(out, "    listen 80{default_flag};").unwrap();
+    ports.render(&mut out, opts, false);
     let names = std::iter::once(domain.as_str())
         .chain(opts.aliases.iter().map(String::as_str))
         .collect::<Vec<_>>()
         .join(" ");
     writeln!(out, "    server_name {names};").unwrap();
+    if bound {
+        writeln!(
+            out,
+            "    if ($armilore_binding_{} = deny) {{ return 421; }}",
+            site.id
+        )
+        .unwrap();
+    }
     let mut hsts = None;
     if let Some(id) = opts.certificate_id {
         let cert = site.paths.certificates.join(format!("site-{id}"));
-        writeln!(out, "    listen 443 ssl{default_flag};").unwrap();
+        ports.render(&mut out, opts, true);
         if opts.ssl_policy.http2 {
             writeln!(out, "    http2 on;").unwrap();
         }
@@ -434,6 +935,7 @@ pub fn render_site(
         }
     }
     writeln!(out, "    server_tokens off;").unwrap();
+    opts.real_ip.render(&mut out);
     if page_cache.is_some() {
         // A location-level add_header would override inherited HSTS and security headers.
         writeln!(
@@ -469,22 +971,28 @@ pub fn render_site(
     writeln!(out, "        allow all;").unwrap();
     writeln!(out, "    }}").unwrap();
     let force_https = opts.certificate_id.is_some() && opts.force_https;
-    if force_https || (!maintenance && opts.redirects.iter().any(|rule| rule.enabled)) {
+    let preflight = !maintenance && opts.cors.enabled && opts.cors.preflight;
+    if preflight || force_https || (!maintenance && opts.redirects.iter().any(|rule| rule.enabled))
+    {
         // Server rewrites run before location selection, including the ACME location.
         writeln!(out, "{CHALLENGE_EXCEPTION}").unwrap();
     }
-    if force_https {
+    if force_https && bound {
         writeln!(
             out,
-            "    if ($scheme = http) {{ return 308 https://$host$request_uri; }}"
+            "    if ($armilore_binding_{0} ~ ^https:) {{ return 308 $armilore_binding_{0}; }}",
+            site.id
         )
         .unwrap();
+    } else if force_https {
+        ports.redirect(&mut out);
     }
     if maintenance {
         opts.maintenance.render(&mut out, hsts.as_deref());
         writeln!(out, "}}").unwrap();
         return Ok(out);
     }
+    opts.cors.render_headers(&mut out, site.id, &site_type);
     redirects::render(&mut out, &opts.redirects, &domain, &opts.aliases);
     writeln!(out, "    location ~ /\\.(?!well-known) {{").unwrap();
     writeln!(out, "        deny all;").unwrap();
@@ -522,7 +1030,19 @@ pub fn render_site(
     } else {
         writeln!(out, "    root {};", docroot).unwrap();
         writeln!(out, "    index {};", opts.indexes).unwrap();
-        out.push_str(presets::rewrite_snippet(&site_type, &opts.rewrite)?);
+        if opts.default_404 {
+            writeln!(out, "    error_page 404 =404 @armilore_not_found;").unwrap();
+            writeln!(
+                out,
+                "    location @armilore_not_found {{ try_files /404.html =404; }}"
+            )
+            .unwrap();
+        }
+        if opts.rewrite_content.is_empty() {
+            out.push_str(presets::rewrite_snippet(&site_type, &opts.rewrite)?);
+        } else {
+            writeln!(out, "{}", opts.rewrite_content).unwrap();
+        }
         if site_type == "php" {
             let socket = socket.ok_or_else(|| anyhow::anyhow!("missing PHP-FPM socket"))?;
             writeln!(out, "    location ~ \\.php(/|$) {{").unwrap();
@@ -570,6 +1090,37 @@ mod tests {
     }
 
     #[test]
+    fn website_names_are_normalized_without_relaxing_destination_checks() {
+        assert_eq!(
+            normalize_site_domain("*.BÜCHER.example.").unwrap(),
+            "*.xn--bcher-kva.example"
+        );
+        assert_eq!(
+            normalize_site_domain("2001:0db8::ab").unwrap(),
+            "[2001:db8::ab]"
+        );
+        assert_eq!(normalize_site_domain("[::1]").unwrap(), "[::1]");
+        assert_eq!(site_folder("*.example.org"), "_.example.org");
+        assert_eq!(normalize_site_domain("foo.*").unwrap(), "foo.*");
+        for bad in [
+            "[::1]:80",
+            "999.1.2.3",
+            "*.a.*",
+            "test.*.com",
+            "*",
+            "例.org/path",
+            "例.org;",
+            "例.org:80",
+            "a,b",
+            "evil\n.org",
+        ] {
+            assert!(normalize_site_domain(bad).is_err(), "{bad}");
+        }
+        assert!(normalize_domain("*.example.org").is_err());
+        assert!(normalize_domain("[::1]").is_err());
+    }
+
+    #[test]
     fn domain_normalization_and_injection_rejection() {
         assert_eq!(normalize_domain(" Example.COM. ").unwrap(), "example.com");
         assert!(normalize_domain("example.com; include /etc/passwd").is_err());
@@ -611,6 +1162,28 @@ mod tests {
     }
 
     #[test]
+    fn first_publication_uses_the_rendered_index_and_keeps_404_status() {
+        let mut spec = serde_json::json!({"default_404":true, "rewrite":"none", "indexes":""});
+        let options = SiteOptions::for_save(&mut spec, "example.com", "static").unwrap();
+        assert_eq!(spec["indexes"], "index.html index.htm");
+        let cfg = render_site(
+            &NginxSiteRender {
+                id: 7,
+                domain: "example.com",
+                site_type: "static",
+                docroot: Path::new("/srv/armilore/sites/example.com"),
+                upstream: None,
+                paths: &paths(),
+            },
+            &options,
+            None,
+        )
+        .unwrap();
+        assert!(cfg.contains("error_page 404 =404 @armilore_not_found;"));
+        assert!(cfg.contains("try_files /404.html =404;"));
+    }
+
+    #[test]
     fn proxy_site_renders_validated_upstream_and_headers() {
         let paths = paths();
         let cfg = render_nginx_site(&NginxSiteRender {
@@ -626,6 +1199,159 @@ mod tests {
         assert!(cfg.contains("proxy_set_header Host $host;"));
         assert!(cfg.contains("proxy_set_header X-Forwarded-Proto $scheme;"));
         assert!(!cfg.contains("try_files"));
+    }
+
+    #[test]
+    fn stream_balancer_binds_each_port_and_validates_the_pool() {
+        let mut spec = serde_json::json!({
+            "stream_ports":[6100,6101], "stream_udp":true, "stream_ipv6":true,
+            "stream_algorithm":"least_conn",
+            "stream_upstreams":[
+                {"server":"127.0.0.1:9000", "strategy":"primary", "weight":2, "max_conns":40},
+                {"server":"[::1]:9001", "strategy":"backup"}
+            ]
+        });
+        let options = SiteOptions::for_save(&mut spec, "relay", "stream").unwrap();
+        let config = render_site(
+            &NginxSiteRender {
+                id: 27,
+                domain: "relay",
+                site_type: "stream",
+                docroot: Path::new(""),
+                upstream: None,
+                paths: &paths(),
+            },
+            &options,
+            None,
+        )
+        .unwrap();
+        assert!(config.contains("least_conn;"));
+        assert!(config.contains("max_conns=40;"));
+        assert!(config.contains(" backup;"));
+        for port in [6100, 6101] {
+            assert!(config.contains(&format!("listen {port} udp;")));
+            assert!(config.contains(&format!("listen [::]:{port} udp;")));
+        }
+        spec["stream_algorithm"] = "ip_hash".into();
+        assert!(SiteOptions::parse(&spec, "relay", "stream").is_err());
+        spec["stream_upstreams"][1]["strategy"] = "primary".into();
+        assert!(SiteOptions::parse(&spec, "relay", "stream").is_ok());
+        spec["stream_ports"][1] = 6100.into();
+        assert!(SiteOptions::parse(&spec, "relay", "stream").is_err());
+    }
+
+    #[test]
+    fn ipv6_sites_bind_http_and_https_listeners() {
+        let paths = paths();
+        let cfg = render_site(
+            &NginxSiteRender {
+                id: 21,
+                domain: "example.com",
+                site_type: "static",
+                docroot: Path::new("/srv/armilore/sites/example.com"),
+                upstream: None,
+                paths: &paths,
+            },
+            &SiteOptions {
+                ipv6: true,
+                certificate_id: Some(3),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        assert!(cfg.contains("listen [::]:80;"));
+        assert!(cfg.contains("listen [::]:443 ssl;"));
+    }
+
+    #[test]
+    fn cors_settings_render_headers_and_preflight() {
+        let paths = paths();
+        let cfg = render_site(
+            &NginxSiteRender {
+                id: 22,
+                domain: "api.example.com",
+                site_type: "proxy",
+                docroot: Path::new("/srv/armilore/sites/api.example.com"),
+                upstream: Some("http://127.0.0.1:3000"),
+                paths: &paths,
+            },
+            &SiteOptions::parse(&serde_json::json!({"cors":{
+                "enabled":true, "allow_origins":"https://App.example.com:443/\nhttps://second.example.com:8443",
+                "allow_headers":"Content-Type, Authorization","allow_credentials":true,"preflight":true
+            }}), "api.example.com", "proxy").unwrap(),
+            None,
+        )
+        .unwrap();
+        assert!(cfg.contains("Access-Control-Allow-Origin"));
+        assert!(cfg.contains("GET,POST,OPTIONS,PUT,DELETE"));
+        assert!(cfg.contains("Access-Control-Allow-Credentials"));
+        assert!(cfg.contains("if ($armilore_preflight_s22) { return 204; }"));
+        assert!(cfg.contains("\"https://app.example.com\" $http_origin;"));
+        assert!(cfg.contains("\"https://second.example.com:8443\" $http_origin;"));
+        assert!(cfg.contains("add_header Vary Origin always;"));
+        assert!(cfg.contains("proxy_hide_header Access-Control-Allow-Origin;"));
+        assert!(cfg.find("map $http_origin").unwrap() < cfg.find("server {").unwrap());
+    }
+
+    #[test]
+    fn cors_rejects_wildcard_credentials_and_nginx_meta() {
+        let wildcard = CorsConfig {
+            enabled: true,
+            allow_origins: "*".into(),
+            allow_credentials: true,
+            ..Default::default()
+        };
+        assert!(wildcard.validate().is_err());
+        let injected = CorsConfig {
+            enabled: true,
+            allow_origins: "https://example.com; return 200".into(),
+            ..Default::default()
+        };
+        assert!(injected.validate().is_err());
+    }
+
+    #[test]
+    fn real_ip_settings_normalize_and_render_trusted_proxy_chain() {
+        let config = RealIpConfig {
+            enabled: true,
+            trusted: vec![" 10.0.0.7/8 ".into(), "192.168.1.8".into()],
+            header: "X-Forwarded-For".into(),
+            recursive: true,
+            ..Default::default()
+        }
+        .validate()
+        .unwrap();
+        assert_eq!(config.trusted, ["10.0.0.0/8", "192.168.1.8"]);
+        let mut rendered = String::new();
+        config.render(&mut rendered);
+        assert!(rendered.contains("set_real_ip_from 10.0.0.0/8;"));
+        assert!(rendered.contains("real_ip_header X-Forwarded-For;"));
+        assert!(rendered.contains("real_ip_recursive on;"));
+    }
+
+    #[test]
+    fn real_ip_settings_reject_invalid_header_and_empty_trust() {
+        assert!(
+            RealIpConfig {
+                enabled: true,
+                header: "X-Real-IP".into(),
+                ..Default::default()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            RealIpConfig {
+                enabled: true,
+                trusted: vec!["127.0.0.1".into()],
+                header: "custom".into(),
+                custom_header: "X-Client-IP; return 200".into(),
+                ..Default::default()
+            }
+            .validate()
+            .is_err()
+        );
     }
 
     #[test]

@@ -84,7 +84,7 @@ function LinkedSite({ id, scope }: { id: string; scope: SiteScope }) {
   const { sites, loadError, refresh } = useBackupWebsites();
   const site = sites?.find((s) => String(s.id) === id);
   const database = site?.spec?.database;
-  const canBackUpFiles = site && site.site_type !== 'proxy';
+  const canBackUpFiles = site && ['static', 'php'].includes(site.site_type);
   const canBackUpDatabase = database?.profile && database.name;
   const available = scope === 'website' ? canBackUpFiles : canBackUpDatabase;
   const url = (part: SiteScope) => '/backups?' + new URLSearchParams({ site: id, scope: part });

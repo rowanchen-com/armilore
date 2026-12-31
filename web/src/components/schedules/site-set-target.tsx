@@ -26,7 +26,7 @@ export function SiteSetTarget({
     ]);
     setData({
       sites: sites
-        .filter((s) => s.site_type !== 'proxy')
+        .filter((s) => ['static', 'php'].includes(s.site_type))
         .sort((a, b) => a.primary_domain.localeCompare(b.primary_domain)),
       groups,
     });

@@ -20,22 +20,34 @@ export function useSiteBatches(active: boolean, visible: Website[], reload: () =
   const history = active && (batch === 'recent' || current !== undefined);
   const [recent, setRecent] = useState<TaskSummary[]>([]);
   const [report, setReport] = useState<BatchReport>();
+  const [activeReport, setActiveReport] = useState<BatchReport>();
   const tracked = useRef<number>(undefined);
   const running = recent.find((item) => item.status === 'running');
+  const busyIds = new Set<number>();
+  if (running && activeReport?.id === running.id) {
+    for (const row of activeReport.rows) {
+      if (row.id !== null && (row.stage === 'pending' || row.stage === 'running')) {
+        busyIds.add(row.id);
+      }
+    }
+  }
   const visibleReport = report?.id === current ? report : undefined;
   const busy = !!running;
   const fetchReport = useCallback(
     async (read: PollFetcher, signal: AbortSignal) => {
       if (!active) return;
       const tasks = await read<TaskSummary[]>(recentPath);
+      const live = tasks.find((item) => item.status === 'running')?.id;
       // Commit the terminal report before stopping the poll interval. Stopping
       // the interval aborts an in-flight request, including its detail request.
       try {
-        if (current) setReport(await read<BatchReport>('/websites/batches/' + current));
+        const detail = (id: number) => read<BatchReport>('/websites/batches/' + id);
+        const activeBatch = live ? await detail(live) : undefined;
+        setActiveReport(activeBatch);
+        if (current) setReport(current === live ? activeBatch : await detail(current));
       } finally {
         if (!signal.aborted) {
           setRecent(tasks);
-          const live = tasks.find((item) => item.status === 'running')?.id;
           if (tracked.current && live !== tracked.current) void reload();
           tracked.current = live;
         }
@@ -103,5 +115,6 @@ export function useSiteBatches(active: boolean, visible: Website[], reload: () =
     loadError,
     recent,
     running,
+    busyIds,
   };
 }

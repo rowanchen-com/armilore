@@ -34,6 +34,10 @@ pub(super) struct SaveWebsiteRequest {
     remark: String,
     #[serde(default)]
     spec: Value,
+    #[serde(default = "default_true")]
+    initialize_pages: bool,
+    #[serde(default)]
+    open_ports: std::collections::BTreeSet<u16>,
     create_database: Option<provision::SiteDatabase>,
     project: Option<projects::Target>,
 }
@@ -52,12 +56,29 @@ pub(super) async fn save_website(
     headers: HeaderMap,
     Json(req): Json<SaveWebsiteRequest>,
 ) -> ApiResult {
+    check_application(&state, &req).await?;
     let system = project_guard(&req).await;
     finish_site_change(async move {
         let _system = system;
         save_locked(state, user.username, headers, req).await
     })
     .await
+}
+
+// Catalog reads can wait for a checkout or systemd. Do this before acquiring
+// the site lock. The writer still verifies the saved website revision.
+async fn check_application(state: &AppState, req: &SaveWebsiteRequest) -> Result<(), ApiError> {
+    if req.project.is_some() || req.spec["deployment_target_key"].is_null() {
+        return Ok(());
+    }
+    let previous = req
+        .id
+        .map(|id| apply::fetch_site(state, id))
+        .transpose()?
+        .flatten();
+    super::targets::check_deployment(state, previous.as_ref(), &req.site_type, &req.spec)
+        .await
+        .map_err(|e| ApiError::bad_request(e.to_string()))
 }
 
 // Project mutations take the system lock. Take it before the website lock,
@@ -80,6 +101,7 @@ pub(super) async fn review_website(
             "select an existing website to review",
         ));
     }
+    check_application(&state, &req).await?;
     let _system = project_guard(&req).await;
     let _guard = apply::lock().await;
     let draft = resolve(&state, req).await?;
@@ -114,10 +136,14 @@ struct Draft {
 /// All form and workbench validation stops here, before database reservation,
 /// file writes, audit entries or any change to the web server.
 async fn resolve(state: &AppState, mut req: SaveWebsiteRequest) -> Result<Draft, ApiError> {
-    let domain = nginx::normalize_domain(&req.primary_domain)
+    let mut site_type = nginx::normalize_site_type(&req.site_type)
         .map_err(|err| ApiError::bad_request(err.to_string()))?;
-    let site_type = nginx::normalize_site_type(&req.site_type)
-        .map_err(|err| ApiError::bad_request(err.to_string()))?;
+    let domain = if site_type == "stream" {
+        nginx::normalize_stream_name(&req.primary_domain)
+    } else {
+        nginx::normalize_site_domain(&req.primary_domain)
+    }
+    .map_err(|err| ApiError::bad_request(err.to_string()))?;
     let mut spec = if req.spec.is_null() {
         json!({})
     } else if req.spec.is_object() {
@@ -136,9 +162,14 @@ async fn resolve(state: &AppState, mut req: SaveWebsiteRequest) -> Result<Draft,
     } else {
         None
     };
+    super::targets::resolve_subsite(state, previous.as_ref(), &mut site_type, &mut spec)
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
     let base_revision = previous.as_ref().map_or(0, |site| site.revision);
     if let Some(target) = &req.project {
-        if site_type != "proxy" || !req.enabled || req.create_database.is_some() {
+        if site_type != "proxy"
+            || !req.enabled
+            || (req.id.is_some() && req.create_database.is_some())
+        {
             return Err(ApiError::bad_request(
                 "select an active reverse proxy for project publication",
             ));
@@ -169,9 +200,21 @@ async fn resolve(state: &AppState, mut req: SaveWebsiteRequest) -> Result<Draft,
             // The project supplies the entire route, including its identity.
             if let Some(options) = spec.as_object_mut() {
                 options.retain(|key, _| {
-                    matches!(key.as_str(), "aliases" | "certificate_id" | "force_https")
+                    matches!(
+                        key.as_str(),
+                        "aliases"
+                            | "bindings"
+                            | "certificate_id"
+                            | "force_https"
+                            | "ipv6"
+                            | "database"
+                            | "root"
+                    )
                 });
             }
+        }
+        if let Some(options) = spec.as_object_mut() {
+            options.remove("deployment_target_key");
         }
         apply::project::link(&mut spec, previous.as_ref(), binding, &project)
             .map_err(ApiError::bad_request)?;
@@ -206,6 +249,11 @@ async fn resolve(state: &AppState, mut req: SaveWebsiteRequest) -> Result<Draft,
         binding.package
     };
     if let Some(old) = &previous {
+        if (old.site_type == "stream") != (site_type == "stream") {
+            return Err(ApiError::bad_request(
+                "change the website type by creating a new website",
+            ));
+        }
         if req.revision != Some(old.revision) {
             return Err(ApiError::bad_request("website changed; reopen the form"));
         }
@@ -245,7 +293,12 @@ async fn resolve(state: &AppState, mut req: SaveWebsiteRequest) -> Result<Draft,
         ));
     }
     let provisioning = req.create_database.is_some();
-    if provisioning && (req.id.is_some() || !req.enabled || !spec["database"].is_null()) {
+    if provisioning
+        && (site_type == "stream"
+            || req.id.is_some()
+            || !req.enabled
+            || !spec["database"].is_null())
+    {
         return Err(ApiError::bad_request(
             "create a database only with a new enabled site and no existing binding",
         ));
@@ -271,6 +324,12 @@ async fn resolve(state: &AppState, mut req: SaveWebsiteRequest) -> Result<Draft,
                 .map_err(|e| ApiError::bad_request(e.to_string()))?;
         }
         spec["database"] = normalized;
+    }
+    // Only a fresh, empty website gets templates. A request cannot ask us
+    // to seed an existing website again by replaying an old spec.
+    if let Some(object) = spec.as_object_mut() {
+        object.remove("initial_pages");
+        object.remove("default_404");
     }
     let options = nginx::SiteOptions::for_save(&mut spec, &domain, &site_type)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
@@ -300,12 +359,39 @@ async fn resolve(state: &AppState, mut req: SaveWebsiteRequest) -> Result<Draft,
         // Renaming a domain must not silently switch to a new empty document root.
         if previous.primary_domain != domain
             && spec.get("root").is_none()
-            && previous.site_type != "proxy"
+            && !matches!(previous.site_type.as_str(), "proxy" | "stream")
         {
-            spec["root"] = old_spec
-                .get("root")
-                .cloned()
-                .unwrap_or_else(|| json!(state.layout.sites_dir.join(&previous.primary_domain)));
+            spec["root"] = old_spec.get("root").cloned().unwrap_or_else(|| {
+                json!(
+                    state
+                        .layout
+                        .sites_dir
+                        .join(crate::sites::nginx::site_folder(&previous.primary_domain))
+                )
+            });
+        }
+    }
+    if !matches!(site_type.as_str(), "proxy" | "stream") {
+        let root = super::document_root(state, &domain, &spec)
+            .map_err(|e| ApiError::bad_request(e.to_string()))?;
+        if let Some(old) = &previous {
+            if old.site_type != "proxy"
+                && root == super::document_root(state, &old.primary_domain, &old.spec)?
+                && old.spec["run_dir"].as_str().unwrap_or("") == options.run_dir
+            {
+                for key in ["initial_pages", "default_404"] {
+                    if old.spec[key] == true {
+                        spec[key] = json!(true);
+                    }
+                }
+            }
+        } else if req.initialize_pages
+            && spec["subsite_parent_id"].is_null()
+            && crate::sites::defaults::Page::index(&site_type, &options.indexes).is_some()
+            && (!root.exists() || root.read_dir().is_ok_and(|mut dir| dir.next().is_none()))
+        {
+            spec["initial_pages"] = json!(true);
+            spec["default_404"] = json!(true);
         }
     }
     crate::sites::engine::managed_paths(
@@ -414,14 +500,10 @@ async fn save_locked(
     mut req: SaveWebsiteRequest,
 ) -> ApiResult {
     let creating = req.id.is_none();
+    let open_ports = std::mem::take(&mut req.open_ports);
     let approved_manual =
         req.regenerate && req.config_revision.is_some() && req.plan_revision.is_some();
     let plan = req.plan_revision.take();
-    if !creating && req.project.is_some() && plan.is_none() {
-        return Err(ApiError::bad_request(
-            "review the project switch before publishing",
-        ));
-    }
     if plan.is_some() && (creating || req.config_revision.is_none()) {
         return Err(ApiError::bad_request(
             "review requires a current website configuration",
@@ -433,6 +515,20 @@ async fn save_locked(
         create_database,
         ..
     } = resolve(&state, req).await?;
+    if !open_ports.is_empty()
+        && (!creating
+            || !site.enabled
+            || !site.spec["bindings"].as_array().is_some_and(|rows| {
+                open_ports.iter().all(|port| {
+                    rows.iter()
+                        .any(|row| row["port"].as_u64() == Some(u64::from(*port)))
+                })
+            }))
+    {
+        return Err(ApiError::bad_request(
+            "only explicitly bound ports on a new active website may be opened",
+        ));
+    }
     if current.as_ref().is_some_and(|view| !view.managed) && !approved_manual {
         return Err(ApiError::conflict(
             "review the manual Nginx configuration before replacing it",
@@ -483,7 +579,19 @@ async fn save_locked(
         &ip,
         if report.is_ok() { "success" } else { "failed" },
     );
+    let mut firewall_errors = Vec::new();
+    if report.is_ok() {
+        for port in open_ports {
+            let op = crate::firewall::Operator::new(state.clone(), username.clone(), ip.clone());
+            if let Err(error) = op.allow_website_port(port).await {
+                firewall_errors.push(json!({"port":port, "error":error.to_string()}));
+            }
+        }
+    }
     let mut outcome = apply_outcome(site.id, provisioning.then_some(report.is_ok()), report);
+    if !firewall_errors.is_empty() {
+        outcome["firewall_errors"] = json!(firewall_errors);
+    }
     if provisioning {
         outcome["database_created"] = json!(true);
         outcome["account_failed"] = json!(account_failed);

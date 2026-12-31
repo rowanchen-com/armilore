@@ -3,7 +3,7 @@ use crate::{host::run_host_timeout, state::AppState};
 use anyhow::{Result, ensure};
 use std::net::{IpAddr, SocketAddr};
 
-pub(super) fn panel_ports(state: &AppState) -> Result<Vec<u16>> {
+pub(crate) fn panel_ports(state: &AppState) -> Result<Vec<u16>> {
     let saved = state
         .config
         .read()

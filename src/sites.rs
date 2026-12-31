@@ -3,6 +3,7 @@
 //! with automatic rollback ([`apply`]).
 
 pub mod apply;
+pub(crate) mod defaults;
 pub(crate) mod engine;
 mod limits;
 pub(crate) mod maintenance;

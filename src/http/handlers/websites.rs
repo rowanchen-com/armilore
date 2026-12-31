@@ -2,12 +2,15 @@
 
 pub(crate) mod batch;
 mod configuration;
+mod defaults;
+mod details;
 mod duplicate;
 pub(crate) mod groups;
 mod inventory;
 mod ownership;
 mod provision;
 mod save;
+mod targets;
 mod traffic;
 
 use configuration::{
@@ -45,6 +48,7 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
         .route("/websites/batches/{id}/retry", post(batch::retry))
         .route("/websites/engines", get(engines))
         .route("/websites/php-runtimes", get(php_runtimes))
+        .route("/websites/{id}/directories", get(targets::directories))
         .route("/websites/{id}/clone", post(clone_website))
         .route("/websites/{id}/redirects/check", post(check_redirects))
         .route("/websites/{id}/expiry", put(set_expiry))
@@ -62,6 +66,60 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
         )
         .route("/websites/{id}/rollback", post(rollback_config))
         .route("/websites/{id}", delete(delete_website))
+        .route(
+            "/websites/default-pages",
+            get(defaults::read_pages).put(defaults::save_page),
+        )
+        .route("/websites/{id}/remark", put(details::set_remark))
+        .route("/websites/{id}/favorite", put(set_favorite))
+}
+
+// Shared list ordering is independent of Nginx and the site's configuration revision.
+async fn set_favorite(
+    State(state): State<AppState>,
+    Path((_entrance, id)): Path<(String, i64)>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Json(change): Json<SiteSwitch>,
+) -> ApiResult {
+    use rusqlite::OptionalExtension;
+
+    let domain: Option<String> = state.db.with_conn(|c| {
+        let tx = c.unchecked_transaction()?;
+        let domain = tx.query_row(
+            "SELECT primary_domain FROM websites WHERE id=?1",
+            [id],
+            |row| row.get::<_, String>(0),
+        ).optional()?;
+        if domain.is_none() {
+            return Ok(None);
+        }
+        if change.enabled {
+            tx.execute(
+                "INSERT INTO settings(key,value,updated_at) VALUES ('website.favorite.'||?1,'1',unixepoch())
+                 ON CONFLICT(key) DO NOTHING",
+                [id],
+            )?;
+        } else {
+            tx.execute("DELETE FROM settings WHERE key='website.favorite.'||?1", [id])?;
+        }
+        tx.commit()?;
+        Ok(domain)
+    })?;
+    let domain = domain.ok_or_else(|| ApiError::not_found("website not found"))?;
+    state.db.log_operation(
+        "website",
+        if change.enabled {
+            "website.favorite"
+        } else {
+            "website.unfavorite"
+        },
+        &domain,
+        &user.username,
+        &client_ip(&headers),
+        "success",
+    );
+    ok_value(json!({"id":id,"favorite":change.enabled}))
 }
 
 // Keep the lock and the compensating reload alive even if the client disconnects.
@@ -89,7 +147,13 @@ fn site_root(
     domain: &str,
     root: Option<&str>,
 ) -> anyhow::Result<std::path::PathBuf> {
-    let path = nginx::resolve_docroot(root, &state.layout.sites_dir.join(domain))?;
+    let path = nginx::resolve_docroot(
+        root,
+        &state
+            .layout
+            .sites_dir
+            .join(crate::sites::nginx::site_folder(domain)),
+    )?;
     anyhow::ensure!(
         path.starts_with(&state.layout.sites_dir) && path != state.layout.sites_dir,
         "site root must be inside the panel sites directory"
@@ -188,16 +252,42 @@ pub async fn apply_website(
 }
 
 /// Removes the site's Nginx files first; the database rows go only once that succeeded.
-pub async fn delete_website(
+#[derive(Deserialize)]
+struct DeleteRequest {
+    revision: i64,
+    #[serde(default)]
+    delete_files: bool,
+}
+
+async fn delete_website(
     State(state): State<AppState>,
     Path((_entrance, id)): Path<(String, i64)>,
     AdminUser(user): AdminUser,
     headers: HeaderMap,
-    Query(version): Query<SiteRevision>,
+    Query(request): Query<DeleteRequest>,
 ) -> ApiResult {
     finish_site_change(async move {
-        let site = version.read(&state, id)?;
-        if let Err(message) = apply::remove_site(&state, &site).await {
+        let site = SiteRevision {
+            revision: request.revision,
+        }
+        .read(&state, id)?;
+        ownership::ensure_no_children(&state, id).map_err(|e| ApiError::conflict(e.to_string()))?;
+        let staged = if request.delete_files {
+            details::stage_directory(&state, &site)
+                .map_err(|err| ApiError::bad_request(err.to_string()))?
+        } else {
+            None
+        };
+        if let Err(mut message) = apply::remove_site(&state, &site).await {
+            if let Some((root, temporary)) = &staged
+                && let Err(err) = crate::ops::rename_exclusive(temporary, root)
+            {
+                message.push_str(&format!(
+                    "; restore {} to {}: {err}",
+                    temporary.display(),
+                    root.display()
+                ));
+            }
             state.db.log_operation(
                 "website",
                 "delete",
@@ -216,7 +306,28 @@ pub async fn delete_website(
             &client_ip(&headers),
             "success",
         );
-        ok_value(json!({ "deleted": id }))
+        let mut response = json!({"deleted": id});
+        if let Some((_, temporary)) = staged {
+            let path = temporary.clone();
+            let cleanup = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(path)).await;
+            let error = match cleanup {
+                Ok(Ok(())) => None,
+                Ok(Err(e)) => Some(e.to_string()),
+                Err(e) => Some(e.to_string()),
+            };
+            state.db.log_operation(
+                "website",
+                "delete_files",
+                &site.primary_domain,
+                &user.username,
+                &client_ip(&headers),
+                if error.is_some() { "failed" } else { "success" },
+            );
+            if let Some(err) = error {
+                response["cleanup_error"] = json!(format!("{}: {err}", temporary.display()));
+            }
+        }
+        ok_value(response)
     })
     .await
 }

@@ -24,7 +24,10 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
         .route("/certificates/{id}", delete(delete_certificate))
 }
 
-pub async fn list_certificates(State(state): State<AppState>, _: AuthUser) -> ApiResult {
+pub async fn list_certificates(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+) -> ApiResult {
     let now = Timestamp::now().as_second();
     let items = state.db.with_conn(|c| {
         // Include disabled sites. Their configurations still reference the certificate.
@@ -33,18 +36,28 @@ pub async fn list_certificates(State(state): State<AppState>, _: AuthUser) -> Ap
                 SELECT json_extract(spec_json,'$.certificate_id') AS cert_id,
                        json_group_array(json_object('name',name,'domain',primary_domain,'enabled',enabled)) AS sites
                 FROM websites GROUP BY cert_id
+             ), issued AS (
+                SELECT certificate_id, max(id) AS order_id FROM acme_orders
+                WHERE certificate_id > 0 GROUP BY certificate_id
              )
              SELECT c.id,c.name,c.source,c.domains_json,c.issuer,c.fingerprint,c.not_before,c.not_after,
                     c.bound_panel,c.created_at,coalesce(b.sites,'[]'),
-                    c.id IN (SELECT certificate_id FROM acme_orders WHERE certificate_id>0)
-             FROM certificates c LEFT JOIN bindings b ON b.cert_id=c.id ORDER BY c.id DESC",
+                    i.order_id IS NOT NULL, a.id, a.name, a.provider
+             FROM certificates c LEFT JOIN bindings b ON b.cert_id=c.id
+             LEFT JOIN issued i ON i.certificate_id=c.id
+             LEFT JOIN acme_orders o ON ?1 AND o.id=i.order_id
+             LEFT JOIN acme_accounts a ON a.id=o.account_id
+             ORDER BY c.id DESC",
         )?;
-        let mut rows = stmt.query([])?;
+        let mut rows = stmt.query([user.is_admin()])?;
         let mut items = Vec::new();
         while let Some(r) = rows.next()? {
             let domains_raw: String = r.get(3)?;
             let domains: Vec<String> = serde_json::from_str(&domains_raw).unwrap_or_default();
             let sites: serde_json::Value = serde_json::from_str(&r.get::<_, String>(10)?)?;
+            let account = if let Some(id) = r.get::<_,Option<i64>>(12)? {
+                Some(json!({"id":id, "name":r.get::<_,String>(13)?, "provider":r.get::<_,String>(14)?}))
+            } else { None };
             items.push(json!({
                 "id": r.get::<_, i64>(0)?,
                 "name": r.get::<_, String>(1)?,
@@ -58,6 +71,7 @@ pub async fn list_certificates(State(state): State<AppState>, _: AuthUser) -> Ap
                 "created_at": r.get::<_, i64>(9)?,
                 "sites": sites,
                 "bound_acme": r.get::<_, bool>(11)?,
+                "acme_account":account,
                 "server_time": now,
             }));
         }
@@ -80,7 +94,7 @@ pub async fn coverage(
         ));
     }
     for name in &mut names {
-        *name = crate::sites::nginx::normalize_domain(name)
+        *name = crate::sites::nginx::normalize_site_domain(name)
             .map_err(|e| ApiError::bad_request(e.to_string()))?;
     }
     let (cert, key, start, end): (String, String, i64, i64) = state

@@ -48,6 +48,19 @@ export function proxyPort(port: ContainerPort) {
   if (Number.isInteger(n) && n >= 1 && n <= 65535) return n;
 }
 
+export function proxyScheme(port: ContainerPort): 'http' | 'https' {
+  return port.protocol === 'tcp' && port.target === '443' ? 'https' : 'http';
+}
+
+export function proxyLink(port: ContainerPort) {
+  const published = proxyPort(port);
+  if (!published) return;
+  return {
+    published,
+    href: `/websites?proxyPort=${published}&proxyScheme=${proxyScheme(port)}`,
+  };
+}
+
 export function matchesPort(port: ContainerPort, query: string) {
   if (!/^\d+$/.test(query)) return port.raw.toLowerCase().includes(query);
   const value = Number(query);

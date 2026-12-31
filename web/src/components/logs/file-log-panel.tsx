@@ -21,17 +21,18 @@ interface Props {
   value: string;
   onChange?: (value: string) => void;
   children?: ReactNode;
+  siteViewer?: boolean;
 }
 
 type Result = LogView & { query: LogQuery };
 
-export function FileLogPanel({ kind, value, onChange, children }: Props) {
+export function FileLogPanel({ kind, value, onChange, children, siteViewer = false }: Props) {
   const { t } = useI18n();
   const confirm = useConfirm();
   const initialSite = useRef('');
   const [search, setSearch] = useState('');
   const [limit, setLimit] = useState(500);
-  const [follow, setFollow] = useState(false);
+  const [follow, setFollow] = useState(siteViewer);
   const [clearing, setClearing] = useState(false);
   const [data, setData] = useState<Result>();
   const filter = search.trim();
@@ -191,7 +192,7 @@ export function FileLogPanel({ kind, value, onChange, children }: Props) {
               : t(system ? 'logs.noLogLines' : 'logs.noWebsiteLogLines')
         }
         clearing={clearing}
-        onClear={ready && !fixed && ready.size > 0 ? () => void clear(ready) : undefined}
+        onClear={ready && (!fixed || siteViewer) && ready.size > 0 ? () => void clear(ready) : undefined}
         showExcerptDownload={!!ready?.truncated || !!filter}
       />
       {ready?.truncated && <p className="text-xs text-muted-foreground">{t('logs.tailNotice')}</p>}

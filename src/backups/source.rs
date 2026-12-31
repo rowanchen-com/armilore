@@ -132,7 +132,7 @@ pub(super) fn locked_container(
 }
 
 fn website_path(state: &AppState, name: &str) -> Result<(PathBuf, PathBuf, i64)> {
-    let domain = crate::sites::nginx::normalize_domain(name)?;
+    let domain = crate::sites::nginx::normalize_site_domain(name)?;
     let site = state.db.with_conn(|c| {
         Ok(c.query_row(
             "SELECT id,site_type,spec_json FROM websites WHERE primary_domain=?1",
@@ -154,7 +154,10 @@ fn website_path(state: &AppState, name: &str) -> Result<(PathBuf, PathBuf, i64)>
     );
     let spec: Value = serde_json::from_str(&raw)?;
     let base = state.layout.sites_dir.clone();
-    let path = crate::sites::nginx::resolve_docroot(spec["root"].as_str(), &base.join(domain))?;
+    let path = crate::sites::nginx::resolve_docroot(
+        spec["root"].as_str(),
+        &base.join(crate::sites::nginx::site_folder(&domain)),
+    )?;
     Ok((base, path, id))
 }
 
@@ -242,7 +245,7 @@ impl Source {
         );
         state.db.with_conn(|conn| {
             let mut stmt = conn.prepare(
-                "SELECT primary_domain,spec_json FROM websites WHERE id<>?1 AND site_type<>'proxy'",
+                "SELECT primary_domain,spec_json FROM websites WHERE id<>?1 AND site_type IN ('static','php')",
             )?;
             let mut rows = stmt.query([self.website_id])?;
             while let Some(row) = rows.next()? {
@@ -250,7 +253,10 @@ impl Source {
                 let spec: Value = serde_json::from_str(&row.get::<_, String>(1)?)?;
                 let root = crate::sites::nginx::resolve_docroot(
                     spec["root"].as_str(),
-                    &state.layout.sites_dir.join(&domain),
+                    &state
+                        .layout
+                        .sites_dir
+                        .join(crate::sites::nginx::site_folder(&domain)),
                 )?;
                 ensure!(
                     !root.starts_with(&self.path) && !self.path.starts_with(&root),

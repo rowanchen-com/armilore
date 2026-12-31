@@ -239,7 +239,7 @@ pub(crate) async fn backup_website(
     storage_id: i64,
     task: Option<BackupTask>,
 ) -> Result<Value> {
-    let domain = crate::sites::nginx::normalize_domain(domain)?;
+    let domain = crate::sites::nginx::normalize_site_domain(domain)?;
     let source = source::lock(state, "website", &domain).await?;
     if let Some(BackupTask::Batch { revision, .. }) = task {
         // The website lock stays with the archive worker. Changing the group or

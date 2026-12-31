@@ -20,7 +20,7 @@ export function WebsiteTarget({
 }) {
   const { t } = useI18n();
   const { sites, loadError, refresh } = useBackupWebsites();
-  const choices = sites?.filter((site) => site.site_type !== 'proxy');
+  const choices = sites?.filter((site) => ['static', 'php'].includes(site.site_type));
   const selected = choices?.find(
     (site) => site.primary_domain === domain && (!id || id === site.id),
   );

@@ -418,7 +418,7 @@ pub(crate) fn retry_candidates(
            AND x.status IN ('failed','pending') AND x.record_id IS NULL AND x.native_archive IS NULL AND x.retried_by IS NULL
            AND ((t.action='website.backup' AND EXISTS(
                SELECT 1 FROM websites w WHERE w.id=x.website_id AND w.revision=x.revision
-                   AND w.primary_domain=x.target AND w.site_type<>'proxy'))
+                   AND w.primary_domain=x.target AND w.site_type IN ('static','php')))
             OR (t.action='database.backup' AND x.database_name<>'' AND (m.sql_profile IS NOT NULL OR s.native_database IS NOT NULL OR EXISTS(
                SELECT 1 FROM schedule_database_targets d WHERE d.schedule_id=s.id
                    AND d.profile=x.target AND d.database_name IN ('',x.database_name)))))

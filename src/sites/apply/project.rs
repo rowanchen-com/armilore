@@ -98,7 +98,7 @@ impl Site {
         let upstream = self.spec["proxy_pass"]
             .as_str()
             .ok_or("missing project upstream")?;
-        let domain = crate::sites::nginx::normalize_domain(&self.primary_domain)
+        let domain = crate::sites::nginx::normalize_site_domain(&self.primary_domain)
             .map_err(|err| err.to_string())?;
         let options = SiteOptions::parse(&self.spec, &domain, &self.site_type)
             .map_err(|err| err.to_string())?;

@@ -35,6 +35,8 @@ export const ACTION_KEYS: Record<string, MessageKey> = {
   'website.batch.create': 'siteBatch.create',
   'website.batch.group': 'siteGroup.move',
   'website.group.save': 'siteGroup.save',
+  'website.favorite': 'web.favorite',
+  'website.unfavorite': 'web.unfavorite',
   'website.group.delete': 'siteGroup.delete',
   'website.batch.enable': 'siteBatch.enable',
   'website.batch.disable': 'siteBatch.disable',

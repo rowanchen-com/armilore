@@ -1,5 +1,5 @@
 import { Plus, X } from '@phosphor-icons/react';
-import { useId, useLayoutEffect, useRef } from 'react';
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,6 +11,12 @@ interface DomainRowsProps {
   label: string;
   values: string[];
   onChange: (values: string[]) => void;
+  editLines?: (values: string[]) => void;
+  lineValues?: string[];
+  commitLine?: (index: number, value: string) => boolean;
+  rowExtras?: (index: number) => ReactNode;
+  rowHint?: (index: number) => ReactNode;
+  removeRow?: (index: number) => void;
   issues: (MessageKey | undefined)[];
   limit?: number;
   limitMessage?: string;
@@ -25,6 +31,12 @@ export function DomainRows({
   label,
   values,
   onChange,
+  editLines,
+  lineValues = values,
+  commitLine,
+  rowExtras,
+  rowHint,
+  removeRow,
   issues,
   limit = Infinity,
   fixedPrimary,
@@ -54,12 +66,28 @@ export function DomainRows({
 
   function remove(index: number) {
     nextFocus.current = Math.min(index, values.length - 2);
-    onChange(values.filter((_, i) => i !== index));
+    if (removeRow) removeRow(index);
+    else onChange(values.filter((_, i) => i !== index));
   }
 
   return (
     <div className="min-w-0 space-y-1.5">
-      {!fixedPrimary && <Label htmlFor={id + '-0'}>{label}</Label>}
+      {!fixedPrimary && (
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor={id + '-0'}>{label}</Label>
+          {editLines && (
+            <Button
+              size="xs"
+              variant="link"
+              type="button"
+              className="h-auto p-0"
+              onClick={() => editLines(lineValues)}
+            >
+              {t('web.batchDomains')}
+            </Button>
+          )}
+        </div>
+      )}
       <div className="grid min-w-0 gap-2">
         {values.map((value, index) => {
           const field = id + '-' + index;
@@ -67,13 +95,14 @@ export function DomainRows({
           const first = index === 0;
           return (
             <div key={field} className="min-w-0 space-y-1">
-              <div className="flex min-w-0 items-center gap-2">
+              <div className="@container flex min-w-0 flex-wrap items-center gap-2">
                 {first && fixedPrimary ? (
                   <div className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">
                     {value || '—'}
                   </div>
                 ) : (
                   <Input
+                    className="min-w-0 flex-1"
                     ref={(node) => {
                       inputs.current[index] = node;
                     }}
@@ -92,11 +121,37 @@ export function DomainRows({
                     }
                     aria-invalid={!!error}
                     aria-describedby={error ? field + '-error' : undefined}
+                    onBlur={() => commitLine?.(index, value)}
+                    onPaste={
+                      editLines &&
+                      ((event) => {
+                        const lines = event.clipboardData
+                          .getData('text')
+                          .trim()
+                          .split(/\r\n?|\n/);
+                        const { selectionStart, selectionEnd } = event.currentTarget;
+                        const replace =
+                          !value.trim() || (selectionStart === 0 && selectionEnd === value.length);
+                        if (lines.length < 2) {
+                          if (replace && commitLine?.(index, lines[0])) event.preventDefault();
+                          return;
+                        }
+                        event.preventDefault();
+                        const draft = [...lineValues];
+                        draft.splice(
+                          replace ? index : index + 1,
+                          replace ? 1 : 0,
+                          lines.join('\n'),
+                        );
+                        editLines(draft);
+                      })
+                    }
                     onChange={(event) =>
                       onChange(values.map((item, i) => (i === index ? event.target.value : item)))
                     }
                   />
                 )}
+                {rowExtras?.(index)}
                 {first ? (
                   <Button
                     ref={addButton}
@@ -128,6 +183,7 @@ export function DomainRows({
                   </Button>
                 )}
               </div>
+              {!error && rowHint?.(index)}
               {error && (
                 <p id={field + '-error'} className="text-xs wrap-anywhere text-destructive">
                   {t(error)}

@@ -18,6 +18,8 @@ pub struct ProxyRule {
     pub host_header: String,
     pub websocket: bool,
     pub cache_seconds: u32,
+    pub proxy_cache_seconds: u32,
+    pub request_headers: Vec<CustomHeader>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -63,6 +65,7 @@ pub struct CustomHeader {
 #[serde(default)]
 pub struct SslPolicy {
     pub http2: bool,
+    pub http3: bool,
     pub hsts: bool,
     pub hsts_subdomains: bool,
     /// `modern` (TLSv1.3 only) or `intermediate` (TLSv1.2 + TLSv1.3).
@@ -73,6 +76,7 @@ impl Default for SslPolicy {
     fn default() -> Self {
         Self {
             http2: true,
+            http3: false,
             hsts: false,
             hsts_subdomains: false,
             tls_profile: "intermediate".into(),
@@ -179,6 +183,61 @@ pub fn rewrite_snippet(site_type: &str, preset_id: &str) -> Result<&'static str>
     Ok(found.snippet)
 }
 
+/// The structured editor is limited to routing. Other Nginx directives belong
+/// in the full configuration editor with its separate ownership checks.
+pub(super) fn validate_rewrite(text: &str) -> Result<()> {
+    ensure!(text.len() <= 32 * 1024, "rewrite rules are too large");
+    let mut depth = 0_u8;
+    let mut has_route = false;
+    for raw in text.lines() {
+        let line = raw.split('#').next().unwrap_or_default().trim();
+        if line.is_empty() {
+            continue;
+        }
+        ensure!(
+            !line.ends_with('\\') && !line.contains(['"', '\'', '\0']),
+            "unsupported rewrite syntax"
+        );
+        for statement in line.split_inclusive([';', '{', '}']) {
+            let statement = statement.trim();
+            if statement.is_empty() {
+                continue;
+            }
+            let command = statement
+                .split_ascii_whitespace()
+                .next()
+                .unwrap_or_default();
+            if statement == "}" && depth > 0 {
+                depth -= 1;
+            } else if statement.ends_with('{')
+                && ((command == "location" && depth == 0) || (command == "if" && depth < 2))
+            {
+                depth += 1;
+            } else if statement.ends_with(';')
+                && matches!(
+                    command,
+                    "rewrite"
+                        | "try_files"
+                        | "return"
+                        | "break"
+                        | "deny"
+                        | "allow"
+                        | "log_not_found"
+                )
+            {
+                has_route = true;
+            } else {
+                ensure!(
+                    statement == "access_log off;",
+                    "unsupported rewrite directive: {command}"
+                );
+            }
+        }
+    }
+    ensure!(depth == 0 && has_route, "incomplete rewrite rules");
+    Ok(())
+}
+
 fn no_nginx_meta(s: &str) -> bool {
     !s.chars()
         .any(|c| c.is_control() || matches!(c, ';' | '{' | '}' | '"' | '\'' | '\\' | '#' | '`'))
@@ -219,12 +278,43 @@ pub fn validate_proxy_rule(
         );
     }
     ensure!(rule.cache_seconds <= 86400 * 30, "cache_seconds too large");
+    ensure!(
+        rule.proxy_cache_seconds <= 86400 * 30,
+        "proxy cache TTL too large"
+    );
+    let request_headers = validate_custom_headers(&rule.request_headers)?;
+    let mut seen = std::collections::BTreeSet::new();
+    for header in &request_headers {
+        let name = header.name.to_ascii_lowercase();
+        ensure!(
+            !matches!(
+                name.as_str(),
+                "host"
+                    | "connection"
+                    | "upgrade"
+                    | "content-length"
+                    | "transfer-encoding"
+                    | "x-real-ip"
+                    | "x-forwarded-for"
+                    | "x-forwarded-proto"
+            ) && seen.insert(name),
+            "duplicate or managed request header: {}",
+            header.name
+        );
+    }
+    ensure!(
+        rule.proxy_cache_seconds == 0
+            || (!seen.contains("authorization") && !seen.contains("cookie")),
+        "turn off proxy caching for authenticated upstreams"
+    );
     Ok(ProxyRule {
         path,
         upstream,
         host_header,
         websocket: rule.websocket,
         cache_seconds: rule.cache_seconds,
+        proxy_cache_seconds: rule.proxy_cache_seconds,
+        request_headers,
     })
 }
 
@@ -583,9 +673,46 @@ pub fn render_workbench_directives(
         if rule.upstream.starts_with("https://") {
             writeln!(out, "        proxy_ssl_server_name on;").unwrap();
         }
+        for header in &rule.request_headers {
+            writeln!(
+                out,
+                "        proxy_set_header {} \"{}\";",
+                header.name, header.value
+            )
+            .unwrap();
+        }
         if rule.websocket {
             writeln!(out, "        proxy_set_header Upgrade $http_upgrade;").unwrap();
             writeln!(out, "        proxy_set_header Connection \"upgrade\";").unwrap();
+        }
+        if rule.proxy_cache_seconds > 0 {
+            // Keep different routes and revisions separate, even on the same virtual host.
+            let key = hex::encode(
+                &Sha256::digest(serde_json::to_vec(rule).expect("serializable proxy rule"))[..12],
+            );
+            writeln!(out, "        proxy_cache armilore_proxy_{site_id};").unwrap();
+            writeln!(
+                out,
+                "        proxy_cache_key \"{key}:$scheme:$http_host:$server_port:$request_uri\";"
+            )
+            .unwrap();
+            writeln!(
+                out,
+                "        proxy_cache_valid 200 {}s;",
+                rule.proxy_cache_seconds
+            )
+            .unwrap();
+            writeln!(out, "        proxy_cache_lock on;").unwrap();
+            writeln!(
+                out,
+                "        proxy_cache_bypass $armilore_proxy_skip_{site_id};"
+            )
+            .unwrap();
+            writeln!(
+                out,
+                "        proxy_no_cache $armilore_proxy_skip_{site_id} $upstream_http_set_cookie;"
+            )
+            .unwrap();
         }
         if rule.cache_seconds > 0 {
             writeln!(out, "        expires {}s;", rule.cache_seconds).unwrap();
@@ -597,6 +724,27 @@ pub fn render_workbench_directives(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn routing_editor_accepts_location_rules_and_validates_proxy_cache_inputs() {
+        validate_rewrite("location / { try_files $uri /index.html; }").unwrap();
+        assert!(validate_rewrite("location / { return 404;").is_err());
+        assert!(validate_rewrite("location / { proxy_pass http://example.com; }").is_err());
+        let mut rule: ProxyRule = serde_json::from_value(json!({
+            "path":"/api/", "upstream":"http://127.0.0.1:9001",
+            "proxy_cache_seconds":60, "request_headers":[{"name":"X-App","value":"site"}]
+        }))
+        .unwrap();
+        let validate =
+            |r: &ProxyRule| validate_proxy_rule(r, super::super::nginx::normalize_upstream);
+        validate(&rule).unwrap();
+        rule.request_headers[0].name = "Host".into();
+        assert!(validate(&rule).is_err());
+        rule.request_headers[0].name = "Authorization".into();
+        assert!(validate(&rule).is_err());
+        rule.proxy_cache_seconds = 0;
+        validate(&rule).unwrap();
+    }
 
     #[test]
     fn validates_rewrite_presets_hotlink_ip_filter_and_htpasswd() {

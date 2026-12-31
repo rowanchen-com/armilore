@@ -59,11 +59,32 @@ pub(crate) fn site_pair_coverage(
     let pair = rustls::sign::CertifiedKey::from_der(chain, private, &crypto_provider())?;
     pair.keys_match()?;
     let leaf = pair.end_entity_cert()?;
-    let parsed = rustls::server::ParsedCertificate::try_from(leaf)?;
+    let parsed = webpki::EndEntityCert::try_from(leaf)?;
     let mut missing = Vec::new();
     for name in names {
-        let server_name = ServerName::try_from(name.as_str())?;
-        if rustls::client::verify_server_name(&parsed, &server_name).is_err() {
+        // A certificate for one concrete host is not proof of wildcard
+        // coverage. Require the wildcard SAN as well as normal verification.
+        let concrete;
+        let host = if let Some(zone) = name.strip_prefix("*.") {
+            if !parsed
+                .valid_dns_names()
+                .any(|san| san.eq_ignore_ascii_case(name))
+            {
+                missing.push(name.clone());
+                continue;
+            }
+            concrete = format!("a.{zone}");
+            concrete.as_str()
+        } else {
+            name.strip_prefix('[')
+                .and_then(|ip| ip.strip_suffix(']'))
+                .unwrap_or(name)
+        };
+        let server_name = ServerName::try_from(host)?;
+        if parsed
+            .verify_is_valid_for_subject_name(&server_name)
+            .is_err()
+        {
             missing.push(name.clone());
         }
     }
@@ -160,4 +181,33 @@ pub fn generate_self_signed_20y(hosts: &[String]) -> Result<GeneratedCert> {
         not_after,
         sans,
     })
+}
+
+#[cfg(test)]
+mod website_coverage_tests {
+    use super::*;
+
+    #[test]
+    fn website_wildcard_requires_the_actual_wildcard_and_ip_uses_ip_san() {
+        let leaf = generate_self_signed_20y(&["a.example.org".into(), "::1".into()]).unwrap();
+        let (_, missing) = site_pair_coverage(
+            &leaf.cert_pem,
+            &leaf.key_pem,
+            &["*.example.org".into(), "[::1]".into()],
+        )
+        .unwrap();
+        assert_eq!(missing, ["*.example.org"]);
+        let wildcard = generate_self_signed_20y(&["*.example.org".into()]).unwrap();
+        let (_, missing) = site_pair_coverage(
+            &wildcard.cert_pem,
+            &wildcard.key_pem,
+            &[
+                "*.example.org".into(),
+                "app.example.org".into(),
+                "nested.app.example.org".into(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(missing, ["nested.app.example.org"]);
+    }
 }

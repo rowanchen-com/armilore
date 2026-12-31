@@ -36,7 +36,7 @@ pub(super) async fn list_schedules(State(state): State<AppState>, _: AdminUser) 
                AND s.install_id=app.id
              LEFT JOIN database_profiles p ON s.backup_scope='database' AND s.target=p.name
              LEFT JOIN websites w ON s.action='object_backup' AND s.backup_scope='website'
-                AND s.website_id=w.id AND w.primary_domain=s.target AND w.site_type<>'proxy'
+                AND s.website_id=w.id AND w.primary_domain=s.target AND w.site_type IN ('static','php')
              LEFT JOIN tasks t ON t.id=(SELECT max(task_id) FROM schedule_runs WHERE schedule_id=s.id)
              ORDER BY s.id DESC",
         )?;

@@ -110,7 +110,7 @@ fn reserve_run(state: &AppState, id: i64, trigger: Trigger) -> Result<Option<Sch
                  FROM schedules s LEFT JOIN app_installs app ON s.backup_scope='app' AND s.target=app.name
                AND s.install_id=app.id
                  LEFT JOIN websites w ON s.backup_scope='website'
-                   AND s.website_id=w.id AND w.primary_domain=s.target AND w.site_type<>'proxy'
+                   AND s.website_id=w.id AND w.primary_domain=s.target AND w.site_type IN ('static','php')
                  WHERE s.id=?1",
                     [id],
                     |r| Ok((r.get::<_,String>(0)?,r.get::<_,i64>(1)?,r.get::<_,String>(2)?,

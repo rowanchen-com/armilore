@@ -17,15 +17,16 @@ pub(super) async fn list_websites(
                     w.remark, w.spec_json, w.created_at, w.updated_at,
                     COALESCE(a.status, 'draft'), COALESCE(a.config_path, ''),
                     COALESCE(a.last_error, ''), COALESCE(a.applied_at, 0),w.revision,w.custom_config<>'',
-                    CASE WHEN ?1 AND w.site_type<>'proxy' THEN
+                    CASE WHEN ?1 AND w.site_type IN ('static','php') THEN
                         (SELECT COUNT(*) FROM backup_records b WHERE b.scope='website' AND b.website_id=w.id)
                     END, COALESCE(a.certificate_fingerprint,''),w.group_id,w.expires_at,unixepoch(),
-                    i.app_name
+                    i.app_name, f.key IS NOT NULL AS favorite
              FROM websites w
              LEFT JOIN website_applications a ON a.website_id = w.id
              LEFT JOIN app_installs i ON i.package=w.provider AND i.deployment='standalone'
                  AND i.id=json_extract(w.spec_json,'$.provider_install_id')
-             ORDER BY w.id DESC",
+             LEFT JOIN settings f ON f.key='website.favorite.'||w.id
+             ORDER BY favorite DESC, w.id DESC",
         )?;
         let rows = stmt.query_map([user.is_admin()], |r| {
             let spec_raw: String = r.get(7)?;
@@ -59,7 +60,7 @@ pub(super) async fn list_websites(
             let root = spec["root"]
                 .as_str()
                 .map(std::path::PathBuf::from)
-                .unwrap_or_else(|| state.layout.sites_dir.join(&domain));
+                .unwrap_or_else(|| state.layout.sites_dir.join(crate::sites::nginx::site_folder(&domain)));
             Ok(json!({
                 "document_root":root,
                 "backup_count":r.get::<_,Option<i64>>(16)?,
@@ -74,6 +75,7 @@ pub(super) async fn list_websites(
                 "primary_domain": domain,
                 "provider": r.get::<_, String>(3)?,
                 "provider_name": r.get::<_, Option<String>>(21)?,
+                "favorite": r.get::<_,bool>(22)?,
                 "site_type": site_type,
                 "enabled": r.get::<_, i64>(5)? != 0,
                 "remark": r.get::<_, String>(6)?,

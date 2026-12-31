@@ -44,7 +44,7 @@ impl Link {
                     json_extract(w.spec_json,'$.database.name'),p.name,p.engine,p.host,p.port,p.username,p.created_at
              FROM websites w LEFT JOIN database_profiles p
                ON p.name=json_extract(w.spec_json,'$.database.profile')
-             WHERE w.id=?1 AND w.site_type<>'proxy'")?;
+             WHERE w.id=?1 AND w.site_type IN ('static','php')")?;
         let mut rows = stmt.query([site])?;
         let row = rows
             .next()?

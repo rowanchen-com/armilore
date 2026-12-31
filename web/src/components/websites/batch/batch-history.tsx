@@ -52,7 +52,6 @@ export function SiteBatchHistory({
     const count = report.rows.filter((row) => row.stage === stage && !row.retried_by).length;
     if (!count) return null;
     const label = t(stage === 'pending' ? 'siteBatch.continue' : 'siteBatch.retry');
-    const token = deleting ? 'DELETE ' + count : undefined;
     return (
       <AsyncButton
         size="sm"
@@ -67,12 +66,11 @@ export function SiteBatchHistory({
                 : 'siteBatch.background',
           ),
           destructive: deleting,
-          typeToConfirm: token,
         }}
         onClick={async () => {
           const res = await api.post<{ task_id: number }>(
             '/websites/batches/' + report.id + '/retry',
-            { stage, count, confirm: token },
+            { stage, count },
           );
           submitted(res.task_id);
         }}
@@ -165,13 +163,7 @@ export function SiteBatchHistory({
                 />
               )}
             </div>
-            {live && (
-              <ProgressBar
-                aria-label={title}
-                value={done}
-                max={report.rows.length}
-              />
-            )}
+            {live && <ProgressBar aria-label={title} value={done} max={report.rows.length} />}
           </div>
         )}
         <div className="min-h-0 divide-y overflow-y-auto rounded-md border text-sm">

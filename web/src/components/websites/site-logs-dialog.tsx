@@ -14,7 +14,6 @@ import type { Website } from './types';
 
 export function SiteLogsDialog({ site, onClose }: { site: Website; onClose: () => void }) {
   const { t } = useI18n();
-  const [kind, setKind] = useState<'access' | 'error'>('access');
   return (
     <Dialog
       open
@@ -29,19 +28,24 @@ export function SiteLogsDialog({ site, onClose }: { site: Website; onClose: () =
           </DialogTitle>
         </DialogHeader>
         <DialogBody>
-          <FileLogPanel kind={kind} value={String(site.id)}>
-            <Tabs
-              value={kind}
-              onValueChange={(tab) => setKind(tab === 'error' ? 'error' : 'access')}
-            >
-              <TabsList>
-                <TabsTrigger value="access">{t('web.accessLog')}</TabsTrigger>
-                <TabsTrigger value="error">{t('web.errorLog')}</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          </FileLogPanel>
+          <SiteLogViewer site={site} />
         </DialogBody>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export function SiteLogViewer({ site }: { site: Website }) {
+  const { t } = useI18n();
+  const [kind, setKind] = useState<'access' | 'error'>('access');
+  return (
+    <FileLogPanel siteViewer kind={kind} value={String(site.id)}>
+      <Tabs value={kind} onValueChange={(tab) => setKind(tab === 'error' ? 'error' : 'access')}>
+        <TabsList>
+          <TabsTrigger value="access">{t('web.accessLog')}</TabsTrigger>
+          <TabsTrigger value="error">{t('web.errorLog')}</TabsTrigger>
+        </TabsList>
+      </Tabs>
+    </FileLogPanel>
   );
 }

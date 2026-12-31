@@ -32,11 +32,12 @@ interface Props {
   source: Website;
   certs: CertItem[];
   elapsed: number;
+  refresh: () => Promise<void>;
   onClose: () => void;
   onQueued: (task: number) => void;
 }
 
-export function SiteCloneDialog({ source, certs, elapsed, onClose, onQueued }: Props) {
+export function SiteCloneDialog({ source, certs, elapsed, refresh, onClose, onQueued }: Props) {
   const { t } = useI18n();
   const id = useId();
   const submitButton = useRef<HTMLButtonElement>(null);
@@ -153,213 +154,214 @@ export function SiteCloneDialog({ source, certs, elapsed, onClose, onQueued }: P
             submitButton.current?.click();
           }}
         >
-        <DialogBody>
-          <fieldset className="grid min-w-0 gap-4 text-sm" disabled={submitting}>
-            <SiteDomainFields
-              {...address.names}
-              autoFocus
-              maxLength={100}
-              placeholder="staging.example.com"
-              setDomain={(value) => {
-                address.names.setDomain(value);
-                setSaved(false);
-              }}
-            />
-            {proxy && (
-              <p className="text-xs wrap-anywhere text-muted-foreground">
-                {t('web.typeProxy')} · {source.spec?.proxy_pass}
-              </p>
-            )}
-            <div className="grid gap-3 sm:grid-cols-2">
-              <SiteEngineField environment={environment} />
-              {phpSite && <SiteRuntimeField environment={environment} />}
-            </div>
-            {!proxy && <SiteDirectoryField environment={environment} domain={domain} />}
-            <SiteCertificateFields {...address.tls} />
-            <div className="divide-y rounded-lg border px-3">
-              {!proxy && (
-                <div className="grid gap-2.5 py-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0 space-y-1">
-                      <Label htmlFor={id + '-files'}>{t('clone.files')}</Label>
-                      <p className="text-xs text-muted-foreground wrap-anywhere">
-                        {source.document_root}
-                      </p>
-                    </div>
-                    <Switch
-                      id={id + '-files'}
-                      checked={files}
-                      onCheckedChange={(v) => {
-                        setFiles(v);
-                        setEnable(false);
-                      }}
-                    />
-                  </div>
-                  {files && (
-                    <div className="grid gap-1.5">
-                      <Label htmlFor={id + '-exclude'}>{t('clone.exclude')}</Label>
-                      <Input
-                        id={id + '-exclude'}
-                        value={excluded}
-                        onChange={(e) => setExcluded(e.target.value)}
-                        placeholder=".git, cache"
-                        spellCheck={false}
-                        aria-invalid={invalidExclusions}
-                        aria-describedby={id + '-exclude-help'}
-                      />
-                      <p
-                        id={id + '-exclude-help'}
-                        role={invalidExclusions ? 'alert' : undefined}
-                        className={
-                          invalidExclusions
-                            ? 'text-xs text-destructive'
-                            : 'text-xs text-muted-foreground'
-                        }
-                      >
-                        {t(invalidExclusions ? 'clone.invalidExclusions' : 'clone.excludeHint')}
-                      </p>
-                      <p className="text-xs text-muted-foreground">{t('clone.fileHint')}</p>
-                    </div>
-                  )}
-                </div>
+          <DialogBody>
+            <fieldset className="grid min-w-0 gap-4 text-sm" disabled={submitting}>
+              <SiteDomainFields
+                {...address.names}
+                autoFocus
+                maxLength={100}
+                placeholder="staging.example.com"
+                onPrimaryChange={() => setSaved(false)}
+              />
+              {proxy && (
+                <p className="text-xs wrap-anywhere text-muted-foreground">
+                  {t('web.typeProxy')} · {source.spec?.proxy_pass}
+                </p>
               )}
-              <div className="flex items-center justify-between gap-3 py-3">
-                <div className="space-y-1">
-                  <Label htmlFor={id + '-settings'}>{t('clone.settings')}</Label>
-                  <p className="text-xs text-muted-foreground">
-                    {t(
-                      source.custom_config
-                        ? 'clone.manual'
-                        : settings
-                          ? 'clone.inherit'
-                          : 'clone.fresh',
-                    )}
-                  </p>
-                  {settings && !!source.spec?.redirects?.length && (
-                    <p className="text-xs text-muted-foreground">{t('redir.cloned')}</p>
-                  )}
-                </div>
-                <Switch
-                  id={id + '-settings'}
-                  checked={settings}
-                  disabled={source.custom_config}
-                  onCheckedChange={(v) => {
-                    setSettings(v);
-                    setEnable(false);
-                  }}
-                />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <SiteEngineField environment={environment} />
+                {phpSite && <SiteRuntimeField environment={environment} />}
               </div>
-              {link && (
-                <div className="grid min-w-0 gap-3 py-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="space-y-1">
-                      <Label htmlFor={id + '-database'}>{t('clone.database')}</Label>
-                      <p className="text-xs text-muted-foreground wrap-anywhere">
-                        {link.profile} / {link.name}
-                      </p>
-                      {!profile && (
-                        <Link
-                          className="text-xs underline"
-                          to="/databases"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {t('nav.databases')}
-                        </Link>
-                      )}
-                    </div>
-                    <Switch
-                      id={id + '-database'}
-                      checked={!!draft}
-                      disabled={!profile}
-                      onCheckedChange={(v) => {
-                        setDraft(
-                          v && profile
-                            ? {
-                                mode: 'new',
-                                charset: 'utf8mb4',
-                                target: profile,
-                                account: newSiteAccount(profile),
-                              }
-                            : null,
-                        );
-                        setSaved(false);
-                        setEnable(false);
-                      }}
-                    />
-                  </div>
-                  {draft && (
-                    <>
-                      <p className="text-xs text-muted-foreground">
-                        {t(profile?.engine === 'mysql' ? 'clone.mysql' : 'clone.postgres')}
-                      </p>
-                      <NewDatabaseFields
-                        cloning
-                        draft={draft}
-                        domain={domain}
-                        onChange={(next) => {
-                          setSaved(false);
-                          setDraft(next);
+              {!proxy && <SiteDirectoryField environment={environment} domain={domain} />}
+              <SiteCertificateFields {...address.tls} refresh={refresh} />
+              <div className="divide-y rounded-lg border px-3">
+                {!proxy && (
+                  <div className="grid gap-2.5 py-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <Label htmlFor={id + '-files'}>{t('clone.files')}</Label>
+                        <p className="text-xs text-muted-foreground wrap-anywhere">
+                          {source.document_root}
+                        </p>
+                      </div>
+                      <Switch
+                        id={id + '-files'}
+                        checked={files}
+                        onCheckedChange={(v) => {
+                          setFiles(v);
+                          setEnable(false);
                         }}
                       />
-                      {sameName && (
-                        <p role="alert" className="text-xs text-destructive">
-                          {t('clone.different')}
+                    </div>
+                    {files && (
+                      <div className="grid gap-1.5">
+                        <Label htmlFor={id + '-exclude'}>{t('clone.exclude')}</Label>
+                        <Input
+                          id={id + '-exclude'}
+                          value={excluded}
+                          onChange={(e) => setExcluded(e.target.value)}
+                          placeholder=".git, cache"
+                          spellCheck={false}
+                          aria-invalid={invalidExclusions}
+                          aria-describedby={id + '-exclude-help'}
+                        />
+                        <p
+                          id={id + '-exclude-help'}
+                          role={invalidExclusions ? 'alert' : undefined}
+                          className={
+                            invalidExclusions
+                              ? 'text-xs text-destructive'
+                              : 'text-xs text-muted-foreground'
+                          }
+                        >
+                          {t(invalidExclusions ? 'clone.invalidExclusions' : 'clone.excludeHint')}
                         </p>
+                        <p className="text-xs text-muted-foreground">{t('clone.fileHint')}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <div className="space-y-1">
+                    <Label htmlFor={id + '-settings'}>{t('clone.settings')}</Label>
+                    <p className="text-xs text-muted-foreground">
+                      {t(
+                        source.custom_config
+                          ? 'clone.manual'
+                          : settings
+                            ? 'clone.inherit'
+                            : 'clone.fresh',
                       )}
-                      {draft.account && (
-                        <label className="flex items-center gap-2 text-xs">
-                          <input
-                            type="checkbox"
-                            checked={saved}
-                            disabled={!db.valid || sameName}
-                            onChange={(e) => setSaved(e.target.checked)}
-                          />
-                          {t('clone.saved')}
-                        </label>
-                      )}
-                    </>
-                  )}
+                    </p>
+                    {settings && !!source.spec?.redirects?.length && (
+                      <p className="text-xs text-muted-foreground">{t('redir.cloned')}</p>
+                    )}
+                  </div>
+                  <Switch
+                    id={id + '-settings'}
+                    checked={settings}
+                    disabled={source.custom_config}
+                    onCheckedChange={(v) => {
+                      setSettings(v);
+                      setEnable(false);
+                    }}
+                  />
                 </div>
-              )}
-            </div>
-            <label className="grid gap-1.5">
-              {t('web.remark')}
-              <Input maxLength={2000} value={remark} onChange={(e) => setRemark(e.target.value)} />
-            </label>
-            {canEnable ? (
-              <div className="flex items-center justify-between gap-3">
-                <Label htmlFor={id + '-enable'}>{t('clone.enable')}</Label>
-                <Switch id={id + '-enable'} checked={enable} onCheckedChange={setEnable} />
+                {link && (
+                  <div className="grid min-w-0 gap-3 py-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="space-y-1">
+                        <Label htmlFor={id + '-database'}>{t('clone.database')}</Label>
+                        <p className="text-xs text-muted-foreground wrap-anywhere">
+                          {link.profile} / {link.name}
+                        </p>
+                        {!profile && (
+                          <Link
+                            className="text-xs underline"
+                            to="/databases"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {t('nav.databases')}
+                          </Link>
+                        )}
+                      </div>
+                      <Switch
+                        id={id + '-database'}
+                        checked={!!draft}
+                        disabled={!profile}
+                        onCheckedChange={(v) => {
+                          setDraft(
+                            v && profile
+                              ? {
+                                  mode: 'new',
+                                  charset: 'utf8mb4',
+                                  target: profile,
+                                  account: newSiteAccount(profile),
+                                }
+                              : null,
+                          );
+                          setSaved(false);
+                          setEnable(false);
+                        }}
+                      />
+                    </div>
+                    {draft && (
+                      <>
+                        <p className="text-xs text-muted-foreground">
+                          {t(profile?.engine === 'mysql' ? 'clone.mysql' : 'clone.postgres')}
+                        </p>
+                        <NewDatabaseFields
+                          cloning
+                          draft={draft}
+                          domain={domain}
+                          onChange={(next) => {
+                            setSaved(false);
+                            setDraft(next);
+                          }}
+                        />
+                        {sameName && (
+                          <p role="alert" className="text-xs text-destructive">
+                            {t('clone.different')}
+                          </p>
+                        )}
+                        {draft.account && (
+                          <label className="flex items-center gap-2 text-xs">
+                            <input
+                              type="checkbox"
+                              checked={saved}
+                              disabled={!db.valid || sameName}
+                              onChange={(e) => setSaved(e.target.checked)}
+                            />
+                            {t('clone.saved')}
+                          </label>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
-            ) : (
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {t(source.spec?.maintenance?.enabled ? 'maint.clone' : 'clone.review')}
+              <label className="grid gap-1.5">
+                {t('web.remark')}
+                <Input
+                  maxLength={2000}
+                  value={remark}
+                  onChange={(e) => setRemark(e.target.value)}
+                />
+              </label>
+              {canEnable ? (
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor={id + '-enable'}>{t('clone.enable')}</Label>
+                  <Switch id={id + '-enable'} checked={enable} onCheckedChange={setEnable} />
+                </div>
+              ) : (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {t(source.spec?.maintenance?.enabled ? 'maint.clone' : 'clone.review')}
+                </p>
+              )}
+            </fieldset>
+          </DialogBody>
+          <DialogFooter>
+            {failure && (
+              <p
+                role="alert"
+                className="mr-auto max-h-20 overflow-auto text-xs text-destructive wrap-anywhere"
+              >
+                {failure}
               </p>
             )}
-          </fieldset>
-        </DialogBody>
-        <DialogFooter>
-          {failure && (
-            <p
-              role="alert"
-              className="mr-auto max-h-20 overflow-auto text-xs text-destructive wrap-anywhere"
+            <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
+              {t('common.cancel')}
+            </Button>
+            <AsyncButton
+              ref={submitButton}
+              disabled={!ready || submitting}
+              onClick={submit}
+              confirm={address.confirmStaging}
             >
-              {failure}
-            </p>
-          )}
-          <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
-            {t('common.cancel')}
-          </Button>
-          <AsyncButton
-            ref={submitButton}
-            disabled={!ready || submitting}
-            onClick={submit}
-            confirm={address.confirmStaging}
-          >
-            {t('clone.submit')}
-          </AsyncButton>
-        </DialogFooter>
+              {t('clone.submit')}
+            </AsyncButton>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

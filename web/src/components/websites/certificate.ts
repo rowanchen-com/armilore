@@ -81,9 +81,22 @@ export function siteCertificate(
     const { status } = describeCertificate(c, elapsed);
     const missing = missingNames(c, [domain, ...aliasList]);
     const invalid = c.source !== 'manual' && status !== 'valid' && status !== 'expiring';
-    return { c, status, missing, invalid };
+    // A manual upload may not have parsed SANs. Keep it selectable but never infer coverage.
+    const automatic =
+      !!domain && c.source === 'acme' && !isStaging(c) && !invalid && !missing.length;
+    return { c, status, missing, invalid, automatic };
   });
-  const current = choices.find(({ c }) => String(c.id) === certificate);
+  const current =
+    certificate === 'auto'
+      ? choices
+          .filter((item) => item.automatic)
+          .sort(
+            (a, b) =>
+              b.c.not_after - a.c.not_after ||
+              a.c.domains.length - b.c.domains.length ||
+              b.c.id - a.c.id,
+          )[0]
+      : choices.find(({ c }) => String(c.id) === certificate);
   const certificateBlocked =
     !!certificate && (!current || current.invalid || current.missing.length > 0);
   const staging = current && isStaging(current.c);

@@ -475,16 +475,7 @@ pub(super) async fn issue(state: &AppState, order_id: i64, task_id: i64) -> Resu
     );
     let cert_pem = cert_resp.text().trim().to_string();
     let leaf_key_pem = leaf_key.serialize_pem();
-    let checks: Vec<String> = domains
-        .iter()
-        .map(|domain| {
-            domain
-                .strip_prefix("*.")
-                .map(|zone| format!("armilore-check.{zone}"))
-                .unwrap_or_else(|| domain.clone())
-        })
-        .collect();
-    let fingerprint = crate::tls::check_site_pair(&cert_pem, &leaf_key_pem, &checks)?;
+    let fingerprint = crate::tls::check_site_pair(&cert_pem, &leaf_key_pem, &domains)?;
     let (not_before, not_after) = crate::tls::certificate_dates(&cert_pem).await?;
     let now = Timestamp::now().as_second();
     ensure!(

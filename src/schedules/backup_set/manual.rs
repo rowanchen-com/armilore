@@ -130,7 +130,7 @@ fn snapshot_sites(c: &Connection, task: i64, sites: Vec<Site>, include: bool) ->
     let mut save = c.prepare(
         "INSERT INTO schedule_backup_results(task_id,website_id,revision,target)
          SELECT ?1,id,revision,primary_domain FROM websites
-         WHERE id=?2 AND revision=?3 AND site_type<>'proxy'",
+         WHERE id=?2 AND revision=?3 AND site_type IN ('static','php')",
     )?;
     for site in sites {
         ensure!(

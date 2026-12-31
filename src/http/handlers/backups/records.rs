@@ -333,15 +333,20 @@ fn read_record(state: &AppState, row: &rusqlite::Row<'_>) -> rusqlite::Result<Ba
         let spec: serde_json::Value = serde_json::from_str(raw).ok()?;
         crate::sites::nginx::resolve_docroot(
             spec["root"].as_str(),
-            &state.layout.sites_dir.join(name),
+            &state
+                .layout
+                .sites_dir
+                .join(crate::sites::nginx::site_folder(name)),
         )
         .ok()
     });
     let site_unavailable = scope == "website"
-        && (row.get::<_, Option<String>>("site_type")?.as_deref() == Some("proxy")
-            || site_root
-                .as_deref()
-                .is_none_or(|root| root != std::path::Path::new(&source)));
+        && (matches!(
+            row.get::<_, Option<String>>("site_type")?.as_deref(),
+            Some("proxy" | "stream")
+        ) || site_root
+            .as_deref()
+            .is_none_or(|root| root != std::path::Path::new(&source)));
     Ok(BackupRecord {
         website_root: (scope == "website").then(|| source.clone()),
         app_root: (scope == "app").then_some(source),

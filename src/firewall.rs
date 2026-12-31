@@ -27,6 +27,7 @@ use crate::state::AppState;
 use anyhow::Result;
 use backend::Host;
 use management::check_management_access;
+pub(crate) use management::panel_ports;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use validation::{

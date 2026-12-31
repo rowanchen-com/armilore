@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/hooks/use-i18n';
-import { containerPorts, matchesPort, portTarget, portSource, proxyPort } from '@/lib/docker/ports';
+import { containerPorts, matchesPort, portTarget, portSource, proxyLink } from '@/lib/docker/ports';
 import type { DockerRow } from '@/lib/docker/resources';
 
 export function ContainerPortsCell({ raw, open }: { raw: string; open: () => void }) {
@@ -123,7 +123,7 @@ export function ContainerPortsDialog({
           )}
           {filtered.map((port) => {
             const source = portSource(port);
-            const proxy = local && row.State === 'running' && proxyPort(port);
+            const proxy = local && row.State === 'running' && proxyLink(port);
             return (
               <div
                 key={port.raw}
@@ -141,9 +141,9 @@ export function ContainerPortsDialog({
                   {proxy && (
                     <Button asChild size="icon-xs" variant="ghost">
                       <Link
-                        to={'/websites?proxyPort=' + proxy}
+                        to={proxy.href}
                         title={t('containers.proxy')}
-                        aria-label={t('containers.proxy') + ' · ' + proxy}
+                        aria-label={t('containers.proxy') + ' · ' + proxy.published}
                       >
                         <ArrowSquareOut />
                       </Link>

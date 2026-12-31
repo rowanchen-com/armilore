@@ -91,7 +91,7 @@ export function BackupSetReport({ sql, taskId, running, onOpen, onNavigate }: Pr
           <Button
             key={key}
             size="sm"
-            variant={status === key ? 'secondary' : 'ghost'}
+            variant="filter"
             aria-pressed={status === key}
             onClick={() => {
               select(key);

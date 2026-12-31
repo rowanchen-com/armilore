@@ -58,7 +58,7 @@ pub fn read_snapshot(state: &AppState, site: &Site) -> Result<String> {
         prev_text.starts_with(&format!("# Managed by Armilore. site_id={};", site.id)),
         "snapshot belongs to another site"
     );
-    let _ = nginx::normalize_domain(&site.primary_domain)?;
+    let _ = nginx::normalize_site_domain(&site.primary_domain)?;
     Ok(prev_text)
 }
 

@@ -41,6 +41,29 @@ impl Operator {
         self,
         req: CreateFirewallRuleRequest,
     ) -> Result<ManagedFirewallRule> {
+        self.add_rule(req, false).await
+    }
+
+    pub(crate) async fn allow_website_port(self, port: u16) -> Result<()> {
+        self.add_rule(
+            CreateFirewallRuleRequest {
+                port: port.to_string(),
+                protocol: "tcp".into(),
+                action: "allow".into(),
+                source: String::new(),
+                comment: "Website".into(),
+            },
+            true,
+        )
+        .await?;
+        Ok(())
+    }
+
+    async fn add_rule(
+        self,
+        req: CreateFirewallRuleRequest,
+        reuse_verified: bool,
+    ) -> Result<ManagedFirewallRule> {
         let state = &self.state;
         let ip = &self.ip;
         let port = validate_port(&req.port)?;
@@ -62,10 +85,27 @@ impl Operator {
                     |r| r.get(0),
                 )?)
             })?;
-            ensure!(!duplicate, "identical firewall rule already exists");
+            ensure!(
+                !duplicate || reuse_verified,
+                "identical firewall rule already exists"
+            );
 
             let host = Host::detect().await;
             ensure!(host.editable(), "no editable firewall manager");
+            if duplicate {
+                let mut rules = list_managed_rules(state)?;
+                rules.retain(|r| {
+                    r.port == port
+                        && r.protocol == protocol
+                        && r.action == action
+                        && r.source == source
+                });
+                backend::refresh(&host, &mut rules).await;
+                return rules
+                    .into_iter()
+                    .find(|r| r.verified)
+                    .ok_or_else(|| anyhow::anyhow!("existing rule could not be verified"));
+            }
             let zone = if host.manager == "firewalld" {
                 backend::default_zone().await?
             } else {

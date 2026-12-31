@@ -17,8 +17,23 @@ pub(crate) async fn verify(state: &AppState, domains: &[String]) -> Result<()> {
     })?;
     for id in ids {
         let site = fetch_site(state, id)?.context("ACME website has been removed")?;
+        ensure!(
+            site.site_type != "stream",
+            "HTTP-01 is unavailable for stream sites"
+        );
+        if site.custom_config.is_empty() {
+            let opts =
+                super::SiteOptions::parse(&site.spec, &site.primary_domain, &site.site_type)?;
+            let plan = crate::sites::nginx::listeners::Plan::from_options(&opts)?;
+            ensure!(
+                plan.listens(80),
+                "HTTP-01 requires port 80 on {}. Add an HTTP binding or use DNS-01",
+                site.primary_domain
+            );
+        }
         let paths = site.paths(state)?;
-        let (current, enabled) = read_owned_config(&paths, id).map_err(anyhow::Error::msg)?;
+        let (current, enabled) =
+            read_owned_config(&paths, id, &site.site_type).map_err(anyhow::Error::msg)?;
         let current = current.filter(|_| enabled).with_context(|| {
             format!(
                 "apply the configuration for {} before HTTP-01 validation",

@@ -17,7 +17,7 @@ export function SiteCloneRow({ task, showLog, dismiss }: Props) {
   const running = task.status === 'running';
   return (
     <TableRow>
-      <TableCell colSpan={7}>
+      <TableCell colSpan={10}>
         <div className="flex flex-wrap items-center gap-3" role={running ? 'status' : 'alert'}>
           <StatusBadge status={task.cancelling ? 'cancelling' : task.status} />
           <span className="text-muted-foreground">

@@ -29,6 +29,7 @@ pub(crate) struct Engine {
     pub binding: Binding,
     name: String,
     version: String,
+    unit: Option<String>,
     status: Status,
     fastcgi_ready: bool,
 }
@@ -94,6 +95,10 @@ async fn inspect(state: &AppState, package: Option<String>) -> Result<Vec<Engine
             },
             name: provider.name.clone(),
             version: provider.version.clone(),
+            unit: provider
+                .unit
+                .as_ref()
+                .map(|unit| format!("{}.service", unit.trim_end_matches(".service"))),
             status: Status::Incomplete,
             fastcgi_ready: false,
         };

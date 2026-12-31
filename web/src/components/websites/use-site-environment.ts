@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { runtimeOptionsPath, type FastCgiRuntime } from '@/lib/apps/fastcgi';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
-import { validDomain } from '@/lib/network';
+import { siteFolder } from './domain-values';
 import { validSiteFolder } from './site-validation';
 import type { Website } from './types';
 
@@ -74,7 +74,8 @@ export function useSiteEnvironment(
   const runtimeError = phpSite ? runtimes.loadError : '';
   const error = providers.loadError || runtimeError;
   const runtimeLoading = phpSite && runtimes.loading;
-  const suggested = !editing && siteDomain && validDomain(siteDomain) ? siteDomain : '';
+  const suggested =
+    !editing && siteDomain && validSiteFolder(siteFolder(siteDomain)) ? siteFolder(siteDomain) : '';
   const visibleDirectory = directory ?? suggested;
   const folder = visibleDirectory.trim();
   const validDirectory = directory === undefined || validSiteFolder(folder);
@@ -107,6 +108,19 @@ export function useSiteEnvironment(
       ? !!selectedPool?.ready &&
         (selectedPool.owner_id === null || selectedPool.owner_id === editing?.id)
       : !!selectedRuntime?.ready);
+  function engineIssue() {
+    if (missingFastCgi) return 'web.fastCgiParamsMissing';
+    switch (selectedEngine?.status) {
+      case 'stopped':
+        return 'web.engineStopped';
+      case 'incomplete':
+        return 'web.engineIncomplete';
+      case 'unknown':
+        return 'web.engineUnknown';
+      default:
+        return 'web.noEngine';
+    }
+  }
   function engineReady() {
     return (
       !!engines &&
@@ -118,6 +132,7 @@ export function useSiteEnvironment(
     );
   }
   return {
+    engineIssue,
     engineReady,
     engine,
     selectedEngine,

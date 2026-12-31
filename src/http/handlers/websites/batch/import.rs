@@ -149,7 +149,7 @@ impl NewSite {
         }
         let mut seen = HashSet::new();
         for host in std::iter::once(&mut self.domain).chain(&mut self.aliases) {
-            *host = nginx::normalize_domain(host).map_err(|_| issue("domain", ""))?;
+            *host = nginx::normalize_site_domain(host).map_err(|_| issue("domain", ""))?;
             if !seen.insert(host.clone()) {
                 return Err(issue("duplicate", host));
             }
@@ -167,6 +167,9 @@ impl NewSite {
             self.destination =
                 nginx::normalize_upstream(&self.destination).map_err(|_| issue("proxy", ""))?;
             return Ok(());
+        }
+        if self.destination.is_empty() {
+            self.destination = nginx::site_folder(&self.domain);
         }
         let folder = self.folder();
         if !valid_folder(folder) {

@@ -222,7 +222,6 @@ export function SiteBatchDialog({
     try {
       const result = await api.post<{ task_id: number }>('/websites/batches', {
         operation,
-        confirm: deleting ? 'DELETE ' + count : undefined,
         sites: sites.map((site) => ({
           id: site.id,
           revision: site.revision,
@@ -251,11 +250,14 @@ export function SiteBatchDialog({
         <DialogBody className="space-y-4 text-sm" inert={working}>
           {creating && (
             <SiteTypeField
-              value={kind}
+              value={kind === 'php' ? 'runtime' : kind}
+              includeStream={false}
+              includeExtended={false}
               onChange={(type) => {
+                if (type !== 'static' && type !== 'runtime' && type !== 'proxy') return;
                 setSkipInvalid(false);
                 setError('');
-                setKind(type);
+                setKind(type === 'runtime' ? 'php' : type);
               }}
             />
           )}
@@ -524,7 +526,6 @@ export function SiteBatchDialog({
               title: title + ' · ' + count,
               description,
               destructive: deleting || action === 'disable',
-              typeToConfirm: deleting ? 'DELETE ' + count : undefined,
             }}
           >
             {title}

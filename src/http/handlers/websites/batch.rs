@@ -82,7 +82,6 @@ pub async fn report(
 pub struct Retry {
     stage: Stage,
     count: usize,
-    confirm: Option<String>,
 }
 
 pub async fn retry(
@@ -120,7 +119,6 @@ pub async fn retry(
                 operation: original.operation.clone(),
                 rows: selected,
             };
-            plan.confirm(request.confirm.as_deref())?;
             let task = insert(&tx, &plan)?;
             for row in &mut original.rows {
                 if row.stage == request.stage && row.retried_by.is_none() {

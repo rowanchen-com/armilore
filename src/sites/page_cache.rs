@@ -126,7 +126,7 @@ impl PageCache {
 
 /// The master creates and manages the worker-owned leaf. It must never follow
 /// a link here when fixing directory permissions during a configuration test.
-pub(super) fn prepare_directory(paths: &NginxPaths, id: i64) -> Result<()> {
+pub(super) fn prepare_directory(paths: &NginxPaths, id: i64, proxy: bool) -> Result<()> {
     let root = &paths.cache_dir;
     ensure!(
         !root.parent().is_some_and(|parent| parent.is_symlink()),
@@ -134,7 +134,12 @@ pub(super) fn prepare_directory(paths: &NginxPaths, id: i64) -> Result<()> {
     );
     fs::create_dir_all(root)?;
     ensure!(root.symlink_metadata()?.is_dir(), "invalid page cache root");
-    match root.join(format!("site-{id}")).symlink_metadata() {
+    let folder = if proxy {
+        format!("proxy-{id}")
+    } else {
+        format!("site-{id}")
+    };
+    match root.join(folder).symlink_metadata() {
         Ok(meta) => ensure!(meta.is_dir(), "invalid page cache directory"),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
         Err(err) => return Err(err.into()),
@@ -145,13 +150,24 @@ pub(super) fn prepare_directory(paths: &NginxPaths, id: i64) -> Result<()> {
 /// Only retire a directory previously referenced by our own vhost. A cache
 /// invalidation leaves the live directory alone. Retiring it is appropriate
 /// only after the vhost is gone or has stopped using this cache zone.
-pub(super) async fn retire(paths: &NginxPaths, id: i64, previous: Option<&[u8]>) {
+pub(super) async fn retire(paths: &NginxPaths, id: i64, previous: Option<&[u8]>, proxy: bool) {
     let root = &paths.cache_dir;
-    let dir = root.join(format!("site-{id}"));
-    let prefix = format!(
-        "fastcgi_cache_path \"{}\" levels=1:2 keys_zone=armilore_page_{id}:",
-        dir.display()
-    );
+    let dir = root.join(if proxy {
+        format!("proxy-{id}")
+    } else {
+        format!("site-{id}")
+    });
+    let prefix = if proxy {
+        format!(
+            "proxy_cache_path \"{}\" levels=1:2 keys_zone=armilore_proxy_{id}:",
+            dir.display()
+        )
+    } else {
+        format!(
+            "fastcgi_cache_path \"{}\" levels=1:2 keys_zone=armilore_page_{id}:",
+            dir.display()
+        )
+    };
     if !previous
         .and_then(|bytes| std::str::from_utf8(bytes).ok())
         .is_some_and(|cfg| cfg.lines().any(|line| line.starts_with(&prefix)))

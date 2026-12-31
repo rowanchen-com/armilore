@@ -2,6 +2,7 @@
 use super::{PreparedSite, truncate_text};
 use crate::sites::nginx::NginxPaths;
 use std::collections::HashSet;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::process::Command;
@@ -79,6 +80,34 @@ pub(super) async fn run_nginx(runtime: &NginxRuntime, test: bool) -> Result<(), 
         text = "no output".into();
     }
     Err(truncate_text(&text, 4000))
+}
+
+/// The appstore Nginx package enables stream at compile time. Return the
+/// updated main configuration lazily so the caller can publish it in the same
+/// atomic file set as the website and roll it back together on failure.
+pub(super) fn stream_context_update(paths: &NginxPaths) -> Result<Option<Vec<u8>>, String> {
+    let text = fs::read_to_string(&paths.conf)
+        .map_err(|err| format!("cannot read Nginx configuration: {err}"))?;
+    let include = format!("include {}/*.stream;", paths.enabled.display());
+    if text.lines().any(|line| line.trim() == include) {
+        return Ok(None);
+    }
+    if !text.contains("# Managed by Armilore") {
+        return Err("TCP/UDP proxy requires an Armilore-managed Nginx main configuration".into());
+    }
+    if text
+        .lines()
+        .any(|line| line.trim_start().starts_with("stream "))
+    {
+        return Err(
+            "Nginx already has a stream context; add the Armilore stream include inside it".into(),
+        );
+    }
+    let mut updated = text.trim_end().to_owned();
+    updated.push_str("\n\nstream {\n    ");
+    updated.push_str(&include);
+    updated.push_str("\n}\n");
+    Ok(Some(updated.into_bytes()))
 }
 
 /// Only retain file names from the effective configuration. Never return or

@@ -71,7 +71,6 @@ pub struct Request {
     sites: Vec<Target>,
     #[serde(default)]
     entries: Vec<NewSite>,
-    confirm: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
@@ -277,7 +276,10 @@ impl Request {
                     target.id > 0
                         && ids.insert(target.id)
                         && target.revision >= 0
-                        && nginx::normalize_domain(&target.domain)? == target.domain,
+                        && (nginx::normalize_site_domain(&target.domain)
+                            .is_ok_and(|name| name == target.domain)
+                            || nginx::normalize_stream_name(&target.domain)
+                                .is_ok_and(|name| name == target.domain)),
                     "invalid or duplicate site selection"
                 );
                 rows.push(Row::pending(target.domain.clone(), Some(target), None));
@@ -287,22 +289,8 @@ impl Request {
             operation: self.operation,
             rows,
         };
-        plan.confirm(self.confirm.as_deref())?;
         plan.operation.check_switch(state, &plan.rows).await?;
         Ok(plan)
-    }
-}
-
-impl Plan {
-    pub fn confirm(&self, text: Option<&str>) -> Result<()> {
-        if matches!(self.operation, Operation::Delete) {
-            let expected = format!("DELETE {}", self.rows.len());
-            ensure!(
-                text == Some(expected.as_str()),
-                "confirm the exact number of sites to delete"
-            );
-        }
-        Ok(())
     }
 }
 
@@ -427,9 +415,21 @@ impl Operation {
     }
 
     fn check_configuration(&self, state: &AppState, site: &Site) -> Result<()> {
+        if site.site_type == "stream" {
+            ensure!(
+                matches!(
+                    self,
+                    Self::Enable | Self::Disable | Self::Apply | Self::Group { .. } | Self::Delete
+                ),
+                "HTTP settings cannot be applied to stream proxies"
+            );
+        }
         if !site.custom_config.is_empty() {
             ensure!(
-                matches!(self, Self::Enable | Self::Disable | Self::Apply),
+                matches!(
+                    self,
+                    Self::Enable | Self::Disable | Self::Apply | Self::Delete
+                ),
                 "custom Nginx configuration requires individual review"
             );
         } else if let Some(content) =
@@ -558,6 +558,7 @@ impl Operation {
                 site.spec["maintenance"]["enabled"] = json!(false);
             }
             Self::Delete => {
+                super::super::ownership::ensure_no_children(state, site.id)?;
                 return apply::remove_site(state, &site)
                     .await
                     .map_err(anyhow::Error::msg);

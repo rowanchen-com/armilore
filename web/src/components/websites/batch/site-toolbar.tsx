@@ -1,3 +1,11 @@
+import { Plus, ArrowsClockwise } from '@phosphor-icons/react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { SiteDefaultPages } from '../site-default-pages';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -24,6 +32,7 @@ interface Props {
   groupFilter: number;
   setGroupFilter: (id: number) => void;
   manageGroups: () => void;
+  create: () => void;
   reload: () => Promise<void>;
   batches: ReturnType<typeof useSiteBatches>;
   onFilterChange: () => void;
@@ -40,6 +49,7 @@ export function SiteToolbar({
   groupFilter,
   setGroupFilter,
   manageGroups,
+  create,
   reload,
   batches,
   onFilterChange,
@@ -58,66 +68,52 @@ export function SiteToolbar({
     if (jobs.version > 0 && jobs.active.length === 0) void reload();
   }, [jobs.version, jobs.active.length, reload]);
   const selected = batches.selected.length;
-  const directories = batches.selected.filter((s) => s.site_type !== 'proxy');
+  const directories = batches.selected.filter((s) => ['static', 'php'].includes(s.site_type));
   const group = selected === 0 ? groups.find((g) => g.id === groupFilter) : undefined;
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 border-b px-card pt-1 pb-card">
-        <SearchField
-          className="basis-full sm:w-auto sm:max-w-xs sm:basis-56 sm:flex-1"
-          label={t('web.filter')}
-          value={filter}
-          onChange={(value) => {
-            batches.selectAll(false);
-            onFilterChange();
-            setFilter(value);
-          }}
-        />
-        <NativeSelect
-          wrapperClassName="w-auto max-w-full"
-          aria-label={t('siteBatch.filter')}
-          value={category}
-          onChange={(e) => {
-            batches.selectAll(false);
-            onFilterChange();
-            setCategory(e.target.value);
-          }}
-        >
-          <NativeSelectOption value="all">{t('siteBatch.filter')}</NativeSelectOption>
-          <NativeSelectOption value="php">PHP-FPM</NativeSelectOption>
-          <NativeSelectOption value="static">{t('web.typeStatic')}</NativeSelectOption>
-          <NativeSelectOption value="proxy">{t('web.typeProxy')}</NativeSelectOption>
-          <NativeSelectOption value="enabled">{t('common.enabled')}</NativeSelectOption>
-          <NativeSelectOption value="disabled">{t('common.disabled')}</NativeSelectOption>
-          <NativeSelectOption value="maintenance">{t('maint.title')}</NativeSelectOption>
-          <NativeSelectOption value="error">{t('web.applyError')}</NativeSelectOption>
-          <NativeSelectOption value="nocert">{t('web.noCert')}</NativeSelectOption>
-        </NativeSelect>
-        {groups.length > 0 && (
-          <GroupSelect
-            groups={groups}
-            filter
-            value={groupFilter}
-            onChange={(id) => {
-              batches.selectAll(false);
-              onFilterChange();
-              setGroupFilter(id);
-            }}
-          />
-        )}
+      <div className="flex flex-wrap items-center gap-3 border-b px-card py-3">
         {isAdmin && (
-          <>
-            <Button size="sm" variant="outline" disabled={locked} onClick={manageGroups}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={create}>
+              <Plus weight="bold" />
+              {t('web.addSite')}
+            </Button>
+            <Button variant="outline" onClick={manageGroups}>
               {t('siteGroup.manage')}
             </Button>
-            <Button size="sm" variant="outline" disabled={locked} onClick={() => batches.setDraft([])}>
-              {t('siteBatch.create')}
-            </Button>
+            <SiteDefaultPages />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline">
+                  {batches.running && <Spinner className="size-3.5" />}
+                  {t('siteBatch.title')} {selected > 0 && '(' + selected + ')'}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem
+                  disabled={!!batches.running}
+                  onSelect={() => batches.setDraft([])}
+                >
+                  {t('siteBatch.create')}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={!selected || locked}
+                  onSelect={() => batches.setDraft(batches.selected)}
+                >
+                  {t('siteBatch.title')} ({selected})
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => batches.openReport(batches.running?.id)}>
+                  {t('siteBatch.history')}
+                  {batches.running &&
+                    ' #' + batches.running.id + ' · ' + (batches.running.progress ?? 0) + '%'}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             {group && selected === 0 && (
               <AsyncButton
                 size="sm"
                 variant="outline"
-                disabled={locked}
                 onClick={async () => {
                   const initial = siteBackupJob([], group.id);
                   initial.name = [t('bk.schedule'), group.name].join(' · ').slice(0, 100);
@@ -132,24 +128,66 @@ export function SiteToolbar({
                 </span>
               </AsyncButton>
             )}
-            <Button
-              size="sm"
-              variant="outline"
-              className="sm:ml-auto"
-              onClick={() => batches.openReport(batches.running?.id)}
-            >
-              {batches.running && <Spinner className="size-3.5" />}
-              {t('siteBatch.history')}
-              {batches.running &&
-                ' #' + batches.running.id + ' · ' + (batches.running.progress ?? 0) + '%'}
-            </Button>
-            {batches.loadError && (
-              <Button size="sm" variant="link" onClick={batches.refresh}>
-                {t('common.refresh')}
-              </Button>
-            )}
-          </>
+          </div>
         )}
+        <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
+          <NativeSelect
+            wrapperClassName="w-auto max-w-full"
+            aria-label={t('siteBatch.filter')}
+            value={category}
+            onChange={(e) => {
+              batches.selectAll(false);
+              onFilterChange();
+              setCategory(e.target.value);
+            }}
+          >
+            <NativeSelectOption value="all">{t('siteBatch.filter')}</NativeSelectOption>
+            <NativeSelectOption value="php">{t('web.typeRuntime')}</NativeSelectOption>
+            <NativeSelectOption value="static">{t('web.typeStatic')}</NativeSelectOption>
+            <NativeSelectOption value="proxy">{t('web.typeProxy')}</NativeSelectOption>
+            <NativeSelectOption value="deployment">{t('web.typeDeployment')}</NativeSelectOption>
+            <NativeSelectOption value="subsite">{t('web.typeSubsite')}</NativeSelectOption>
+            <NativeSelectOption value="stream">{t('web.typeStream')}</NativeSelectOption>
+            <NativeSelectOption value="enabled">{t('common.enabled')}</NativeSelectOption>
+            <NativeSelectOption value="disabled">{t('common.disabled')}</NativeSelectOption>
+            <NativeSelectOption value="maintenance">{t('maint.title')}</NativeSelectOption>
+            <NativeSelectOption value="error">{t('web.applyError')}</NativeSelectOption>
+            <NativeSelectOption value="nocert">{t('web.noCert')}</NativeSelectOption>
+          </NativeSelect>
+          {groups.length > 0 && (
+            <GroupSelect
+              groups={groups}
+              filter
+              value={groupFilter}
+              onChange={(id) => {
+                batches.selectAll(false);
+                onFilterChange();
+                setGroupFilter(id);
+              }}
+            />
+          )}
+          <SearchField
+            className="basis-full sm:w-auto sm:max-w-xs sm:basis-56 sm:flex-1"
+            label={t('web.filter')}
+            value={filter}
+            onChange={(value) => {
+              batches.selectAll(false);
+              onFilterChange();
+              setFilter(value);
+            }}
+          />
+          <AsyncButton
+            size="icon"
+            variant="outline"
+            aria-label={t('common.refresh')}
+            onClick={async () => {
+              batches.refresh();
+              await reload();
+            }}
+          >
+            <ArrowsClockwise />
+          </AsyncButton>
+        </div>
       </div>
       {isAdmin && selected > 0 && (
         <div className="flex flex-wrap items-center gap-2 border-b border-primary/25 bg-primary/5 px-card py-2.5 text-sm">
