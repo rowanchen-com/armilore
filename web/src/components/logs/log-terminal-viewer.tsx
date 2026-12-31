@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, useDeferredValue, type ReactNode } from 'react';
+import {
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   ArrowUp,
   ArrowDown,
@@ -96,28 +104,69 @@ export function LogTerminalViewer({
   const findRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const lastTop = useRef(0);
+  const lastScrollHeight = useRef(0);
+  const userScroll = useRef(false);
+  const userScrollDirection = useRef(0);
+  const programmaticScroll = useRef(false);
+  const programmaticFrame = useRef<number | undefined>(undefined);
+  const contentChanged = useRef(false);
+  const previousLines = useRef(lines);
+  const layoutKey = `${wrap}:${fontSize}:${heightClass ?? ''}`;
+  const previousLayoutKey = useRef(layoutKey);
+  if (previousLines.current !== lines || previousLayoutKey.current !== layoutKey) {
+    previousLines.current = lines;
+    previousLayoutKey.current = layoutKey;
+    contentChanged.current = true;
+  }
   const [pausedByScroll, setPausedByScroll] = useState(false);
 
   const joined = useMemo(() => lines.join('\n'), [lines]);
-  // Resume can come from the switch outside the viewer or the bottom button.
-  if (follow && (pausedByScroll || finding)) {
-    setPausedByScroll(false);
-    setFinding(false);
-    setTerm('');
-    setPosition(0);
+
+  function setScrollTop(top: number) {
+    const el = scrollRef.current;
+    if (!el) return;
+    programmaticScroll.current = true;
+    el.scrollTop = top;
+    lastTop.current = el.scrollTop;
+    lastScrollHeight.current = el.scrollHeight;
+    if (programmaticFrame.current !== undefined)
+      window.cancelAnimationFrame(programmaticFrame.current);
+    programmaticFrame.current = window.requestAnimationFrame(() => {
+      programmaticScroll.current = false;
+      programmaticFrame.current = undefined;
+      if (scrollRef.current) {
+        lastTop.current = scrollRef.current.scrollTop;
+        lastScrollHeight.current = scrollRef.current.scrollHeight;
+      }
+    });
   }
 
-  useEffect(() => {
-    if (!follow || !scrollRef.current || finding) return;
-    scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    lastTop.current = scrollRef.current.scrollTop;
-  }, [lines, follow, wrap, heightClass, fontSize, finding]);
-  useEffect(() => {
-    if (!pagePosition || !scrollRef.current || pausedByScroll || finding || follow) return;
+  function setScrollBottom() {
     const el = scrollRef.current;
-    el.scrollTop = pagePosition === 'bottom' ? el.scrollHeight : 0;
-    lastTop.current = el.scrollTop;
+    if (el) setScrollTop(el.scrollHeight);
+  }
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (follow && !finding) {
+      setScrollBottom();
+    } else {
+      lastTop.current = el.scrollTop;
+      lastScrollHeight.current = el.scrollHeight;
+    }
+  }, [lines, follow, wrap, heightClass, fontSize, finding]);
+
+  useLayoutEffect(() => {
+    if (!pagePosition || !scrollRef.current || pausedByScroll || finding || follow) return;
+    setScrollTop(pagePosition === 'bottom' ? scrollRef.current.scrollHeight : 0);
   }, [lines, pagePosition, pausedByScroll, finding, follow]);
+  useEffect(
+    () => () => {
+      if (programmaticFrame.current !== undefined)
+        window.cancelAnimationFrame(programmaticFrame.current);
+    },
+  );
   useEffect(() => {
     if (!findActive || follow || focused == null || !scrollRef.current) return;
     const row = scrollRef.current.querySelector('[aria-current="true"]');
@@ -152,8 +201,7 @@ export function LogTerminalViewer({
       setPausedByScroll(false);
       onFollowChange?.(true);
     }
-    el.scrollTop = end ? el.scrollHeight : 0;
-    lastTop.current = el.scrollTop;
+    setScrollTop(end ? el.scrollHeight : 0);
   }
 
   return (
@@ -258,10 +306,7 @@ export function LogTerminalViewer({
             size="sm"
             onClick={() => jump(true)}
             disabled={!lines.length && !pausedByScroll}
-            className={cn(
-              'h-7 px-2 text-xs text-slate-300 hover:bg-white/10 hover:text-white',
-              pausedByScroll && !follow && 'bg-sky-500/20 text-sky-200',
-            )}
+            className="h-7 px-2 text-xs text-slate-300 hover:bg-white/10 hover:text-white"
           >
             <ArrowDown />
             {t('logs.bottom')}
@@ -356,14 +401,60 @@ export function LogTerminalViewer({
           )
             pauseScroll();
         }}
+        onPointerDown={() => {
+          userScroll.current = true;
+          userScrollDirection.current = 0;
+        }}
+        onTouchMove={() => {
+          userScroll.current = true;
+          userScrollDirection.current = 0;
+        }}
+        onWheel={(event) => {
+          userScroll.current = true;
+          userScrollDirection.current = event.deltaY;
+        }}
+        onKeyDown={(event) => {
+          if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) {
+            userScroll.current = true;
+            userScrollDirection.current = -1;
+          } else if (['ArrowDown', 'PageDown', 'End'].includes(event.key)) {
+            userScroll.current = true;
+            userScrollDirection.current = 1;
+          }
+        }}
         onScroll={(e) => {
           const el = e.currentTarget;
-          if (
-            el.scrollTop < lastTop.current &&
-            el.scrollHeight - el.clientHeight - el.scrollTop > 12
-          )
-            pauseScroll();
+          const distanceFromBottom = el.scrollHeight - el.clientHeight - el.scrollTop;
+          const atBottom = distanceFromBottom <= 24;
+          const passiveHeightChange =
+            !userScroll.current &&
+            (contentChanged.current ||
+              (lastScrollHeight.current > 0 && el.scrollHeight !== lastScrollHeight.current));
+
+          // Replacing the retained log tail can shrink scrollHeight and move scrollTop by
+          // itself. That scroll event must never be treated as a user's upward scroll.
+          if (!programmaticScroll.current && !passiveHeightChange) {
+            if (atBottom) {
+              if (pausedByScroll) {
+                setPausedByScroll(false);
+                setFinding(false);
+                setTerm('');
+                setPosition(0);
+                onFollowChange?.(true);
+                setScrollBottom();
+              }
+            } else if (
+              userScroll.current &&
+              (userScrollDirection.current < 0 || el.scrollTop < lastTop.current)
+            ) {
+              pauseScroll();
+            }
+          }
           lastTop.current = el.scrollTop;
+          lastScrollHeight.current = el.scrollHeight;
+          contentChanged.current = false;
+          userScroll.current = false;
+          userScrollDirection.current = 0;
         }}
         className={cn(
           'h-[clamp(16rem,55dvh,36rem)] overflow-auto overscroll-contain px-3 py-3 font-mono text-xs leading-[1.65] tabular-nums',

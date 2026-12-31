@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { taskAction, taskTarget } from '@/lib/tasks/actions';
+import { onTaskActivity } from '@/lib/tasks/activity';
 import { TaskLogView } from '@/components/tasks/task-log-dialog';
 import { StatusBadge } from '@/components/common/status-badge';
 import { TaskActions, type TaskSummary } from '@/components/tasks/task-actions';
@@ -65,9 +66,14 @@ function useTaskActivity(open: boolean) {
       stop();
       if (!document.hidden) void poll();
     }
+    const unsubscribe = onTaskActivity(() => {
+      stop();
+      void poll();
+    });
     void poll();
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
+      unsubscribe();
       stop();
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };

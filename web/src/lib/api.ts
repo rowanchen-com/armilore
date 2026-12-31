@@ -1,6 +1,7 @@
 import { DEFAULT_LOCALE, matchLocale, translate, type Locale, type MessageKey } from '@/lib/i18n';
 import { clearQueryCache } from '@/lib/query-cache';
 import { beginTopProgress } from '@/lib/top-progress';
+import { notifyTaskActivity } from '@/lib/tasks/activity';
 
 export function getBasePath(): string {
   const baseEl = document.querySelector('base');
@@ -172,6 +173,7 @@ async function request(
       }
       throw err;
     });
+    if (res.ok && method !== 'GET' && method !== 'HEAD') notifyTaskActivity();
     if (res.status === 401 && !silent && !isCredentialCheck(path, rest.method)) {
       clearQueryCache();
       unauthorizedHandler?.();
