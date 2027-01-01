@@ -34,7 +34,7 @@ const warnings: Partial<Record<string, MessageKey>> = {
   'compose.up': 'containers.trusted',
 };
 export function useDockerActions(
-  tab: DockerResource,
+  tab: DockerResource | undefined,
   result: DockerList | undefined,
   node: AgentTarget | undefined,
   submit: (req: Operation) => Promise<boolean>,
@@ -56,7 +56,7 @@ export function useDockerActions(
   const [volumeSwitch, setVolumeSwitch] = useState<VolumeChoice>();
 
   function actions(row: Row, name: string): Command[] {
-    if (!result || (!result.writable && (!node || tab === 'compose'))) return [];
+    if (!tab || !result || (!result.writable && (!node || tab === 'compose'))) return [];
     const list: Command[] = [];
     const id = tab === 'containers' ? row.ID || name : name;
     const show = (kind: Detail['kind']) =>

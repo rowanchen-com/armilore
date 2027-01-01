@@ -16,7 +16,7 @@ import { resourceName, sortResources, type ResourceSort } from './docker-resourc
 const empty: DockerRow[] = [];
 
 export function useDockerRows(
-  tab: DockerResource,
+  tab: DockerResource | undefined,
   items: DockerRow[] | undefined,
   hidden: Set<MessageKey>,
   initialQuery = '',
@@ -24,19 +24,20 @@ export function useDockerRows(
   const { t } = useI18n();
   const [query, setQuery] = usePanelCacheState(
     'search',
-    initialQuery ? undefined : 'containers.' + tab,
+    initialQuery || !tab ? undefined : 'containers.' + tab,
     initialQuery,
   );
   const [filter, setFilter] = useState('');
   const [checked, setChecked] = useState<string[]>([]);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = usePageSize(`containers.${tab}`);
+  const [pageSize, setPageSize] = usePageSize(tab && `containers.${tab}`);
   const [sorts, setSorts] = useState<Partial<Record<DockerResource, ResourceSort>>>({});
-  const sort = sorts[tab];
+  const sort = tab && sorts[tab];
   const order = tab === 'containers' && sort && hidden.has(sort.key) ? undefined : sort;
   const rows = items ?? empty;
   const search = query.trim().toLowerCase();
   const filtered = useMemo(() => {
+    if (!tab) return empty;
     const matches = rows.filter((row) => {
       if (!matchesResource(row, filter)) return false;
       if (!search) return true;
@@ -82,6 +83,7 @@ export function useDockerRows(
     clear();
   }
   function changeSort(next?: ResourceSort) {
+    if (!tab) return;
     setSorts((prev) => ({ ...prev, [tab]: next }));
     setPage(1);
   }
@@ -98,6 +100,7 @@ export function useDockerRows(
     setChecked([...next]);
   }
   function selectFailed(ids: string[]) {
+    if (!tab) return;
     setFilter('');
     setQuery('');
     setChecked(ids);

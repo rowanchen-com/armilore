@@ -295,6 +295,8 @@ export default {
   'containers.oomKilled': 'Killed by the system due to low memory',
   'containers.healthChecks': 'Recent health checks',
   'containers.finishedAt': 'Last exit',
+  'containers.settings': 'Settings',
+  'containers.diskLocalVolumes': 'Local volumes',
   'containers.buildCache': 'Build cache',
   'containers.diskActive': 'Active / total',
   'containers.reclaimHint':

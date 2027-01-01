@@ -299,6 +299,8 @@ export default {
   'containers.oomKilled': 'Остановлен системой из-за нехватки памяти',
   'containers.healthChecks': 'Последние проверки',
   'containers.finishedAt': 'Последнее завершение',
+  'containers.settings': 'Настройки',
+  'containers.diskLocalVolumes': 'Локальные тома',
   'containers.buildCache': 'Кэш сборки',
   'containers.diskActive': 'Активно / всего',
   'containers.reclaimHint':

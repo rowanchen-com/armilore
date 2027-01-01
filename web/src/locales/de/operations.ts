@@ -305,6 +305,8 @@ export default {
   'containers.oomKilled': 'Wegen Speichermangels vom System beendet',
   'containers.healthChecks': 'Letzte Zustandsprüfungen',
   'containers.finishedAt': 'Zuletzt beendet',
+  'containers.settings': 'Einstellungen',
+  'containers.diskLocalVolumes': 'Lokale Volumes',
   'containers.buildCache': 'Build-Cache',
   'containers.diskActive': 'Aktiv / gesamt',
   'containers.reclaimHint':

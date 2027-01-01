@@ -302,6 +302,8 @@ export default {
   'containers.oomKilled': '메모리 부족으로 시스템에서 강제 종료함',
   'containers.healthChecks': '최근 상태 검사',
   'containers.finishedAt': '마지막 종료 시각',
+  'containers.settings': '설정',
+  'containers.diskLocalVolumes': '로컬 볼륨',
   'containers.buildCache': '빌드 캐시',
   'containers.diskActive': '사용 중 / 전체',
   'containers.reclaimHint':

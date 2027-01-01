@@ -161,9 +161,6 @@ export function containerCounts(rows: DockerRow[]) {
   }
   return {
     containers: rows.length,
-    containers_running: byFilter.get('running') ?? 0,
-    containers_paused: byFilter.get('paused') ?? 0,
-    containers_stopped: byFilter.get('stopped') ?? 0,
     issues,
     byFilter,
   };

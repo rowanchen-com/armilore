@@ -303,6 +303,8 @@ export default {
   'containers.oomKilled': 'メモリ不足のためシステムが強制終了しました',
   'containers.healthChecks': '最近のヘルスチェック',
   'containers.finishedAt': '最終終了日時',
+  'containers.settings': '設定',
+  'containers.diskLocalVolumes': 'ローカルボリューム',
   'containers.buildCache': 'ビルドキャッシュ',
   'containers.diskActive': '使用中 / 合計',
   'containers.reclaimHint':

@@ -159,7 +159,7 @@ export function dockerSamples(ids: string[], node: AgentTarget | undefined, sign
 }
 
 export function dockerSystem<T>(
-  kind: 'overview' | 'disk_usage' | 'container_states',
+  kind: 'overview' | 'disk_usage',
   node: AgentTarget | undefined,
   signal: AbortSignal,
 ) {
@@ -167,7 +167,6 @@ export function dockerSystem<T>(
   const paths = {
     overview: '/containers/overview?disk=false',
     disk_usage: '/containers/disk-usage',
-    container_states: detailPath('container_states', 'system'),
   };
   return apiRequest<T>(paths[kind], { signal, silent: true });
 }

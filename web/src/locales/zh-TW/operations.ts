@@ -281,6 +281,8 @@ export default {
   'containers.oomKilled': '因記憶體不足被系統終止',
   'containers.healthChecks': '最近健康檢查',
   'containers.finishedAt': '最近結束時間',
+  'containers.settings': '設定',
+  'containers.diskLocalVolumes': '本機儲存卷',
   'containers.buildCache': '建置快取',
   'containers.diskActive': '使用中 / 總計',
   'containers.reclaimHint': '可回收空間為 Docker 估算值，實際釋放量取決於清理範圍。',

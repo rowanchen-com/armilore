@@ -304,6 +304,8 @@ export default {
   'containers.oomKilled': 'Arrêt forcé par le système faute de mémoire',
   'containers.healthChecks': 'Contrôles d’état récents',
   'containers.finishedAt': 'Dernier arrêt',
+  'containers.settings': 'Paramètres',
+  'containers.diskLocalVolumes': 'Volumes locaux',
   'containers.buildCache': 'Cache de construction',
   'containers.diskActive': 'Actifs / total',
   'containers.reclaimHint':

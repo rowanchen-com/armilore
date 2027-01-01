@@ -1,3 +1,5 @@
+import { useAuth } from '@/hooks/use-auth';
+import { usePageRefresh } from '@/hooks/use-page-refresh';
 import { usePanelTab } from '@/hooks/use-panel-cache-state';
 import { useSearchParams } from 'react-router';
 import {
@@ -23,11 +25,12 @@ import { DockerPruneDialog } from './docker-prune-dialog';
 import { taskAction } from '@/lib/tasks/actions';
 import { formTitles } from '@/lib/docker/forms';
 import {
+  containerCounts,
   pruneActions,
   type PruneAction,
   type DockerRow,
   resources,
-  type DockerResource as Resource,
+  type DockerResource,
 } from '@/lib/docker/resources';
 import { DockerResourceTable } from './docker-resource-table';
 import { useVolumeSizes } from './use-volume-sizes';
@@ -41,7 +44,6 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useDockerActions } from './use-docker-actions';
 import {
   Package as Boxes,
-  CaretDown,
   Cloud,
   Database,
   GearSix,
@@ -53,23 +55,16 @@ import { RefreshButton } from '@/components/common/refresh-button';
 import { SearchField } from '@/components/common/search-field';
 import { DockerIcon as Container } from '@/components/containers/docker-icon';
 import { RegistryDialog } from '@/components/containers/registry-dialog';
-import { DockerOverview } from '@/components/containers/docker-overview';
+import { DockerSettingsTab } from './docker-settings-tab';
 import { ComposeServices } from './compose-services';
 import { VolumeSnapshots } from './volume-snapshots';
 import { VolumeSwitch } from './volume-switch';
 import { ComposeArchives } from './compose-archives';
 import { ComposeTemplatesDialog } from '@/components/containers/compose-templates-dialog';
 import { ContainerExecDialog } from '@/components/containers/container-exec-dialog';
-import { DaemonConfigDialog } from '@/components/containers/daemon-config-dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DockerSetup } from './docker-setup';
@@ -87,7 +82,11 @@ const ContainerFiles = lazy(() =>
   import('./container-files').then((module) => ({ default: module.ContainerFiles })),
 );
 const ComposeEditor = lazy(() => import('./compose-editor'));
+
+type ContainerTab = DockerResource | 'settings';
+const tabs: readonly ContainerTab[] = [...resources, 'settings'];
 const icons = {
+  settings: GearSix,
   containers: Container,
   images: Layers3,
   networks: Network,
@@ -121,19 +120,26 @@ export function DockerWorkspace({
 }) {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
-  const tab = usePanelTab<Resource>(
-    'containers',
+  const { isAdmin } = useAuth();
+  const localAdmin = !node && isAdmin;
+  const currentTab = usePanelTab<ContainerTab>(
+    node ? 'containers.node.' + node.id : 'containers',
     params.get('tab') ?? (initialProject ? 'compose' : null),
-    resources,
+    localAdmin || node ? tabs : resources,
     'containers',
   );
+  const tab = currentTab === 'settings' ? undefined : currentTab;
+  const [saving, setSaving] = useState(false);
+  const [engineLoading, setEngineLoading] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const { loading, result, counts, warning, showOverview, read } = useDockerInventory(
+  const { loading, result, warning, read, supportsOverview } = useDockerInventory(
     tab,
     refresh,
     node,
     'page',
   );
+  const containers = result?.containers;
+  const counts = useMemo(() => containers && containerCounts(containers), [containers]);
   const view = useContainerView();
   const volumeSizes = useVolumeSizes(tab === 'volumes' ? result?.volumes : undefined, node);
   const [ports, setPorts] = useState<DockerRow>();
@@ -145,7 +151,6 @@ export function DockerWorkspace({
   const [actionMenu, setActionMenu] = useState(false);
   const [prune, setPrune] = useState<PruneAction>();
   const [registries, setRegistries] = useState(false);
-  const [daemonOpen, setDaemonOpen] = useState(false);
   const [archivesOpen, setArchivesOpen] = useState(false);
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
@@ -168,7 +173,7 @@ export function DockerWorkspace({
     pagination,
   } = useDockerRows(
     tab,
-    tab === 'volumes' ? volumeSizes.items : result?.[tab],
+    tab === 'volumes' ? volumeSizes.items : tab && result?.[tab],
     view.hidden,
     tab === 'compose' ? initialProject : '',
   );
@@ -183,19 +188,23 @@ export function DockerWorkspace({
     );
   }, [lastCheck, checkRows]);
   const canPrune = !warning && !!result?.writable && (!node || !!result.scoped_prune);
-  const pruneAction = tab === 'compose' ? undefined : pruneActions[tab];
+  const pruneAction = tab && tab !== 'compose' ? pruneActions[tab] : undefined;
   const selectable = tab === 'containers' && !!result?.writable && !warning;
   function reload() {
     clear();
     setRefresh((n) => n + 1);
   }
-  function switchResource(kind: Resource, state = '') {
+  usePageRefresh(() => {
+    if (!saving) reload();
+  });
+  function switchTab(kind: ContainerTab) {
+    if (saving || kind === currentTab) return;
     const next = new URLSearchParams(params);
     next.set('tab', kind);
     if (kind !== 'compose') next.delete('compose');
     if (next.toString() !== params.toString()) setParams(next, { replace: true });
     setActionMenu(false);
-    changeFilter(state, kind === tab ? '' : query);
+    changeFilter('');
   }
   function refreshAfterTask(failed: string[]) {
     retainFailures(failed);
@@ -244,7 +253,7 @@ export function DockerWorkspace({
     lock?.(pending || !!fileTarget);
     return () => lock?.(false);
   }, [lock, pending, fileTarget]);
-  const action = createActions[tab];
+  const action = tab && createActions[tab];
   const showStats =
     tab === 'containers' && !!result?.batch_stats && !view.hidden.has('containers.stats');
   const {
@@ -270,7 +279,6 @@ export function DockerWorkspace({
     ports ||
     execTarget ||
     fileTarget ||
-    daemonOpen ||
     registries ||
     archivesOpen ||
     snapshotsOpen ||
@@ -284,32 +292,21 @@ export function DockerWorkspace({
   );
   const hidden = new Set(view.hidden);
   if (!showStats) hidden.add('containers.stats');
-  const metric = tab === 'containers' ? filter : tab === 'images' && !filter ? 'images' : undefined;
+  const visibleTabs = localAdmin || (node && (!tab || supportsOverview)) ? tabs : resources;
   return (
-    <div className="space-y-grid">
-      {showOverview && (
-        <DockerOverview
-          revision={refresh}
-          node={node}
-          counts={counts}
-          active={search || loading ? undefined : metric}
-          onFilter={switchResource}
-          onPrune={canPrune ? setPrune : undefined}
-          pending={pending || loading}
-        />
-      )}
+    <>
       <Card>
-        <CardHeader className="flex-wrap">
+        <CardHeader>
           <Tabs
             className="min-w-0 overflow-x-auto"
-            value={tab}
-            onValueChange={(v) => switchResource(v as Resource)}
+            value={currentTab}
+            onValueChange={(v) => switchTab(v as ContainerTab)}
           >
             <TabsList>
-              {resources.map((kind) => {
+              {visibleTabs.map((kind) => {
                 const Icon = icons[kind];
                 return (
-                  <TabsTrigger key={kind} value={kind}>
+                  <TabsTrigger key={kind} value={kind} disabled={saving && kind !== currentTab}>
                     <Icon />
                     {t(`containers.${kind}`)}
                   </TabsTrigger>
@@ -317,51 +314,26 @@ export function DockerWorkspace({
               })}
             </TabsList>
           </Tabs>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
             {node && <Badge variant="outline">{node.name}</Badge>}
-            {result && (
-              <Badge variant={warning ? 'warning' : result.available ? 'success' : 'secondary'}>
+            {result && (warning || !result.available) && (
+              <Badge variant={warning ? 'warning' : 'destructive'}>
                 {warning
                   ? t('containers.stale')
-                  : result.available
-                    ? t('containers.dockerReady')
-                    : result.requirements && !result.requirements.engine
-                      ? t('containers.dockerUnavailable')
-                      : tab === 'compose' && result.requirements && !result.requirements.compose
-                        ? t('dk.composeUnavailable')
-                        : t('dk.inventoryFailed')}
+                  : result.requirements && !result.requirements.engine
+                    ? t('containers.dockerUnavailable')
+                    : tab === 'compose' && result.requirements && !result.requirements.compose
+                      ? t('dk.composeUnavailable')
+                      : t('dk.inventoryFailed')}
               </Badge>
             )}
-            {!node && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm">
-                    <GearSix className="size-4" />
-                    {t('dk.daemonConfig')}
-                    <CaretDown weight="bold" className="size-3 text-muted-foreground" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    disabled={!result?.writable || pending}
-                    onSelect={() => setRegistries(true)}
-                  >
-                    <Cloud />
-                    {t('dk.registry')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setTemplatesOpen(true)}>
-                    <Boxes />
-                    {t('dk.templates')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setDaemonOpen(true)}>
-                    <GearSix />
-                    {t('dk.daemonConfig')}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-            <RefreshButton compact loading={loading} onClick={reload} />
-            {(!node || result?.writable) && (
+            <RefreshButton
+              compact
+              loading={tab ? loading : engineLoading}
+              disabled={saving}
+              onClick={reload}
+            />
+            {action && (!node || result?.writable) && (
               <Button
                 disabled={!result?.writable || !!warning || loading || pending}
                 onClick={() => setEditor({ action })}
@@ -413,7 +385,20 @@ export function DockerWorkspace({
               dismiss={() => setTask(undefined)}
             />
           )}
-          {!result ? (
+          {!tab ? (
+            <DockerSettingsTab
+              node={node}
+              revision={refresh}
+              pending={pending || saving}
+              onLoadingChange={setEngineLoading}
+              onSavingChange={setSaving}
+              onSaved={reload}
+              onFilter={switchTab}
+              onPrune={setPrune}
+              onRegistry={() => setRegistries(true)}
+              onTemplates={() => setTemplatesOpen(true)}
+            />
+          ) : !result ? (
             <p className="p-10 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
           ) : !result.available ? (
             <DockerSetup
@@ -451,6 +436,18 @@ export function DockerWorkspace({
                   value={query}
                   onChange={(value) => changeFilter(filter, value)}
                 />
+                {localAdmin && tab === 'compose' && (
+                  <Button variant="outline" disabled={pending} onClick={() => setTemplatesOpen(true)}>
+                    <Boxes />
+                    {t('dk.templates')}
+                  </Button>
+                )}
+                {localAdmin && tab === 'images' && (
+                  <Button variant="outline" disabled={pending} onClick={() => setRegistries(true)}>
+                    <Cloud />
+                    {t('dk.registry')}
+                  </Button>
+                )}
                 {tab === 'volumes' && result.writable && result.volume_snapshots && (
                   <Button
                     variant="outline"
@@ -694,7 +691,7 @@ export function DockerWorkspace({
             close={() => setVolumeSwitch(undefined)}
             onQueued={() => {
               setVolumeSwitch(undefined);
-              switchResource('containers');
+              switchTab('containers');
             }}
           />
         )}
@@ -934,7 +931,7 @@ export function DockerWorkspace({
             focus={serviceFocus}
             edit={() => {
               setProject(undefined);
-              switchResource('compose');
+              switchTab('compose');
               setEditor({ action: 'compose.save', target: project });
             }}
             node={node}
@@ -975,7 +972,7 @@ export function DockerWorkspace({
           />
         )}
       </DialogPresence>
-      {!node && (
+      {localAdmin && (
         <>
           <DialogPresence>
             {registries && (
@@ -983,36 +980,27 @@ export function DockerWorkspace({
                 close={() => setRegistries(false)}
                 pull={(prefix) => {
                   setRegistries(false);
+                  switchTab('images');
                   setEditor({ action: 'image.pull', value: prefix });
                 }}
               />
             )}
           </DialogPresence>
           <DialogPresence>
-            {daemonOpen && (
-              <DaemonConfigDialog
-                onClose={() => setDaemonOpen(false)}
-                onSaved={() => {
-                  setDaemonOpen(false);
-                  reload();
+            {templatesOpen && (
+              <ComposeTemplatesDialog
+                writable={!pending && !saving && !warning && (!tab || !!result?.writable)}
+                onClose={() => setTemplatesOpen(false)}
+                onSelect={(name, yaml) => {
+                  setTemplatesOpen(false);
+                  switchTab('compose');
+                  setEditor({ action: 'compose.save', value: name, yaml });
                 }}
-                pending={pending}
-                onPrune={setPrune}
               />
             )}
           </DialogPresence>
-          <ComposeTemplatesDialog
-            open={templatesOpen}
-            writable={Boolean(result?.writable) && !pending}
-            onClose={() => setTemplatesOpen(false)}
-            onSelect={(name, yaml) => {
-              setTemplatesOpen(false);
-              switchResource('compose');
-              setEditor({ action: 'compose.save', value: name, yaml });
-            }}
-          />
         </>
       )}
-    </div>
+    </>
   );
 }

@@ -291,6 +291,8 @@ export default {
   'containers.oomKilled': 'Hệ thống dừng do thiếu bộ nhớ',
   'containers.healthChecks': 'Kiểm tra tình trạng gần đây',
   'containers.finishedAt': 'Thoát lần cuối',
+  'containers.settings': 'Cài đặt',
+  'containers.diskLocalVolumes': 'Ổ đĩa cục bộ',
   'containers.buildCache': 'Bộ nhớ đệm bản dựng',
   'containers.diskActive': 'Hoạt động / tổng',
   'containers.reclaimHint':

@@ -278,6 +278,8 @@ export default {
   'containers.oomKilled': '因内存不足被系统终止',
   'containers.healthChecks': '最近健康检查',
   'containers.finishedAt': '最近退出时间',
+  'containers.settings': '设置',
+  'containers.diskLocalVolumes': '本地存储卷',
   'containers.buildCache': '构建缓存',
   'containers.diskActive': '活跃 / 总数',
   'containers.reclaimHint': '可回收空间为 Docker 估算值，实际释放量取决于清理范围。',

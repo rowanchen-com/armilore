@@ -2,150 +2,89 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentTarget } from '@/lib/agent-target';
 import { errorMessage } from '@/lib/api';
 import { cacheWriter, getCachedResponse } from '@/lib/query-cache';
-import { containerCounts, type DockerResource, type DockerRow } from '@/lib/docker/resources';
-import { dockerList, dockerSystem, type DockerList, type DockerListMode } from '@/lib/docker/api';
+import type { DockerResource } from '@/lib/docker/resources';
+import { dockerList, type DockerList, type DockerListMode } from '@/lib/docker/api';
 
 interface Snapshot {
-  kind: DockerResource;
-  result: DockerList;
+  key?: string;
   refresh: number;
-  counts?: ReturnType<typeof containerCounts>;
+  supportsOverview: boolean;
+  result?: DockerList;
   warning?: string;
 }
 
-function dockerScopeKey(node?: AgentTarget) {
-  return node ? `${node.id}:${node.binding}` : 'local';
-}
-
-function dockerListKey(tab: DockerResource, node?: AgentTarget) {
-  return `docker:list:${dockerScopeKey(node)}:${tab}`;
-}
-
-function dockerCountsKey(node?: AgentTarget) {
-  return `docker:counts:${dockerScopeKey(node)}`;
-}
-
 export function useDockerInventory(
-  tab: DockerResource,
+  tab: DockerResource | undefined,
   refresh: number,
   node?: AgentTarget,
   scope: 'local' | 'page' = 'local',
 ) {
-  const [snapshot, setSnapshot] = useState<Snapshot | undefined>(() => {
-    const cached = getCachedResponse<DockerList>(dockerListKey(tab, node));
-    if (!cached) return undefined;
-    const cachedCounts =
-      (cached.available && cached.containers ? containerCounts(cached.containers) : undefined) ??
-      getCachedResponse<ReturnType<typeof containerCounts>>(dockerCountsKey(node));
-    return { kind: tab, result: cached, refresh, counts: cachedCounts };
-  });
-  const lastRefreshRef = useRef(refresh);
-  const loading = snapshot?.kind !== tab || snapshot.refresh !== refresh;
-  const result = snapshot?.kind === tab ? snapshot.result : undefined;
-  const counts = snapshot?.refresh === refresh ? snapshot.counts : undefined;
-
+  const target = node ? `${node.id}:${node.binding}` : 'local';
+  const key = tab && `docker:list:${target}:${tab}`;
+  function initial(supportsOverview = false): Snapshot {
+    const result = key ? getCachedResponse<DockerList>(key) : undefined;
+    return {
+      key,
+      refresh,
+      result,
+      supportsOverview: result ? !!result.docker_overview : supportsOverview,
+    };
+  }
+  const [snapshot, setSnapshot] = useState(() => initial());
+  // The workspace is keyed by node binding. Keep its advertised capabilities
+  // while switching tabs, but never carry rows over to the next resource.
+  if (snapshot.key !== key) setSnapshot(initial(snapshot.supportsOverview));
+  const lastRefresh = useRef(refresh);
+  const loading = !!key && (!snapshot.result || snapshot.refresh !== refresh);
   const read = useCallback(
     (signal: AbortSignal, mode: DockerListMode) => {
-      const list = cacheWriter(dockerListKey(tab, node), signal);
-      const totals = cacheWriter(dockerCountsKey(node), signal);
+      if (!tab || !key) return Promise.resolve();
+      const writer = cacheWriter(key, signal);
       return dockerList(tab, node, signal, mode)
         .catch((err: unknown): DockerList => ({
           available: false,
           writable: false,
           error: errorMessage(err),
         }))
-        .then((res) => {
+        .then((result) => {
           if (signal.aborted) return;
-          const fresh =
-            res.available && res.containers ? containerCounts(res.containers) : undefined;
-          if (res.available) {
-            list.save(res);
-            if (fresh) totals.save(fresh);
-          }
-          setSnapshot((prev) => {
-            if (mode === 'background' && (prev?.kind !== tab || prev.refresh !== refresh)) {
-              return prev;
-            }
-            if (mode === 'background' && !res.available && prev) {
-              return { ...prev, warning: res.error || 'Docker' };
+          if (result.available) writer.save(result);
+          setSnapshot((previous) => {
+            if (previous.key !== key) return previous;
+            if (mode === 'background' && previous.result?.available && !result.available) {
+              return { ...previous, warning: result.error || 'Docker' };
             }
             return {
-              kind: tab,
-              result: res,
+              key,
+              result,
               refresh,
-              counts: tab === 'containers' || prev?.refresh !== refresh ? fresh : prev.counts,
+              supportsOverview: result.available
+                ? !!result.docker_overview
+                : previous.supportsOverview,
             };
           });
         })
-        .finally(() => {
-          list.dispose();
-          totals.dispose();
-        });
+        .finally(writer.dispose);
     },
-    [node, refresh, tab],
+    [key, node, refresh, tab],
   );
 
   useEffect(() => {
+    const manualRefresh = refresh !== lastRefresh.current;
+    lastRefresh.current = refresh;
+    if (!key) return;
     const controller = new AbortController();
-    const manualRefresh = refresh !== lastRefreshRef.current;
-    lastRefreshRef.current = refresh;
-    const cached = manualRefresh ? undefined : getCachedResponse<DockerList>(dockerListKey(tab, node));
-    if (cached) {
-      const cachedCounts =
-        (cached.available && cached.containers ? containerCounts(cached.containers) : undefined) ??
-        getCachedResponse<ReturnType<typeof containerCounts>>(dockerCountsKey(node));
-      setSnapshot((prev) =>
-        prev?.kind === tab && prev.refresh === refresh && prev.result === cached
-          ? prev
-          : {
-              kind: tab,
-              result: cached,
-              refresh,
-              counts: cachedCounts ?? (prev?.refresh === refresh ? prev.counts : undefined),
-            },
-      );
-      void read(controller.signal, 'background');
-    } else {
-      void read(controller.signal, manualRefresh ? 'local' : scope);
-    }
+    const mode = manualRefresh ? 'local' : getCachedResponse(key) ? 'background' : scope;
+    void read(controller.signal, mode);
     return () => controller.abort();
-  }, [node, read, refresh, scope, tab]);
-
-  // A refresh outside the containers tab has no ps rows to count. Read just
-  // State and Status once, then reuse the summary for this inventory revision.
-  const needCounts =
-    !loading &&
-    tab !== 'containers' &&
-    !counts &&
-    result?.available &&
-    (!node || result.docker_overview);
-  useEffect(() => {
-    if (!needCounts) return;
-    const controller = new AbortController();
-    const writer = cacheWriter(dockerCountsKey(node), controller.signal);
-    dockerSystem<DockerRow[]>('container_states', node, controller.signal)
-      .then((states) => {
-        if (controller.signal.aborted) return;
-        const counts = containerCounts(states);
-        writer.save(counts);
-        setSnapshot((prev) =>
-          prev?.refresh === refresh && !prev.counts ? { ...prev, counts } : prev,
-        );
-      })
-      .catch(() => {
-        // The daemon totals remain usable when detailed health is unavailable.
-      })
-      .finally(writer.dispose);
-    return () => controller.abort();
-  }, [needCounts, node, refresh]);
+  }, [key, read, refresh, scope]);
 
   return {
     loading,
-    result,
-    counts,
+    result: snapshot.result,
+    supportsOverview: snapshot.supportsOverview,
     read,
     warning: !loading && snapshot.warning,
-    showOverview: !node || snapshot?.result.docker_overview,
   };
 }
 

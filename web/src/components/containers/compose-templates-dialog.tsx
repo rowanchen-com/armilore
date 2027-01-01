@@ -22,7 +22,6 @@ interface ComposeTemplate {
 }
 
 interface Props {
-  open: boolean;
   writable: boolean;
   onClose: () => void;
   onSelect: (name: string, yaml: string) => void;
@@ -251,10 +250,10 @@ function TemplateChooser({ writable, onSelect }: Pick<Props, 'writable' | 'onSel
   );
 }
 
-export function ComposeTemplatesDialog({ open, writable, onClose, onSelect }: Props) {
+export function ComposeTemplatesDialog({ writable, onClose, onSelect }: Props) {
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(show) => {
         if (!show) onClose();
       }}
