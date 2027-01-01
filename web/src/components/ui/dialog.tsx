@@ -3,10 +3,47 @@ import { X } from '@phosphor-icons/react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 
 import { useI18n } from '@/hooks/use-i18n';
+import { useRetainedValue } from '@/hooks/use-retained-value';
 import { cn } from '@/lib/utils';
 
-function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+const DialogExiting = React.createContext(false);
+
+// Place this outside a conditional dialog, so the form and its local state
+// survive the parent's decision to close (including an async discard prompt).
+function DialogPresence({ children }: { children: React.ReactNode }) {
+  const parentExiting = React.useContext(DialogExiting);
+  const { value, open, key } = useRetainedValue(React.isValidElement(children) ? children : null);
+  if (!value) return null;
+  return (
+    <DialogExiting key={key} value={parentExiting || !open}>
+      {value}
+    </DialogExiting>
+  );
+}
+
+function Dialog({ open, ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
+  // Trigger-based dialogs already stay mounted under Radix's own presence.
+  if (open === undefined) return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+  return (
+    <DialogPresence>
+      {open && <ControlledDialog {...props} />}
+    </DialogPresence>
+  );
+}
+
+function ControlledDialog({
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Root>) {
+  const exiting = React.useContext(DialogExiting);
+  return (
+    <DialogPrimitive.Root
+      data-slot="dialog"
+      {...props}
+      open={!exiting}
+      onOpenChange={exiting ? undefined : onOpenChange}
+    />
+  );
 }
 
 function DialogPortal({ ...props }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
@@ -21,7 +58,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        'fixed inset-0 z-50 bg-black/35 backdrop-blur-[1.5px] dark:bg-black/55 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
+        'fixed inset-0 z-50 bg-black/35 backdrop-blur-[1.5px] dark:bg-black/55 motion-safe:duration-200 motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0 motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:pointer-events-none!',
         className,
       )}
       {...props}
@@ -71,19 +108,21 @@ function DialogContent({
   allowOutsideInteraction?: boolean;
 }) {
   const { t } = useI18n();
+  const exiting = React.useContext(DialogExiting);
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         data-drawer={drawer || undefined}
+        inert={exiting || undefined}
         tabIndex={-1}
         onOpenAutoFocus={onOpenAutoFocus}
         className={cn(
-          'fixed z-50 bg-popover text-popover-foreground shadow-xl outline-none motion-safe:duration-200 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=open]:animate-in',
+          'fixed z-50 bg-popover text-popover-foreground shadow-xl outline-none motion-safe:duration-200 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=open]:animate-in data-[state=closed]:pointer-events-none!',
           drawer
             ? 'group/drawer inset-y-0 right-0 flex h-dvh w-full max-w-[46rem] flex-col overflow-hidden border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right'
-            : 'top-1/2 left-1/2 max-h-[calc(100dvh-2rem)] w-[calc(100vw-28px)] max-w-[540px] -translate-x-1/2 -translate-y-1/2 rounded-[12px] border p-5 data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom-1 data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-2',
+            : 'top-1/2 left-1/2 max-h-[calc(100dvh-2rem)] w-[calc(100vw-28px)] max-w-[540px] -translate-x-1/2 -translate-y-1/2 rounded-[12px] border p-5 data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom-2 data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-2',
           !drawer && (scrollable ? 'overflow-y-auto overscroll-contain' : 'overflow-clip'),
           className,
         )}
@@ -185,5 +224,6 @@ export {
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogPresence,
   DialogTitle,
 };

@@ -18,6 +18,7 @@ import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
+  DialogPresence,
   Dialog,
   DialogContent,
   DialogBody,
@@ -593,34 +594,40 @@ export function AcmeOrders({
           </DialogBody>
         </DialogContent>
       </Dialog>
-      {binding && (
-        <DeploymentDialog
-          sites={sites}
-          order={binding}
-          onClose={() => setBinding(undefined)}
-          onDeploy={(selected) => start(binding, 'deploy', selected)}
-        />
-      )}
-      {creating && (
-        <AcmeOrderForm
-          sites={sites}
-          accounts={accounts}
-          dnsList={dnsList}
-          onDnsCreated={onRefresh}
-          onClose={() => setCreating(false)}
-          onCreated={(id, title) => {
-            setCreating(false);
-            setSearch('');
-            setFilter('all');
-            setPage(1);
-            if (!id) setManaging(true);
-            showTask(id, title);
-          }}
-        />
-      )}
-      {editing && (
-        <PolicyDialog order={editing} onClose={() => setEditing(undefined)} onRefresh={refresh} />
-      )}
+      <DialogPresence>
+        {binding && (
+          <DeploymentDialog
+            sites={sites}
+            order={binding}
+            onClose={() => setBinding(undefined)}
+            onDeploy={(selected) => start(binding, 'deploy', selected)}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {creating && (
+          <AcmeOrderForm
+            sites={sites}
+            accounts={accounts}
+            dnsList={dnsList}
+            onDnsCreated={onRefresh}
+            onClose={() => setCreating(false)}
+            onCreated={(id, title) => {
+              setCreating(false);
+              setSearch('');
+              setFilter('all');
+              setPage(1);
+              if (!id) setManaging(true);
+              showTask(id, title);
+            }}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {editing && (
+          <PolicyDialog order={editing} onClose={() => setEditing(undefined)} onRefresh={refresh} />
+        )}
+      </DialogPresence>
       <TaskLogDialog
         taskId={log?.id ?? null}
         title={log?.title}

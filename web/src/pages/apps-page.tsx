@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/components/ui/dialog';
 import { useAppNavigation } from '@/components/apps/use-app-navigation';
 import { LoadStatus } from '@/components/common/load-status';
 import { useInstanceOrder } from '@/components/apps/use-instance-order';
@@ -679,29 +680,33 @@ export function AppsPage() {
         onOpenUninstall={(inst) => setUninstallInstallId(inst.install_id)}
       />
 
-      {rebuildId !== null && (
-        <DeploymentRebuild
-          key={rebuildId}
-          installId={rebuildId}
-          onClose={() => setRebuildId(null)}
-          onUpdated={loadAll}
-          onSettings={() => {
-            setRebuildId(null);
-            setParamsState({ installId: rebuildId, edit: true });
-          }}
-        />
-      )}
-      {updatesOpen && isAdmin && (
-        <InstalledUpdates
-          installed={installed}
-          apps={apps}
-          backupDefault={storeSettings?.upgrade_backup !== false}
-          onClose={() => setUpdatesOpen(false)}
-          onUpdated={loadAll}
-          onReview={setUpgradeInstallId}
-          onLog={(id, title) => setActiveTask({ id, title })}
-        />
-      )}
+      <DialogPresence>
+        {rebuildId !== null && (
+          <DeploymentRebuild
+            key={rebuildId}
+            installId={rebuildId}
+            onClose={() => setRebuildId(null)}
+            onUpdated={loadAll}
+            onSettings={() => {
+              setRebuildId(null);
+              setParamsState({ installId: rebuildId, edit: true });
+            }}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {updatesOpen && isAdmin && (
+          <InstalledUpdates
+            installed={installed}
+            apps={apps}
+            backupDefault={storeSettings?.upgrade_backup !== false}
+            onClose={() => setUpdatesOpen(false)}
+            onUpdated={loadAll}
+            onReview={setUpgradeInstallId}
+            onLog={(id, title) => setActiveTask({ id, title })}
+          />
+        )}
+      </DialogPresence>
       <AppUpgradeDialog
         hostLimits={hostLimits}
         onUpdated={loadAll}

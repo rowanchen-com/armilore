@@ -1,6 +1,7 @@
 import { TextDiff } from '@/components/common/text-diff';
 import { Button } from '@/components/ui/button';
 import {
+  DialogPresence,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -12,6 +13,14 @@ import { useI18n } from '@/hooks/use-i18n';
 import type { Configuration } from './use-configuration';
 
 export function ConfigurationReview({ editor }: { editor: Configuration }) {
+  return (
+    <DialogPresence>
+      {editor.latest && editor.profile && <ReviewBody editor={editor} />}
+    </DialogPresence>
+  );
+}
+
+function ReviewBody({ editor }: { editor: Configuration }) {
   const { t } = useI18n();
   const {
     latest,

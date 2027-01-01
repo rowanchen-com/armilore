@@ -14,7 +14,7 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { DialogPresence, Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
@@ -59,8 +59,13 @@ interface QuickAppsDialogProps {
 }
 
 export function QuickAppsDialog({ open, initialIds, onClose, onSaved }: QuickAppsDialogProps) {
-  if (!open) return null;
-  return <QuickAppsDialogBody initialIds={initialIds} onClose={onClose} onSaved={onSaved} />;
+  return (
+    <DialogPresence>
+      {open && (
+        <QuickAppsDialogBody initialIds={initialIds} onClose={onClose} onSaved={onSaved} />
+      )}
+    </DialogPresence>
+  );
 }
 
 function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDialogProps, 'open'>) {

@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { DialogPresence } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
@@ -80,18 +81,20 @@ export function LocalKeys({
           onDbChange={setDb}
         />
       )}
-      {draft && (
-        <ProfileDialog
-          initial={draft}
-          onClose={() => setDraft(undefined)}
-          onSaved={(value, created_at) => {
-            const saved = { ...value, created_at };
-            setProfiles([saved, ...profiles]);
-            select(saved);
-            refresh();
-          }}
-        />
-      )}
+      <DialogPresence>
+        {draft && (
+          <ProfileDialog
+            initial={draft}
+            onClose={() => setDraft(undefined)}
+            onSaved={(value, created_at) => {
+              const saved = { ...value, created_at };
+              setProfiles([saved, ...profiles]);
+              select(saved);
+              refresh();
+            }}
+          />
+        )}
+      </DialogPresence>
     </div>
   );
 }

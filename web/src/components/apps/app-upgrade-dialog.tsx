@@ -1,4 +1,5 @@
 import { RuntimeSwitchDialog } from './runtime-switch-dialog';
+import { DialogPresence } from '@/components/ui/dialog';
 import {
   backupMountLabel,
   instanceVersionAction,
@@ -54,14 +55,17 @@ export function AppUpgradeDialog(props: AppUpgradeDialogProps) {
     () => packageForInstance(props.instance, props.pkg),
     [props.instance, props.pkg],
   );
-  if (!props.instance || !pkg) return null;
   return (
-    <AppUpgradeDialogBody
-      key={props.instance.install_id}
-      {...props}
-      instance={props.instance}
-      pkg={pkg}
-    />
+    <DialogPresence>
+      {props.instance && pkg && (
+        <AppUpgradeDialogBody
+          key={props.instance.install_id}
+          {...props}
+          instance={props.instance}
+          pkg={pkg}
+        />
+      )}
+    </DialogPresence>
   );
 }
 
@@ -239,21 +243,20 @@ function AppUpgradeDialogBody({
   }
 
   if (!versionAction || !isAdmin) return null;
-  if (canSwitch && switching)
-    return (
-      <RuntimeSwitchDialog
-        hostLimits={hostLimits}
-        storeSettings={storeSettings}
-        onUpdated={onUpdated}
-        source={instance}
-        onClose={onClose}
-        onRebuild={
-          upgradeAction && instance.runner_available ? () => setSwitching(false) : undefined
-        }
-      />
-    );
+  const switchView = canSwitch && switching && (
+    <RuntimeSwitchDialog
+      hostLimits={hostLimits}
+      storeSettings={storeSettings}
+      onUpdated={onUpdated}
+      source={instance}
+      onClose={onClose}
+      onRebuild={
+        upgradeAction && instance.runner_available ? () => setSwitching(false) : undefined
+      }
+    />
+  );
 
-  return (
+  const upgradeView = !switchView && (
     <AppDialog
       onClose={onClose}
       title={rollbackOnly ? t('apps.rollback') + ' · ' + displayName : operationTitle}
@@ -437,5 +440,11 @@ function AppUpgradeDialogBody({
         )}
       </footer>
     </AppDialog>
+  );
+  return (
+    <>
+      <DialogPresence>{upgradeView}</DialogPresence>
+      <DialogPresence>{switchView}</DialogPresence>
+    </>
   );
 }

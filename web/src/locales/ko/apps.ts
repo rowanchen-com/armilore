@@ -390,7 +390,6 @@ export default {
   'apps.taskRunning': '작업 실행 중…',
   'apps.emptyInstalled':
     '아직 설치한 앱이 없습니다. ‘네이티브 앱 및 런타임’ 또는 ‘컨테이너 앱’에서 설치할 앱을 선택하세요.',
-  'apps.native.processCount': '프로세스 수',
   'apps.native.readOnlyConfig':
     '현재 읽기 전용입니다. Linux 환경에서 실행 중인지, 인스턴스가 설치되어 있고 편집할 수 있는 설정 파일이 있는지 확인하세요.',
   'apps.native.configWarning':

@@ -5,6 +5,7 @@ import {
   Storefront as Store,
 } from '@phosphor-icons/react';
 
+import { DialogPresence } from '@/components/ui/dialog';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -33,8 +34,13 @@ interface AppDetailDialogProps {
 }
 
 export function AppDetailDialog(props: AppDetailDialogProps) {
-  if (!props.app) return null;
-  return <AppDetailDialogBody key={props.app.id} {...props} app={props.app} />;
+  return (
+    <DialogPresence>
+      {props.app && (
+        <AppDetailDialogBody key={props.app.id} {...props} app={props.app} />
+      )}
+    </DialogPresence>
+  );
 }
 
 function AppDetailDialogBody({

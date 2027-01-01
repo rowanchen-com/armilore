@@ -11,6 +11,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 
+import { DialogPresence } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -440,13 +441,15 @@ export function TerminalWorkspace({
         )}
       </div>
 
-      {choosing && (
-        <TerminalTargetDialog
-          initial={activeTab.node}
-          onConnect={addTab}
-          onClose={() => setChoosing(false)}
-        />
-      )}
+      <DialogPresence>
+        {choosing && (
+          <TerminalTargetDialog
+            initial={activeTab.node}
+            onConnect={addTab}
+            onClose={() => setChoosing(false)}
+          />
+        )}
+      </DialogPresence>
       <CardContent className="p-0">
         <div className="flex h-[calc(100dvh-238px)] min-h-[420px] flex-col lg:flex-row">
           <div className="relative min-h-0 min-w-0 flex-1" style={{ backgroundColor: TERMINAL_BG }}>

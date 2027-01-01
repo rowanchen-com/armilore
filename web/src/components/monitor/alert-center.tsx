@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { BellSlash, BellRinging, Plus, PencilSimple, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
+import { DialogPresence } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -231,17 +232,21 @@ export function AlertCenter(targets: Targets) {
         </CardContent>
       </Card>
       <AlertEvents tick={tick} />
-      {muting && isAdmin && (
-        <SilenceEditor rule={muting} close={() => setMuting(undefined)} refresh={refresh} />
-      )}
-      {editing && isAdmin && (
-        <AlertRuleEditor
-          initial={editing}
-          targets={targets}
-          close={() => setEditing(undefined)}
-          refresh={refresh}
-        />
-      )}
+      <DialogPresence>
+        {muting && isAdmin && (
+          <SilenceEditor rule={muting} close={() => setMuting(undefined)} refresh={refresh} />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {editing && isAdmin && (
+          <AlertRuleEditor
+            initial={editing}
+            targets={targets}
+            close={() => setEditing(undefined)}
+            refresh={refresh}
+          />
+        )}
+      </DialogPresence>
     </div>
   );
 }

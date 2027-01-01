@@ -61,12 +61,12 @@ export function useTaskJobs(
     show: setOpen,
     close: () => setOpen(null),
     complete: finished,
-    dialog: open !== null && (
+    dialog: (
       <TaskLogDialog
         taskId={open}
         initialAction={initialAction}
         {...files}
-        onCompleted={(_, output) => finished(open, output)}
+        onCompleted={(_, output) => open !== null && finished(open, output)}
         onClose={() => setOpen(null)}
       />
     ),

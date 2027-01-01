@@ -9,6 +9,7 @@ import { SiteSaveResult } from './site-save-result';
 import { AsyncButton } from '@/components/common/async-button';
 import { Button } from '@/components/ui/button';
 import {
+  DialogPresence,
   Dialog,
   DialogBody,
   DialogContent,
@@ -68,13 +69,18 @@ interface SiteFormDialogProps {
 }
 
 export function SiteFormDialog(props: SiteFormDialogProps) {
-  if (!props.open) return null;
   const formKey = props.editing
     ? `edit-${props.editing.id}`
     : props.initialProxyPort
       ? `proxy-${props.initialProxyScheme}-${props.initialProxyPort}`
       : 'new';
-  return <SiteFormDialogBody key={formKey} {...props} />;
+  return (
+    <DialogPresence>
+      {props.open && (
+        <SiteFormDialogBody key={formKey} {...props} />
+      )}
+    </DialogPresence>
+  );
 }
 
 function SiteFormDialogBody({

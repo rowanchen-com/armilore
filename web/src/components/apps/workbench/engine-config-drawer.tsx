@@ -6,7 +6,7 @@ import {
   DialogTitle,
   DialogBody,
 } from '@/components/ui/dialog';
-import { Spinner } from '@/components/ui/spinner';
+import { ConfigEditorLoading } from '@/components/common/config-editor-loading';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
@@ -59,8 +59,8 @@ export function EngineConfigDrawer({
               </Button>
             </div>
           )}
-          {editor.loadingProfile ? (
-            <Spinner />
+          {editor.loadingProfile && !editor.profile ? (
+            <ConfigEditorLoading />
           ) : (
             editor.profile && (
               <>

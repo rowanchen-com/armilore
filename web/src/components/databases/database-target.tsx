@@ -1,6 +1,7 @@
 import { useSqlProfiles } from './use-sql-profiles';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { DialogPresence } from '@/components/ui/dialog';
 import { api, errorMessage } from '@/lib/api';
 import { profileTarget, type SqlProfile } from '@/lib/databases/profiles';
 import { useI18n } from '@/hooks/use-i18n';
@@ -171,16 +172,18 @@ export function SqlProfileSelect({
           {t('siteLink.addConnection')}
         </Button>
       )}
-      {adding && (
-        <ProfileDialog
-          sqlOnly
-          onClose={() => setAdding(false)}
-          onSaved={(p) => {
-            addProfile(p);
-            onChange(p);
-          }}
-        />
-      )}
+      <DialogPresence>
+        {adding && (
+          <ProfileDialog
+            sqlOnly
+            onClose={() => setAdding(false)}
+            onSaved={(p) => {
+              addProfile(p);
+              onChange(p);
+            }}
+          />
+        )}
+      </DialogPresence>
     </>
   );
 }

@@ -19,7 +19,7 @@ import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { DialogPresence, Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { ProgressBar } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
@@ -87,19 +87,22 @@ export function TaskLogView(props: TaskLogViewProps) {
 }
 
 export function TaskLogDialog(props: TaskLogDialogProps) {
-  if (props.taskId === null) return null;
   const compact = props.initialAction ? FILE_ACTIONS.has(props.initialAction) : false;
   return (
-    <Dialog open onOpenChange={(open) => !open && props.onClose()}>
-      <DialogContent
-        drawer
-        scrollable={false}
-        aria-describedby={undefined}
-        className={compact ? 'max-w-2xl' : 'max-w-4xl'}
-      >
-        <TaskSession key={props.taskId} {...props} taskId={props.taskId} />
-      </DialogContent>
-    </Dialog>
+    <DialogPresence>
+      {props.taskId !== null && (
+        <Dialog open onOpenChange={(open) => !open && props.onClose()}>
+          <DialogContent
+            drawer
+            scrollable={false}
+            aria-describedby={undefined}
+            className={compact ? 'max-w-2xl' : 'max-w-4xl'}
+          >
+            <TaskSession key={props.taskId} {...props} taskId={props.taskId} />
+          </DialogContent>
+        </Dialog>
+      )}
+    </DialogPresence>
   );
 }
 

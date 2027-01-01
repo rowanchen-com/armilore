@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowsClockwise, MagnifyingGlass, Plus, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
+import { DialogPresence } from '@/components/ui/dialog';
 import { AsyncButton } from '@/components/common/async-button';
 import { CopyButton } from '@/components/common/copy-button';
 import { Badge } from '@/components/ui/badge';
@@ -372,16 +373,18 @@ export function KeyBrowser({ profile, working, setWorking, initialDb, onDbChange
           {t('common.nextPage')}
         </Button>
       </div>
-      {selection && (
-        <KeyDialog
-          target={target}
-          selection={selection}
-          remaining={pickedRow && remainingTtl(pickedRow.ttl_ms, elapsed)}
-          disabled={working}
-          change={change}
-          close={() => select(undefined)}
-        />
-      )}
+      <DialogPresence>
+        {selection && (
+          <KeyDialog
+            target={target}
+            selection={selection}
+            remaining={pickedRow && remainingTtl(pickedRow.ttl_ms, elapsed)}
+            disabled={working}
+            change={change}
+            close={() => select(undefined)}
+          />
+        )}
+      </DialogPresence>
     </div>
   );
 }

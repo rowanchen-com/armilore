@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
+  DialogPresence,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -409,21 +410,25 @@ export function AlertEvents({ tick }: { tick: number }) {
             </Button>
           </div>
         )}
-        {incident && (
-          <AlertEvidence
-            item={items?.find((e) => e.id === incident.id) ?? incident}
-            close={() => inspect(undefined)}
-          />
-        )}
-        {selected && isAdmin && (
-          <AlertDeliveries
-            item={selected}
-            close={() => {
-              select(undefined);
-              refresh();
-            }}
-          />
-        )}
+        <DialogPresence>
+          {incident && (
+            <AlertEvidence
+              item={items?.find((e) => e.id === incident.id) ?? incident}
+              close={() => inspect(undefined)}
+            />
+          )}
+        </DialogPresence>
+        <DialogPresence>
+          {selected && isAdmin && (
+            <AlertDeliveries
+              item={selected}
+              close={() => {
+                select(undefined);
+                refresh();
+              }}
+            />
+          )}
+        </DialogPresence>
       </CardContent>
     </Card>
   );

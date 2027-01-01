@@ -14,6 +14,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { formatBytes, formatTimestamp } from '@/lib/format';
+import { getCachedResponse } from '@/lib/query-cache';
 import { cn } from '@/lib/utils';
 import { expectedSha256 } from '@/lib/files/checksum';
 import { DownloadButton } from '@/components/common/download-button';
@@ -43,12 +44,13 @@ function symbolicMode(info: Properties) {
 
 export function FilePropertiesDialog({ entry, cached, measure, onClose }: Props) {
   const { t } = useI18n();
-  const [info, setInfo] = useState<Properties>();
+  const path = '/files/properties?path=' + encodeURIComponent(entry.path);
+  const [info, setInfo] = useState(() => getCachedResponse<Properties>(path));
   const load = useCallback(
     async (read: PollFetcher) => {
-      setInfo(await read<Properties>('/files/properties?path=' + encodeURIComponent(entry.path)));
+      setInfo(await read<Properties>(path));
     },
-    [entry.path],
+    [path],
   );
   const { loading, loadError, refresh } = usePolling(load, {
     trackProgress: false,
@@ -72,8 +74,18 @@ export function FilePropertiesDialog({ entry, cached, measure, onClose }: Props)
             <CopyButton text={entry.path} size="icon-xs" variant="ghost" className="shrink-0" />
           </div>
         </DialogHeader>
-        {loading || (!info && !loadError) ? (
-          <Spinner className="mx-auto my-8 size-5" />
+        {!info && (loading || !loadError) ? (
+          <div className="flex min-h-[min(40dvh,18rem)] flex-col gap-2 text-sm">
+            <div className="flex justify-between">
+              <span>{t('fs.entryType')}</span>
+              <span>{t(entry.is_dir ? 'fs.folder' : 'fs.file')}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>{t('fs.modified')}</span>
+              <span>{formatTimestamp(entry.modified)}</span>
+            </div>
+            <Spinner className="m-auto size-5" />
+          </div>
         ) : loadError || !info ? (
           <div className="space-y-3">
             <p role="alert" className="break-words text-sm text-destructive">

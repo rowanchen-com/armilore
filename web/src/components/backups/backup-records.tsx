@@ -7,6 +7,7 @@ import {
   DotsThree,
   Trash,
 } from '@phosphor-icons/react';
+import { DialogPresence } from '@/components/ui/dialog';
 import type { SubmittedTask } from '@/lib/tasks/status';
 import { AppDialog } from '@/components/apps/app-dialog';
 import { DeploymentRollback } from '@/components/apps/deployment-rollback';
@@ -302,57 +303,63 @@ export function BackupRecords({
   }
   return (
     <>
-      {rollback?.rollback_install_id != null && (
-        <AppDialog
-          title={label(rollback) + ' · ' + t('bk.history') + ' #' + rollback.id}
-          busy={working}
-          onClose={() => setRollback(undefined)}
-        >
-          <div className="space-y-3 overflow-y-auto px-5 pb-5">
-            <DeploymentRollback
-              installId={rollback.rollback_install_id}
-              forBackup={rollback.id}
-              displayName={label(rollback)}
-              submitting={working}
-              pending={working}
-              setBusy={setWorking}
-              setFormError={setRollbackError}
-              onQueued={(id) => {
-                setRollback(undefined);
-                onSubmitted({ task_id: id });
-              }}
-            />
-            {rollbackError && (
-              <p role="alert" className="text-destructive">
-                {rollbackError}
-              </p>
-            )}
-          </div>
-        </AppDialog>
-      )}
-      {nativeRestore && (
-        <NativeRestore
-          record={nativeRestore}
-          close={() => setNativeRestore(undefined)}
-          onSubmitted={onSubmitted}
-        />
-      )}
-      {restoreDir?.scope === 'compose' ? (
-        <ComposeRestore
-          record={restoreDir}
-          close={() => setRestoreDir(undefined)}
-          onSubmitted={onSubmitted}
-        />
-      ) : (
-        restoreDir && (
-          <DirectoryRestore
+      <DialogPresence>
+        {rollback?.rollback_install_id != null && (
+          <AppDialog
+            title={label(rollback) + ' · ' + t('bk.history') + ' #' + rollback.id}
+            busy={working}
+            onClose={() => setRollback(undefined)}
+          >
+            <div className="space-y-3 overflow-y-auto px-5 pb-5">
+              <DeploymentRollback
+                installId={rollback.rollback_install_id}
+                forBackup={rollback.id}
+                displayName={label(rollback)}
+                submitting={working}
+                pending={working}
+                setBusy={setWorking}
+                setFormError={setRollbackError}
+                onQueued={(id) => {
+                  setRollback(undefined);
+                  onSubmitted({ task_id: id });
+                }}
+              />
+              {rollbackError && (
+                <p role="alert" className="text-destructive">
+                  {rollbackError}
+                </p>
+              )}
+            </div>
+          </AppDialog>
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {nativeRestore && (
+          <NativeRestore
+            record={nativeRestore}
+            close={() => setNativeRestore(undefined)}
+            onSubmitted={onSubmitted}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {restoreDir?.scope === 'compose' ? (
+          <ComposeRestore
             record={restoreDir}
-            previous={!!currentDirectory && restoreDir.directory_identity !== currentDirectory}
             close={() => setRestoreDir(undefined)}
             onSubmitted={onSubmitted}
           />
-        )
-      )}
+        ) : (
+          restoreDir && (
+            <DirectoryRestore
+              record={restoreDir}
+              previous={!!currentDirectory && restoreDir.directory_identity !== currentDirectory}
+              close={() => setRestoreDir(undefined)}
+              onSubmitted={onSubmitted}
+            />
+          )
+        )}
+      </DialogPresence>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-medium">{t(filter ? 'bk.targetHistory' : 'bk.history')}</h3>
         <Button

@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { ComposeRollout, type ServiceAction, type ServiceRecovery } from './compose-rollout';
 import { CaretRight, WarningCircle } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DialogPresence, Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -138,21 +138,19 @@ export function ComposeServices({
     });
     refresh();
   }
-  if (operation && showOperation) {
-    return (
-      <ComposeRollout
-        project={project}
-        operation={operation}
-        edit={edit}
-        close={() => selectOperation(undefined)}
-        submit={submit}
-        node={node}
-        pending={busy}
-        refresh={refresh}
-      />
-    );
-  }
-  return (
+  const rolloutView = operation && showOperation && (
+    <ComposeRollout
+      project={project}
+      operation={operation}
+      edit={edit}
+      close={() => selectOperation(undefined)}
+      submit={submit}
+      node={node}
+      pending={busy}
+      refresh={refresh}
+    />
+  );
+  const servicesView = !rolloutView && (
     <Dialog
       open
       onOpenChange={(open) => {
@@ -383,5 +381,11 @@ export function ComposeServices({
         </div>
       </DialogContent>
     </Dialog>
+  );
+  return (
+    <>
+      <DialogPresence>{servicesView}</DialogPresence>
+      <DialogPresence>{rolloutView}</DialogPresence>
+    </>
   );
 }

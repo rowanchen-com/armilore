@@ -46,6 +46,7 @@ import { SqlTransfer } from './sql-transfer';
 import { useTaskJobs } from '@/components/tasks/use-task-jobs';
 import { SqlDiagnostics } from './sql-diagnostics';
 import {
+  DialogPresence,
   Dialog,
   DialogHeader,
   DialogTitle,
@@ -768,112 +769,116 @@ function InventoryTable({
           {page.pagination && <TablePagination {...page.pagination} />}
         </>
       )}
-      {transfer && (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open && !transferring) setTransfer(undefined);
-          }}
-        >
-          <DialogContent className="max-w-3xl" showCloseButton={!transferring}>
-            <DialogHeader>
-              <DialogTitle className="break-all">
-                {t(transfer.kind === 'copy' ? 'dbCopy.title' : 'sqlImport.title')} ·{' '}
-                {transfer.database}
-              </DialogTitle>
-              <DialogDescription>{instance.name}</DialogDescription>
-            </DialogHeader>
-            <SqlTransfer
-              instance={instance.install_id}
-              {...transfer}
-              busy={transferring}
-              setBusy={setTransferring}
-              onSubmitted={(job) => {
-                setTransfer(undefined);
-                transfers.submitted(job);
-              }}
-            />
-          </DialogContent>
-        </Dialog>
-      )}
-      {transfers.dialog}
-      {operation?.action === 'dump' && snapshot?.diagnostics && snapshot.sql_import ? (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setOperation(undefined);
-          }}
-        >
-          <DialogContent className="max-w-5xl">
-            <DialogHeader>
-              <DialogTitle className="break-all">
-                {actionLabel('dump')} · {operation.name}
-              </DialogTitle>
-              <DialogDescription>{instance.name}</DialogDescription>
-            </DialogHeader>
-            <div className="min-w-0 space-y-4">
-              <BackupWorkspace
-                onLeave={() => {
-                  setOperation(undefined);
-                  onUpdated();
-                }}
-                fixedNative={{
-                  source: nativeSource(instance, snapshot.diagnostics),
-                  all: false,
-                  names: [operation.name],
+      <DialogPresence>
+        {transfer && (
+          <Dialog
+            open
+            onOpenChange={(open) => {
+              if (!open && !transferring) setTransfer(undefined);
+            }}
+          >
+            <DialogContent className="max-w-3xl" showCloseButton={!transferring}>
+              <DialogHeader>
+                <DialogTitle className="break-all">
+                  {t(transfer.kind === 'copy' ? 'dbCopy.title' : 'sqlImport.title')} ·{' '}
+                  {transfer.database}
+                </DialogTitle>
+                <DialogDescription>{instance.name}</DialogDescription>
+              </DialogHeader>
+              <SqlTransfer
+                instance={instance.install_id}
+                {...transfer}
+                busy={transferring}
+                setBusy={setTransferring}
+                onSubmitted={(job) => {
+                  setTransfer(undefined);
+                  transfers.submitted(job);
                 }}
               />
-            </div>
-          </DialogContent>
-        </Dialog>
-      ) : operation?.action === 'tables' && snapshot?.diagnostics ? (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setOperation(undefined);
-          }}
-        >
-          <DialogContent className="max-w-5xl">
-            <DialogHeader>
-              <DialogTitle className="break-all">
-                {t('sql.tables')} · {operation.name}
-              </DialogTitle>
-              <DialogDescription>{instance.name}</DialogDescription>
-            </DialogHeader>
-            <SqlDiagnostics
-              instance={instance.install_id}
-              engine={snapshot.diagnostics}
-              database={operation.name}
+            </DialogContent>
+          </Dialog>
+        )}
+      </DialogPresence>
+      {transfers.dialog}
+      <DialogPresence>
+        {operation?.action === 'dump' && snapshot?.diagnostics && snapshot.sql_import ? (
+          <Dialog
+            open
+            onOpenChange={(open) => {
+              if (!open) setOperation(undefined);
+            }}
+          >
+            <DialogContent className="max-w-5xl">
+              <DialogHeader>
+                <DialogTitle className="break-all">
+                  {actionLabel('dump')} · {operation.name}
+                </DialogTitle>
+                <DialogDescription>{instance.name}</DialogDescription>
+              </DialogHeader>
+              <div className="min-w-0 space-y-4">
+                <BackupWorkspace
+                  onLeave={() => {
+                    setOperation(undefined);
+                    onUpdated();
+                  }}
+                  fixedNative={{
+                    source: nativeSource(instance, snapshot.diagnostics),
+                    all: false,
+                    names: [operation.name],
+                  }}
+                />
+              </div>
+            </DialogContent>
+          </Dialog>
+        ) : operation?.action === 'tables' && snapshot?.diagnostics ? (
+          <Dialog
+            open
+            onOpenChange={(open) => {
+              if (!open) setOperation(undefined);
+            }}
+          >
+            <DialogContent className="max-w-5xl">
+              <DialogHeader>
+                <DialogTitle className="break-all">
+                  {t('sql.tables')} · {operation.name}
+                </DialogTitle>
+                <DialogDescription>{instance.name}</DialogDescription>
+              </DialogHeader>
+              <SqlDiagnostics
+                instance={instance.install_id}
+                engine={snapshot.diagnostics}
+                database={operation.name}
+              />
+            </DialogContent>
+          </Dialog>
+        ) : (
+          snapshot &&
+          operation &&
+          !failure && (
+            <LocalActionDialog
+              instance={instance}
+              snapshot={snapshot}
+              operation={operation}
+              title={actionLabel(operation.action)}
+              busy={submitting}
+              run={async (action, values, revision) => {
+                if (busy) {
+                  toast.info(t('apps.status.busy'));
+                  return;
+                }
+                await run(action, values, revision);
+              }}
+              onChanged={(account) => {
+                setOperation(undefined);
+                setQuery('');
+                setTab(account ? 'accounts' : 'objects');
+                onUpdated();
+              }}
+              onClose={() => setOperation(undefined)}
             />
-          </DialogContent>
-        </Dialog>
-      ) : (
-        snapshot &&
-        operation &&
-        !failure && (
-          <LocalActionDialog
-            instance={instance}
-            snapshot={snapshot}
-            operation={operation}
-            title={actionLabel(operation.action)}
-            busy={submitting}
-            run={async (action, values, revision) => {
-              if (busy) {
-                toast.info(t('apps.status.busy'));
-                return;
-              }
-              await run(action, values, revision);
-            }}
-            onChanged={(account) => {
-              setOperation(undefined);
-              setQuery('');
-              setTab(account ? 'accounts' : 'objects');
-              onUpdated();
-            }}
-            onClose={() => setOperation(undefined)}
-          />
-        )
-      )}
+          )
+        )}
+      </DialogPresence>
     </div>
   );
 }

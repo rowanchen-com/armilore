@@ -56,9 +56,19 @@ export function useAppCatalog({ pollIdle = false, trackProgress = false } = {}) 
         const status = await settings;
         if (status.last_sync_status === 'syncing') return;
       }
+      // Installed instances carry their own actions and mounts. A workbench can
+      // paint from this list before the store, preferences and limits arrive.
+      const installedList = read<InstalledAppInstance[]>('/apps/installed').then((installed) => {
+        signal.throwIfAborted();
+        setPage((old) => {
+          const prior = old.session === session && old.data ? old.data : previous;
+          if (prior.instancesLoaded && prior.installed === installed) return old;
+          return { session, data: { ...prior, installed, instancesLoaded: true } };
+        });
+      });
       const [catalog, instances, preferences, limits] = await Promise.allSettled([
         read<AppPackage[]>('/apps'),
-        read<InstalledAppInstance[]>('/apps/installed'),
+        installedList,
         settings,
         background ? Promise.resolve(previous.hostLimits) : read<HostLimits>('/apps/host-limits'),
       ]);
@@ -69,15 +79,14 @@ export function useAppCatalog({ pollIdle = false, trackProgress = false } = {}) 
         return {
           session,
           data: {
+            ...prior,
             apps: catalog.status === 'fulfilled' ? catalog.value : prior.apps,
-            installed: instances.status === 'fulfilled' ? instances.value : prior.installed,
             settings:
               acceptSettings && preferences.status === 'fulfilled'
                 ? preferences.value
                 : prior.settings,
             hostLimits: limits.status === 'fulfilled' ? limits.value : prior.hostLimits,
             loaded: prior.loaded || catalog.status === 'fulfilled',
-            instancesLoaded: prior.instancesLoaded || instances.status === 'fulfilled',
           },
         };
       });
@@ -133,7 +142,9 @@ export function useAppCatalog({ pollIdle = false, trackProgress = false } = {}) 
 
   return {
     loaded,
-    instancesLoaded: current.instancesLoaded,
+    // A cached match can be displayed immediately. Missing-instance and
+    // install decisions still wait for this catalog read to complete.
+    instancesLoaded: session != null && current.instancesLoaded,
     instancesReady: session != null && readySession === session,
     apps,
     installed,

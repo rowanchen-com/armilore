@@ -29,7 +29,7 @@ import {
 import { editorLanguage } from '@/lib/editor/languages';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { DialogPresence, Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useI18n } from '@/hooks/use-i18n';
 import { useTheme } from '@/hooks/use-theme';
 import { formatBytes } from '@/lib/format';
@@ -337,24 +337,28 @@ export function FileEditorDialog({
           </Button>
         </div>
       </DialogContent>
-      {review && (
-        <EditorReviewDialog
-          review={review}
-          path={editing.path}
-          onCancel={() => setReview(undefined)}
-          onDiscard={onClose}
-          onSave={() => void save(true)}
-          onResolve={resolveConflict}
-        />
-      )}
-      {compare !== undefined && (
-        <FileHistoryDialog
-          path={editing.path}
-          current={compare}
-          onClose={() => setCompare(undefined)}
-          onApply={loadVersion}
-        />
-      )}
+      <DialogPresence>
+        {review && (
+          <EditorReviewDialog
+            review={review}
+            path={editing.path}
+            onCancel={() => setReview(undefined)}
+            onDiscard={onClose}
+            onSave={() => void save(true)}
+            onResolve={resolveConflict}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {compare !== undefined && (
+          <FileHistoryDialog
+            path={editing.path}
+            current={compare}
+            onClose={() => setCompare(undefined)}
+            onApply={loadVersion}
+          />
+        )}
+      </DialogPresence>
     </Dialog>
   );
 }

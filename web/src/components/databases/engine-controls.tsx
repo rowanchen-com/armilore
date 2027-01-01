@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowsClockwise, Pause, Play, SlidersHorizontal } from '@phosphor-icons/react';
+import { DialogPresence } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { InstanceStatus } from '@/components/apps/instance-status';
@@ -61,15 +62,17 @@ export function EngineControls({
         )}
       </div>
       {runningActionId && task && <InstanceTask task={task} />}
-      {config && (
-        <EngineConfigDrawer
-          engine={instance}
-          onClose={() => {
-            setConfig(false);
-            reload();
-          }}
-        />
-      )}
+      <DialogPresence>
+        {config && (
+          <EngineConfigDrawer
+            engine={instance}
+            onClose={() => {
+              setConfig(false);
+              reload();
+            }}
+          />
+        )}
+      </DialogPresence>
     </>
   );
 }

@@ -7,6 +7,7 @@ import {
   SlidersHorizontal,
 } from '@phosphor-icons/react';
 import { Link } from 'react-router';
+import { DialogPresence } from '@/components/ui/dialog';
 import { AsyncButton } from '@/components/common/async-button';
 import { Button } from '@/components/ui/button';
 import { ProgressBar } from '@/components/ui/progress';
@@ -348,7 +349,9 @@ export default function UploadWindow({ rows }: { rows: UploadRow[] }) {
             <SlidersHorizontal />
             {t('fs.uploadConcurrency')}
           </Button>
-          {settings && <UploadSettingsDialog close={() => setSettings(false)} />}
+          <DialogPresence>
+            {settings && <UploadSettingsDialog close={() => setSettings(false)} />}
+          </DialogPresence>
           <p className="w-full text-xs text-muted-foreground">
             {rows.some((r) => r.status === 'paused' && r.loaded > 0)
               ? t('fs.uploadPaused')

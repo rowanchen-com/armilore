@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { ClockCounterClockwise, Key, PlugsConnected, Plus, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
+import { DialogPresence } from '@/components/ui/dialog';
 import { AsyncButton } from '@/components/common/async-button';
 import { CopyButton } from '@/components/common/copy-button';
 import { LoadStatus } from '@/components/common/load-status';
@@ -318,14 +319,16 @@ export function McpPage() {
         </CardContent>
       </Card>
 
-      {modal && (
-        <McpKeyDialog
-          tools={data.tools}
-          endpoint={fullEndpoint}
-          onClose={() => setModal(false)}
-          onChange={refresh}
-        />
-      )}
+      <DialogPresence>
+        {modal && (
+          <McpKeyDialog
+            tools={data.tools}
+            endpoint={fullEndpoint}
+            onClose={() => setModal(false)}
+            onChange={refresh}
+          />
+        )}
+      </DialogPresence>
     </div>
   );
 }

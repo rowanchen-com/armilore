@@ -396,7 +396,6 @@ export default {
   'apps.taskRunning': 'Aufgabe läuft …',
   'apps.emptyInstalled':
     'Noch keine Apps installiert. Stöbern Sie unter „Native Apps & Laufzeiten“ oder „Docker-Apps“.',
-  'apps.native.processCount': 'Prozesse',
   'apps.native.readOnlyConfig':
     'Nur Lesezugriff. Prüfen Sie auf dem Linux-Host, ob die Instanz installiert ist und die Konfigurationsdateien vorhanden sind.',
   'apps.native.configWarning':

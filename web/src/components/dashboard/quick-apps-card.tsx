@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useState } from 'react';
 import { ArrowSquareOut, SlidersHorizontal, Storefront as Store } from '@phosphor-icons/react';
 import { useNavigate } from 'react-router';
 
+import { DialogPresence } from '@/components/ui/dialog';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -187,31 +188,35 @@ export function QuickAppsCard({
         onSaved={onRefresh}
       />
 
-      {isAdmin && detachedTask && (
-        <Suspense fallback={null}>
-          <DetachedTaskLog
-            taskId={detachedTask.id}
-            title={detachedTask.title}
-            onClose={() => setDetachedTask(null)}
-            onCompleted={onRefresh}
-          />
-        </Suspense>
-      )}
-      {isAdmin && activeQuickAppId != null && (
-        <Suspense fallback={null}>
-          <QuickAppSettingsHost
-            key={activeQuickAppId}
-            installId={activeQuickAppId}
-            onClose={closeQuickApp}
-            onUpdated={onRefresh}
-            onLoadingChange={setQuickAppLoading}
-            onDetachedTask={(id, title) => {
-              setDetachedTask({ id, title });
-              onRefresh();
-            }}
-          />
-        </Suspense>
-      )}
+      <DialogPresence>
+        {isAdmin && detachedTask && (
+          <Suspense fallback={null}>
+            <DetachedTaskLog
+              taskId={detachedTask.id}
+              title={detachedTask.title}
+              onClose={() => setDetachedTask(null)}
+              onCompleted={onRefresh}
+            />
+          </Suspense>
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {isAdmin && activeQuickAppId != null && (
+          <Suspense fallback={null}>
+            <QuickAppSettingsHost
+              key={activeQuickAppId}
+              installId={activeQuickAppId}
+              onClose={closeQuickApp}
+              onUpdated={onRefresh}
+              onLoadingChange={setQuickAppLoading}
+              onDetachedTask={(id, title) => {
+                setDetachedTask({ id, title });
+                onRefresh();
+              }}
+            />
+          </Suspense>
+        )}
+      </DialogPresence>
     </>
   );
 }

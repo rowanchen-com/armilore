@@ -3,6 +3,7 @@ import { TablePagination } from '@/components/common/table-pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
+  DialogPresence,
   Dialog,
   DialogContent,
   DialogFooter,
@@ -145,18 +146,17 @@ export function ImageCheckDialog({ rows, node, close, submit, pending, compose, 
     if (next.size <= 100) setPicked(next);
   }
 
-  if (review)
-    return (
-      <BatchImageDialog
-        {...review}
-        node={node}
-        pending={pending}
-        submit={submit}
-        close={() => setReview(undefined)}
-        onQueued={close}
-      />
-    );
-  return (
+  const reviewView = review && (
+    <BatchImageDialog
+      {...review}
+      node={node}
+      pending={pending}
+      submit={submit}
+      close={() => setReview(undefined)}
+      onQueued={close}
+    />
+  );
+  const checksView = !reviewView && (
     <Dialog
       open
       onOpenChange={(open) => {
@@ -431,5 +431,11 @@ export function ImageCheckDialog({ rows, node, close, submit, pending, compose, 
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+  return (
+    <>
+      <DialogPresence>{checksView}</DialogPresence>
+      <DialogPresence>{reviewView}</DialogPresence>
+    </>
   );
 }

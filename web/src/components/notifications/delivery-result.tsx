@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { CopyButton } from '@/components/common/copy-button';
 import {
+  DialogPresence,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -70,26 +71,28 @@ export function NotificationResult({
           JSON
         </button>
       </div>
-      {preview && (
-        <Dialog open onOpenChange={setPreview}>
-          <DialogContent className="max-w-xl">
-            <DialogHeader>
-              <DialogTitle className="break-all">
-                {label} · {channel} · #{ref}
-              </DialogTitle>
-              <DialogDescription className="break-all font-mono text-xs">
-                Idempotency-Key: {payload.event_id}
-              </DialogDescription>
-            </DialogHeader>
-            <pre className="max-h-[50dvh] overflow-auto rounded-md bg-muted p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all">
-              {content}
-            </pre>
-            <DialogFooter>
-              <CopyButton text={content} type="button" size="sm" showLabel />
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
+      <DialogPresence>
+        {preview && (
+          <Dialog open onOpenChange={setPreview}>
+            <DialogContent className="max-w-xl">
+              <DialogHeader>
+                <DialogTitle className="break-all">
+                  {label} · {channel} · #{ref}
+                </DialogTitle>
+                <DialogDescription className="break-all font-mono text-xs">
+                  Idempotency-Key: {payload.event_id}
+                </DialogDescription>
+              </DialogHeader>
+              <pre className="max-h-[50dvh] overflow-auto rounded-md bg-muted p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all">
+                {content}
+              </pre>
+              <DialogFooter>
+                <CopyButton text={content} type="button" size="sm" showLabel />
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
+      </DialogPresence>
       <span className="block text-muted-foreground" title={formatTimestamp(delivery.updated_at)}>
         {[attempts ? t('notice.attempts', { n: attempts }) : '', reason]
           .filter(Boolean)

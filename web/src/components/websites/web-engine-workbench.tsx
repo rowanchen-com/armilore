@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { DialogPresence } from '@/components/ui/dialog';
 import { AppDialog } from '@/components/apps/app-dialog';
 import { AppUninstallDialog } from '@/components/apps/app-uninstall-dialog';
 import { AppUpgradeDialog } from '@/components/apps/app-upgrade-dialog';
@@ -5,7 +7,6 @@ import { useAppCatalog } from '@/components/apps/use-app-catalog';
 import { AppWorkbench } from '@/components/apps/workbench';
 import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
 import { Button } from '@/components/ui/button';
-import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 
 export type EngineView =
@@ -17,14 +18,21 @@ interface Props {
   onView: (view: EngineView) => void;
   onClose: () => void;
   onUpdated: () => void;
+  onLoadingChange: (loading: boolean) => void;
 }
 
 // Mount the same catalog and dialogs as Installed only while managing an engine.
-export default function EngineWorkbench({ view, onView, onClose, onUpdated }: Props) {
+export default function EngineWorkbench({
+  view,
+  onView,
+  onClose,
+  onUpdated,
+  onLoadingChange,
+}: Props) {
   const { t } = useI18n();
   const {
     installed,
-    instancesReady,
+    instancesLoaded,
     instById,
     pkgById,
     storeSettings,
@@ -33,38 +41,13 @@ export default function EngineWorkbench({ view, onView, onClose, onUpdated }: Pr
     loadError,
     refreshing,
   } = useAppCatalog({ trackProgress: false });
-  if (view.action === 'task') {
-    return (
-      <TaskLogDialog
-        taskId={view.id}
-        title={view.title}
-        onClose={onClose}
-        onCompleted={onUpdated}
-      />
-    );
-  }
-  const instance = instById(view.id);
-  if (!instancesReady || !instance || instance.package !== view.pkg) {
-    return (
-      <AppDialog title={t('web.engineConfigure')} onClose={onClose}>
-        <div className="flex items-center gap-3 p-5">
-          {refreshing ? (
-            <Spinner />
-          ) : (
-            <>
-              <span role="alert">{loadError || t('apps.runtimeChanged')}</span>
-              <Button variant="outline" onClick={() => void loadAll()}>
-                {t('common.refresh')}
-              </Button>
-            </>
-          )}
-        </div>
-      </AppDialog>
-    );
-  }
+  const target = instancesLoaded && view.action !== 'task' ? instById(view.id) : null;
+  const instance = view.action !== 'task' && target?.package === view.pkg ? target : null;
+  const missing = view.action !== 'task' && !instance;
+  useEffect(() => onLoadingChange(missing && refreshing), [missing, refreshing, onLoadingChange]);
+
   const shared = {
-    instance,
-    pkg: pkgById(instance.package),
+    pkg: instance ? pkgById(instance.package) : null,
     onClose,
     onUpdated: async () => {
       await loadAll();
@@ -72,33 +55,53 @@ export default function EngineWorkbench({ view, onView, onClose, onUpdated }: Pr
     },
   };
   const onTaskStarted = (id: number, title: string) => onView({ action: 'task', id, title });
-  if (view.action === 'upgrade') {
-    return (
+
+  return (
+    <>
+      <DialogPresence>
+        {missing && !refreshing && (
+          <AppDialog title={t('web.engineConfigure')} onClose={onClose}>
+            <div className="flex items-center gap-3 p-5">
+              <span role="alert">{loadError || t('apps.runtimeChanged')}</span>
+              <Button variant="outline" onClick={() => void loadAll()}>
+                {t('common.refresh')}
+              </Button>
+            </div>
+          </AppDialog>
+        )}
+      </DialogPresence>
+      <AppWorkbench
+        {...shared}
+        instance={view.action === 'workbench' ? instance : null}
+        instances={installed}
+        hostLimits={hostLimits}
+        initialTab="status"
+        onOpenUpgrade={(inst) =>
+          onView({ action: 'upgrade', id: inst.install_id, pkg: inst.package })
+        }
+        onOpenUninstall={(inst) =>
+          onView({ action: 'uninstall', id: inst.install_id, pkg: inst.package })
+        }
+      />
       <AppUpgradeDialog
         {...shared}
+        instance={view.action === 'upgrade' ? instance : null}
         hostLimits={hostLimits}
         storeSettings={storeSettings}
         onTaskStarted={onTaskStarted}
       />
-    );
-  }
-  if (view.action === 'uninstall') {
-    return (
-      <AppUninstallDialog {...shared} storeSettings={storeSettings} onTaskStarted={onTaskStarted} />
-    );
-  }
-  return (
-    <AppWorkbench
-      {...shared}
-      instances={installed}
-      hostLimits={hostLimits}
-      initialTab={instance.deep_manage ? 'config' : 'status'}
-      onOpenUpgrade={(inst) =>
-        onView({ action: 'upgrade', id: inst.install_id, pkg: inst.package })
-      }
-      onOpenUninstall={(inst) =>
-        onView({ action: 'uninstall', id: inst.install_id, pkg: inst.package })
-      }
-    />
+      <AppUninstallDialog
+        {...shared}
+        instance={view.action === 'uninstall' ? instance : null}
+        storeSettings={storeSettings}
+        onTaskStarted={onTaskStarted}
+      />
+      <TaskLogDialog
+        taskId={view.action === 'task' ? view.id : null}
+        title={view.action === 'task' ? view.title : undefined}
+        onClose={onClose}
+        onCompleted={onUpdated}
+      />
+    </>
   );
 }

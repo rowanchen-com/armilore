@@ -375,7 +375,6 @@ export default {
   'apps.runInBackground': 'Run in Background',
   'apps.taskRunning': 'Running task...',
   'apps.emptyInstalled': 'No applications installed yet. Browse Native & Runtimes or Docker Apps.',
-  'apps.native.processCount': 'Processes',
   'apps.native.readOnlyConfig':
     'Read only. Check that the instance and its configuration files exist on a production Linux host.',
   'apps.native.configWarning':

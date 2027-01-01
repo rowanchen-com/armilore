@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Folder, File, ArrowUp } from '@phosphor-icons/react';
+import { DialogPresence } from '@/components/ui/dialog';
 import { formatBytes, formatTimestamp } from '@/lib/format';
 import { useI18n } from '@/hooks/use-i18n';
 import { Button } from '@/components/ui/button';
@@ -108,17 +109,19 @@ export function Directory({ node, lock }: AgentViewProps) {
             </span>
           </div>
         )}
-        {selection && (
-          <AgentFileDialog
-            node={node}
-            selection={selection}
-            close={() => setSelection(undefined)}
-            done={() => {
-              setSelection(undefined);
-              report.reload();
-            }}
-          />
-        )}
+        <DialogPresence>
+          {selection && (
+            <AgentFileDialog
+              node={node}
+              selection={selection}
+              close={() => setSelection(undefined)}
+              done={() => {
+                setSelection(undefined);
+                report.reload();
+              }}
+            />
+          )}
+        </DialogPresence>
         {data && (
           <>
             <Table>

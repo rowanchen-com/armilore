@@ -403,7 +403,6 @@ export default {
   'apps.taskRunning': 'タスクを実行中…',
   'apps.emptyInstalled':
     'インストール済みのアプリはありません。「ネイティブ・ランタイム」または「コンテナアプリ」からインストールしてください。',
-  'apps.native.processCount': 'プロセス数',
   'apps.native.readOnlyConfig':
     '現在は読み取り専用です。Linux 環境で稼働していること、インスタンスがインストール済みで編集可能な設定ファイルがあることを確認してください。',
   'apps.native.configWarning':

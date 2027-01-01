@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/components/ui/dialog';
 import {
   canManageRecipe,
   instanceTools,
@@ -77,14 +78,17 @@ export function AppManageDialog(props: AppManageDialogProps) {
     () => packageForInstance(props.instance, props.pkg),
     [props.instance, props.pkg],
   );
-  if (!props.instance || !pkg) return null;
   return (
-    <AppManageDialogBody
-      key={`${props.instance.install_id}:${props.initialTab ?? 'status'}`}
-      {...props}
-      instance={props.instance}
-      pkg={pkg}
-    />
+    <DialogPresence>
+      {props.instance && pkg && (
+        <AppManageDialogBody
+          key={`${props.instance.install_id}:${props.initialTab ?? 'status'}`}
+          {...props}
+          instance={props.instance}
+          pkg={pkg}
+        />
+      )}
+    </DialogPresence>
   );
 }
 
@@ -192,25 +196,24 @@ function AppManageDialogBody({
     return <Square className="size-3 text-destructive" />;
   };
 
-  if (rebuilding)
-    return (
-      <DeploymentRebuild
-        installId={instance.install_id}
-        onUpdated={onUpdated}
-        onClose={() => setRebuilding(false)}
-        onSettings={
-          onOpenParams
-            ? () => {
-                onClose();
-                onOpenParams(instance);
-              }
-            : undefined
-        }
-      />
-    );
+  const rebuildView = rebuilding && (
+    <DeploymentRebuild
+      installId={instance.install_id}
+      onUpdated={onUpdated}
+      onClose={() => setRebuilding(false)}
+      onSettings={
+        onOpenParams
+          ? () => {
+              onClose();
+              onOpenParams(instance);
+            }
+          : undefined
+      }
+    />
+  );
   const statusBadge = <InstanceStatus instance={instance} />;
 
-  return (
+  const settingsView = !rebuildView && (
     <AppDialog
       onClose={onClose}
       title={displayName}
@@ -265,7 +268,7 @@ function AppManageDialogBody({
             onDismiss={dismissTask}
           />
 
-      <div className="min-h-0 min-w-0 flex-auto space-y-5 overflow-y-auto px-5 py-4 sm:px-6">
+      <div className="min-h-0 min-w-0 flex-auto space-y-5 overflow-y-auto px-5 py-4 [scrollbar-gutter:stable] sm:px-6">
         {tab === 'status' && (
           <>
             <div className="flex items-center gap-3.5 rounded-[10px] border border-border bg-muted/35 p-4">
@@ -498,5 +501,11 @@ function AppManageDialogBody({
         </>
       )}
     </AppDialog>
+  );
+  return (
+    <>
+      <DialogPresence>{settingsView}</DialogPresence>
+      <DialogPresence>{rebuildView}</DialogPresence>
+    </>
   );
 }

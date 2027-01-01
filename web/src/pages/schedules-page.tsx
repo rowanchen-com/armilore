@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/components/ui/dialog';
 import { getCachedResponse } from '@/lib/query-cache';
 import { Link, useSearchParams } from 'react-router';
 import { useCallback, useState } from 'react';
@@ -596,16 +597,18 @@ export function SchedulesPage() {
           </TableBody>
         </Table>
       </CardContent>
-      {history && (
-        <ScheduleHistory
-          job={history.job}
-          errorsOnly={history.errors}
-          onClose={() => {
-            setHistory(undefined);
-            void refreshSilent();
-          }}
-        />
-      )}
+      <DialogPresence>
+        {history && (
+          <ScheduleHistory
+            job={history.job}
+            errorsOnly={history.errors}
+            onClose={() => {
+              setHistory(undefined);
+              void refreshSilent();
+            }}
+          />
+        )}
+      </DialogPresence>
       <TaskLogDialog
         taskId={log?.id ?? null}
         title={log?.title}
@@ -615,14 +618,16 @@ export function SchedulesPage() {
         }}
         onCompleted={refreshSilent}
       />
-      {draft && (
-        <ScheduleEditor
-          initial={draft}
-          targets={targets}
-          onSaved={refresh}
-          close={() => edit(null)}
-        />
-      )}
+      <DialogPresence>
+        {draft && (
+          <ScheduleEditor
+            initial={draft}
+            targets={targets}
+            onSaved={refresh}
+            close={() => edit(null)}
+          />
+        )}
+      </DialogPresence>
     </Card>
   );
 }

@@ -13,6 +13,7 @@ import {
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 
+import { DialogPresence } from '@/components/ui/dialog';
 import { AsyncButton } from '@/components/common/async-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -412,32 +413,38 @@ export function DaemonsTab({
         </Table>
       </CardContent>
 
-      {editor && (
-        <DaemonEditor
-          {...editor}
-          items={items}
-          projects={projects}
-          onClose={() => setEditor(undefined)}
-          onQueued={(id) => {
-            setEditor(undefined);
-            setReleaseTask(id);
-          }}
-          onSaved={load}
-        />
-      )}
-      {publishing && (
-        <ProjectPublish {...publishing} onClose={() => setPublishing(undefined)} onSaved={load} />
-      )}
-      {releaseTask && (
-        <Suspense fallback={null}>
-          <TaskLogDialog
-            taskId={releaseTask}
-            initialAction="project.release"
-            onClose={() => setReleaseTask(undefined)}
-            onCompleted={refresh}
+      <DialogPresence>
+        {editor && (
+          <DaemonEditor
+            {...editor}
+            items={items}
+            projects={projects}
+            onClose={() => setEditor(undefined)}
+            onQueued={(id) => {
+              setEditor(undefined);
+              setReleaseTask(id);
+            }}
+            onSaved={load}
           />
-        </Suspense>
-      )}
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {publishing && (
+          <ProjectPublish {...publishing} onClose={() => setPublishing(undefined)} onSaved={load} />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {releaseTask && (
+          <Suspense fallback={null}>
+            <TaskLogDialog
+              taskId={releaseTask}
+              initialAction="project.release"
+              onClose={() => setReleaseTask(undefined)}
+              onCompleted={refresh}
+            />
+          </Suspense>
+        )}
+      </DialogPresence>
     </Card>
   );
 }

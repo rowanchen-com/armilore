@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
+  DialogPresence,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -163,43 +164,45 @@ export function Mounts({ mounts, disabled, onEdit, onSubmit }: Props) {
           </Table>
         )}
       </CardContent>
-      {removal && (
-        <Dialog open onOpenChange={(open) => !open && !disabled && setRemoval(undefined)}>
-          <DialogContent className="max-w-md" showCloseButton={!disabled}>
-            <DialogHeader>
-              <DialogTitle>{t('sysx.removeMount')}</DialogTitle>
-              <DialogDescription className="break-all font-mono">
-                {removal.entry.device} → {removal.entry.mount_point} ({removal.entry.fs_type})
-              </DialogDescription>
-            </DialogHeader>
-            {removal.entry.mounted && (
-              <div className="flex items-center gap-2">
-                <Switch
-                  id={field}
-                  disabled={disabled}
-                  checked={unmount}
-                  onCheckedChange={setUnmount}
-                />
-                <Label htmlFor={field}>
-                  {t(
-                    removal.entry.fs_type === 'swap'
-                      ? 'sysx.swapOffOnDelete'
-                      : 'sysx.fstabUnmountOnDelete',
-                  )}
-                </Label>
-              </div>
-            )}
-            <DialogFooter>
-              <Button variant="outline" disabled={disabled} onClick={() => setRemoval(undefined)}>
-                {t('common.cancel')}
-              </Button>
-              <AsyncButton variant="destructive" disabled={disabled} onClick={remove}>
-                {t('common.delete')}
-              </AsyncButton>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
+      <DialogPresence>
+        {removal && (
+          <Dialog open onOpenChange={(open) => !open && !disabled && setRemoval(undefined)}>
+            <DialogContent className="max-w-md" showCloseButton={!disabled}>
+              <DialogHeader>
+                <DialogTitle>{t('sysx.removeMount')}</DialogTitle>
+                <DialogDescription className="break-all font-mono">
+                  {removal.entry.device} → {removal.entry.mount_point} ({removal.entry.fs_type})
+                </DialogDescription>
+              </DialogHeader>
+              {removal.entry.mounted && (
+                <div className="flex items-center gap-2">
+                  <Switch
+                    id={field}
+                    disabled={disabled}
+                    checked={unmount}
+                    onCheckedChange={setUnmount}
+                  />
+                  <Label htmlFor={field}>
+                    {t(
+                      removal.entry.fs_type === 'swap'
+                        ? 'sysx.swapOffOnDelete'
+                        : 'sysx.fstabUnmountOnDelete',
+                    )}
+                  </Label>
+                </div>
+              )}
+              <DialogFooter>
+                <Button variant="outline" disabled={disabled} onClick={() => setRemoval(undefined)}>
+                  {t('common.cancel')}
+                </Button>
+                <AsyncButton variant="destructive" disabled={disabled} onClick={remove}>
+                  {t('common.delete')}
+                </AsyncButton>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
+      </DialogPresence>
     </Card>
   );
 }

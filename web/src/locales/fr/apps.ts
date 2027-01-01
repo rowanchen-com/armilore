@@ -401,7 +401,6 @@ export default {
   'apps.taskRunning': 'Tâche en cours…',
   'apps.emptyInstalled':
     'Aucune application installée. Parcourez les applications natives et environnements ou les applications Docker.',
-  'apps.native.processCount': 'Processus',
   'apps.native.readOnlyConfig':
     'Lecture seule. Vérifiez que l’instance et ses fichiers de configuration existent sur un hôte Linux de production.',
   'apps.native.configWarning':

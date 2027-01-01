@@ -3,6 +3,7 @@ import { ArrowUp, File, Folder, FolderOpen } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
+  DialogPresence,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -149,149 +150,151 @@ export function ServerPathField({
           {t('containers.browse')}
         </Button>
       </div>
-      {path !== undefined && (
-        <Dialog
-          open
-          onOpenChange={(show) => {
-            if (!show) open();
-          }}
-        >
-          <DialogContent
-            className="max-w-xl"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault();
+      <DialogPresence>
+        {path !== undefined && (
+          <Dialog
+            open
+            onOpenChange={(show) => {
+              if (!show) open();
             }}
           >
-            <DialogHeader>
-              <DialogTitle>
-                {node ? node.name + ' · ' : ''}
-                {label}
-              </DialogTitle>
-            </DialogHeader>
-            {shortcuts.length > 0 && (
-              <div className="mb-3 flex flex-wrap gap-1.5">
-                {shortcuts.map((dir) => (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant={here === dir ? 'secondary' : 'outline'}
-                    key={dir}
-                    title={dir}
-                    className="min-w-0 max-w-full"
-                    onClick={() => open(dir)}
-                  >
-                    <Folder className="size-3.5" />
-                    <span className="truncate">{dir}</span>
-                  </Button>
-                ))}
-              </div>
-            )}
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                size="icon"
-                variant="outline"
-                title={t('fs.up')}
-                aria-label={t('fs.up')}
-                disabled={
-                  here === '/' || listing?.parent === '' || (!!node && shortcuts.includes(here))
-                }
-                onClick={() => open(listing?.parent ?? parent(here))}
-              >
-                <ArrowUp />
-              </Button>
-              <code className="min-w-0 truncate text-sm" title={here} dir="rtl">
-                <bdi>{here}</bdi>
-              </code>
-            </div>
-            <Input
-              className="my-2"
-              type="search"
-              placeholder={t('containers.pathFilter')}
-              value={query}
-              onChange={(e) => {
-                if (!node) {
-                  setCursor({ anchor: '', side: 'at' });
-                  setListing(undefined);
-                  setError('');
-                }
-                setQuery(e.target.value);
+            <DialogContent
+              className="max-w-xl"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault();
               }}
-            />
-            <div
-              className="h-[min(36vh,320px)] overflow-y-auto rounded-md border p-1 text-sm"
-              aria-live="polite"
             >
-              {entries?.map((entry) => {
-                const dest = here.replace(/\/+$/, '') + '/' + entry.name;
-                return (
-                  <button
-                    key={entry.name}
-                    type="button"
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-accent focus-visible:bg-accent"
-                    onClick={() => (entry.is_dir ? open(dest) : pick(dest, 'file'))}
-                  >
-                    {entry.is_dir ? (
-                      <Folder className="size-4 shrink-0 text-primary" />
-                    ) : (
-                      <File className="size-4 shrink-0" />
-                    )}
-                    <span className="min-w-0 flex-1 truncate" title={entry.name}>
-                      {entry.name}
-                    </span>
-                    {!entry.is_dir && (
-                      <span className="text-xs text-muted-foreground tabular-nums">
-                        {formatBytes(entry.size)}
+              <DialogHeader>
+                <DialogTitle>
+                  {node ? node.name + ' · ' : ''}
+                  {label}
+                </DialogTitle>
+              </DialogHeader>
+              {shortcuts.length > 0 && (
+                <div className="mb-3 flex flex-wrap gap-1.5">
+                  {shortcuts.map((dir) => (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant={here === dir ? 'secondary' : 'outline'}
+                      key={dir}
+                      title={dir}
+                      className="min-w-0 max-w-full"
+                      onClick={() => open(dir)}
+                    >
+                      <Folder className="size-3.5" />
+                      <span className="truncate">{dir}</span>
+                    </Button>
+                  ))}
+                </div>
+              )}
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  title={t('fs.up')}
+                  aria-label={t('fs.up')}
+                  disabled={
+                    here === '/' || listing?.parent === '' || (!!node && shortcuts.includes(here))
+                  }
+                  onClick={() => open(listing?.parent ?? parent(here))}
+                >
+                  <ArrowUp />
+                </Button>
+                <code className="min-w-0 truncate text-sm" title={here} dir="rtl">
+                  <bdi>{here}</bdi>
+                </code>
+              </div>
+              <Input
+                className="my-2"
+                type="search"
+                placeholder={t('containers.pathFilter')}
+                value={query}
+                onChange={(e) => {
+                  if (!node) {
+                    setCursor({ anchor: '', side: 'at' });
+                    setListing(undefined);
+                    setError('');
+                  }
+                  setQuery(e.target.value);
+                }}
+              />
+              <div
+                className="h-[min(36vh,320px)] overflow-y-auto rounded-md border p-1 text-sm"
+                aria-live="polite"
+              >
+                {entries?.map((entry) => {
+                  const dest = here.replace(/\/+$/, '') + '/' + entry.name;
+                  return (
+                    <button
+                      key={entry.name}
+                      type="button"
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-accent focus-visible:bg-accent"
+                      onClick={() => (entry.is_dir ? open(dest) : pick(dest, 'file'))}
+                    >
+                      {entry.is_dir ? (
+                        <Folder className="size-4 shrink-0 text-primary" />
+                      ) : (
+                        <File className="size-4 shrink-0" />
+                      )}
+                      <span className="min-w-0 flex-1 truncate" title={entry.name}>
+                        {entry.name}
                       </span>
-                    )}
-                  </button>
-                );
-              })}
-              {!entries?.length && (
-                <p className="p-4 text-center break-words text-muted-foreground">
-                  {error || t(listing ? 'common.empty' : 'common.loading')}
-                </p>
-              )}
-            </div>
-            <DialogFooter>
-              {!node && error && !!path && (
-                <Button type="button" variant="outline" onClick={() => open('')}>
-                  <FolderOpen />
-                  {t('containers.workdir')}
-                </Button>
-              )}
-              {(!!start || listing?.more) && (
-                <>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={!start || !listing}
-                    onClick={() => turn(false)}
-                  >
-                    {t('common.previousPage')}
+                      {!entry.is_dir && (
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                          {formatBytes(entry.size)}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+                {!entries?.length && (
+                  <p className="p-4 text-center break-words text-muted-foreground">
+                    {error || t(listing ? 'common.empty' : 'common.loading')}
+                  </p>
+                )}
+              </div>
+              <DialogFooter>
+                {!node && error && !!path && (
+                  <Button type="button" variant="outline" onClick={() => open('')}>
+                    <FolderOpen />
+                    {t('containers.workdir')}
                   </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={!listing?.more}
-                    onClick={() => turn(true)}
-                  >
-                    {t('common.nextPage')}
-                  </Button>
-                </>
-              )}
-              <Button type="button" className="ml-auto" variant="outline" onClick={() => open()}>
-                {t('common.cancel')}
-              </Button>
-              {(directory || allowDirectory) && (
-                <Button type="button" disabled={!listing} onClick={() => pick(here, 'directory')}>
-                  {t('containers.chooseFolder')}
+                )}
+                {(!!start || listing?.more) && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={!start || !listing}
+                      onClick={() => turn(false)}
+                    >
+                      {t('common.previousPage')}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={!listing?.more}
+                      onClick={() => turn(true)}
+                    >
+                      {t('common.nextPage')}
+                    </Button>
+                  </>
+                )}
+                <Button type="button" className="ml-auto" variant="outline" onClick={() => open()}>
+                  {t('common.cancel')}
                 </Button>
-              )}
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
+                {(directory || allowDirectory) && (
+                  <Button type="button" disabled={!listing} onClick={() => pick(here, 'directory')}>
+                    {t('containers.chooseFolder')}
+                  </Button>
+                )}
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
+      </DialogPresence>
     </div>
   );
 }

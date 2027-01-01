@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
+  DialogPresence,
   Dialog,
   DialogContent,
   DialogFooter,
@@ -189,63 +190,65 @@ export function SiteDomainFields({
           {t('web.allowFirewall')} 443 (HTTPS)
         </label>
       )}
-      {draft !== undefined && (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setDraft(undefined);
-          }}
-        >
-          <DialogContent aria-describedby={id + '-hint'}>
-            <DialogHeader>
-              <DialogTitle>{t('web.batchDomains')}</DialogTitle>
-            </DialogHeader>
-            <label id={id + '-hint'} htmlFor={id} className="mb-2 block text-sm">
-              {t('web.bindingLines')}
-            </label>
-            <Textarea
-              id={id}
-              value={draft}
-              autoFocus
-              rows={7}
-              spellCheck={false}
-              autoCapitalize="none"
-              autoComplete="off"
-              className="max-h-[45vh] min-h-36 font-mono text-sm"
-              placeholder={'example.com\nexample.com:8080\nhttps://www.example.com:8443'}
-              aria-invalid={!!issue}
-              aria-describedby={id + '-status'}
-              onChange={(event) => setDraft(event.target.value)}
-            />
-            <div
-              role="status"
-              id={id + '-status'}
-              className="mt-2 flex justify-between gap-3 text-xs"
-            >
-              <span className="text-destructive">{issue}</span>
-              <span className="shrink-0 text-muted-foreground">
-                {filled.length} / {SITE_DOMAIN_LIMIT}
-              </span>
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setDraft(undefined)}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                type="button"
-                disabled={!filled.length || !!issue}
-                onClick={() => {
-                  apply(filled);
-                  onBatchApply?.();
-                  setDraft(undefined);
-                }}
+      <DialogPresence>
+        {draft !== undefined && (
+          <Dialog
+            open
+            onOpenChange={(open) => {
+              if (!open) setDraft(undefined);
+            }}
+          >
+            <DialogContent aria-describedby={id + '-hint'}>
+              <DialogHeader>
+                <DialogTitle>{t('web.batchDomains')}</DialogTitle>
+              </DialogHeader>
+              <label id={id + '-hint'} htmlFor={id} className="mb-2 block text-sm">
+                {t('web.bindingLines')}
+              </label>
+              <Textarea
+                id={id}
+                value={draft}
+                autoFocus
+                rows={7}
+                spellCheck={false}
+                autoCapitalize="none"
+                autoComplete="off"
+                className="max-h-[45vh] min-h-36 font-mono text-sm"
+                placeholder={'example.com\nexample.com:8080\nhttps://www.example.com:8443'}
+                aria-invalid={!!issue}
+                aria-describedby={id + '-status'}
+                onChange={(event) => setDraft(event.target.value)}
+              />
+              <div
+                role="status"
+                id={id + '-status'}
+                className="mt-2 flex justify-between gap-3 text-xs"
               >
-                {t('common.confirm')}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
+                <span className="text-destructive">{issue}</span>
+                <span className="shrink-0 text-muted-foreground">
+                  {filled.length} / {SITE_DOMAIN_LIMIT}
+                </span>
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setDraft(undefined)}>
+                  {t('common.cancel')}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={!filled.length || !!issue}
+                  onClick={() => {
+                    apply(filled);
+                    onBatchApply?.();
+                    setDraft(undefined);
+                  }}
+                >
+                  {t('common.confirm')}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
+      </DialogPresence>
     </>
   );
 }

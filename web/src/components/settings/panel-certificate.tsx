@@ -7,6 +7,7 @@ import { CertificatePemFields } from '@/components/common/certificate-pem-fields
 import { CopyButton } from '@/components/common/copy-button';
 import { Button } from '@/components/ui/button';
 import {
+  DialogPresence,
   Dialog,
   DialogContent,
   DialogFooter,
@@ -126,16 +127,18 @@ export function PanelCertificate({ domain, disabled }: { domain: string; disable
             </p>
           )}
           {disabled && <p className="text-xs text-muted-foreground">{t('set.certSaveFirst')}</p>}
-          {open && (
-            <ReplaceCertificate
-              current={current}
-              domain={domain}
-              close={(saved) => {
-                setOpen(false);
-                if (saved) reload();
-              }}
-            />
-          )}
+          <DialogPresence>
+            {open && (
+              <ReplaceCertificate
+                current={current}
+                domain={domain}
+                close={(saved) => {
+                  setOpen(false);
+                  if (saved) reload();
+                }}
+              />
+            )}
+          </DialogPresence>
         </>
       ) : (
         <p role="status" className="text-xs text-muted-foreground">

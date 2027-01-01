@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight } from '@phosphor-icons/react';
+import { DialogPresence } from '@/components/ui/dialog';
 import { CopyButton } from '@/components/common/copy-button';
 import { RestoreTargetDialog } from '@/components/files/restore-target-dialog';
 import { TransferRetry, type TransferQueued } from '@/components/files/transfer-retry';
@@ -145,14 +146,16 @@ export function FileTransferReport({
           </ul>
         </details>
       )}
-      {version && (
-        <RestoreTargetDialog
-          row={version}
-          busy={!!recovery.progress}
-          close={() => setVersion(undefined)}
-          restore={(path) => recovery.run('restore', [version], path)}
-        />
-      )}
+      <DialogPresence>
+        {version && (
+          <RestoreTargetDialog
+            row={version}
+            busy={!!recovery.progress}
+            close={() => setVersion(undefined)}
+            restore={(path) => recovery.run('restore', [version], path)}
+          />
+        )}
+      </DialogPresence>
       {!!published.length && (
         <div className="space-y-2 rounded-md border border-amber-500/50 p-3">
           <p className="font-medium text-amber-800 dark:text-amber-300">

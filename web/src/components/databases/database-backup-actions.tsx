@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { DialogPresence } from '@/components/ui/dialog';
 import { AsyncButton } from '@/components/common/async-button';
 import {
   ManualBackupDialog,
@@ -119,28 +120,32 @@ export function DatabaseBackupActions(props: Props) {
           {t('bk.schedule')}
         </AsyncButton>
       </div>
-      {backup && (
-        <ManualBackupDialog
-          {...backup}
-          close={() => setBackup(undefined)}
-          onSubmitted={(task_id) => {
-            setSelected([]);
-            setBackup(undefined);
-            onJob({ task_id });
-          }}
-        />
-      )}
-      {plan && (
-        <ScheduleEditor
-          targets={plan.targets}
-          initial={plan.initial}
-          close={() => setPlan(undefined)}
-          onSaved={() => {
-            setSelected([]);
-            toast.success(t('bk.scheduleSaved'));
-          }}
-        />
-      )}
+      <DialogPresence>
+        {backup && (
+          <ManualBackupDialog
+            {...backup}
+            close={() => setBackup(undefined)}
+            onSubmitted={(task_id) => {
+              setSelected([]);
+              setBackup(undefined);
+              onJob({ task_id });
+            }}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {plan && (
+          <ScheduleEditor
+            targets={plan.targets}
+            initial={plan.initial}
+            close={() => setPlan(undefined)}
+            onSaved={() => {
+              setSelected([]);
+              toast.success(t('bk.scheduleSaved'));
+            }}
+          />
+        )}
+      </DialogPresence>
     </>
   );
 }

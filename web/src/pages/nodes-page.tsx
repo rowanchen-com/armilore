@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FormField } from '@/components/common/form-section';
 import {
+  DialogPresence,
   Dialog,
   DialogContent,
   DialogFooter,
@@ -486,9 +487,11 @@ export function NodesPage() {
         </DialogContent>
       </Dialog>
 
-      {agentNode && (
-        <NodeAgentDialog node={agentNode} onClose={() => setAgentNode(null)} onUpdated={load} />
-      )}
+      <DialogPresence>
+        {agentNode && (
+          <NodeAgentDialog node={agentNode} onClose={() => setAgentNode(null)} onUpdated={load} />
+        )}
+      </DialogPresence>
     </>
   );
 }

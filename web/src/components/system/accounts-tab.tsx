@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import {
+  DialogPresence,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -259,17 +260,19 @@ export function AccountsTab() {
           onPageSizeChange={setPageSize}
         />
       </CardContent>
-      {creating && (
-        <CreateAccount
-          users={users}
-          onClose={() => setCreating(false)}
-          onCreated={() => {
-            setQuery('');
-            setPage(1);
-            refresh();
-          }}
-        />
-      )}
+      <DialogPresence>
+        {creating && (
+          <CreateAccount
+            users={users}
+            onClose={() => setCreating(false)}
+            onCreated={() => {
+              setQuery('');
+              setPage(1);
+              refresh();
+            }}
+          />
+        )}
+      </DialogPresence>
     </Card>
   );
 }

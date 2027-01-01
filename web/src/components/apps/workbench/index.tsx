@@ -2,13 +2,14 @@ import { useMemo, useState } from 'react';
 import { Trash as Trash2 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
+import { DialogPresence } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { BackupWorkspace } from '@/components/backups/backup-workspace';
 import { canBackUpApp } from '@/components/backups/backup-sources';
 import { AppDialog } from '@/components/apps/app-dialog';
-import { Spinner } from '@/components/ui/spinner';
+import { ConfigEditorLoading } from '@/components/common/config-editor-loading';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/hooks/use-auth';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -59,13 +60,16 @@ interface AppWorkbenchProps {
 
 // Available tabs and controls follow the selected instance's actions and workbench.
 export function AppWorkbench(props: AppWorkbenchProps) {
-  if (!props.instance) return null;
   return (
-    <WorkbenchSession
-      key={props.instance.install_id + ':' + (props.initialTab ?? 'status')}
-      {...props}
-      instance={props.instance}
-    />
+    <DialogPresence>
+      {props.instance && (
+        <WorkbenchSession
+          key={props.instance.install_id + ':' + (props.initialTab ?? 'status')}
+          {...props}
+          instance={props.instance}
+        />
+      )}
+    </DialogPresence>
   );
 }
 
@@ -301,8 +305,10 @@ function AppWorkbenchBody({
             >
               <TabsList className="h-auto max-w-full flex-wrap justify-start [&>button]:min-h-8 [&>button]:flex-none">
                 <TabsTrigger value="status">{t('apps.tab.status')}</TabsTrigger>
-                {hasDeepProfile && tuneGroups.length > 0 && (
-                  <TabsTrigger value="tune">{t('apps.tab.tune')}</TabsTrigger>
+                {hasDeepProfile && (loadingProfile || tuneGroups.length > 0) && (
+                  <TabsTrigger value="tune" disabled={loadingProfile}>
+                    {t('apps.tab.tune')}
+                  </TabsTrigger>
                 )}
                 {hasDeepProfile && <TabsTrigger value="config">{t('apps.tab.config')}</TabsTrigger>}
                 {hasExtensions && (
@@ -344,7 +350,7 @@ function AppWorkbenchBody({
             onDismiss={dismissTask}
           />
 
-          <div className="min-h-0 min-w-0 flex-auto space-y-5 overflow-y-auto px-5 py-4 sm:px-6">
+          <div className="min-h-0 min-w-0 flex-auto space-y-5 overflow-y-auto px-5 py-4 [scrollbar-gutter:stable] sm:px-6">
             <ConfigurationReview editor={editor} />
             {editor.error && (tab === 'config' || tab === 'tune') && (
               <p
@@ -369,10 +375,8 @@ function AppWorkbenchBody({
                 onLeave={onClose}
                 onShowService={() => setTab('status')}
               />
-            ) : loadingProfile && tab !== 'tools' && tab !== 'logs' ? (
-              <div className="flex items-center justify-center py-16 text-muted-foreground">
-                <Spinner className="size-5" />
-              </div>
+            ) : loadingProfile && (tab === 'tune' || tab === 'config') ? (
+              <ConfigEditorLoading />
             ) : tab === 'status' ? (
               <WorkbenchStatusTab
                 instance={instance}

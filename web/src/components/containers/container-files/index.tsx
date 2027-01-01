@@ -3,7 +3,7 @@ import { FolderPlus, UploadSimple, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { DialogPresence, Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { AddressBar } from '@/components/files/address-bar';
 import { useI18n } from '@/hooks/use-i18n';
 import type { AgentTarget } from '@/lib/agent-target';
@@ -256,22 +256,24 @@ export function ContainerFiles({ target, name, node, close }: Props) {
           </fieldset>
         </fieldset>
         <OperationStatus operations={operations} />
-        {editing && (
-          <ContainerFileEditor
-            key={editing.path}
-            entry={editing}
-            client={client}
-            close={() => setEditing(undefined)}
-            saved={() => {
-              setEditing(undefined);
-              directory.refresh();
-            }}
-            download={() => {
-              setEditing(undefined);
-              operations.download(editing);
-            }}
-          />
-        )}
+        <DialogPresence>
+          {editing && (
+            <ContainerFileEditor
+              key={editing.path}
+              entry={editing}
+              client={client}
+              close={() => setEditing(undefined)}
+              saved={() => {
+                setEditing(undefined);
+                directory.refresh();
+              }}
+              download={() => {
+                setEditing(undefined);
+                operations.download(editing);
+              }}
+            />
+          )}
+        </DialogPresence>
       </DialogContent>
     </Dialog>
   );

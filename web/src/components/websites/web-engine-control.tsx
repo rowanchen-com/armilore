@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { ArrowsClockwise, Pause, Play, Recycle, SlidersHorizontal } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 
+import { DialogPresence } from '@/components/ui/dialog';
 import { AsyncButton } from '@/components/common/async-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,7 +15,9 @@ import { api } from '@/lib/api';
 import type { EngineView } from './web-engine-workbench';
 import { toast } from 'sonner';
 
-const EngineWorkbench = lazy(() => import('./web-engine-workbench'));
+const loadWorkbench = () => import('./web-engine-workbench');
+const preloadWorkbench = () => void loadWorkbench().catch(() => undefined);
+const EngineWorkbench = lazy(loadWorkbench);
 
 type Engine = {
   package: string;
@@ -37,6 +40,7 @@ function statusVariant(status: Engine['status']) {
 
 export function WebEngineControl() {
   const [config, setConfig] = useState<EngineView>();
+  const [preparing, setPreparing] = useState(false);
   const [working, setWorking] = useState(false);
   const { t } = useI18n();
   const [engines, setEngines] = useState<Engine[]>(
@@ -107,7 +111,7 @@ export function WebEngineControl() {
               wrapperClassName="w-auto max-w-full"
               className="min-w-40"
               aria-label={t('web.engine')}
-              disabled={working}
+              disabled={working || !!config}
               value={engine.install_id}
               onChange={(event) => setSelectedId(Number(event.target.value))}
             >
@@ -166,12 +170,16 @@ export function WebEngineControl() {
             <Button
               size="sm"
               variant="outline"
-              disabled={working}
+              disabled={working || !!config}
+              onPointerEnter={preloadWorkbench}
+              onFocus={preloadWorkbench}
               onClick={() =>
                 setConfig({ action: 'workbench', id: engine.install_id, pkg: engine.package })
               }
+              className="relative"
             >
-              {t('web.engineConfigure')}
+              <span className={preparing ? 'opacity-0' : undefined}>{t('web.engineConfigure')}</span>
+              {preparing && <Spinner className="absolute size-4" />}
             </Button>
           </div>
         </>
@@ -191,19 +199,23 @@ export function WebEngineControl() {
           </Button>
         </>
       )}
-      {config && (
-        <Suspense fallback={<Spinner className="size-4" />}>
-          <EngineWorkbench
-            view={config}
-            onView={setConfig}
-            onClose={() => {
-              setConfig(undefined);
-              void refreshSilent();
-            }}
-            onUpdated={refreshSilent}
-          />
-        </Suspense>
-      )}
+      <DialogPresence>
+        {config && (
+          <Suspense fallback={null}>
+            <EngineWorkbench
+              view={config}
+              onView={setConfig}
+              onLoadingChange={setPreparing}
+              onClose={() => {
+                setPreparing(false);
+                setConfig(undefined);
+                void refreshSilent();
+              }}
+              onUpdated={refreshSilent}
+            />
+          </Suspense>
+        )}
+      </DialogPresence>
     </div>
   );
 }

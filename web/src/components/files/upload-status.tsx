@@ -23,7 +23,6 @@ export function UploadIndicator() {
   const queue = useUploadQueue();
   const { open, rows } = useSyncExternalStore(queue.subscribe, queue.read);
   const { pathname, search } = useLocation();
-  if (!rows.length) return null;
   const params = new URLSearchParams(search);
   const localFiles = pathname === '/files' && !params.has('node') && !params.has('binding');
   const pending = rows.filter((row) => !finished(row));
@@ -32,8 +31,8 @@ export function UploadIndicator() {
     ' · ' +
     (pending.length ? t('fs.notFinished') + ' ' + pending.length : t('fs.queueDone'));
   return (
-    <Dialog open={open} onOpenChange={queue.show}>
-      {!localFiles && (
+    <>
+      {rows.length > 0 && !localFiles && (
         <Button
           variant="ghost"
           size="icon"
@@ -57,22 +56,24 @@ export function UploadIndicator() {
           )}
         </Button>
       )}
-      <DialogContent
-        drawer
-        scrollable={false}
-        aria-describedby={undefined}
-        className="max-w-2xl"
-      >
-        <DialogTitle className="flex min-h-16 shrink-0 items-center gap-2 border-b border-border/80 px-5 pr-14 text-base font-semibold sm:px-6">
-          <CloudArrowUp className="size-5 text-primary" />
-          {t('fs.queueTitle')}
-          <span className="text-sm font-normal text-muted-foreground">{t('agx.localNode')}</span>
-        </DialogTitle>
-        <Suspense fallback={<Spinner className="m-5 size-5" />}>
-          <UploadWindow rows={rows} />
-        </Suspense>
-      </DialogContent>
-    </Dialog>
+      <Dialog open={open && rows.length > 0} onOpenChange={queue.show}>
+        <DialogContent
+          drawer
+          scrollable={false}
+          aria-describedby={undefined}
+          className="max-w-2xl"
+        >
+          <DialogTitle className="flex min-h-16 shrink-0 items-center gap-2 border-b border-border/80 px-5 pr-14 text-base font-semibold sm:px-6">
+            <CloudArrowUp className="size-5 text-primary" />
+            {t('fs.queueTitle')}
+            <span className="text-sm font-normal text-muted-foreground">{t('agx.localNode')}</span>
+          </DialogTitle>
+          <Suspense fallback={<Spinner className="m-5 size-5" />}>
+            <UploadWindow rows={rows} />
+          </Suspense>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 

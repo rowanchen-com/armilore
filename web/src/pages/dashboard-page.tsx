@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/components/ui/dialog';
 import { taskAction, taskTarget } from '@/lib/tasks/actions';
 import { lazy, Suspense, useCallback, useRef, useState } from 'react';
 import {
@@ -489,16 +490,18 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {isAdmin && selectedTask && (
-        <Suspense fallback={null}>
-          <TaskLogDialog
-            taskId={selectedTask.id}
-            title={selectedTask.title}
-            onClose={() => setSelectedTask(null)}
-            onCompleted={refreshOverview}
-          />
-        </Suspense>
-      )}
+      <DialogPresence>
+        {isAdmin && selectedTask && (
+          <Suspense fallback={null}>
+            <TaskLogDialog
+              taskId={selectedTask.id}
+              title={selectedTask.title}
+              onClose={() => setSelectedTask(null)}
+              onCompleted={refreshOverview}
+            />
+          </Suspense>
+        )}
+      </DialogPresence>
     </div>
   );
 }

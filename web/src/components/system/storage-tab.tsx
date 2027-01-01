@@ -4,6 +4,7 @@ import { HardDrives } from '@phosphor-icons/react';
 import { useLocation } from 'react-router';
 import { toast } from 'sonner';
 
+import { DialogPresence } from '@/components/ui/dialog';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -108,14 +109,16 @@ export function StorageTab() {
       )}
       {mounts && <Mounts mounts={mounts} disabled={disabled} onEdit={setDraft} onSubmit={submit} />}
       {inventory && !disks.loadError && <Raid arrays={inventory.arrays} raw={inventory.raid} />}
-      {draft && (
-        <MountEditor
-          initial={draft}
-          pending={pending}
-          onClose={() => setDraft(undefined)}
-          onSave={(fields) => submit('POST', fields)}
-        />
-      )}
+      <DialogPresence>
+        {draft && (
+          <MountEditor
+            initial={draft}
+            pending={pending}
+            onClose={() => setDraft(undefined)}
+            onSave={(fields) => submit('POST', fields)}
+          />
+        )}
+      </DialogPresence>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { Heartbeat } from '@phosphor-icons/react';
 import { AsyncButton } from '@/components/common/async-button';
 import { Button } from '@/components/ui/button';
 import {
+  DialogPresence,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -49,42 +50,44 @@ export function SmartButton({ device, disabled }: { device: string; disabled: bo
       >
         <Heartbeat className="size-3.5" />
       </AsyncButton>
-      {result && (
-        <Dialog open onOpenChange={(open) => !open && setResult(undefined)}>
-          <DialogContent className="max-w-2xl">
-            <DialogHeader>
-              <DialogTitle>{t('sysx.smartTitle')}</DialogTitle>
-              <DialogDescription className="font-mono">{result.device || device}</DialogDescription>
-            </DialogHeader>
-            <div className="space-y-3">
-              <p
-                className={
-                  result.passed === false
-                    ? 'text-sm text-destructive'
-                    : 'text-sm text-muted-foreground'
-                }
-              >
-                {result.available && result.passed === true
-                  ? t('sysx.smartPassed')
-                  : result.available && result.passed === false
-                    ? t('sysx.smartFailed')
-                    : t('sysx.smartUnavailable')}
-              </p>
-              {result.message && (
-                <p className="break-words text-xs text-muted-foreground">{result.message}</p>
-              )}
-              {result.data != null && (
-                <pre className="max-h-[50vh] overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs">
-                  {String(JSON.stringify(result.data, null, 2) ?? '')}
-                </pre>
-              )}
-            </div>
-            <Button variant="outline" onClick={() => setResult(undefined)}>
-              {t('common.close')}
-            </Button>
-          </DialogContent>
-        </Dialog>
-      )}
+      <DialogPresence>
+        {result && (
+          <Dialog open onOpenChange={(open) => !open && setResult(undefined)}>
+            <DialogContent className="max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>{t('sysx.smartTitle')}</DialogTitle>
+                <DialogDescription className="font-mono">{result.device || device}</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-3">
+                <p
+                  className={
+                    result.passed === false
+                      ? 'text-sm text-destructive'
+                      : 'text-sm text-muted-foreground'
+                  }
+                >
+                  {result.available && result.passed === true
+                    ? t('sysx.smartPassed')
+                    : result.available && result.passed === false
+                      ? t('sysx.smartFailed')
+                      : t('sysx.smartUnavailable')}
+                </p>
+                {result.message && (
+                  <p className="break-words text-xs text-muted-foreground">{result.message}</p>
+                )}
+                {result.data != null && (
+                  <pre className="max-h-[50vh] overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs">
+                    {String(JSON.stringify(result.data, null, 2) ?? '')}
+                  </pre>
+                )}
+              </div>
+              <Button variant="outline" onClick={() => setResult(undefined)}>
+                {t('common.close')}
+              </Button>
+            </DialogContent>
+          </Dialog>
+        )}
+      </DialogPresence>
     </>
   );
 }

@@ -16,7 +16,7 @@ import { StatusBadge } from '@/components/common/status-badge';
 import { TablePagination } from '@/components/common/table-pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DialogPresence, Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import {
   Table,
@@ -349,13 +349,15 @@ export function CertificateList({
           />
         )}
       </div>
-      {detail && (
-        <CertificateDetails
-          detail={detail}
-          source={source(detail)}
-          onClose={() => setSelected(undefined)}
-        />
-      )}
+      <DialogPresence>
+        {detail && (
+          <CertificateDetails
+            detail={detail}
+            source={source(detail)}
+            onClose={() => setSelected(undefined)}
+          />
+        )}
+      </DialogPresence>
     </>
   );
 }

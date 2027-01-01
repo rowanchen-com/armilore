@@ -4,6 +4,7 @@ import { RefreshButton } from '@/components/common/refresh-button';
 import { SearchField } from '@/components/common/search-field';
 import { Button } from '@/components/ui/button';
 import {
+  DialogPresence,
   Dialog,
   DialogContent,
   DialogFooter,
@@ -304,14 +305,16 @@ export function RecoveryDialog({
             {t('common.close')}
           </Button>
         </DialogFooter>
-        {target && (
-          <RestoreTargetDialog
-            row={target}
-            busy={busy}
-            close={() => setTarget(undefined)}
-            restore={(path) => run('restore', [target], path)}
-          />
-        )}
+        <DialogPresence>
+          {target && (
+            <RestoreTargetDialog
+              row={target}
+              busy={busy}
+              close={() => setTarget(undefined)}
+              restore={(path) => run('restore', [target], path)}
+            />
+          )}
+        </DialogPresence>
       </DialogContent>
     </Dialog>
   );

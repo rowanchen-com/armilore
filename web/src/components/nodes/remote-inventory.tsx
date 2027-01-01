@@ -4,7 +4,7 @@ import { TablePagination } from '@/components/common/table-pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { DialogPresence, Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { matchingTaskActions, taskStatusLabels } from '@/lib/tasks/actions';
@@ -164,62 +164,66 @@ export function RemoteInventory({
           )}
         </>
       )}
-      {job && (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open) {
-              setHistoryLog(undefined);
-              setJob(undefined);
-            }
-          }}
-        >
-          <DialogContent
-            drawer
-            scrollable={false}
-            className={historyLog ? 'max-w-4xl' : 'max-w-5xl'}
-            aria-describedby={undefined}
+      <DialogPresence>
+        {job && (
+          <Dialog
+            open
+            onOpenChange={(open) => {
+              if (!open) {
+                setHistoryLog(undefined);
+                setJob(undefined);
+              }
+            }}
           >
-            {historyLog ? (
-              <RemoteTaskLogView
-                node={node}
-                task={historyLog}
-                onBack={() => setHistoryLog(undefined)}
-                onClose={() => {
-                  setHistoryLog(undefined);
-                  setJob(undefined);
-                }}
-              />
-            ) : (
-              <>
-                <div className="flex min-h-16 shrink-0 items-center border-b border-border/80 px-5 pr-14 sm:px-6">
-                  <DialogTitle className="truncate text-base font-semibold">
-                    {job.name} · #{job.id}
-                  </DialogTitle>
-                </div>
-                <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
-                  <RemoteInventory
-                    node={node}
-                    kind="tasks"
-                    schedule={job}
-                    onSelectLog={setHistoryLog}
-                  />
-                </div>
-              </>
-            )}
-          </DialogContent>
-        </Dialog>
-      )}
-      {detail && (
-        <RemoteTaskLog
-          node={node}
-          task={detail}
-          onClose={() => {
-            setDetail(undefined);
-            if (detail.status === 'running') report.reload();
-          }}
-        />
-      )}
+            <DialogContent
+              drawer
+              scrollable={false}
+              className={historyLog ? 'max-w-4xl' : 'max-w-5xl'}
+              aria-describedby={undefined}
+            >
+              {historyLog ? (
+                <RemoteTaskLogView
+                  node={node}
+                  task={historyLog}
+                  onBack={() => setHistoryLog(undefined)}
+                  onClose={() => {
+                    setHistoryLog(undefined);
+                    setJob(undefined);
+                  }}
+                />
+              ) : (
+                <>
+                  <div className="flex min-h-16 shrink-0 items-center border-b border-border/80 px-5 pr-14 sm:px-6">
+                    <DialogTitle className="truncate text-base font-semibold">
+                      {job.name} · #{job.id}
+                    </DialogTitle>
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
+                    <RemoteInventory
+                      node={node}
+                      kind="tasks"
+                      schedule={job}
+                      onSelectLog={setHistoryLog}
+                    />
+                  </div>
+                </>
+              )}
+            </DialogContent>
+          </Dialog>
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {detail && (
+          <RemoteTaskLog
+            node={node}
+            task={detail}
+            onClose={() => {
+              setDetail(undefined);
+              if (detail.status === 'running') report.reload();
+            }}
+          />
+        )}
+      </DialogPresence>
     </Card>
   );
 }

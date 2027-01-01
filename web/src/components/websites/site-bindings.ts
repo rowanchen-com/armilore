@@ -105,11 +105,7 @@ export function siteEndpoints(site: Website) {
     primary.find((target) => target.ssl) ??
     primary[0] ??
     targets[0];
-  const protocol = targets.some((target) => target.ssl)
-    ? targets.some((target) => !target.ssl)
-      ? 'HTTP / HTTPS'
-      : 'HTTPS'
-    : 'HTTP';
+  const protocol = targets.some((target) => target.ssl) ? 'HTTPS' : 'HTTP';
   return {
     url: preferred.addresses.find(({ domain }) => domain === site.primary_domain)?.url,
     preferred,

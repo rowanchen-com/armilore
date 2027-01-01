@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Terminal, X } from '@phosphor-icons/react';
+import { DialogPresence } from '@/components/ui/dialog';
 import { StatusBadge } from '@/components/common/status-badge';
 import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
 import { Button } from '@/components/ui/button';
@@ -45,9 +46,11 @@ export function InstanceTask({
       ) : (
         <StatusBadge status={task.cancelling ? 'cancelling' : task.status} />
       )}
-      {!onOpenLog && (
-        <TaskLogDialog taskId={viewing} onClose={() => setViewing(null)} onNavigate={onNavigate} />
-      )}
+      <DialogPresence>
+        {!onOpenLog && (
+          <TaskLogDialog taskId={viewing} onClose={() => setViewing(null)} onNavigate={onNavigate} />
+        )}
+      </DialogPresence>
     </>
   );
 }

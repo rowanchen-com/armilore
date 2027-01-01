@@ -4,6 +4,7 @@ import { AppWorkbench } from './workbench';
 import { RuntimeReview } from './runtime-switch/review';
 import { AppDialog } from './app-dialog';
 import { AppInstallDialog } from './app-install-dialog';
+import { DialogPresence } from '@/components/ui/dialog';
 import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -139,54 +140,51 @@ export function RuntimeSwitchDialog({
     await onUpdated();
   });
 
-  if (task)
-    return (
-      <TaskLogDialog
-        taskId={task.id}
-        title={task.title}
-        onNavigate={onClose}
-        onCompleted={() => void onUpdated()}
-        onClose={() => {
-          setTask(undefined);
-          reload();
-        }}
-      />
-    );
-  if (install && snapshot)
-    return (
-      <AppInstallDialog
-        app={install}
-        storeSettings={storeSettings}
-        allApps={snapshot.packages}
-        installedInstances={snapshot.instances}
-        hostLimits={hostLimits}
-        onClose={() => setInstall(undefined)}
-        onTaskStarted={(id, title) => setTask({ id, title })}
-      />
-    );
+  const taskView = task && (
+    <TaskLogDialog
+      taskId={task.id}
+      title={task.title}
+      onNavigate={onClose}
+      onCompleted={() => void onUpdated()}
+      onClose={() => {
+        setTask(undefined);
+        reload();
+      }}
+    />
+  );
+  const installView = !taskView && install && snapshot && (
+    <AppInstallDialog
+      app={install}
+      storeSettings={storeSettings}
+      allApps={snapshot.packages}
+      installedInstances={snapshot.instances}
+      hostLimits={hostLimits}
+      onClose={() => setInstall(undefined)}
+      onTaskStarted={(id, title) => setTask({ id, title })}
+    />
+  );
 
-  if (manage && target && snapshot)
-    return (
-      <AppWorkbench
-        instances={snapshot.instances}
-        instance={target}
-        pkg={catalog ?? null}
-        hostLimits={hostLimits}
-        initialTab={manage}
-        onUpdated={async () => {
-          refresh();
-          await onUpdated();
-        }}
-        onClose={() => {
-          setManage(undefined);
-          reload();
-        }}
-      />
-    );
+  const manageView = !taskView && !installView && manage && target && snapshot && (
+    <AppWorkbench
+      instances={snapshot.instances}
+      instance={target}
+      pkg={catalog ?? null}
+      hostLimits={hostLimits}
+      initialTab={manage}
+      onUpdated={async () => {
+        refresh();
+        await onUpdated();
+      }}
+      onClose={() => {
+        setManage(undefined);
+        reload();
+      }}
+    />
+  );
   const canManageExtensions = target?.actions.some(
     (action) => action.id === 'add' && action.fields?.some((f) => f.key === 'extensions'),
   );
-  return (
+  const switchView = !taskView && !installView && !manageView && (
     <AppDialog
       title={t('apps.runtimeOptions') + ' · ' + source.app_name + ' ' + current}
       busy={busy}
@@ -316,5 +314,13 @@ export function RuntimeSwitchDialog({
         </Button>
       </footer>
     </AppDialog>
+  );
+  return (
+    <>
+      <DialogPresence>{switchView}</DialogPresence>
+      <DialogPresence>{taskView}</DialogPresence>
+      <DialogPresence>{installView}</DialogPresence>
+      <DialogPresence>{manageView}</DialogPresence>
+    </>
   );
 }

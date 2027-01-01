@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/components/ui/dialog';
 import { getCachedResponse } from '@/lib/query-cache';
 import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -314,26 +315,30 @@ function RemoteConnections() {
         </CardContent>
       </Card>
 
-      {opsProfile && (
-        <RemoteDbOpsDialog
-          key={JSON.stringify([opsProfile.name, opsProfile.created_at])}
-          profile={opsProfile}
-          profiles={profiles}
-          onSwitch={selectProfile}
-          onClose={() => selectProfile(null)}
-        />
-      )}
+      <DialogPresence>
+        {opsProfile && (
+          <RemoteDbOpsDialog
+            key={JSON.stringify([opsProfile.name, opsProfile.created_at])}
+            profile={opsProfile}
+            profiles={profiles}
+            onSwitch={selectProfile}
+            onClose={() => selectProfile(null)}
+          />
+        )}
+      </DialogPresence>
 
-      {modal && (
-        <ProfileDialog
-          editing={modal.editing}
-          onClose={() => setModal(undefined)}
-          onSaved={() => {
-            search('');
-            refresh();
-          }}
-        />
-      )}
+      <DialogPresence>
+        {modal && (
+          <ProfileDialog
+            editing={modal.editing}
+            onClose={() => setModal(undefined)}
+            onSaved={() => {
+              search('');
+              refresh();
+            }}
+          />
+        )}
+      </DialogPresence>
     </div>
   );
 }

@@ -25,7 +25,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DialogPresence, Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SiteToolbar } from '@/components/websites/batch/site-toolbar';
 import { matchesCategory } from '@/components/websites/batch/operations';
 import { Spinner } from '@/components/ui/spinner';
@@ -920,45 +920,57 @@ export function WebsitesPage() {
         />
       )}
 
-      {isAdmin && detail && (
-        <SiteDetailDialog
-          detail={detail}
-          close={() => setDetail(undefined)}
-          reload={() => load(true)}
-        />
-      )}
-      {isAdmin && managingGroups && (
-        <SiteGroups groups={groups} reload={load} onClose={() => setManagingGroups(false)} />
-      )}
-      {isAdmin && batches.draft && (
-        <SiteBatchDialog
-          sites={batches.draft}
-          groups={groups}
-          newGroup={newGroup}
-          onSelect={batches.setDraft}
-          certs={certs}
-          elapsed={elapsed ?? 0}
-          onClose={() => batches.setDraft(undefined)}
-          onSubmitted={batches.submitted}
-        />
-      )}
-      {isAdmin && expirySite && (
-        <SiteExpiry site={expirySite} close={() => setExpirySite(undefined)} reload={load} />
-      )}
-      {isAdmin && batches.history && <SiteBatchHistory batches={batches} groupNames={groupNames} />}
-      {cloning && isAdmin && (
-        <SiteCloneDialog
-          source={cloning}
-          certs={certs}
-          refresh={reloadSites}
-          elapsed={elapsed ?? 0}
-          onClose={() => setCloning(undefined)}
-          onQueued={(task) => {
-            setCloning(undefined);
-            clones.onQueued(task);
-          }}
-        />
-      )}
+      <DialogPresence>
+        {isAdmin && detail && (
+          <SiteDetailDialog
+            detail={detail}
+            close={() => setDetail(undefined)}
+            reload={() => load(true)}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {isAdmin && managingGroups && (
+          <SiteGroups groups={groups} reload={load} onClose={() => setManagingGroups(false)} />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {isAdmin && batches.draft && (
+          <SiteBatchDialog
+            sites={batches.draft}
+            groups={groups}
+            newGroup={newGroup}
+            onSelect={batches.setDraft}
+            certs={certs}
+            elapsed={elapsed ?? 0}
+            onClose={() => batches.setDraft(undefined)}
+            onSubmitted={batches.submitted}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {isAdmin && expirySite && (
+          <SiteExpiry site={expirySite} close={() => setExpirySite(undefined)} reload={load} />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {isAdmin && batches.history && <SiteBatchHistory batches={batches} groupNames={groupNames} />}
+      </DialogPresence>
+      <DialogPresence>
+        {cloning && isAdmin && (
+          <SiteCloneDialog
+            source={cloning}
+            certs={certs}
+            refresh={reloadSites}
+            elapsed={elapsed ?? 0}
+            onClose={() => setCloning(undefined)}
+            onQueued={(task) => {
+              setCloning(undefined);
+              clones.onQueued(task);
+            }}
+          />
+        )}
+      </DialogPresence>
       {isAdmin && (
         <TaskLogDialog
           taskId={clones.log}
@@ -967,24 +979,28 @@ export function WebsitesPage() {
           onCompleted={clones.onCompleted}
         />
       )}
-      {logSite && isAdmin && (
-        <SiteLogsDialog site={logSite} onClose={() => setLogSite(undefined)} />
-      )}
+      <DialogPresence>
+        {logSite && isAdmin && (
+          <SiteLogsDialog site={logSite} onClose={() => setLogSite(undefined)} />
+        )}
+      </DialogPresence>
 
-      {workbenchSite && isAdmin && (
-        <SiteWorkbenchDialog
-          site={workbenchSite}
-          certs={certs}
-          elapsed={elapsed ?? 0}
-          initialTls={focusCertificate}
-          edit={() => {
-            setWorkbenchSite(undefined);
-            openSite(workbenchSite);
-          }}
-          onClose={() => setWorkbenchSite(undefined)}
-          onSaved={load}
-        />
-      )}
+      <DialogPresence>
+        {workbenchSite && isAdmin && (
+          <SiteWorkbenchDialog
+            site={workbenchSite}
+            certs={certs}
+            elapsed={elapsed ?? 0}
+            initialTls={focusCertificate}
+            edit={() => {
+              setWorkbenchSite(undefined);
+              openSite(workbenchSite);
+            }}
+            onClose={() => setWorkbenchSite(undefined)}
+            onSaved={load}
+          />
+        )}
+      </DialogPresence>
 
       <Dialog open={previewText !== null} onOpenChange={(o) => !o && setPreviewText(null)}>
         <DialogContent className="max-w-[640px]">

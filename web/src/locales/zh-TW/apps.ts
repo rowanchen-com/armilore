@@ -341,7 +341,6 @@ export default {
   'apps.runInBackground': '背景執行',
   'apps.taskRunning': '正在執行任務...',
   'apps.emptyInstalled': '尚未安裝任何應用，請前往「原生與執行環境」或「容器應用」選擇安裝。',
-  'apps.native.processCount': '處理程序數量',
   'apps.native.readOnlyConfig':
     '目前為唯讀模式。請確認在 Linux 正式環境執行，已安裝該執行個體且有可編輯的設定檔。',
   'apps.native.configWarning':

@@ -336,7 +336,6 @@ export default {
   'apps.runInBackground': '后台运行',
   'apps.taskRunning': '正在执行任务...',
   'apps.emptyInstalled': '尚未安装任何应用，前往「原生与运行环境」或「容器应用」选择安装。',
-  'apps.native.processCount': '进程数',
   'apps.native.readOnlyConfig':
     '当前为只读模式。请确认在 Linux 正式环境运行，且已安装该实例并存在可编辑的配置文件。',
   'apps.native.configWarning':

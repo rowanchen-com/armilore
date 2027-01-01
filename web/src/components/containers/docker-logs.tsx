@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/components/ui/dialog';
 import { dockerState, type ContainerMember } from '@/lib/docker/resources';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { LogTerminalViewer } from '@/components/logs/log-terminal-viewer';
@@ -208,17 +209,19 @@ export function DockerLogs({
           </Button>
         </div>
       )}
-      {dialog && tools && (
-        <LogRangeDialog
-          tools={tools}
-          filename={source}
-          request={request}
-          node={node}
-          exporting={dialog === 'export'}
-          apply={(range) => onChange({ ...query, range })}
-          close={() => setDialog(undefined)}
-        />
-      )}
+      <DialogPresence>
+        {dialog && tools && (
+          <LogRangeDialog
+            tools={tools}
+            filename={source}
+            request={request}
+            node={node}
+            exporting={dialog === 'export'}
+            apply={(range) => onChange({ ...query, range })}
+            close={() => setDialog(undefined)}
+          />
+        )}
+      </DialogPresence>
       {(truncated || (range && limited)) && (
         <p className="text-xs text-muted-foreground">
           {truncated ? t('logs.truncated') : t('logs.tailOnly', { count: tail })}

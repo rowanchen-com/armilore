@@ -21,6 +21,7 @@ import { ArrowCounterClockwise, Plus, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { useConfirm } from '@/hooks/use-confirm';
+import { ConfigEditorLoading } from '@/components/common/config-editor-loading';
 import { FormField, FormSection } from '@/components/common/form-section';
 import { PasswordInput } from '@/components/common/password-input';
 import { TextDiff } from '@/components/common/text-diff';
@@ -1411,6 +1412,7 @@ export function SiteWorkbenchDialog({
                   )}
                 </AlertDescription>
               </Alert>
+              {!revision && !issue && !stale && <ConfigEditorLoading />}
               {revision && (
                 <>
                   <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -1432,7 +1434,7 @@ export function SiteWorkbenchDialog({
                     <TextDiff original={baseline} modified={previous?.content ?? rawContent} />
                   )}
                   <div hidden={!!previous || compare}>
-                    <Suspense fallback={<p>{t('common.loading')}</p>}>
+                    <Suspense fallback={<ConfigEditorLoading />}>
                       <ConfigEditor
                         syntax="nginx"
                         key={siteRevision + '-' + reset}
@@ -1446,14 +1448,6 @@ export function SiteWorkbenchDialog({
             </div>
           )}
         </DialogBody>
-        {!revision && !issue && !stale && (
-          <p
-            role="status"
-            className="shrink-0 border-t px-5 py-2.5 text-sm text-muted-foreground sm:px-6"
-          >
-            {t('common.loading')}
-          </p>
-        )}
         {(issue || stale) && (
           <div
             role="alert"
@@ -1468,7 +1462,12 @@ export function SiteWorkbenchDialog({
           </div>
         )}
         <DialogFooter className="justify-between">
-          <div>
+          <div className="flex items-center gap-2">
+            {!revision && !issue && !stale && (
+              <span role="status" className="text-sm text-muted-foreground">
+                {t('common.loading')}
+              </span>
+            )}
             {tab !== 'raw' && tab !== 'logs' && !review && !custom && maintenanceReady && (
               <AsyncButton
                 variant="outline"

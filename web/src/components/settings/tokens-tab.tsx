@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/components/ui/dialog';
 import { getCachedResponse } from '@/lib/query-cache';
 import { useCallback, useState } from 'react';
 import { Key, PencilSimple, Plus, Trash } from '@phosphor-icons/react';
@@ -209,9 +210,11 @@ export function TokensSettingsTab() {
           )}
         </CardContent>
       </Card>
-      {editor !== undefined && (
-        <TokenDialog token={editor} onClose={() => setEditor(undefined)} onChange={refresh} />
-      )}
+      <DialogPresence>
+        {editor !== undefined && (
+          <TokenDialog token={editor} onClose={() => setEditor(undefined)} onChange={refresh} />
+        )}
+      </DialogPresence>
     </>
   );
 }

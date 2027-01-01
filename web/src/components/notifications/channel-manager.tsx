@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import {
+  DialogPresence,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -38,7 +39,9 @@ export function ChannelManager({ size = 'sm', ...props }: ChannelActions) {
         <Bell />
         {t('notice.channels')}
       </Button>
-      {open && <ChannelsDialog close={() => setOpen(false)} {...props} />}
+      <DialogPresence>
+        {open && <ChannelsDialog close={() => setOpen(false)} {...props} />}
+      </DialogPresence>
     </>
   );
 }

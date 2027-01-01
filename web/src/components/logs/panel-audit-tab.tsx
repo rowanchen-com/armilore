@@ -12,7 +12,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DialogPresence, Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import {
@@ -390,30 +390,32 @@ export function PanelAuditTab({
           />
         )}
       </CardContent>
-      {detail && (
-        <Dialog open onOpenChange={(o) => !o && setDetail(undefined)}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle className="flex flex-wrap items-center gap-2">
-                {t(operations ? 'logs.sub.operation' : 'logs.sub.access')} #{detail.id}
-                <StatusBadge status={detail.status} />
-              </DialogTitle>
-            </DialogHeader>
-            <dl className="divide-y text-sm">
-              {properties(detail).map(([key, value]) => (
-                <div
-                  key={key}
-                  className="grid grid-cols-[minmax(5rem,auto)_1fr_auto] items-start gap-3 py-2"
-                >
-                  <dt className="text-muted-foreground">{key}</dt>
-                  <dd className="break-all whitespace-pre-wrap">{value || '—'}</dd>
-                  {value && <CopyButton variant="ghost" size="icon-xs" text={value} />}
-                </div>
-              ))}
-            </dl>
-          </DialogContent>
-        </Dialog>
-      )}
+      <DialogPresence>
+        {detail && (
+          <Dialog open onOpenChange={(o) => !o && setDetail(undefined)}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle className="flex flex-wrap items-center gap-2">
+                  {t(operations ? 'logs.sub.operation' : 'logs.sub.access')} #{detail.id}
+                  <StatusBadge status={detail.status} />
+                </DialogTitle>
+              </DialogHeader>
+              <dl className="divide-y text-sm">
+                {properties(detail).map(([key, value]) => (
+                  <div
+                    key={key}
+                    className="grid grid-cols-[minmax(5rem,auto)_1fr_auto] items-start gap-3 py-2"
+                  >
+                    <dt className="text-muted-foreground">{key}</dt>
+                    <dd className="break-all whitespace-pre-wrap">{value || '—'}</dd>
+                    {value && <CopyButton variant="ghost" size="icon-xs" text={value} />}
+                  </div>
+                ))}
+              </dl>
+            </DialogContent>
+          </Dialog>
+        )}
+      </DialogPresence>
     </Card>
   );
 }

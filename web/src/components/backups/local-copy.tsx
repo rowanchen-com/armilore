@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ShieldCheck, ShieldWarning } from '@phosphor-icons/react';
+import { DialogPresence } from '@/components/ui/dialog';
 import { CopyButton } from '@/components/common/copy-button';
 import { DownloadButton } from '@/components/common/download-button';
 import { AppDialog } from '@/components/apps/app-dialog';
@@ -116,56 +117,58 @@ export function LocalCopy({ record }: { record: BackupRecord }) {
         source={source}
         disabled={busy || changed || mismatch}
       />
-      {open && (
-        <AppDialog title={title + ' · #' + id} onClose={close}>
-          <div className="min-h-0 space-y-4 overflow-y-auto px-5 py-4 text-left text-sm whitespace-normal">
-            <div className="break-all font-medium">
-              {filename} · {formatBytes(size)}
-            </div>
-            <div className="divide-y rounded-md border">
-              <Digest label={t('bk.savedDigest')} value={sha256} />
-              {!busy && !error && result && (
-                <Digest label={t('bk.localDigest')} value={result.sha256} />
-              )}
-            </div>
-            {busy ? (
-              <div className="space-y-1">
-                <div className="flex flex-wrap justify-between gap-2 tabular-nums">
-                  <span>
-                    {formatBytes(bytes)} / {formatBytes(size)}
-                  </span>
-                  <span>{size > 0 ? Math.floor((bytes * 100) / size) : 0}%</span>
-                </div>
-                <ProgressBar
-                  className="h-2"
-                  aria-label={title}
-                  max={size || 1}
-                  value={bytes}
-                />
+      <DialogPresence>
+        {open && (
+          <AppDialog title={title + ' · #' + id} onClose={close}>
+            <div className="min-h-0 space-y-4 overflow-y-auto px-5 py-4 text-left text-sm whitespace-normal">
+              <div className="break-all font-medium">
+                {filename} · {formatBytes(size)}
               </div>
-            ) : error ? (
-              <p role="alert" className="text-destructive">
-                {error}
-              </p>
-            ) : result ? (
-              <p role="status" className={mismatch ? 'text-destructive' : 'text-success'}>
-                {mismatch ? t('bk.localMismatch') : outcome}
-              </p>
-            ) : null}
-          </div>
-          <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t px-5 py-3">
-            <Button variant="outline" onClick={close}>
-              {t(busy ? 'common.cancel' : 'common.close')}
-            </Button>
-            {!busy && (
-              <Button variant="outline" onClick={() => void verify()}>
-                {t('jobs.verify')}
+              <div className="divide-y rounded-md border">
+                <Digest label={t('bk.savedDigest')} value={sha256} />
+                {!busy && !error && result && (
+                  <Digest label={t('bk.localDigest')} value={result.sha256} />
+                )}
+              </div>
+              {busy ? (
+                <div className="space-y-1">
+                  <div className="flex flex-wrap justify-between gap-2 tabular-nums">
+                    <span>
+                      {formatBytes(bytes)} / {formatBytes(size)}
+                    </span>
+                    <span>{size > 0 ? Math.floor((bytes * 100) / size) : 0}%</span>
+                  </div>
+                  <ProgressBar
+                    className="h-2"
+                    aria-label={title}
+                    max={size || 1}
+                    value={bytes}
+                  />
+                </div>
+              ) : error ? (
+                <p role="alert" className="text-destructive">
+                  {error}
+                </p>
+              ) : result ? (
+                <p role="status" className={mismatch ? 'text-destructive' : 'text-success'}>
+                  {mismatch ? t('bk.localMismatch') : outcome}
+                </p>
+              ) : null}
+            </div>
+            <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t px-5 py-3">
+              <Button variant="outline" onClick={close}>
+                {t(busy ? 'common.cancel' : 'common.close')}
               </Button>
-            )}
-            {!busy && !error && result?.matched && <DownloadButton source={source} />}
-          </div>
-        </AppDialog>
-      )}
+              {!busy && (
+                <Button variant="outline" onClick={() => void verify()}>
+                  {t('jobs.verify')}
+                </Button>
+              )}
+              {!busy && !error && result?.matched && <DownloadButton source={source} />}
+            </div>
+          </AppDialog>
+        )}
+      </DialogPresence>
     </>
   );
 }

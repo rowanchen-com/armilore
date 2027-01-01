@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { ArrowsClockwise, PencilSimple, PlugsConnected, Plus, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
+import { DialogPresence } from '@/components/ui/dialog';
 import { AsyncButton } from '@/components/common/async-button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -163,16 +164,18 @@ export function CloudStorageTab() {
           </Table>
         </div>
       )}
-      {editing && (
-        <StorageTargetDialog
-          target={editing === 'new' ? null : editing}
-          close={() => setEditing(undefined)}
-          saved={() => {
-            setEditing(undefined);
-            refresh();
-          }}
-        />
-      )}
+      <DialogPresence>
+        {editing && (
+          <StorageTargetDialog
+            target={editing === 'new' ? null : editing}
+            close={() => setEditing(undefined)}
+            saved={() => {
+              setEditing(undefined);
+              refresh();
+            }}
+          />
+        )}
+      </DialogPresence>
     </CardContent>
   );
 }

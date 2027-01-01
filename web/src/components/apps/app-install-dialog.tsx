@@ -11,6 +11,7 @@ import { FormSection } from '@/components/common/form-section';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
+  DialogPresence,
   Dialog,
   DialogBody,
   DialogContent,
@@ -62,7 +63,14 @@ interface AppInstallDialogProps {
 const ContainerRequirements = lazy(() => import('./container-requirements'));
 
 export function AppInstallDialog(props: AppInstallDialogProps) {
-  if (!props.app) return null;
+  return (
+    <DialogPresence>
+      {props.app && <InstallSession {...props} app={props.app} />}
+    </DialogPresence>
+  );
+}
+
+function InstallSession(props: AppInstallDialogProps & { app: AppPackage }) {
   const installAction = props.app.actions.find((action) => action.id === 'install');
   if (props.app.unavailable || !installAction) {
     return (

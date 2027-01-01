@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Plus, ShieldCheck } from '@phosphor-icons/react';
+import { DialogPresence } from '@/components/ui/dialog';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { Fail2banTab } from '@/components/firewall/fail2ban-tab';
 import { ForwardsTab } from '@/components/firewall/forwarding-tab';
@@ -224,14 +225,16 @@ export function FirewallPage() {
           {t('common.loading')}
         </div>
       ) : null}
-      {modal && data && (
-        <PortRuleDialog
-          data={data}
-          disabled={!canEdit}
-          change={change}
-          onClose={() => setModal(false)}
-        />
-      )}
+      <DialogPresence>
+        {modal && data && (
+          <PortRuleDialog
+            data={data}
+            disabled={!canEdit}
+            change={change}
+            onClose={() => setModal(false)}
+          />
+        )}
+      </DialogPresence>
     </div>
   );
 }

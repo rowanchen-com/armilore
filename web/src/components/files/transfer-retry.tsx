@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { DialogPresence } from '@/components/ui/dialog';
 import { AsyncButton } from '@/components/common/async-button';
 import { useI18n } from '@/hooks/use-i18n';
 import type { TransferItem } from '@/lib/files/transfer';
@@ -93,17 +94,19 @@ export function TransferRetry({
           ))}
         </details>
       )}
-      {transfer && (
-        <TransferDialog
-          transfer={transfer}
-          directory={destination}
-          onClose={() => setTransfer(undefined)}
-          onQueued={(task, dir) => {
-            setTransfer(undefined);
-            onQueued(task, transfer, dir);
-          }}
-        />
-      )}
+      <DialogPresence>
+        {transfer && (
+          <TransferDialog
+            transfer={transfer}
+            directory={destination}
+            onClose={() => setTransfer(undefined)}
+            onQueued={(task, dir) => {
+              setTransfer(undefined);
+              onQueued(task, transfer, dir);
+            }}
+          />
+        )}
+      </DialogPresence>
     </>
   );
 }

@@ -19,7 +19,6 @@ import { installationLabel, isLocalSql, resolveMountPath } from '@/lib/apps/inst
 import { pickLocalized } from '@/lib/apps/fields';
 import { type AppAction, type HostLimits, type InstalledAppInstance } from '@/lib/apps/types';
 import { formatTimestamp } from '@/lib/format';
-import { InstanceUsage } from './instance-usage';
 
 interface WorkbenchStatusTabProps {
   instance: InstalledAppInstance;
@@ -111,12 +110,6 @@ export function WorkbenchStatusTab({
           </div>
         </div>
       )}
-
-      {isAdmin &&
-        instance.deployment === 'standalone' &&
-        (instance.deep_manage || serviceActions.length > 0) && (
-          <InstanceUsage key={instance.install_id} instance={instance} />
-        )}
 
       {isLocalSql(instance) && isAdmin && (
         <Button

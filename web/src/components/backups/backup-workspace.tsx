@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/components/ui/dialog';
 import { StorageSelect } from '@/components/backups/storage-select';
 import { useComposePlan } from './use-compose-plan';
 import { useCallback, useState } from 'react';
@@ -369,60 +370,62 @@ export function BackupWorkspace({
           />
         )}
       </fieldset>
-      {canSchedule && schedule && (
-        <ScheduleEditor
-          initial={{
-            ...newJob(),
-            name: [t('bk.schedule'), target, database].filter(Boolean).join(' · ').slice(0, 100),
-            action: 'object_backup',
-            backup_scope: localSql ? 'databases' : scope,
-            native_database: native,
-            directory_excludes: directory ? excludes : undefined,
-            directory_identity: directory ? plan.identity : undefined,
-            website_id: scheduleSite?.id,
-            website_database: scheduleSite ? linked : undefined,
-            install_id: app?.install_id,
-            app_container: container,
-            project_revision: project?.project_revision,
-            database_name: database,
-            whole_instance: wholeInstance,
-            expected,
-            target: localSql ? 'instance' : target,
-            storage_id: storageId,
-          }}
-          fixed={
-            localSql
-              ? undefined
-              : {
-                  label: compose
-                    ? 'bk.scopeCompose'
-                    : directory
-                      ? 'bk.scopeDirectory'
-                      : app
-                        ? 'bk.scopeApp'
-                        : scheduleSite
-                          ? linked
-                            ? 'bk.pair'
-                            : 'bk.siteFiles'
-                          : wholeInstance
-                            ? 'bk.instance'
-                            : 'sql.archives',
-                  description:
-                    directory || compose
-                      ? target
-                      : target +
-                        ' · ' +
-                        (wholeInstance
-                          ? t('bk.instanceHint')
-                          : (app?.install_dir ?? scheduleSite?.document_root ?? database)) +
-                        (linked ? ' + ' + linked.profile + ' / ' + linked.name : ''),
-                }
-          }
-          targets={targets}
-          close={() => setSchedule(false)}
-          onSaved={() => toast.success(t('bk.scheduleSaved'))}
-        />
-      )}
+      <DialogPresence>
+        {canSchedule && schedule && (
+          <ScheduleEditor
+            initial={{
+              ...newJob(),
+              name: [t('bk.schedule'), target, database].filter(Boolean).join(' · ').slice(0, 100),
+              action: 'object_backup',
+              backup_scope: localSql ? 'databases' : scope,
+              native_database: native,
+              directory_excludes: directory ? excludes : undefined,
+              directory_identity: directory ? plan.identity : undefined,
+              website_id: scheduleSite?.id,
+              website_database: scheduleSite ? linked : undefined,
+              install_id: app?.install_id,
+              app_container: container,
+              project_revision: project?.project_revision,
+              database_name: database,
+              whole_instance: wholeInstance,
+              expected,
+              target: localSql ? 'instance' : target,
+              storage_id: storageId,
+            }}
+            fixed={
+              localSql
+                ? undefined
+                : {
+                    label: compose
+                      ? 'bk.scopeCompose'
+                      : directory
+                        ? 'bk.scopeDirectory'
+                        : app
+                          ? 'bk.scopeApp'
+                          : scheduleSite
+                            ? linked
+                              ? 'bk.pair'
+                              : 'bk.siteFiles'
+                            : wholeInstance
+                              ? 'bk.instance'
+                              : 'sql.archives',
+                    description:
+                      directory || compose
+                        ? target
+                        : target +
+                          ' · ' +
+                          (wholeInstance
+                            ? t('bk.instanceHint')
+                            : (app?.install_dir ?? scheduleSite?.document_root ?? database)) +
+                          (linked ? ' + ' + linked.profile + ' / ' + linked.name : ''),
+                  }
+            }
+            targets={targets}
+            close={() => setSchedule(false)}
+            onSaved={() => toast.success(t('bk.scheduleSaved'))}
+          />
+        )}
+      </DialogPresence>
       {loadError && (
         <div role="alert" className="text-sm text-destructive">
           {loadError}

@@ -374,7 +374,6 @@ export default {
   'apps.runInBackground': 'Выполнить в фоне',
   'apps.taskRunning': 'Задача выполняется…',
   'apps.emptyInstalled': 'Приложений пока нет. Откройте раздел нативных приложений или Docker.',
-  'apps.native.processCount': 'Процессы',
   'apps.native.readOnlyConfig':
     'Только чтение. Проверьте наличие экземпляра и его конфигурации на сервере Linux.',
   'apps.native.configWarning':

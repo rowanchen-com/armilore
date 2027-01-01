@@ -15,9 +15,9 @@ import { AsyncButton } from '@/components/common/async-button';
 import { SearchField } from '@/components/common/search-field';
 import { AddDirectoryTab, DirectoryTabBar } from '@/components/files/directory-tab-bar';
 import { relocatedPath, type PathChange } from '@/components/files/directory-tabs';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { DialogPresence, Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { showBatchFailures } from '@/components/common/batch-failures';
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   ClipboardText,
@@ -71,9 +71,10 @@ import { copyText } from '@/lib/clipboard';
 import { api, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
-const FileEditorDialog = lazy(() =>
-  import('@/components/files/file-editor-dialog').then((m) => ({ default: m.FileEditorDialog })),
-);
+const loadEditor = () =>
+  import('@/components/files/file-editor-dialog').then((m) => ({ default: m.FileEditorDialog }));
+const FileEditorDialog = lazy(loadEditor);
+
 export function FilesPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -110,6 +111,10 @@ export function FilesPage() {
     setPreview,
     closeEditor,
   } = useFileBrowser();
+  // Fetch the editor chunk in parallel with the file contents.
+  useEffect(() => {
+    if (reading) void loadEditor().catch(() => undefined);
+  }, [reading]);
   const queue = useFileUpload(directory, uploadChunkBytes, refreshBackground);
   const { uploadInputRef, uploadFiles } = queue;
   const [uploadSettings, setUploadSettings] = useState(false);
@@ -551,7 +556,9 @@ export function FilesPage() {
               openTab={tabs.open}
             />
 
-            {uploadSettings && <UploadSettingsDialog close={() => setUploadSettings(false)} />}
+            <DialogPresence>
+              {uploadSettings && <UploadSettingsDialog close={() => setUploadSettings(false)} />}
+            </DialogPresence>
             <UploadStatus />
             {pendingUploads.length > 0 && (
               <PendingUploads
@@ -702,56 +709,70 @@ export function FilesPage() {
         </Card>
       )}
 
-      {recoveryOpen && (
-        <RecoveryDialog onClose={() => setRecoveryOpen(false)} onRestore={refreshBackground} />
-      )}
+      <DialogPresence>
+        {recoveryOpen && (
+          <RecoveryDialog onClose={() => setRecoveryOpen(false)} onRestore={refreshBackground} />
+        )}
+      </DialogPresence>
 
-      {preview &&
-        (fileKind(preview) === 'archive' ? (
-          <ArchiveDialog
-            key={preview.path}
-            entry={preview}
-            directory={directory}
-            onClose={() => setPreview(null)}
-            onQueued={(task, dir) => fileJobs.submitted(task, 'files.extract', dir)}
-          />
-        ) : fileKind(preview) === 'text' ? (
-          <TextPreviewDialog
-            key={preview.path}
-            entry={preview}
-            onClose={() => {
-              cancelRead();
-              setPreview(null);
-            }}
-            onEdit={(position) => void editEntry(preview, undefined, position)}
-            reading={!!reading}
-          />
-        ) : (
-          <FilePreviewDialog
-            key={preview.path}
-            entry={preview}
-            visible={listView.visible}
-            onSelect={setPreview}
-            onClose={() => setPreview(null)}
-          />
-        ))}
-      {editing && (
-        <Suspense
-          fallback={
-            <Dialog open>
-              <DialogContent>
-                <DialogTitle>{t('common.loading')}</DialogTitle>
-              </DialogContent>
-            </Dialog>
-          }
-        >
-          <FileEditorDialog
-            editing={editing}
-            onClose={closeEditor}
-            onSaved={() => void refresh()}
-          />
-        </Suspense>
-      )}
+      <DialogPresence>
+        {preview &&
+          (fileKind(preview) === 'archive' ? (
+            <ArchiveDialog
+              key={preview.path}
+              entry={preview}
+              directory={directory}
+              onClose={() => setPreview(null)}
+              onQueued={(task, dir) => fileJobs.submitted(task, 'files.extract', dir)}
+            />
+          ) : fileKind(preview) === 'text' ? (
+            <TextPreviewDialog
+              key={preview.path}
+              entry={preview}
+              onClose={() => {
+                cancelRead();
+                setPreview(null);
+              }}
+              onEdit={(position) => void editEntry(preview, undefined, position)}
+              reading={!!reading}
+            />
+          ) : (
+            <FilePreviewDialog
+              key={preview.path}
+              entry={preview}
+              visible={listView.visible}
+              onSelect={setPreview}
+              onClose={() => setPreview(null)}
+            />
+          ))}
+      </DialogPresence>
+      <DialogPresence>
+        {editing && (
+          <Suspense
+            fallback={
+              <Dialog open onOpenChange={(open) => !open && closeEditor()}>
+                <DialogContent
+                  aria-describedby={undefined}
+                  className="h-[82dvh] max-w-[1160px] p-0"
+                >
+                  <DialogTitle className="h-[60px] truncate border-b pl-5 pr-14 text-sm leading-[60px]">
+                    {editing.path}
+                  </DialogTitle>
+                  <p role="status" className="p-5 text-sm text-muted-foreground">
+                    {t('common.loading')}
+                  </p>
+                </DialogContent>
+              </Dialog>
+            }
+          >
+            <FileEditorDialog
+              editing={editing}
+              onClose={closeEditor}
+              onSaved={() => void refresh()}
+            />
+          </Suspense>
+        )}
+      </DialogPresence>
 
       <NameActionDialog
         open={newDirOpen}
@@ -763,18 +784,20 @@ export function FilesPage() {
         onSubmit={submitNameAction}
       />
 
-      {archive && (
-        <CompressDialog
-          formats={archiveFormats}
-          items={archive.items}
-          dir={archive.dir}
-          onClose={() => setArchive(null)}
-          onQueued={(task) => {
-            fileJobs.submitted(task, 'files.compress');
-            setArchive(null);
-          }}
-        />
-      )}
+      <DialogPresence>
+        {archive && (
+          <CompressDialog
+            formats={archiveFormats}
+            items={archive.items}
+            dir={archive.dir}
+            onClose={() => setArchive(null)}
+            onQueued={(task) => {
+              fileJobs.submitted(task, 'files.compress');
+              setArchive(null);
+            }}
+          />
+        )}
+      </DialogPresence>
       {fileJobs.dialog}
 
       <FileSearchDialog
@@ -798,32 +821,38 @@ export function FilesPage() {
         onQueued={(task, dir) => fileJobs.submitted(task, 'files.download', dir)}
       />
 
-      {detailEntry && (
-        <FilePropertiesDialog
-          entry={detailEntry}
-          key={detailEntry.path}
-          cached={listView.sizes.get(detailEntry.path)}
-          measure={listView.measure}
-          onClose={() => setDetailEntry(null)}
-        />
-      )}
+      <DialogPresence>
+        {detailEntry && (
+          <FilePropertiesDialog
+            entry={detailEntry}
+            key={detailEntry.path}
+            cached={listView.sizes.get(detailEntry.path)}
+            measure={listView.measure}
+            onClose={() => setDetailEntry(null)}
+          />
+        )}
+      </DialogPresence>
 
-      {permissionItems && (
-        <PermissionDialog
-          items={permissionItems}
-          onClose={() => setPermissionItems(null)}
-          onDone={refreshSelected}
-        />
-      )}
+      <DialogPresence>
+        {permissionItems && (
+          <PermissionDialog
+            items={permissionItems}
+            onClose={() => setPermissionItems(null)}
+            onDone={refreshSelected}
+          />
+        )}
+      </DialogPresence>
 
-      {batch && (
-        <TransferDialog
-          transfer={batch}
-          directory={directory}
-          onClose={() => setBatch(null)}
-          onQueued={(task, destination) => transferQueued(task, batch, destination)}
-        />
-      )}
+      <DialogPresence>
+        {batch && (
+          <TransferDialog
+            transfer={batch}
+            directory={directory}
+            onClose={() => setBatch(null)}
+            onQueued={(task, destination) => transferQueued(task, batch, destination)}
+          />
+        )}
+      </DialogPresence>
     </div>
   );
 }

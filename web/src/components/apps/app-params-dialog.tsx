@@ -1,3 +1,4 @@
+import { DialogPresence } from '@/components/ui/dialog';
 import {
   compatibilityMessage,
   isContainerApp,
@@ -59,14 +60,17 @@ export function AppParamsDialog(props: AppParamsDialogProps) {
     () => packageForInstance(props.instance, props.pkg),
     [props.instance, props.pkg],
   );
-  if (!props.instance || !pkg) return null;
   return (
-    <AppParamsDialogBody
-      key={`${props.instance.install_id}:${props.initialEdit ? 'edit' : 'view'}`}
-      {...props}
-      instance={props.instance}
-      pkg={pkg}
-    />
+    <DialogPresence>
+      {props.instance && pkg && (
+        <AppParamsDialogBody
+          key={`${props.instance.install_id}:${props.initialEdit ? 'edit' : 'view'}`}
+          {...props}
+          instance={props.instance}
+          pkg={pkg}
+        />
+      )}
+    </DialogPresence>
   );
 }
 

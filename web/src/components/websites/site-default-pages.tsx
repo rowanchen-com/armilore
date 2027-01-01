@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
+  DialogPresence,
   Dialog,
   DialogBody,
   DialogContent,
@@ -28,7 +29,9 @@ export function SiteDefaultPages() {
       <Button variant="outline" onClick={() => setOpen(true)}>
         {t('web.defaultPages')}
       </Button>
-      {open && <PageEditor close={() => setOpen(false)} />}
+      <DialogPresence>
+        {open && <PageEditor close={() => setOpen(false)} />}
+      </DialogPresence>
     </>
   );
 }

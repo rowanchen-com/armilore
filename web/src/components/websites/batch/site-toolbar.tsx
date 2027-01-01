@@ -1,4 +1,5 @@
 import { Plus, ArrowsClockwise } from '@phosphor-icons/react';
+import { DialogPresence } from '@/components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -244,30 +245,34 @@ export function SiteToolbar({
           </Button>
         </div>
       )}
-      {backup && (
-        <ManualBackupDialog
-          {...backup}
-          close={() => setBackup(undefined)}
-          onSubmitted={(id) => {
-            setBackup(undefined);
-            batches.selectAll(false);
-            jobs.submitted({ task_id: id });
-          }}
-        />
-      )}
+      <DialogPresence>
+        {backup && (
+          <ManualBackupDialog
+            {...backup}
+            close={() => setBackup(undefined)}
+            onSubmitted={(id) => {
+              setBackup(undefined);
+              batches.selectAll(false);
+              jobs.submitted({ task_id: id });
+            }}
+          />
+        )}
+      </DialogPresence>
       {jobs.dialog}
-      {plan && (
-        <ScheduleEditor
-          initial={plan.initial}
-          targets={plan.targets}
-          close={() => setPlan(undefined)}
-          onSaved={() => {
-            batches.selectAll(false);
-            void reload();
-            toast.success(t('bk.scheduleSaved'));
-          }}
-        />
-      )}
+      <DialogPresence>
+        {plan && (
+          <ScheduleEditor
+            initial={plan.initial}
+            targets={plan.targets}
+            close={() => setPlan(undefined)}
+            onSaved={() => {
+              batches.selectAll(false);
+              void reload();
+              toast.success(t('bk.scheduleSaved'));
+            }}
+          />
+        )}
+      </DialogPresence>
       {isAdmin && batches.loadError && (
         <p role="alert" className="px-3.5 py-2 text-xs text-destructive">
           {batches.loadError}

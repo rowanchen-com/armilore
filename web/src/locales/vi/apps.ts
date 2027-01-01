@@ -370,7 +370,6 @@ export default {
   'apps.runInBackground': 'Chạy nền',
   'apps.taskRunning': 'Đang thực thi…',
   'apps.emptyInstalled': 'Chưa có ứng dụng. Xem ứng dụng gốc, môi trường chạy hoặc Docker.',
-  'apps.native.processCount': 'Tiến trình',
   'apps.native.readOnlyConfig': 'Chỉ đọc. Kiểm tra bản cài và các tệp cấu hình trên máy Linux.',
   'apps.native.configWarning':
     'Đang sửa cấu hình chính. Kiểm tra cú pháp trước khi lưu rồi tải lại hoặc khởi động lại dịch vụ nếu cần.',

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TextDiff } from '@/components/common/text-diff';
+import { ConfigEditorLoading } from '@/components/common/config-editor-loading';
 import { useI18n } from '@/hooks/use-i18n';
 import type { WorkbenchProfile } from '@/lib/apps/types';
 
@@ -130,7 +131,7 @@ export function WorkbenchConfigTab({
         <>
           {compare && count > 0 && <TextDiff original={original ?? ''} modified={draft} />}
           <div hidden={compare && count > 0}>
-            <Suspense fallback={<Spinner />}>
+            <Suspense fallback={<ConfigEditorLoading />}>
               <ConfigEditor
                 key={configTarget + profile.config_revision}
                 syntax={syntax}

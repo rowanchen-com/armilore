@@ -7,6 +7,7 @@ import { AsyncButton } from '@/components/common/async-button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
+  DialogPresence,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -53,14 +54,17 @@ export function AppUninstallDialog(props: AppUninstallDialogProps) {
     () => packageForInstance(props.instance, props.pkg),
     [props.instance, props.pkg],
   );
-  if (!props.instance || !pkg) return null;
   return (
-    <AppUninstallDialogBody
-      key={props.instance.install_id}
-      {...props}
-      instance={props.instance}
-      pkg={pkg}
-    />
+    <DialogPresence>
+      {props.instance && pkg && (
+        <AppUninstallDialogBody
+          key={props.instance.install_id}
+          {...props}
+          instance={props.instance}
+          pkg={pkg}
+        />
+      )}
+    </DialogPresence>
   );
 }
 

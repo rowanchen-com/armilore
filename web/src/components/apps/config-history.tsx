@@ -9,6 +9,7 @@ import {
 import { toast } from 'sonner';
 
 import { AppDialog } from './app-dialog';
+import { DialogPresence } from '@/components/ui/dialog';
 import { TextDiff } from '@/components/common/text-diff';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -217,127 +218,129 @@ export function ConfigHistory(props: Props) {
         <ClockCounterClockwise className="size-4" />
         {t('apps.snap.title')}
       </Button>
-      {open && (
-        <AppDialog
-          title={t('apps.snap.title') + ' · ' + instance.name}
-          busy={busy}
-          onClose={close}
-          actions={busy ? <Spinner /> : undefined}
-        >
-          <div className="min-h-0 space-y-4 overflow-y-auto px-5 py-4">
-            {error && (
-              <p role="alert" className="break-words text-destructive">
-                {error}
-              </p>
-            )}
-            {selection ? (
-              <div className="space-y-4">
-                <p className="font-medium">
-                  {formatTimestamp(selection.entry.created_at)} · {selection.entry.version} ·{' '}
-                  {t(`apps.snap.${selection.entry.origin}`)}
+      <DialogPresence>
+        {open && (
+          <AppDialog
+            title={t('apps.snap.title') + ' · ' + instance.name}
+            busy={busy}
+            onClose={close}
+            actions={busy ? <Spinner /> : undefined}
+          >
+            <div className="min-h-0 space-y-4 overflow-y-auto px-5 py-4">
+              {error && (
+                <p role="alert" className="break-words text-destructive">
+                  {error}
                 </p>
-                {reason && (
-                  <p role="status" className="rounded-md border bg-muted px-3 py-2">
-                    {reason}
+              )}
+              {selection ? (
+                <div className="space-y-4">
+                  <p className="font-medium">
+                    {formatTimestamp(selection.entry.created_at)} · {selection.entry.version} ·{' '}
+                    {t(`apps.snap.${selection.entry.origin}`)}
                   </p>
-                )}
-                {compose && !reason && (
-                  <p className="text-muted-foreground">{t('apps.snap.draftNote')}</p>
-                )}
-                <Comparison preview={selection.preview} />
-              </div>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => void run(refresh)}
-                  >
-                    <ArrowCounterClockwise className="size-4" />
-                    {t('common.refresh')}
-                  </Button>
-                  <Button type="button" disabled={busy} onClick={() => void run(create)}>
-                    <Plus className="size-4" />
-                    {t('apps.snap.create')}
-                  </Button>
+                  {reason && (
+                    <p role="status" className="rounded-md border bg-muted px-3 py-2">
+                      {reason}
+                    </p>
+                  )}
+                  {compose && !reason && (
+                    <p className="text-muted-foreground">{t('apps.snap.draftNote')}</p>
+                  )}
+                  <Comparison preview={selection.preview} />
                 </div>
-                <p className="text-muted-foreground">{t('apps.snap.scope')}</p>
-                {!!history?.unavailable && (
-                  <p role="status">{t('apps.snap.unavailable', { count: history.unavailable })}</p>
-                )}
-                {history?.entries.length === 0 && (
-                  <p className="py-6 text-center text-muted-foreground">{t('common.empty')}</p>
-                )}
-                <ul className="divide-y">
-                  {history?.entries.map((entry) => (
-                    <li key={entry.name} className="flex flex-wrap items-center gap-2 py-3">
-                      <div className="min-w-0 flex-1 basis-48">
-                        <p className="break-all font-medium">
-                          {formatTimestamp(entry.created_at)} · {entry.version}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {t(`apps.snap.${entry.origin}`)}
-                          {entry.task_id ? ' #' + entry.task_id : ''} · {formatBytes(entry.size)} ·{' '}
-                          {t('apps.snap.files', { count: entry.files })}
-                        </p>
-                      </div>
-                      <Button
-                        type="button"
-                        disabled={busy}
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void run(() => inspect(entry))}
-                      >
-                        {t('apps.snap.compare')}
-                      </Button>
-                      <Button
-                        type="button"
-                        disabled={busy}
-                        size="icon"
-                        variant="ghost"
-                        aria-label={t('common.delete') + ' ' + formatTimestamp(entry.created_at)}
-                        onClick={() => void run(() => remove(entry))}
-                      >
-                        <Trash className="size-4" />
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
-          <footer className="flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3">
-            {selection && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => {
-                  setSelection(undefined);
-                  setError('');
-                }}
-              >
-                {t('apps.snap.list')}
-              </Button>
-            )}
-            {!selection ? (
-              <Button type="button" variant="outline" disabled={busy} onClick={close}>
-                {t('common.close')}
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                disabled={busy || disabled || !!reason}
-                onClick={() => void run(apply)}
-              >
-                {action}
-              </Button>
-            )}
-          </footer>
-        </AppDialog>
-      )}
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => void run(refresh)}
+                    >
+                      <ArrowCounterClockwise className="size-4" />
+                      {t('common.refresh')}
+                    </Button>
+                    <Button type="button" disabled={busy} onClick={() => void run(create)}>
+                      <Plus className="size-4" />
+                      {t('apps.snap.create')}
+                    </Button>
+                  </div>
+                  <p className="text-muted-foreground">{t('apps.snap.scope')}</p>
+                  {!!history?.unavailable && (
+                    <p role="status">{t('apps.snap.unavailable', { count: history.unavailable })}</p>
+                  )}
+                  {history?.entries.length === 0 && (
+                    <p className="py-6 text-center text-muted-foreground">{t('common.empty')}</p>
+                  )}
+                  <ul className="divide-y">
+                    {history?.entries.map((entry) => (
+                      <li key={entry.name} className="flex flex-wrap items-center gap-2 py-3">
+                        <div className="min-w-0 flex-1 basis-48">
+                          <p className="break-all font-medium">
+                            {formatTimestamp(entry.created_at)} · {entry.version}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {t(`apps.snap.${entry.origin}`)}
+                            {entry.task_id ? ' #' + entry.task_id : ''} · {formatBytes(entry.size)} ·{' '}
+                            {t('apps.snap.files', { count: entry.files })}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          disabled={busy}
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void run(() => inspect(entry))}
+                        >
+                          {t('apps.snap.compare')}
+                        </Button>
+                        <Button
+                          type="button"
+                          disabled={busy}
+                          size="icon"
+                          variant="ghost"
+                          aria-label={t('common.delete') + ' ' + formatTimestamp(entry.created_at)}
+                          onClick={() => void run(() => remove(entry))}
+                        >
+                          <Trash className="size-4" />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+            <footer className="flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3">
+              {selection && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => {
+                    setSelection(undefined);
+                    setError('');
+                  }}
+                >
+                  {t('apps.snap.list')}
+                </Button>
+              )}
+              {!selection ? (
+                <Button type="button" variant="outline" disabled={busy} onClick={close}>
+                  {t('common.close')}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  disabled={busy || disabled || !!reason}
+                  onClick={() => void run(apply)}
+                >
+                  {action}
+                </Button>
+              )}
+            </footer>
+          </AppDialog>
+        )}
+      </DialogPresence>
     </>
   );
 }
