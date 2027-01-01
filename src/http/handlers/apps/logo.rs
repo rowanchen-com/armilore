@@ -26,10 +26,7 @@ pub async fn app_logo(
         let etag = format!("W/\"{:x}-{:x}\"", meta.len(), mtime);
         let response = Response::builder()
             .header(header::ETAG, etag.as_str())
-            .header(
-                header::CACHE_CONTROL,
-                "public, max-age=300, must-revalidate",
-            );
+            .header(header::CACHE_CONTROL, "public, max-age=2592000");
         let cached = headers
             .get_all(header::IF_NONE_MATCH)
             .iter()

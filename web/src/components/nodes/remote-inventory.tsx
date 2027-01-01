@@ -1,5 +1,7 @@
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { useMemo, useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePageSize } from '@/hooks/use-table-page';
 import { TablePagination } from '@/components/common/table-pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -35,8 +37,8 @@ export function RemoteInventory({
 }) {
   const { t } = useI18n();
   const [page, setPage] = useState(1);
-  const [size, setSize] = useState(20);
-  const [search, setSearch] = useState('');
+  const [size, setSize] = usePageSize(schedule ? 'nodes.scheduleHistory' : `nodes.${kind}`);
+  const [search, setSearch] = usePanelCacheState('search', schedule ? 'nodes.scheduleHistory' : 'nodes.' + kind, '');
   const [status, setStatus] = useState('');
   const [job, setJob] = useState<Schedule>();
   const [historyLog, setHistoryLog] = useState<RemoteTask>();

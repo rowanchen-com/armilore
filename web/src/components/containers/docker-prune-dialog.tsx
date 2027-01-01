@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePageSize } from '@/hooks/use-table-page';
 import { dockerDetail, dockerList } from '@/lib/docker/api';
 import { resourceStatus, type DockerRow, type PruneAction } from '@/lib/docker/resources';
 import { errorMessage } from '@/lib/api';
@@ -180,7 +181,7 @@ function PruneCandidates({
 }) {
   const { t } = useI18n();
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = usePageSize('containers.prune');
   const [query, setQuery] = useState('');
   const search = query.trim().toLowerCase();
   const filtered = search

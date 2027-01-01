@@ -1,6 +1,8 @@
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePageSize } from '@/hooks/use-table-page';
 import {
   type DockerRow,
   type DockerResource,
@@ -20,11 +22,15 @@ export function useDockerRows(
   initialQuery = '',
 ) {
   const { t } = useI18n();
-  const [query, setQuery] = useState(initialQuery);
+  const [query, setQuery] = usePanelCacheState(
+    'search',
+    initialQuery ? undefined : 'containers.' + tab,
+    initialQuery,
+  );
   const [filter, setFilter] = useState('');
   const [checked, setChecked] = useState<string[]>([]);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = usePageSize(`containers.${tab}`);
   const [sorts, setSorts] = useState<Partial<Record<DockerResource, ResourceSort>>>({});
   const sort = sorts[tab];
   const order = tab === 'containers' && sort && hidden.has(sort.key) ? undefined : sort;

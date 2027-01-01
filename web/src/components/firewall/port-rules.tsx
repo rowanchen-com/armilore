@@ -27,7 +27,7 @@ export function PortRules({
 }: Pick<FirewallTabProps, 'disabled' | 'change'> & { data: FirewallData; onAdd: () => void }) {
   const { t } = useI18n();
   const canEdit = data.editable && !disabled;
-  const list = useRuleList(data.managed_rules, (r) =>
+  const list = useRuleList('firewall.ports', data.managed_rules, (r) =>
     [
       r.port + '/' + r.protocol,
       r.source,

@@ -38,7 +38,7 @@ export function IpRulesTab({ backend, disabled, revision, change }: FirewallTabP
     loadError,
     refresh,
   } = useFirewallTab<IpRuleRow[]>('/firewall/ip-rules', revision);
-  const list = useRuleList(data, (r) =>
+  const list = useRuleList('firewall.ip', data, (r) =>
     [
       r.address,
       r.action,

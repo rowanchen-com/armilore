@@ -14,7 +14,7 @@ use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 pub(super) fn routes() -> axum::Router<crate::state::AppState> {
     use axum::routing::get;
@@ -22,6 +22,7 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
     axum::Router::new()
         .route("/health", get(health))
         .route("/panel/branding", get(branding).put(update_branding))
+        .route("/panel/cache", get(panel_cache).put(update_panel_cache))
         .route("/version", get(version_info))
         .route("/version/check", get(check_version))
         .route("/version/upgrade", get(upgrade_status).post(upgrade_panel))
@@ -33,6 +34,61 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
             "/panel/cert",
             get(certificate::current).post(certificate::manage),
         )
+}
+
+const PANEL_CACHE: &str = "panel_cache";
+
+fn valid_panel_cache(settings: &Value) -> bool {
+    let Some(fields) = settings.as_object() else {
+        return false;
+    };
+    fields.len() == 5
+        && ["tabs", "pagination", "refresh", "search"]
+            .iter()
+            .all(|key| fields.get(*key).is_some_and(Value::is_boolean))
+        && matches!(
+            fields.get("duration").and_then(Value::as_str),
+            Some("24h" | "week" | "month" | "forever")
+        )
+}
+
+async fn panel_cache(State(state): State<AppState>, _: AuthUser) -> ApiResult {
+    let Some(raw) = state.db.get_setting(PANEL_CACHE)? else {
+        return ok_value(json!({
+            "tabs": true,
+            "pagination": true,
+            "refresh": true,
+            "search": false,
+            "duration": "24h"
+        }));
+    };
+    let settings = serde_json::from_str::<Value>(&raw)
+        .ok()
+        .filter(valid_panel_cache)
+        .ok_or_else(|| ApiError::internal("invalid panel cache settings"))?;
+    ok_value(settings)
+}
+
+async fn update_panel_cache(
+    State(state): State<AppState>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Json(settings): Json<Value>,
+) -> ApiResult {
+    if !valid_panel_cache(&settings) {
+        return Err(ApiError::bad_request("invalid panel cache settings"));
+    }
+    let value = settings.to_string();
+    state.db.set_setting(PANEL_CACHE, &value)?;
+    state.db.log_operation(
+        "panel",
+        "cache",
+        &value,
+        &user.username,
+        &client_ip(&headers),
+        "success",
+    );
+    ok_value(settings)
 }
 
 #[derive(Deserialize)]

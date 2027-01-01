@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/hooks/use-i18n';
-import { apiUrl } from '@/lib/api';
+import { AppLogo } from '@/components/apps/app-logo';
 import { installationLabel, isLocalSql, resolveMountPath } from '@/lib/apps/instances';
 import { pickLocalized } from '@/lib/apps/fields';
 import { type AppAction, type HostLimits, type InstalledAppInstance } from '@/lib/apps/types';
@@ -59,10 +59,11 @@ export function WorkbenchStatusTab({
       <div className="flex items-center gap-3.5 rounded-[10px] border border-border bg-muted/35 p-4">
         {instance.has_logo ? (
           <div className="flex size-14 shrink-0 items-center justify-center rounded-[12px] bg-card p-1.5 dark:bg-white/94">
-            <img
-              src={apiUrl(`/apps/${appId}/logo?v=2`)}
+            <AppLogo
+              appId={appId}
               alt={instance.app_name}
               className="size-full object-contain"
+              fallback={<Store className="size-6 text-primary" />}
             />
           </div>
         ) : (

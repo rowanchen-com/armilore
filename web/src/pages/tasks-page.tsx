@@ -1,7 +1,10 @@
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { useCallback, useState } from 'react';
 
 import { RefreshButton } from '@/components/common/refresh-button';
 import { SearchField } from '@/components/common/search-field';
+import { CursorPagination } from '@/components/common/table-pagination';
+import { usePageSize } from '@/hooks/use-table-page';
 import { TaskActions, type TaskSummary } from '@/components/tasks/task-actions';
 import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
 import { formatDuration } from '@/components/logs/log-utils';
@@ -37,11 +40,12 @@ interface Page {
 }
 const statuses = Object.keys(statusLabels) as StatusFilter[];
 
-function buildTasksPage(path: string, items: TaskSummary[]): Page {
+function buildTasksPage(path: string, items: TaskSummary[], pageSize: number): Page {
+  // Running tasks are pinned separately from the server's history cursor.
   const finished = items.filter((item) => item.status !== 'running');
-  const last = finished[99];
+  const last = finished[pageSize - 1];
   const next =
-    finished.length > 100 && last
+    finished.length > pageSize && last
       ? '&before_id=' + last.id + '&before_time=' + (last.finished_at ?? 0)
       : undefined;
   return { path, items: next ? items.slice(0, -1) : items, next };
@@ -49,18 +53,20 @@ function buildTasksPage(path: string, items: TaskSummary[]): Page {
 
 export function TasksPage() {
   const { t } = useI18n();
+  const [pageSize, setPageSize] = usePageSize('tasks', 100);
+  const historyPath = '/tasks?view=history&page_size=' + pageSize;
   const [page, setPage] = useState<Page | undefined>(() => {
-    const cached = getCachedResponse<TaskSummary[]>('/tasks?view=history');
-    return cached ? buildTasksPage('/tasks?view=history', cached) : undefined;
+    const cached = getCachedResponse<TaskSummary[]>(historyPath);
+    return cached ? buildTasksPage(historyPath, cached, pageSize) : undefined;
   });
   const [cursors, setCursors] = useState<string[]>([]);
   const [detail, setDetail] = useState<TaskSummary | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = usePanelCacheState('search', 'tasks', '');
   const cursor = cursors.at(-1) ?? '';
   const term = query.trim().toLowerCase();
   const path =
-    '/tasks?view=history' +
+    historyPath +
     (statusFilter === 'all' ? '' : '&status=' + statusFilter) +
     cursor +
     (term ? '&search=' + encodeURIComponent(term) : '');
@@ -74,9 +80,9 @@ export function TasksPage() {
         if (matching.length) url += '&actions=' + encodeURIComponent(JSON.stringify(matching));
       }
       const items = await read<TaskSummary[]>(url);
-      setPage(buildTasksPage(path, items));
+      setPage(buildTasksPage(path, items, pageSize));
     },
-    [path, term, t],
+    [path, term, t, pageSize],
   );
   const {
     loading: refreshing,
@@ -208,32 +214,14 @@ export function TasksPage() {
               )}
             </TableBody>
           </Table>
-          {(cursor || current?.next) && (
-            <div className="flex items-center justify-end gap-2 border-t px-4 py-3">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!cursor || refreshing}
-                onClick={() => setCursors((old) => old.slice(0, -1))}
-              >
-                {t('common.previousPage')}
-              </Button>
-              <span className="text-sm tabular-nums" aria-live="polite">
-                {cursors.length + 1}
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!current?.next || refreshing}
-                onClick={() => {
-                  const next = current?.next;
-                  if (next) setCursors((old) => [...old, next]);
-                }}
-              >
-                {t('common.nextPage')}
-              </Button>
-            </div>
-          )}
+          <CursorPagination
+            cursors={cursors}
+            setCursors={setCursors}
+            next={current?.next}
+            disabled={refreshing}
+            pageSize={pageSize}
+            onPageSizeChange={setPageSize}
+          />
         </CardContent>
       </Card>
 

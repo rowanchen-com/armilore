@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Plus, SlidersHorizontal as Settings2 } from '@phosphor-icons/react';
+import { Plus, SlidersHorizontal as Settings2, Storefront } from '@phosphor-icons/react';
 import { useAppCatalog } from '@/components/apps/use-app-catalog';
 import { LoadStatus } from '@/components/common/load-status';
 
@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
-import { apiUrl } from '@/lib/api';
+import { AppLogo } from '@/components/apps/app-logo';
 import { instanceVersionLabel, isMultiInstallApp, packageVersionLabel } from '@/lib/apps/instances';
 import { pickLocalized } from '@/lib/apps/fields';
 import type { InstalledAppInstance } from '@/lib/apps/types';
@@ -102,11 +102,11 @@ export function CapabilityAppsCard({ title, groups, instanceActions }: Capabilit
                       <div className="flex min-w-0 items-center gap-3">
                         {a.has_logo && (
                           <div className="flex size-12 shrink-0 items-center justify-center rounded-[11px] bg-muted/65 p-1.5 dark:bg-white/94">
-                            <img
-                              src={apiUrl(`/apps/${a.id}/logo?v=2`)}
+                            <AppLogo
+                              appId={a.id}
                               alt={a.name}
-                              loading="lazy"
                               className="size-full object-contain"
+                              fallback={<Storefront className="size-6 text-primary" />}
                             />
                           </div>
                         )}

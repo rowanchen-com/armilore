@@ -33,6 +33,8 @@ import {
 } from '@/components/ui/table';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
+import { CursorPagination } from '@/components/common/table-pagination';
+import { usePageSize } from '@/hooks/use-table-page';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { LocalCopy } from './local-copy';
 import { toast } from 'sonner';
@@ -247,10 +249,11 @@ export function BackupRecords({
   const [nativeRestore, setNativeRestore] = useState<BackupRecord>();
   const [restoreDir, setRestoreDir] = useState<BackupRecord>();
   const [cursors, setCursors] = useState<number[]>([]);
+  const [pageSize, setPageSize] = usePageSize('backups.records', 50);
   const cursor = cursors.at(-1);
   const { pending, mark, run } = useBackupActions<number>();
   const query = new URLSearchParams(filter);
-  query.set('limit', '51');
+  query.set('limit', String(pageSize + 1));
   if (cursor) query.set('before', String(cursor));
   const path = '/backup-records?' + query;
   const [page, setPage] = useState<{ path: string; rows: BackupRecord[] }>();
@@ -399,7 +402,7 @@ export function BackupRecords({
                 </TableCell>
               </TableRow>
             ) : (
-              records.slice(0, 50).map((r) => (
+              records.slice(0, pageSize).map((r) => (
                 <TableRow key={r.id}>
                   <TableCell>
                     <Badge variant="outline">
@@ -786,31 +789,14 @@ export function BackupRecords({
           </TableBody>
         </Table>
       </div>
-      {(cursor || (records && records.length > 50)) && (
-        <div className="flex items-center justify-end gap-3 text-xs">
-          <Button
-            size="sm"
-            variant="outline"
-            aria-label={t('common.previousPage')}
-            disabled={!cursor || working || loading}
-            onClick={() => setCursors((prev) => prev.slice(0, -1))}
-          >
-            ‹
-          </Button>
-          {cursors.length + 1}
-          <Button
-            size="sm"
-            variant="outline"
-            aria-label={t('common.nextPage')}
-            disabled={!records || records.length <= 50 || working || loading}
-            onClick={() => {
-              if (records?.[49]) setCursors((prev) => [...prev, records[49].id]);
-            }}
-          >
-            ›
-          </Button>
-        </div>
-      )}
+      <CursorPagination
+        cursors={cursors}
+        setCursors={setCursors}
+        next={records && records.length > pageSize ? records[pageSize - 1]?.id : undefined}
+        disabled={working || loading}
+        pageSize={pageSize}
+        onPageSizeChange={setPageSize}
+      />
     </>
   );
 }

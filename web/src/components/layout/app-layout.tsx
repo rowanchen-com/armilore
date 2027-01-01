@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See NOTICE in the repository root for attribution under AGPL section 7(b).
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 
 import { CommandPalette } from '@/components/layout/command-palette';
@@ -22,6 +22,7 @@ import { useNodeDirectory } from '@/hooks/use-node-directory';
 import { agentPath, isAgentTarget, isControllerPath } from '@/lib/agent-target';
 import { startIdleRoutePrefetch } from '@/lib/route-preload';
 import { clearQueryCache } from '@/lib/query-cache';
+import { clearAppLogoCache } from '@/lib/apps/logo-cache';
 import { pulseRouteProgress } from '@/lib/top-progress';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -57,7 +58,17 @@ function PanelLayout() {
       : 'local';
   // A local tab, search or file path is part of the current screen. Changing it
   // should not replay page entry or discard open forms and in-flight requests.
-  const viewKey = remote ? JSON.stringify([scope, location.key]) : location.pathname;
+  const viewKey = remote
+    ? JSON.stringify([scope, location.pathname === '/containers' ? location.pathname : location.key])
+    : location.pathname;
+  const nodeScope = remote ? scope : 'local';
+  const lastNode = useRef(nodeScope);
+  useLayoutEffect(() => {
+    if (lastNode.current === nodeScope) return;
+    lastNode.current = nodeScope;
+    clearQueryCache();
+    clearAppLogoCache();
+  }, [nodeScope]);
   const directory = useNodeDirectory(isAdmin, scope, refreshSeed);
   const [locked, lock] = useState(false);
   const nodes = useMemo(() => directory.nodes.filter(isAgentTarget), [directory.nodes]);

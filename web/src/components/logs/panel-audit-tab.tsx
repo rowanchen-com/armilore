@@ -1,3 +1,4 @@
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { getCachedResponse } from '@/lib/query-cache';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowCounterClockwise, DownloadSimple, Trash } from '@phosphor-icons/react';
@@ -25,11 +26,12 @@ import {
 } from '@/components/ui/table';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePageSize } from '@/hooks/use-table-page';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { api, ApiRequestError } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
 import { ACTION_KEYS } from '@/lib/tasks/actions';
-import { AutoRefreshSelect } from './log-controls';
+import { AutoRefreshSelect } from '@/components/common/auto-refresh-select';
 import { RESOURCE_KEYS, formatLocation, summarizeUserAgent } from './log-utils';
 import {
   auditFilters,
@@ -52,11 +54,13 @@ export function PanelAuditTab({
   const { t } = useI18n();
   const confirm = useConfirm();
   const operations = kind === 'operations';
-  const [filters, setFilters] = useState(emptyFilters);
+  const [search, setSearch] = usePanelCacheState('search', 'logs.' + kind, '');
+  const [fields, setFilters] = useState(emptyFilters);
+  const filters = { ...fields, search };
   const [cursor, setCursor] = useState<{ anchors: number[]; through: number; total: number }>();
   const page = (cursor?.anchors.length ?? 0) + 1;
   const before = cursor?.anchors.at(-1);
-  const [size, setSize] = useState(20);
+  const [size, setSize] = usePageSize(`logs.${kind}`);
   const [result, setResult] = useState<{ key: string; data: AuditPage }>();
   const [detail, setDetail] = useState<AuditRow>();
   const [operation, setOperation] = useState<'clear' | 'export'>();
@@ -84,7 +88,7 @@ export function PanelAuditTab({
         } else throw err;
       }
     },
-    [badRange, path, t],
+    [badRange, path, t, setCursor],
   );
   const { loading, loadError, refresh } = usePolling(fetcher, {
     pollMs: cursor ? 0 : autoRefreshSec * 1000,
@@ -100,6 +104,7 @@ export function PanelAuditTab({
   if (filters.resource) resources.add(filters.resource);
   const blocked = working || !data?.total || loading || !!loadError;
   function change(patch: Partial<typeof emptyFilters>) {
+    if (patch.search !== undefined) setSearch(patch.search);
     setFilters((prev) => ({ ...prev, ...patch }));
     setCursor(undefined);
   }

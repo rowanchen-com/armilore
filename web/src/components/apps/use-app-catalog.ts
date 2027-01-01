@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth, type SessionState } from '@/hooks/use-auth';
+import { getCachedResponse } from '@/lib/query-cache';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
+import { appLogoGeneration, prefetchAppLogos } from '@/lib/apps/logo-cache';
+import { observeStoreSync, watchStoreSync } from '@/lib/apps/store-sync';
 import type { AppPackage, HostLimits, InstalledAppInstance, StoreSettings } from '@/lib/apps/types';
 
 interface Snapshot {
@@ -19,8 +22,20 @@ const empty: Snapshot = {
   loaded: false,
   instancesLoaded: false,
 };
-// Each sign-in gets its own cache, including permissions, repo details and host paths.
-const snapshots = new WeakMap<SessionState, Snapshot>();
+
+// Use the same TTL, session boundary and write invalidations as the other pages.
+function cachedCatalog(): Snapshot {
+  const apps = getCachedResponse<AppPackage[]>('/apps');
+  const installed = getCachedResponse<InstalledAppInstance[]>('/apps/installed');
+  return {
+    apps: apps ?? [],
+    installed: installed ?? [],
+    settings: getCachedResponse<StoreSettings>('/apps/settings'),
+    hostLimits: getCachedResponse<HostLimits>('/apps/host-limits') ?? null,
+    loaded: apps !== undefined,
+    instancesLoaded: installed !== undefined,
+  };
+}
 
 function hasRunningApp(data: Snapshot) {
   return (
@@ -31,22 +46,32 @@ function hasRunningApp(data: Snapshot) {
 
 export function useAppCatalog({ pollIdle = false, trackProgress = false } = {}) {
   const { session } = useAuth();
-  const [page, setPage] = useState(() => ({ session, data: session && snapshots.get(session) }));
-  const current =
-    (page.session === session ? page.data : session && snapshots.get(session)) ?? empty;
+  const [page, setPage] = useState(() => ({ session, data: session ? cachedCatalog() : empty }));
+  const current = page.session === session ? page.data : empty;
+  const latest = useRef(current);
   const { apps, installed, settings: storeSettings, hostLimits, loaded } = current;
   const settingsRevision = useRef(0);
   const [readySession, setReadySession] = useState<SessionState | null>(null);
   useEffect(() => {
-    if (session && page.session === session && page.data) snapshots.set(session, page.data);
-  }, [page, session]);
+    latest.current = current;
+  }, [current]);
+  useEffect(() => {
+    prefetchAppLogos(installed.filter((item) => item.has_logo).map((item) => item.package));
+  }, [installed, storeSettings?.last_sync_success_at, storeSettings?.last_sync_commit]);
 
   const readCatalog = useCallback(
     async (read: PollFetcher, signal: AbortSignal, background: boolean) => {
       if (!session) return;
       const revision = settingsRevision.current;
-      const previous = snapshots.get(session) ?? empty;
-      const settings = read<StoreSettings>('/apps/settings');
+      const previous = latest.current;
+      const generation = appLogoGeneration();
+      const settings = read<StoreSettings>('/apps/settings').then((value) => {
+        signal.throwIfAborted();
+        if (revision === settingsRevision.current && generation === appLogoGeneration()) {
+          observeStoreSync(value);
+        }
+        return value;
+      });
       // Sync can take minutes. Only fetch both lists again once the new checkout is ready.
       if (
         background &&
@@ -61,7 +86,7 @@ export function useAppCatalog({ pollIdle = false, trackProgress = false } = {}) 
       const installedList = read<InstalledAppInstance[]>('/apps/installed').then((installed) => {
         signal.throwIfAborted();
         setPage((old) => {
-          const prior = old.session === session && old.data ? old.data : previous;
+          const prior = old.session === session ? old.data : previous;
           if (prior.instancesLoaded && prior.installed === installed) return old;
           return { session, data: { ...prior, installed, instancesLoaded: true } };
         });
@@ -70,12 +95,14 @@ export function useAppCatalog({ pollIdle = false, trackProgress = false } = {}) 
         read<AppPackage[]>('/apps'),
         installedList,
         settings,
-        background ? Promise.resolve(previous.hostLimits) : read<HostLimits>('/apps/host-limits'),
+        background && previous.hostLimits
+          ? Promise.resolve(previous.hostLimits)
+          : read<HostLimits>('/apps/host-limits'),
       ]);
       signal.throwIfAborted();
       const acceptSettings = revision === settingsRevision.current;
       setPage((old) => {
-        const prior = old.session === session && old.data ? old.data : previous;
+        const prior = old.session === session ? old.data : previous;
         return {
           session,
           data: {
@@ -124,14 +151,15 @@ export function useAppCatalog({ pollIdle = false, trackProgress = false } = {}) 
     settingsRevision.current++;
     setPage((old) => ({
       session,
-      data: { ...(old.session === session ? (old.data ?? empty) : empty), settings },
+      data: { ...(old.session === session ? old.data : empty), settings },
     }));
   }
 
   function markSyncing() {
+    watchStoreSync();
     settingsRevision.current++;
     setPage((old) => {
-      if (old.session !== session || !old.data?.settings) return old;
+      if (old.session !== session || !old.data.settings) return old;
       return {
         session,
         data: { ...old.data, settings: { ...old.data.settings, last_sync_status: 'syncing' } },

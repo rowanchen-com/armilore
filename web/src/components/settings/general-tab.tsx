@@ -1,12 +1,34 @@
 import { useState, useRef } from 'react';
+import { Info, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import armiloreLogo from '@/assets/armilore.svg';
 import { useAuth } from '@/hooks/use-auth';
-import { errorMessage } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
+import {
+  clearAllPanelUiCache,
+  defaultPanelCache,
+  setPanelCacheSettings,
+  usePanelCacheSettings,
+  type PanelCacheSettings,
+} from '@/lib/panel-cache';
+import { AsyncButton } from '@/components/common/async-button';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogPresence,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ACCENTS, LAYOUTS, type LayoutMode } from '@/config/appearance';
 import { useTheme } from '@/hooks/use-theme';
 import { useI18n } from '@/hooks/use-i18n';
@@ -164,6 +186,171 @@ function PanelIdentity() {
   );
 }
 
+const cacheCategories = ['tabs', 'pagination', 'refresh', 'search'] as const;
+const cacheDurations = ['24h', 'week', 'month', 'forever'] as const;
+
+function PanelCacheDrawer({
+  settings,
+  onClose,
+}: {
+  settings: PanelCacheSettings;
+  onClose: () => void;
+}) {
+  const { isAdmin } = useAuth();
+  const { t } = useI18n();
+  const [changes, setChanges] = useState<Partial<PanelCacheSettings>>({});
+  const [saving, setSaving] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const draft = { ...settings, ...changes };
+  const disabled = !isAdmin || saving;
+
+  async function save() {
+    if (disabled) return;
+    setSaving(true);
+    try {
+      setPanelCacheSettings(await api.put<PanelCacheSettings>('/panel/cache', draft));
+      toast.success(t('common.changesSaved'));
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !saving) onClose();
+      }}
+    >
+      <DialogContent
+        drawer
+        className="max-w-xl"
+        showCloseButton={!saving}
+        aria-describedby={undefined}
+      >
+        <DialogHeader>
+          <DialogTitle>{t('set.cache.title')}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <Card className="px-4 pt-2 pb-5 shadow-none sm:px-5">
+            {cacheCategories.map((category) => (
+              <div key={category} className="flex items-center justify-between gap-4 py-3">
+                <Label htmlFor={`panel-cache-${category}`}>{t(`set.cache.${category}`)}</Label>
+                <Switch
+                  id={`panel-cache-${category}`}
+                  checked={draft[category]}
+                  disabled={disabled}
+                  onCheckedChange={(checked) => setChanges({ ...changes, [category]: checked })}
+                />
+              </div>
+            ))}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1">
+                <Label htmlFor="panel-cache-duration">{t('set.cache.duration')}</Label>
+                <Tooltip open={helpOpen} onOpenChange={setHelpOpen}>
+                  <TooltipTrigger
+                    type="button"
+                    aria-label={t('set.cache.helper')}
+                    className="cursor-help rounded p-1 text-muted-foreground hover:text-foreground"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      setHelpOpen(true);
+                    }}
+                  >
+                    <Info className="size-4" weight="fill" />
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-[min(22rem,calc(100vw-2rem))] leading-relaxed">
+                    {t('set.cache.helper')}
+                  </TooltipContent>
+                </Tooltip>
+              </div>
+              <NativeSelect
+                id="panel-cache-duration"
+                wrapperClassName="w-40"
+                value={draft.duration}
+                disabled={disabled}
+                onChange={(event) =>
+                  setChanges({
+                    ...changes,
+                    duration: event.target.value as PanelCacheSettings['duration'],
+                  })
+                }
+              >
+                {cacheDurations.map((duration) => (
+                  <NativeSelectOption key={duration} value={duration}>
+                    {t(`set.cache.${duration}`)}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+          </Card>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="mt-3 h-auto max-w-full py-1.5 whitespace-normal"
+            disabled={saving}
+            onClick={() => {
+              clearAllPanelUiCache();
+              toast.success(t('set.cache.cleared'));
+            }}
+          >
+            <Trash />
+            {t('set.cache.clear')}
+          </Button>
+        </DialogBody>
+        <DialogFooter>
+          {isAdmin && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving}
+              onClick={() => setChanges(defaultPanelCache)}
+            >
+              {t('set.cache.defaults')}
+            </Button>
+          )}
+          <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
+            {t(isAdmin ? 'common.cancel' : 'common.close')}
+          </Button>
+          {isAdmin && <AsyncButton onClick={save}>{t('common.confirm')}</AsyncButton>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PanelCacheRow() {
+  const { t } = useI18n();
+  const settings = usePanelCacheSettings();
+  const [open, setOpen] = useState(false);
+  const count = cacheCategories.filter((category) => settings[category]).length;
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5">
+      <div className="space-y-1">
+        <div className="font-medium">{t('set.cache.title')}</div>
+        <p className="text-xs text-subtle-foreground">
+          {count
+            ? t('set.cache.summary', {
+                count,
+                total: cacheCategories.length,
+                duration: t(`set.cache.${settings.duration}`),
+              })
+            : t('common.disabled')}
+        </p>
+      </div>
+      <Button type="button" variant="outline" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        {t('set.cache.configure')}
+      </Button>
+      <DialogPresence>
+        {open && <PanelCacheDrawer settings={settings} onClose={() => setOpen(false)} />}
+      </DialogPresence>
+    </div>
+  );
+}
+
 export function GeneralSettingsTab() {
   const { isAdmin, branding } = useAuth();
   const { t } = useI18n();
@@ -249,6 +436,8 @@ export function GeneralSettingsTab() {
           <div className="font-medium">{t('set.language')}</div>
           <LanguageMenu bordered />
         </div>
+
+        <PanelCacheRow />
       </CardContent>
     </Card>
   );

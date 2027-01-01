@@ -1,5 +1,5 @@
 import { DEFAULT_LOCALE, matchLocale, translate, type Locale, type MessageKey } from '@/lib/i18n';
-import { clearQueryCache } from '@/lib/query-cache';
+import { clearQueryCache, invalidateQueryCache } from '@/lib/query-cache';
 import { beginTopProgress } from '@/lib/top-progress';
 import { notifyTaskActivity } from '@/lib/tasks/activity';
 
@@ -40,13 +40,12 @@ export function setRequestLocale(locale: Locale): void {
   requestLocale = locale;
 }
 
-let unauthorizedHandler: (() => void) | null = null;
+let unauthorizedHandler: ((silent: boolean) => void) | null = null;
 
 /**
- * Registers the callback run when a non-silent request gets a 401, meaning the session ended.
- * AuthProvider uses it to clear the session. Returns a function that removes the callback.
+ * Clear session caches on 401. Only foreground requests redirect to sign-in.
  */
-export function onUnauthorized(handler: () => void): () => void {
+export function onUnauthorized(handler: (silent: boolean) => void): () => void {
   unauthorizedHandler = handler;
   return () => {
     if (unauthorizedHandler === handler) unauthorizedHandler = null;
@@ -76,6 +75,7 @@ export class ApiRequestError extends Error {
 // Keep the original API detail intact for callers that handle conflicts or retry a request.
 // Only these stable panel messages are localized. A service or task can supply its own diagnostic.
 const panelErrors = new Map<string, MessageKey>([
+  ['invalid panel cache settings', 'set.cache.invalid'],
   ['authentication required', 'auth.signInAgain'],
   ['session required', 'auth.signInAgain'],
   ['administrator session required', 'auth.signInAgain'],
@@ -351,13 +351,66 @@ export function errorMessage(err: unknown): string {
   return translate(requestLocale, 'common.unknownError');
 }
 
+const dashboard = ['/dashboard', '/overview'];
+const databases = ['/databases', '/database-profiles'];
+const services = ['/toolbox', '/system', '/terminal', 'site-proxy:'];
+const monitored = ['/monitor', '/alerts', '/notifications'];
+const backups = ['/backups', '/backup-targets', '/backup-records', '/config-snapshots', '/schedules'];
+const certificates = ['/certificates', '/acme', '/websites', ...dashboard];
+const related = new Map<string, readonly string[]>([
+  ['websites', ['/websites', '/certificates', ...dashboard, 'site-proxy:']],
+  ['certificates', certificates],
+  ['acme', certificates],
+  ['apps', ['/apps', '/websites/engines', ...databases, ...dashboard, 'site-proxy:']],
+  ['containers', ['/containers', 'docker:', ...dashboard, 'site-proxy:']],
+  ['databases', [...databases, ...dashboard]],
+  ['database-profiles', [...databases, ...dashboard]],
+  ['firewall', ['/firewall', ...dashboard]],
+  ['backups', backups],
+  ['backup-records', backups],
+  ['backup-targets', backups],
+  ['config-snapshots', backups],
+  ['monitor', monitored],
+  ['alerts', monitored],
+  ['notifications', monitored],
+  ['toolbox', services],
+  ['system', services],
+  ['terminal', services],
+  ['dashboard', dashboard],
+]);
+
+// These endpoints accept query criteria in the body. Polling them must not
+// evict the page showing the results or wake up the task center.
+const readOnlyPosts = new Set([
+  '/websites/review', '/websites/batches/review',
+  '/containers/stats', '/containers/images/load/plan',
+  '/files/preview/find', '/files/search', '/files/fetch-url/info',
+  '/schedules/preview', '/backup-records/directory-plan',
+  '/databases/ops/inventory', '/databases/ops/diagnostics', '/databases/ops/slow-queries',
+  '/databases/ops/keys/scan', '/databases/ops/keys/read',
+  '/databases/ops/copy/plan', '/databases/ops/import/plan',
+]);
+
+function afterWrite(path: string, method = 'POST') {
+  if (method === 'POST') {
+    const route = path.split('?', 1)[0];
+    if (
+      readOnlyPosts.has(route) ||
+      /^\/certificates\/\d+\/coverage$/.test(route) ||
+      /^\/websites\/\d+\/redirects\/check$/.test(route) ||
+      /^\/backup-records\/\d+\/native-plan$/.test(route)
+    ) return;
+  }
+  const segment = path.match(/^\/?([^/?#]+)/)?.[1];
+  if (segment) invalidateQueryCache(related.get(segment) ?? ['/' + segment]);
+  notifyTaskActivity();
+}
+
 async function request(
   path: string,
   options: RequestInit & { silent?: boolean } = {},
 ): Promise<Response> {
   const { silent, headers, ...rest } = options;
-  const method = (rest.method ?? 'GET').toUpperCase();
-  if (method !== 'GET' && method !== 'HEAD') clearQueryCache();
   const res = await fetch(apiUrl(path), {
     credentials: 'include',
     headers: {
@@ -372,10 +425,9 @@ async function request(
     }
     throw err;
   });
-  if (res.ok && method !== 'GET' && method !== 'HEAD') notifyTaskActivity();
-  if (res.status === 401 && !silent && !isCredentialCheck(path, rest.method)) {
+  if (res.status === 401 && !isCredentialCheck(path, rest.method)) {
     clearQueryCache();
-    unauthorizedHandler?.();
+    unauthorizedHandler?.(!!silent);
   }
   return res;
 }
@@ -393,16 +445,26 @@ export function attachmentHeaders(path: string) {
 
 export async function apiRequest<T>(
   path: string,
-  options: RequestInit & { silent?: boolean; trackProgress?: boolean } = {},
+  options: RequestInit & {
+    silent?: boolean;
+    trackProgress?: boolean;
+    /** Resource modified by an RPC, or null for a read transported via POST. */
+    writeTarget?: string | null;
+  } = {},
 ): Promise<T> {
   // Progress is opt-in for primary page loads. Local requests still handle session expiry.
-  const { trackProgress, ...init } = options;
+  const { trackProgress, writeTarget = path, ...init } = options;
   const stop = trackProgress && !init.silent ? beginTopProgress() : undefined;
   try {
     const res = await request(path, init);
     const body = await res.text();
     init.signal?.throwIfAborted();
-    return decodeResponse<T>(res.status, body);
+    const result = decodeResponse<T>(res.status, body);
+    const method = init.method?.toUpperCase();
+    if (writeTarget && method && method !== 'GET' && method !== 'HEAD') {
+      afterWrite(writeTarget, method);
+    }
+    return result;
   } finally {
     stop?.(init.signal?.aborted);
   }
@@ -431,6 +493,7 @@ export async function apiProgress<T, P>(
     if (item.progress !== undefined) onProgress(item.progress);
     else if (item.ok !== undefined) {
       result = decodeResponse<T>(item.status ?? 200, line);
+      afterWrite(path);
       complete = true;
     }
   };
@@ -475,7 +538,6 @@ export function apiUpload<T>(
   signal: AbortSignal,
   onProgress: (bytes: number) => void,
 ): Promise<T> {
-  clearQueryCache();
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
     const xhr = new XMLHttpRequest();
@@ -499,9 +561,14 @@ export function apiUpload<T>(
       onProgress(event.loaded);
     };
     xhr.onload = () => {
-      if (xhr.status === 401) unauthorizedHandler?.();
+      if (xhr.status === 401) {
+        clearQueryCache();
+        unauthorizedHandler?.(false);
+      }
       try {
-        resolve(decodeResponse<T>(xhr.status, xhr.responseText));
+        const data = decodeResponse<T>(xhr.status, xhr.responseText);
+        afterWrite(path);
+        resolve(data);
       } catch (err) {
         reject(err);
       }

@@ -41,7 +41,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/hooks/use-auth';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
-import { apiUrl } from '@/lib/api';
+import { AppLogo } from '@/components/apps/app-logo';
 import { pickLocalized } from '@/lib/apps/fields';
 import { useInstanceAction } from '@/components/apps/use-instance-action';
 import { InlineTaskBanner } from '@/components/apps/instance-task';
@@ -274,10 +274,11 @@ function AppManageDialogBody({
             <div className="flex items-center gap-3.5 rounded-[10px] border border-border bg-muted/35 p-4">
               {instance.has_logo ? (
                 <div className="flex size-14 shrink-0 items-center justify-center rounded-[12px] bg-card p-1.5 dark:bg-white/94">
-                  <img
-                    src={apiUrl(`/apps/${instance.package}/logo?v=2`)}
+                  <AppLogo
+                    appId={instance.package}
                     alt={instance.app_name}
                     className="size-full object-contain"
+                    fallback={<Store className="size-6 text-primary" />}
                   />
                 </div>
               ) : (

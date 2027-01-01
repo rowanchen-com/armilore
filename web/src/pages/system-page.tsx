@@ -1,3 +1,4 @@
+import { usePanelTab } from '@/hooks/use-panel-cache-state';
 import { useSearchParams } from 'react-router';
 
 import { AccountsTab } from '@/components/system/accounts-tab';
@@ -29,7 +30,7 @@ export function SystemPage() {
   const { isAdmin } = useAuth();
   const [params, setParams] = useSearchParams();
   const visibleTabs = tabs.filter(([, , , adminOnly]) => !adminOnly || isAdmin);
-  const tab = visibleTabs.find(([name]) => name === params.get('tab'))?.[0] ?? 'overview';
+  const tab = usePanelTab('system', params.get('tab'), visibleTabs.map(([name]) => name), 'overview');
   return (
     <Tabs
       value={tab}
@@ -38,8 +39,7 @@ export function SystemPage() {
         const next = new URLSearchParams(params);
         next.delete('daemon');
         next.delete('project');
-        if (name === 'overview') next.delete('tab');
-        else next.set('tab', name);
+        next.set('tab', name);
         setParams(next);
       }}
     >

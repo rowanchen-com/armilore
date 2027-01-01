@@ -1,3 +1,4 @@
+import { usePanelCacheState, usePanelTab } from '@/hooks/use-panel-cache-state';
 import { parseBinding, siteEndpoints } from '@/components/websites/site-bindings';
 import { siteName } from '@/components/websites/domain-values';
 import { SiteAddresses, SiteFavorite } from '@/components/websites/site-addresses';
@@ -75,7 +76,7 @@ import { profileDatabaseLink } from '@/lib/databases/profiles';
 import { runtimeLabel } from '@/lib/apps/fastcgi';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, apiRequest, errorMessage } from '@/lib/api';
-import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
+import { cacheWriter, getCachedResponse } from '@/lib/query-cache';
 import { formatTimestamp } from '@/lib/format';
 
 function SiteCertificate({
@@ -131,12 +132,13 @@ export function WebsitesPage() {
   const fromContainer = Number.isInteger(port) && port > 0 && port <= 65535;
 
   const requestedTab = params.get('tab');
-  const tab: WebsitesTab =
-    fromContainer || (isAdmin && params.has('batch'))
-      ? 'sites'
-      : requestedTab === 'certs' || requestedTab === 'acme'
-        ? 'certs'
-        : 'sites';
+  const linkedSite = fromContainer || params.has('domain') || (isAdmin && params.has('batch'));
+  const tab = usePanelTab<WebsitesTab>(
+    'websites',
+    requestedTab === 'acme' ? 'certs' : requestedTab ?? (linkedSite ? 'sites' : null),
+    ['sites', 'certs'],
+    'sites',
+  );
   const cachedSites = getCachedResponse<Website[]>('/websites');
   const cachedCerts = getCachedResponse<CertItem[]>('/certificates');
   const cachedGroups = getCachedResponse<SiteGroup[]>('/websites/groups');
@@ -147,10 +149,14 @@ export function WebsitesPage() {
   const [certsLoadedAt, setCertsLoadedAt] = useState(() => (hasWarmCache ? Date.now() : 0));
   const elapsed = useCertificateElapsed(certsLoadedAt);
   const certById = new Map(certs.map((c) => [c.id, c]));
-  const domainQuery = params.get('domain') ?? '';
-  const [searchDraft, setSearchDraft] = useState({ domainQuery, value: domainQuery });
-  const filter = searchDraft.domainQuery === domainQuery ? searchDraft.value : domainQuery;
-  const setFilter = (value: string) => setSearchDraft({ domainQuery, value });
+  const domainQuery = params.get('domain');
+  const [savedSearch, setSavedSearch] = usePanelCacheState('search', 'websites', '');
+  const [searchDraft, setSearchDraft] = useState<{ params: URLSearchParams; value: string }>();
+  const filter = searchDraft?.params === params ? searchDraft.value : domainQuery ?? savedSearch;
+  const setFilter = (value: string) => {
+    setSearchDraft({ params, value });
+    setSavedSearch(value);
+  };
   const [category, setCategory] = useState('all');
   const [groups, setGroups] = useState<SiteGroup[]>(() => cachedGroups ?? []);
   const [groupFilter, setGroupFilter] = useState(-1);
@@ -184,6 +190,9 @@ export function WebsitesPage() {
       request.current = controller;
       const { signal } = controller;
       const options = { signal, silent, trackProgress };
+      const siteCache = cacheWriter('/websites', signal);
+      const certCache = cacheWriter('/certificates', signal);
+      const groupCache = cacheWriter('/websites/groups', signal);
       return Promise.all([
         apiRequest<Website[]>('/websites', options),
         apiRequest<CertItem[]>('/certificates', options),
@@ -191,9 +200,9 @@ export function WebsitesPage() {
       ])
         .then(([sites, certs, groups]) => {
           if (signal.aborted) return;
-          setCachedResponse('/websites', sites);
-          setCachedResponse('/certificates', certs);
-          setCachedResponse('/websites/groups', groups);
+          siteCache.save(sites);
+          certCache.save(certs);
+          groupCache.save(groups);
           setGroups(groups);
           setGroupFilter((prev) => (prev > 0 && !groups.some((g) => g.id === prev) ? -1 : prev));
           setSites(sites);
@@ -209,6 +218,9 @@ export function WebsitesPage() {
           }
         })
         .finally(() => {
+          siteCache.dispose();
+          certCache.dispose();
+          groupCache.dispose();
           if (!signal.aborted) setLoading(false);
         });
     },
@@ -284,7 +296,7 @@ export function WebsitesPage() {
 
   const batches = useSiteBatches(isAdmin && tab === 'sites' && !fromContainer, filtered, load);
   const selected = batches.selected.length;
-  const page = useTablePage(filtered);
+  const page = useTablePage(filtered, '', 'websites');
   const selectedHere = page.rows.filter((site) => batches.picked.has(site.id)).length;
   function resetFilters() {
     batches.selectAll(false);
@@ -385,8 +397,7 @@ export function WebsitesPage() {
             value={tab}
             onValueChange={(value) => {
               const next = new URLSearchParams(params);
-              if (value === 'sites') next.delete('tab');
-              else next.set('tab', value);
+              next.set('tab', value);
               next.delete('batch');
               setParams(next, { replace: true });
             }}

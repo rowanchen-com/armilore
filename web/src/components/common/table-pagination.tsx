@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/hooks/use-i18n';
+import { pageSizes } from '@/hooks/use-table-page';
 
 type TablePaginationProps = {
   page: number;
@@ -12,6 +13,31 @@ type TablePaginationProps = {
   onPageSizeChange: (size: number) => void;
   disabled?: boolean;
 } & ({ total: number } | { total: null; hasNext: boolean; summary: ReactNode });
+
+export function CursorPagination<T extends string | number>({
+  cursors,
+  setCursors,
+  next,
+  ...props
+}: Pick<TablePaginationProps, 'pageSize' | 'onPageSizeChange' | 'disabled'> & {
+  cursors: T[];
+  setCursors: (cursors: T[]) => void;
+  next?: T;
+}) {
+  return (
+    <TablePagination
+      {...props}
+      total={null}
+      summary={null}
+      hasNext={next !== undefined}
+      page={cursors.length + 1}
+      onPageChange={(page) => {
+        if (page <= cursors.length + 1) setCursors(cursors.slice(0, page - 1));
+        else if (next !== undefined) setCursors([...cursors, next]);
+      }}
+    />
+  );
+}
 
 export function TablePagination(props: TablePaginationProps) {
   const { total, page, pageSize, onPageChange, onPageSizeChange, disabled } = props;
@@ -37,7 +63,7 @@ export function TablePagination(props: TablePaginationProps) {
             onPageChange(1);
           }}
         >
-          {[20, 50, 100].map((n) => (
+          {pageSizes.map((n) => (
             <NativeSelectOption value={String(n)} key={n}>
               {t('common.perPage', { n })}
             </NativeSelectOption>

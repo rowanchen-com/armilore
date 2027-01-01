@@ -4,7 +4,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { apiRequest } from '@/lib/api';
 import type { InstalledAppInstance } from '@/lib/apps/types';
 import { dockerList } from '@/lib/docker/api';
-import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
+import { cacheWriter, getCachedResponse } from '@/lib/query-cache';
 import {
   appTargets,
   containerTargets,
@@ -46,7 +46,7 @@ type Groups = Partial<Record<Source, Options>>;
 function cachedGroups(sources: Source[]): Groups {
   const cached: Groups = {};
   for (const source of sources) {
-    const hit = getCachedResponse<Options>('site-proxy:' + source, 30_000);
+    const hit = getCachedResponse<Options>('site-proxy:' + source, 5 * 60_000);
     if (hit) cached[source] = hit;
   }
   return cached;
@@ -77,11 +77,13 @@ export function useProxyTargets(only?: 'apps' | 'projects' | false) {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
     const cached = cachedGroups(sources);
     async function load(source: Source) {
+      const writer = cacheWriter('site-proxy:' + source, signal);
       const result = await readSource(source, signal, revision === 0 && !!cached[source]).catch(
         (): Options => ({ targets: [], error: 'web.proxyLoadFailed' }),
       );
+      if (result.error !== 'web.proxyLoadFailed') writer.save(result);
+      writer.dispose();
       if (controller.signal.aborted) return;
-      if (result.error !== 'web.proxyLoadFailed') setCachedResponse('site-proxy:' + source, result);
       setSnapshot((previous) => ({
         ...previous,
         groups: {

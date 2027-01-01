@@ -20,6 +20,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePageSize } from '@/hooks/use-table-page';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { api } from '@/lib/api';
 import { TOKEN_SCOPES, type ApiToken } from '@/lib/auth/tokens';
@@ -34,7 +35,7 @@ export function TokensSettingsTab() {
   const [editor, setEditor] = useState<ApiToken | null>();
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = usePageSize('settings.tokens');
   const load = useCallback(async (read: PollFetcher) => {
     setTokens(await read<ApiToken[]>('/tokens'));
   }, []);

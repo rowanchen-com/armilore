@@ -1,3 +1,4 @@
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { useCallback, useState } from 'react';
 import { DownloadSimple, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
@@ -16,6 +17,7 @@ import {
 } from '@/components/ui/table';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePageSize } from '@/hooks/use-table-page';
 import { useBackupActions } from './use-backup-actions';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { api, apiUrl } from '@/lib/api';
@@ -45,9 +47,9 @@ export function ConfigSnapshotsTab() {
   const [data, setData] = useState<History | undefined>(() =>
     getCachedResponse<History>('/config-snapshots'),
   );
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = usePanelCacheState('search', 'backups.configs', '');
   const [page, setPage] = useState(1);
-  const [size, setSize] = useState(20);
+  const [size, setSize] = usePageSize('backups.snapshots');
   const { pending, run } = useBackupActions<string>();
   const readSnapshots = useCallback(async (read: PollFetcher) => {
     setData(await read<History>('/config-snapshots'));

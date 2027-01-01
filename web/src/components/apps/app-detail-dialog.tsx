@@ -13,7 +13,7 @@ import { AppDialog } from '@/components/apps/app-dialog';
 import { AppReadme } from './app-readme';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
-import { apiUrl } from '@/lib/api';
+import { AppLogo } from '@/components/apps/app-logo';
 import { seriesLabel } from '@/lib/distro';
 import {
   compatibilityMessage,
@@ -79,10 +79,11 @@ function AppDetailDialogBody({
         <div className="flex items-start gap-4">
           {app.has_logo ? (
             <div className="flex size-16 shrink-0 items-center justify-center rounded-[14px] bg-muted/65 p-2 dark:bg-white/94">
-              <img
-                src={apiUrl(`/apps/${app.id}/logo?v=2`)}
+              <AppLogo
+                appId={app.id}
                 alt={app.name}
                 className="size-full object-contain"
+                fallback={<Store className="size-7 text-primary" />}
               />
             </div>
           ) : (

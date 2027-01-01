@@ -1,3 +1,4 @@
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowsClockwise, Pause, Play, Power, Recycle } from '@phosphor-icons/react';
@@ -19,6 +20,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePageSize } from '@/hooks/use-table-page';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { api } from '@/lib/api';
 
@@ -55,9 +57,9 @@ const endpoint = '/toolbox/system-services';
 export function SystemServicesTab() {
   const { t } = useI18n();
   const [items, setItems] = useState<SystemService[]>([]);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = usePanelCacheState('search', 'system.services', '');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = usePageSize('system.services');
   const [busy, setBusy] = useState('');
   const { loading, loadError, refresh } = usePolling(
     useCallback(async (read: PollFetcher) => {

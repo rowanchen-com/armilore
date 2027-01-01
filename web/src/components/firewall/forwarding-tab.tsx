@@ -40,7 +40,7 @@ export function ForwardsTab({ backend, disabled, revision, change }: FirewallTab
     loadError,
     refresh,
   } = useFirewallTab<ForwardRow[]>('/firewall/forwards', revision);
-  const list = useRuleList(data, (r) =>
+  const list = useRuleList('firewall.forwarding', data, (r) =>
     [r.src_port + '/' + r.protocol, r.target_ip + ':' + r.target_port, r.comment, r.backend].join(
       ' ',
     ),

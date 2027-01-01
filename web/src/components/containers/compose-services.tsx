@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import type { AgentTarget } from '@/lib/agent-target';
@@ -70,7 +71,7 @@ export function ComposeServices({
     focus ? { action: 'compose.rollout', service: focus } : undefined,
   );
   const [issues, setIssues] = useState(false);
-  const [live, setLive] = useState(true);
+  const [live, setLive] = usePanelCacheState('refresh', 'containers.composeServices', true);
   const [expanded, setExpanded] = useState<string[]>([]);
   const read = useCallback(
     async (get: PollFetcher, signal: AbortSignal) => {

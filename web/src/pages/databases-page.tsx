@@ -1,3 +1,4 @@
+import { usePanelCacheState, usePanelTab } from '@/hooks/use-panel-cache-state';
 import { DialogPresence } from '@/components/ui/dialog';
 import { getCachedResponse } from '@/lib/query-cache';
 import { useCallback, useState } from 'react';
@@ -57,7 +58,18 @@ import { RefreshButton } from '@/components/common/refresh-button';
 export function DatabasesPage() {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
-  const remote = params.has('profile') || params.get('section') === 'remote';
+  const requested = params.get('tab');
+  const section = usePanelTab(
+    'databases',
+    requested === 'local' || requested === 'remote'
+      ? requested
+      : params.has('profile')
+        ? 'remote'
+        : params.has('instance') ? 'local' : params.get('section'),
+    ['local', 'remote'],
+    'local',
+  );
+  const remote = section === 'remote';
 
   return (
     <Tabs
@@ -66,7 +78,10 @@ export function DatabasesPage() {
       onValueChange={(section) => {
         const next = new URLSearchParams(params);
         for (const key of ['section', 'profile', 'profile_at', 'tab', 'db']) next.delete(key);
-        if (section === 'remote') next.set('section', 'remote');
+        next.set('section', section);
+        next.delete('instance');
+        next.delete('database');
+        next.delete('archive');
         setParams(next);
       }}
     >
@@ -114,7 +129,7 @@ function RemoteConnections() {
     delayMs: 0,
   });
 
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = usePanelCacheState('search', 'databases.remote', '');
   const term = query.trim().toLowerCase();
   const filtered = term
     ? profiles.filter((profile) =>
@@ -123,7 +138,7 @@ function RemoteConnections() {
         ),
       )
     : profiles;
-  const page = useTablePage(filtered);
+  const page = useTablePage(filtered, '', 'databases.profiles');
   function search(value: string) {
     page.first();
     setQuery(value);

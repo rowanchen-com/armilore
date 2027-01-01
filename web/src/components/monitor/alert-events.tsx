@@ -1,3 +1,4 @@
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { AlertHistory } from './alert-history';
@@ -134,7 +135,7 @@ export function AlertEvents({ tick }: { tick: number }) {
     else next.set('status', value);
     setQuery(next, { replace: true });
   }
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = usePanelCacheState('search', 'monitor.alerts', '');
   const [metric, setMetric] = useState('');
   const [cursors, setCursors] = useState<number[]>([]);
   const [selected, select] = useState<AlertEvent>();

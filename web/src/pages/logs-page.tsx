@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { usePanelTab } from '@/hooks/use-panel-cache-state';
+import { useRefreshSeconds } from '@/hooks/use-refresh-preferences';
 import { useSearchParams } from 'react-router';
 import { GlobeHemisphereEast, HardDrives, Key, Scroll } from '@phosphor-icons/react';
 
@@ -25,7 +26,12 @@ const websiteTabs = [
 export function LogsPage() {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
-  const primaryTab = ['host', 'ssh', 'website'].find((tab) => tab === params.get('tab')) ?? 'panel';
+  const primaryTab = usePanelTab(
+    'logs',
+    params.get('tab') ?? (params.has('sub') || params.has('file') ? 'panel' : null),
+    ['panel', 'host', 'ssh', 'website'],
+    'panel',
+  );
   const tabs = primaryTab === 'panel' ? panelTabs : primaryTab === 'website' ? websiteTabs : [];
   const sub = params.get('sub');
   const panelSub = panelTabs.find(([name]) => name === sub)?.[0] ?? 'operation';
@@ -34,13 +40,13 @@ export function LogsPage() {
     const next = new URLSearchParams(params);
     const site = tab === 'website' ? (value ?? params.get('site')) : null;
     for (const key of ['tab', 'sub', 'file', 'site', 'service', 'from', 'until']) next.delete(key);
-    if (tab !== 'panel') next.set('tab', tab);
+    next.set('tab', tab);
     if (view) next.set('sub', view);
     if (site) next.set('site', site);
     if (view === 'system' && value) next.set('file', value);
     setParams(next);
   }
-  const [autoRefreshSec, setAutoRefreshSec] = useState(0);
+  const [autoRefreshSec, setAutoRefreshSec] = useRefreshSeconds('logs');
 
   return (
     <div className="space-y-grid">

@@ -19,6 +19,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
+import { usePageSize } from '@/hooks/use-table-page';
 import { formatTimestamp } from '@/lib/format';
 import { HostPriorityBadge } from './log-controls';
 import { priorities, type LogPriority } from './log-utils';
@@ -59,11 +61,12 @@ export function HostLogsTab() {
   const [priority, setPriority] = useState('');
   const [service, setService] = useState(() => params.get('service')?.trim() ?? '');
   const [since, setSince] = useState(fixedRange ? 'fixed' : '24h');
-  const [search, setSearch] = useState('');
-  const [follow, setFollow] = useState(false);
+  const [search, setSearch] = usePanelCacheState('search', fixedRange || params.has('service') ? undefined : 'logs.host', '');
+  const [live, setFollow] = usePanelCacheState('refresh', 'logs.host', false);
   const [page, setPage] = useState(1);
   const [history, setHistory] = useState<{ anchor: number; cursors: string[] }>();
-  const [pageSize, setPageSize] = useState(50);
+  const follow = live && since !== 'fixed' && page === 1 && !history;
+  const [pageSize, setPageSize] = usePageSize('logs.host', 50);
   const [snapshot, setData] = useState<HostLogResp & { query?: string }>({
     available: true,
     backend: '',
@@ -72,7 +75,7 @@ export function HostLogsTab() {
     items: [],
     total: 0,
     page: 1,
-    page_size: 50,
+    page_size: pageSize,
   });
 
   function latest() {
@@ -89,7 +92,6 @@ export function HostLogsTab() {
         cursors: [...(history?.cursors.slice(0, page - 1) ?? []), data.cursor, data.next_cursor],
       });
     }
-    setFollow(false);
     setPage(next);
   }
 
@@ -194,7 +196,6 @@ export function HostLogsTab() {
             wrapperClassName="w-[106px]"
             onChange={(e) => {
               setSince(e.target.value);
-              if (e.target.value === 'fixed') setFollow(false);
               latest();
             }}
           >

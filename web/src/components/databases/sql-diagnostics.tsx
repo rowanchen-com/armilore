@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
+import { useRefreshSeconds } from '@/hooks/use-refresh-preferences';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { toast } from 'sonner';
 import { api, apiRequest } from '@/lib/api';
@@ -37,7 +38,7 @@ export function SqlDiagnostics(props: Props) {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [active, setActive] = useState(false);
-  const [interval, setIntervalSeconds] = useState(0);
+  const [interval, setIntervalSeconds] = useRefreshSeconds('databases.sessions');
   const [order, setOrder] = useState('max');
   const [sort, setSort] = useState('size');
   const [ascending, setAscending] = useState(false);

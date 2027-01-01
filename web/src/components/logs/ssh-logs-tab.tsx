@@ -1,3 +1,4 @@
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { getCachedResponse } from '@/lib/query-cache';
 import { useCallback, useState } from 'react';
 import { DownloadSimple } from '@phosphor-icons/react';
@@ -19,8 +20,9 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePageSize } from '@/hooks/use-table-page';
 import { apiUrl } from '@/lib/api';
-import { AutoRefreshSelect } from './log-controls';
+import { AutoRefreshSelect } from '@/components/common/auto-refresh-select';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { formatLocation } from './log-utils';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
@@ -54,9 +56,9 @@ export function SshLogsTab({
   const { t } = useI18n();
 
   const [status, setStatus] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = usePanelCacheState('search', 'logs.ssh', '');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = usePageSize('logs.ssh');
   const qs = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
   if (status) qs.set('status', status);
   if (search.trim()) qs.set('search', search.trim());

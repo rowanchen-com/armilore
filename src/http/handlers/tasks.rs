@@ -40,6 +40,7 @@ pub struct TaskQuery {
     watch: Option<String>,
     before_id: Option<i64>,
     before_time: Option<i64>,
+    page_size: Option<i64>,
 }
 
 // Only surface an explicit progress line from the runner. Commands without one
@@ -105,6 +106,13 @@ pub async fn list_tasks(
     // With search text, it also covers matches against translated action names.
     // Bound finished history independently. A long-running task must stay visible
     // even if many short operations completed after it started.
+    let limit = if summary {
+        20
+    } else if history {
+        query.page_size.unwrap_or(100).clamp(1, 100) + 1
+    } else {
+        100
+    };
     let tasks = state.db.with_conn(|c| {
         let mut stmt = c.prepare(
             "WITH candidates AS NOT MATERIALIZED (
@@ -132,7 +140,6 @@ pub async fn list_tasks(
                               WHERE status<>'running' AND id IN (SELECT value FROM json_each(?8)))
              ORDER BY (t.status='running') DESC, t.finished_at DESC, t.id DESC",
         )?;
-        let limit = if summary { 20 } else if history { 101 } else { 100 };
         let server_time = jiff::Timestamp::now().as_second();
         let rows = stmt.query_map(rusqlite::params![compact, limit, status, before, time, search, actions, watch], |r| {
             let id = r.get::<_, i64>(0)?;

@@ -1,3 +1,4 @@
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { type ReactNode, useState } from 'react';
 import {
   ArrowsClockwise,
@@ -27,6 +28,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePageSize } from '@/hooks/use-table-page';
 import { api } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
 import type { CertItem } from './types';
@@ -58,11 +60,11 @@ export function CertificateList({
   deletableOrder,
 }: CertificateListProps) {
   const { t } = useI18n();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = usePanelCacheState('search', 'websites.certs', '');
   const [status, setStatus] = useState('');
   const [usage, setUsage] = useState<keyof typeof usageLabels | ''>('');
   const [sort, setSort] = useState<'none' | 'ascending' | 'descending'>('none');
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = usePageSize('websites.certificates');
   const [current, setCurrent] = useState(1);
   const [selected, setSelected] = useState<number>();
   const term = query.trim().toLowerCase();

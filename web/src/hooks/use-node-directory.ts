@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest, errorMessage } from '@/lib/api';
-import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
+import { cacheWriter, getCachedResponse } from '@/lib/query-cache';
 import type { HostNode } from '@/lib/agent-target';
 
 export interface NodeDirectory {
@@ -30,6 +30,7 @@ export function useNodeDirectory(
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
+    const writer = cacheWriter('/nodes', controller.signal);
     return apiRequest<HostNode[]>('/nodes', {
       silent: true,
       signal: controller.signal,
@@ -37,7 +38,7 @@ export function useNodeDirectory(
       .then(
         (nodes) => {
           if (!controller.signal.aborted) {
-            setCachedResponse('/nodes', nodes);
+            writer.save(nodes);
             setDirectory({ nodes, loading: false, error: '' });
           }
         },
@@ -51,6 +52,7 @@ export function useNodeDirectory(
         },
       )
       .finally(() => {
+        writer.dispose();
         if (request.current === controller) request.current = null;
       });
   }, [enabled]);

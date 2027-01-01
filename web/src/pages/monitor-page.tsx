@@ -1,3 +1,4 @@
+import { usePanelTab } from '@/hooks/use-panel-cache-state';
 import { useCallback, useState } from 'react';
 import { XCircle } from '@phosphor-icons/react';
 import { toast } from 'sonner';
@@ -5,6 +6,9 @@ import { useSearchParams } from 'react-router';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 
 import { AsyncButton } from '@/components/common/async-button';
+import { AutoRefreshSelect } from '@/components/common/auto-refresh-select';
+import { RefreshButton } from '@/components/common/refresh-button';
+import { useRefreshSeconds } from '@/hooks/use-refresh-preferences';
 import { AlertCenter } from '@/components/monitor/alert-center';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { MetricArchive } from '@/components/monitor/metric-archive';
@@ -53,7 +57,8 @@ export function MonitorPage() {
   const { t } = useI18n();
   const { isAdmin } = useAuth();
   const [params, setParams] = useSearchParams();
-  const alerts = params.get('tab') === 'alerts';
+  const [seconds, setSeconds] = useRefreshSeconds('monitor', 5);
+  const alerts = usePanelTab('monitor', params.get('tab'), ['metrics', 'alerts'], 'metrics') === 'alerts';
   const [snap, setSnap] = useState<SystemSnap | null>(
     () => getCachedResponse<SystemSnap>('/system/info') ?? null,
   );
@@ -63,7 +68,7 @@ export function MonitorPage() {
   const snapshot = usePolling(loadSnap, {
     trackProgress: true,
     // The alert form needs the device list once, not live process rankings.
-    pollMs: 5000,
+    pollMs: seconds * 1000,
     paused: alerts,
     delayMs: 0,
     refreshKey: Number(alerts),
@@ -95,18 +100,26 @@ export function MonitorPage() {
       value={alerts ? 'alerts' : 'metrics'}
       onValueChange={(key) => {
         const next = new URLSearchParams(params);
-        if (key === 'alerts') next.set('tab', 'alerts');
-        else next.delete('tab');
+        next.set('tab', key);
         setParams(next, { replace: true });
       }}
     >
-      <TabsList aria-label={t('nav.monitor')}>
-        <TabsTrigger value="metrics">{t('nav.monitor')}</TabsTrigger>
-        <TabsTrigger value="alerts">{t('mon.alerts')}</TabsTrigger>
-      </TabsList>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <TabsList aria-label={t('nav.monitor')}>
+          <TabsTrigger value="metrics">{t('nav.monitor')}</TabsTrigger>
+          <TabsTrigger value="alerts">{t('mon.alerts')}</TabsTrigger>
+        </TabsList>
+        {!alerts && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span>{t('logs.autoRefresh')}</span>
+            <AutoRefreshSelect value={seconds} onChange={setSeconds} />
+            <RefreshButton loading={snapshot.loading} onClick={snapshot.refresh} />
+          </div>
+        )}
+      </div>
       <TabsContent value="metrics" className="min-w-0 space-y-grid">
         {errorNotice(snapshot)}
-        <MetricArchive rates={snapshot.loadError ? undefined : snap?.io} />
+        <MetricArchive rates={snapshot.loadError ? undefined : snap?.io} autoRefresh={seconds > 0} />
         {snap ? (
           <>
             <Card>

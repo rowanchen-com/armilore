@@ -34,7 +34,7 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n } from '@/hooks/use-i18n';
-import { apiUrl } from '@/lib/api';
+import { AppLogo } from '@/components/apps/app-logo';
 import {
   canManageRecipe,
   installationLabel,
@@ -196,16 +196,12 @@ export function InstalledAppCard({
               className="flex size-13 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-[12px] border border-border/60 bg-muted/50 p-1.5 dark:bg-white/94"
               title={t('apps.detail')}
             >
-              {instance.has_logo ? (
-                <img
-                  src={apiUrl(`/apps/${instance.package}/logo?v=2`)}
-                  alt={instance.app_name}
-                  loading="lazy"
-                  className="size-full object-contain"
-                />
-              ) : (
-                <Store className="size-6 text-primary" />
-              )}
+              <AppLogo
+                appId={instance.has_logo ? instance.package : null}
+                alt={instance.app_name}
+                className="size-full object-contain"
+                fallback={<Store className="size-6 text-primary" />}
+              />
             </button>
 
             <div className="min-w-0">

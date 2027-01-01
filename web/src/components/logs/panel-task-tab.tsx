@@ -1,3 +1,4 @@
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { useCallback, useState } from 'react';
 import { Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
@@ -20,9 +21,10 @@ import {
 } from '@/components/ui/table';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePageSize } from '@/hooks/use-table-page';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
-import { AutoRefreshSelect } from './log-controls';
+import { AutoRefreshSelect } from '@/components/common/auto-refresh-select';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { taskAction, taskTarget, taskStatusLabels, matchingTaskActions } from '@/lib/tasks/actions';
 import { formatDuration } from './log-utils';
@@ -59,9 +61,9 @@ export function PanelTaskLogsTab({
   const confirm = useConfirm();
 
   const [status, setStatus] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = usePanelCacheState('search', 'logs.tasks', '');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = usePageSize('logs.tasks');
   const [clearing, setClearing] = useState(false);
   const [viewingTask, setViewingTask] = useState<{ id: number; title: string } | null>(null);
   const [response, setResponse] = useState<{ key: string; query: string; data: TaskResp }>();

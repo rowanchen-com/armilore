@@ -1,3 +1,4 @@
+import { readPanelCache, writePanelCache } from '@/lib/panel-cache';
 import { usePageRefresh } from '@/hooks/use-page-refresh';
 import { useI18n } from '@/hooks/use-i18n';
 import { fileKind, preferReader } from './file-kind';
@@ -18,17 +19,23 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useSta
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { apiRequest, ApiRequestError, errorMessage } from '@/lib/api';
-import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
+import { cacheWriter, getCachedResponse } from '@/lib/query-cache';
 import type { EditingFile, FileEntry, FileListResponse, FileMatch, PreviewPosition } from './types';
 
 const HIDDEN_KEY = 'armilore_files_show_hidden';
+
+function directoryFilter(path: string) {
+  const saved = readPanelCache<unknown>('search', 'files.' + path);
+  return typeof saved === 'string' ? saved : '';
+}
 
 export function useFileBrowser() {
   const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialPath = searchParams.get('path') || '';
+  const homePath = useRef<string | undefined>(undefined);
   const [listing, setListing] = useState<FileListResponse>({ path: '', parent: '', entries: [] });
-  const [filter, setFilterValue] = useState('');
+  const [filter, setFilterValue] = useState(() => directoryFilter(initialPath));
   const [showHidden, setShowHidden] = useState(() => localStorage.getItem(HIDDEN_KEY) === '1');
   const listView = useFileList(listing.entries, filter, showHidden, listing);
   const { resetDirectory, restoreDirectory, resetView, reconcileSelection, applySort } = listView;
@@ -36,7 +43,7 @@ export function useFileBrowser() {
     active: 0,
     items: [
       newDirectoryTab(0, {
-        filter: '',
+        filter,
         hidden: showHidden,
         sort: listView.sort,
         anchor: '',
@@ -89,7 +96,9 @@ export function useFileBrowser() {
       const view = requested ?? {
         ...active.view,
         filter:
-          mode === 'refresh' &&
+          (mode === 'initial' || (mode === 'navigate' && !target))
+            ? directoryFilter(path)
+            : mode === 'refresh' &&
           (!target || target.toLowerCase().includes(active.view.filter.trim().toLowerCase()))
             ? active.view.filter
             : '',
@@ -117,6 +126,7 @@ export function useFileBrowser() {
       });
       const url = '/files?' + params;
       const applyCommitted = (next: FileListResponse) => {
+        if (!path && mode === 'initial') homePath.current = next.path;
         active.path = next.path;
         if (active.view.sort !== view.sort) applySort(view.sort, !change);
         if (!change && requested && view.hidden !== active.view.hidden) {
@@ -149,6 +159,7 @@ export function useFileBrowser() {
       };
 
       const cached = mode !== 'refresh' ? getCachedResponse<FileListResponse>(url) : undefined;
+      const writer = cacheWriter(url, signal);
       if (cached) {
         applyCommitted(cached);
         active.navigating = false;
@@ -156,7 +167,7 @@ export function useFileBrowser() {
         return apiRequest<FileListResponse>(url, { signal, silent: true })
           .then((fresh) => {
             if (signal.aborted) return;
-            setCachedResponse(url, fresh);
+            writer.save(fresh);
             active.path = fresh.path;
             setListing(fresh);
             const partial = !!fresh.start || !!fresh.more;
@@ -166,6 +177,7 @@ export function useFileBrowser() {
             // Keep the cached listing visible on silent revalidation failure.
           })
           .finally(() => {
+            writer.dispose();
             if (!signal.aborted) {
               active.list = undefined;
               const refreshQueued = active.refreshQueued;
@@ -178,7 +190,7 @@ export function useFileBrowser() {
       return apiRequest<FileListResponse>(url, { signal, trackProgress: mode !== 'refresh' })
         .then((next) => {
           if (signal.aborted) return;
-          setCachedResponse(url, next);
+          writer.save(next);
           applyCommitted(next);
         })
         .catch((err: unknown) => {
@@ -197,6 +209,7 @@ export function useFileBrowser() {
           }
         })
         .finally(() => {
+          writer.dispose();
           if (!signal.aborted) {
             active.list = undefined;
             active.navigating = false;
@@ -409,6 +422,8 @@ export function useFileBrowser() {
   function setFilter(value: string) {
     if (requests.current.navigating || !requests.current.path) return;
     setFilterValue(value);
+    writePanelCache('search', 'files.' + listing.path, value);
+    if (listing.path === homePath.current) writePanelCache('search', 'files.', value);
     updateView({ filter: value }, true, true);
   }
   const first = listing.entries[0],

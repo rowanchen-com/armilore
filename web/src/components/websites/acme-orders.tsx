@@ -1,3 +1,4 @@
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
 import {
   ArrowsClockwise,
@@ -44,6 +45,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePageSize } from '@/hooks/use-table-page';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { api, errorMessage } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
@@ -220,10 +222,10 @@ export function AcmeOrders({
   const [binding, setBinding] = useState<AcmeOrder>();
   const [creating, setCreating] = useState(false);
   const [log, setLog] = useState<{ id: number; title: string }>();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = usePanelCacheState('search', 'websites.acme', '');
   const [filter, setFilter] = useState('all');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = usePageSize('websites.acme');
   const term = search.trim().toLowerCase();
   const filtered = (orders ?? []).filter(
     (o) =>

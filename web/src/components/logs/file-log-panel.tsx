@@ -1,3 +1,4 @@
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
@@ -9,6 +10,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
+import { useLogFollow } from '@/hooks/use-refresh-preferences';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { api, errorMessage } from '@/lib/api';
 import { formatBytes } from '@/lib/format';
@@ -30,9 +32,12 @@ export function FileLogPanel({ kind, value, onChange, children, siteViewer = fal
   const { t } = useI18n();
   const confirm = useConfirm();
   const initialSite = useRef('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = usePanelCacheState('search', siteViewer ? undefined : 'logs.' + kind, '');
   const [limit, setLimit] = useState(500);
-  const [follow, setFollow] = useState(siteViewer);
+  const { follow, setFollow, onFollowChange } = useLogFollow(
+    `${siteViewer ? 'websites' : 'logs'}.${kind}`,
+    siteViewer,
+  );
   const [clearing, setClearing] = useState(false);
   const [data, setData] = useState<Result>();
   const filter = search.trim();
@@ -181,7 +186,7 @@ export function FileLogPanel({ kind, value, onChange, children, siteViewer = fal
         filename={name}
         size={ready?.size ?? 0}
         follow={follow}
-        onFollowChange={setFollow}
+        onFollowChange={onFollowChange}
         search={filter}
         loading={loading || (!loadError && !current)}
         emptyText={

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentTarget } from '@/lib/agent-target';
 import { errorMessage } from '@/lib/api';
-import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
+import { cacheWriter, getCachedResponse } from '@/lib/query-cache';
 import { containerCounts, type DockerResource, type DockerRow } from '@/lib/docker/resources';
 import { dockerList, dockerSystem, type DockerList, type DockerListMode } from '@/lib/docker/api';
 
@@ -45,8 +45,10 @@ export function useDockerInventory(
   const counts = snapshot?.refresh === refresh ? snapshot.counts : undefined;
 
   const read = useCallback(
-    (signal: AbortSignal, mode: DockerListMode) =>
-      dockerList(tab, node, signal, mode)
+    (signal: AbortSignal, mode: DockerListMode) => {
+      const list = cacheWriter(dockerListKey(tab, node), signal);
+      const totals = cacheWriter(dockerCountsKey(node), signal);
+      return dockerList(tab, node, signal, mode)
         .catch((err: unknown): DockerList => ({
           available: false,
           writable: false,
@@ -57,8 +59,8 @@ export function useDockerInventory(
           const fresh =
             res.available && res.containers ? containerCounts(res.containers) : undefined;
           if (res.available) {
-            setCachedResponse(dockerListKey(tab, node), res);
-            if (fresh) setCachedResponse(dockerCountsKey(node), fresh);
+            list.save(res);
+            if (fresh) totals.save(fresh);
           }
           setSnapshot((prev) => {
             if (mode === 'background' && (prev?.kind !== tab || prev.refresh !== refresh)) {
@@ -74,7 +76,12 @@ export function useDockerInventory(
               counts: tab === 'containers' || prev?.refresh !== refresh ? fresh : prev.counts,
             };
           });
-        }),
+        })
+        .finally(() => {
+          list.dispose();
+          totals.dispose();
+        });
+    },
     [node, refresh, tab],
   );
 
@@ -115,18 +122,20 @@ export function useDockerInventory(
   useEffect(() => {
     if (!needCounts) return;
     const controller = new AbortController();
+    const writer = cacheWriter(dockerCountsKey(node), controller.signal);
     dockerSystem<DockerRow[]>('container_states', node, controller.signal)
       .then((states) => {
         if (controller.signal.aborted) return;
         const counts = containerCounts(states);
-        setCachedResponse(dockerCountsKey(node), counts);
+        writer.save(counts);
         setSnapshot((prev) =>
           prev?.refresh === refresh && !prev.counts ? { ...prev, counts } : prev,
         );
       })
       .catch(() => {
         // The daemon totals remain usable when detailed health is unavailable.
-      });
+      })
+      .finally(writer.dispose);
     return () => controller.abort();
   }, [needCounts, node, refresh]);
 

@@ -6,6 +6,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { api, errorMessage } from '@/lib/api';
 
 interface Props {
@@ -21,7 +22,7 @@ export function WorkbenchLogsTab({ installId, errorPath, isAdmin, onClearErrorLo
   const [log, setLog] = useState<{ text: string; source: string }>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [live, setLive] = useState(false);
+  const [live, setLive] = usePanelCacheState('refresh', 'apps.logs', false);
   const [revision, refresh] = useState(0);
   const runtime = mode === 'runtime';
   useEffect(() => {

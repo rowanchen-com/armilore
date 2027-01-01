@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { apiRequest, errorMessage } from '@/lib/api';
-import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
+import { cacheWriter, getCachedResponse } from '@/lib/query-cache';
 import { usePageRefresh } from './use-page-refresh';
 
 // Pass null for one-use deltas that cannot hydrate a full view.
@@ -57,15 +57,15 @@ export function usePolling(
             return cached;
           }
         }
-        const data = await apiRequest<T>(path, {
-          method: 'GET',
-          silent,
-          trackProgress,
-          signal,
-        });
-        signal.throwIfAborted();
-        if (cacheKey !== null) setCachedResponse(cacheKey, data);
-        return data;
+        const writer = cacheKey === null ? null : cacheWriter(cacheKey, signal);
+        try {
+          const data = await apiRequest<T>(path, { method: 'GET', silent, trackProgress, signal });
+          signal.throwIfAborted();
+          writer?.save(data);
+          return data;
+        } finally {
+          writer?.dispose();
+        }
       };
       try {
         await run(read, signal, silent, polling ? 'poll' : 'load');

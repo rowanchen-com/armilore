@@ -4,7 +4,7 @@ import { DockerIcon } from '@/components/containers/docker-icon';
 import { Card } from '@/components/ui/card';
 import { useI18n } from '@/hooks/use-i18n';
 import { dockerSystem } from '@/lib/docker/api';
-import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
+import { cacheWriter, getCachedResponse } from '@/lib/query-cache';
 import type { AgentTarget } from '@/lib/agent-target';
 import type { containerCounts, DockerResource, PruneAction } from '@/lib/docker/resources';
 import { DockerDiskUsage } from './docker-disk-usage';
@@ -55,16 +55,18 @@ export function DockerOverview({
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    const writer = cacheWriter(overviewKey(node), signal);
     dockerSystem<Overview>('overview', node, signal)
       .then((v) => {
         if (!signal.aborted) {
-          if (v?.available) setCachedResponse(overviewKey(node), v);
+          if (v?.available) writer.save(v);
           setData(v);
         }
       })
       .catch(() => {
         if (!signal.aborted) setData(undefined);
-      });
+      })
+      .finally(writer.dispose);
     return () => controller.abort();
   }, [node, revision]);
   if (!data?.available) return null;

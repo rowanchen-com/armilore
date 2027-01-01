@@ -3,6 +3,7 @@ import { Storefront as Store } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { AppDetailDialog } from './app-detail-dialog';
+import { AppLogo } from './app-logo';
 import { useComposeDraft } from './use-compose-draft';
 import { ComposeDiffDialog } from '@/components/apps/compose-diff-dialog';
 import { ContainerAdvancedSection } from '@/components/apps/container-options';
@@ -27,7 +28,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import type { DockerRequirements } from '@/lib/docker/api';
-import { api, apiUrl, ApiRequestError, errorMessage } from '@/lib/api';
+import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import {
   buildActionParams,
   buildInitialFieldValues,
@@ -313,10 +314,11 @@ function AppInstallDialogBody({
           <div className="flex shrink-0 items-center gap-3.5 border-b border-border/80 px-6 py-4 pr-14">
             {app.has_logo ? (
               <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-muted/35 p-1.5 dark:bg-white/94">
-                <img
-                  src={apiUrl(`/apps/${app.id}/logo?v=2`)}
+                <AppLogo
+                  appId={app.id}
                   alt={app.name}
                   className="size-full object-contain"
+                  fallback={<Store className="size-5 text-primary" />}
                 />
               </div>
             ) : (

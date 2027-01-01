@@ -15,6 +15,7 @@ import { Services, Journal } from './agent-system';
 import { Overview } from './agent-overview';
 import { RemoteInventory } from './remote-inventory';
 import { MetricArchive } from '@/components/monitor/metric-archive';
+import { useRefreshSeconds } from '@/hooks/use-refresh-preferences';
 
 function Firewall({ node, lock }: AgentViewProps) {
   const { t } = useI18n();
@@ -90,6 +91,16 @@ function RemoteTerminal({ node }: AgentViewProps) {
   );
 }
 
+function RemoteMonitor({ node }: Pick<AgentViewProps, 'node'>) {
+  const [seconds, setSeconds] = useRefreshSeconds('monitor', 5);
+  return (
+    <div className="space-y-grid">
+      <Overview node={node} seconds={seconds} onSecondsChange={setSeconds} />
+      <MetricArchive node={node} autoRefresh={seconds > 0} />
+    </div>
+  );
+}
+
 export default function AgentWorkspace({ node, lock }: AgentViewProps) {
   const { t } = useI18n();
   const { pathname, search } = useLocation();
@@ -98,12 +109,7 @@ export default function AgentWorkspace({ node, lock }: AgentViewProps) {
     case '':
       return <Overview node={node} />;
     case '/monitor':
-      return (
-        <div className="space-y-grid">
-          <Overview node={node} />
-          <MetricArchive node={node} />
-        </div>
-      );
+      return <RemoteMonitor node={node} />;
     case '/terminal':
       return <RemoteTerminal node={node} lock={lock} />;
     case '/containers':

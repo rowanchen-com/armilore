@@ -15,6 +15,7 @@ import { RefreshButton } from '@/components/common/refresh-button';
 import { SearchField } from '@/components/common/search-field';
 import { AppDetailDialog } from '@/components/apps/app-detail-dialog';
 import { AppInstallDialog } from '@/components/apps/app-install-dialog';
+import { AppLogo } from '@/components/apps/app-logo';
 import { AppManageDialog } from '@/components/apps/app-manage-dialog';
 import { DeploymentRebuild } from '@/components/apps/deployment-rebuild';
 import { AppParamsDialog } from '@/components/apps/app-params-dialog';
@@ -33,7 +34,8 @@ import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
-import { api, apiUrl, ApiRequestError, errorMessage } from '@/lib/api';
+import { api, ApiRequestError, errorMessage } from '@/lib/api';
+import { appLogoGeneration, prefetchAppLogos } from '@/lib/apps/logo-cache';
 import {
   installationLabel,
   isContainerApp,
@@ -153,6 +155,12 @@ export function AppsPage() {
     });
   }, [tab, containerApps, nativeApps, group, query, locale]);
 
+  useEffect(() => {
+    if (tab === 'native' || tab === 'container') {
+      prefetchAppLogos(filteredCatalog.filter((app) => app.has_logo).map((app) => app.id));
+    }
+  }, [tab, filteredCatalog]);
+
   const filteredInstalled = useMemo(() => {
     if (sortActive) return sortDraft;
     const q = query.trim().toLowerCase();
@@ -173,9 +181,11 @@ export function AppsPage() {
 
   async function handleSyncStore(mode: 'remote' | 'local') {
     if (!isAdmin || syncing) return;
+    const generation = appLogoGeneration();
     setQueueingSync(true);
     try {
       const res = await api.post<{ id: number }>('/apps/sync', { mode });
+      if (generation !== appLogoGeneration()) return;
       markSyncing();
       toast.success(t('apps.actionQueued'));
       setActiveTask({
@@ -498,11 +508,11 @@ export function AppsPage() {
                       >
                         {app.has_logo ? (
                           <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted/65 p-1.5 dark:bg-white/94">
-                            <img
-                              src={apiUrl(`/apps/${app.id}/logo?v=2`)}
+                            <AppLogo
+                              appId={app.id}
                               alt=""
-                              loading="lazy"
                               className="size-full object-contain"
+                              fallback={<Store className="size-7 text-primary" />}
                             />
                           </div>
                         ) : (

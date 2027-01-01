@@ -1,3 +1,4 @@
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { DialogPresence } from '@/components/ui/dialog';
 import { getCachedResponse } from '@/lib/query-cache';
 import { Link, useSearchParams } from 'react-router';
@@ -14,6 +15,8 @@ import {
 import { toast } from 'sonner';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { SearchField } from '@/components/common/search-field';
+import { TablePagination } from '@/components/common/table-pagination';
+import { useTablePage } from '@/hooks/use-table-page';
 
 import type { SiteGroup } from '@/components/websites/types';
 import { ChannelManager } from '@/components/notifications/channel-manager';
@@ -79,7 +82,7 @@ export function SchedulesPage() {
   }
   const [history, setHistory] = useState<{ job: ScheduleItem; errors?: boolean }>();
   const [log, setLog] = useState<{ id: number; title: string }>();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = usePanelCacheState('search', 'schedules', '');
   const [onlyUndelivered, setOnlyUndelivered] = useState(false);
   const [params, setParams] = useSearchParams();
   const group = Number(params.get('group'));
@@ -164,6 +167,7 @@ export function SchedulesPage() {
   );
   const undelivered = matching.reduce((sum, row) => sum + (row.notice_errors ?? 0), 0);
   const visible = onlyUndelivered ? matching.filter((row) => row.notice_errors) : matching;
+  const page = useTablePage(visible, JSON.stringify([group, onlyUndelivered, term]), 'schedules');
   const readSchedules = useCallback(async (read: PollFetcher) => {
     setItems(await read<StoredSchedule[]>('/schedules'));
   }, []);
@@ -346,7 +350,7 @@ export function SchedulesPage() {
                 </TableCell>
               </TableRow>
             )}
-            {visible.map((row) => (
+            {page.rows.map((row) => (
               <TableRow key={row.id}>
                 <TableCell>
                   <strong>{row.name}</strong>
@@ -596,6 +600,7 @@ export function SchedulesPage() {
             ))}
           </TableBody>
         </Table>
+        {page.pagination && <TablePagination {...page.pagination} />}
       </CardContent>
       <DialogPresence>
         {history && (

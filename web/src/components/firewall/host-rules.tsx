@@ -16,7 +16,9 @@ import { useRuleList } from './use-rule-list';
 export function HostRules({ data }: { data: FirewallData }) {
   const { t } = useI18n();
   const { rules: hostRules, reports } = data;
-  const list = useRuleList(hostRules, (r) => [r.port, r.source, r.action, r.comment].join(' '));
+  const list = useRuleList('firewall.host', hostRules, (r) =>
+    [r.port, r.source, r.action, r.comment].join(' '),
+  );
   if (!hostRules.length && !reports.length) return null;
   return (
     <Card>

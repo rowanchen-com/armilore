@@ -13,6 +13,7 @@ import {
 import { ProgressBar } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePageSize } from '@/hooks/use-table-page';
 import { errorMessage } from '@/lib/api';
 import type { DockerRow } from '@/lib/docker/resources';
 import { dockerDetail } from '@/lib/docker/api';
@@ -74,7 +75,7 @@ export function ImageCheckDialog({ rows, node, close, submit, pending, compose, 
   const [picked, setPicked] = useState(new Set<string>());
   const [filter, setFilter] = useState<'all' | 'updates' | 'failed' | 'unchecked'>('all');
   const [page, setPage] = useState(1);
-  const [size, setSize] = useState(20);
+  const [size, setSize] = usePageSize('containers.imageCheck');
   const [review, setReview] = useState<Review>();
   const background = task?.status === 'running';
   const running = scan.length > 0 || background;

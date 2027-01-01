@@ -37,6 +37,7 @@ pub async fn preview(_: AdminUser, Json(req): Json<Preview>) -> ApiResult {
 #[derive(Deserialize)]
 pub struct RunFilter {
     before: Option<i64>,
+    page_size: Option<usize>,
     #[serde(default)]
     status: String,
     #[serde(default)]
@@ -59,6 +60,7 @@ pub async fn history(
     {
         return Err(ApiError::bad_request("invalid history filter"));
     }
+    let page_size = query.page_size.unwrap_or(20).clamp(1, 100);
     let mut rows = state.db.with_conn(|c| {
         let mut stmt = c.prepare(
             "SELECT t.id AS task_id, r.minute<0 AS manual, t.status, t.created_at, t.finished_at, t.target, t.action,
@@ -68,7 +70,7 @@ pub async fn history(
              LEFT JOIN notification_deliveries d ON d.task_id=t.id AND d.schedule_id=r.schedule_id
              WHERE r.schedule_id=?1 AND r.task_id<?2 AND (?3='' OR t.status=?3)
                AND (?4='' OR (r.minute<0)=(?4='manual')) AND (?5=0 OR d.state='failed')
-             ORDER BY r.task_id DESC LIMIT 21",
+             ORDER BY r.task_id DESC LIMIT ?6",
         )?;
         let rows = stmt.query_map(
             params![
@@ -76,7 +78,8 @@ pub async fn history(
                 query.before.unwrap_or(i64::MAX),
                 query.status,
                 query.trigger,
-                query.notification_errors
+                query.notification_errors,
+                page_size + 1
             ],
             |row| {
                 let notification = if row.get::<_,Option<i64>>("delivery_id")?.is_some(){
@@ -96,7 +99,7 @@ pub async fn history(
         )?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     })?;
-    let more = rows.len() > 20;
-    rows.truncate(20);
+    let more = rows.len() > page_size;
+    rows.truncate(page_size);
     ok_value(json!({ "items": rows, "more": more, "server_time": Timestamp::now().as_second() }))
 }

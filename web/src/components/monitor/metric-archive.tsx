@@ -172,7 +172,15 @@ function LiveRates({ device, rates }: { device: Device; rates?: DeviceRates }) {
   );
 }
 
-export function MetricArchive({ rates, node }: { rates?: DeviceRates; node?: AgentTarget }) {
+export function MetricArchive({
+  rates,
+  node,
+  autoRefresh,
+}: {
+  rates?: DeviceRates;
+  node?: AgentTarget;
+  autoRefresh: boolean;
+}) {
   const { t } = useI18n();
   const [selection, select] = useState<Selection>({ minutes: 15 });
   const [mode, setMode] = useState<Mode>('mean');
@@ -228,7 +236,8 @@ export function MetricArchive({ rates, node }: { rates?: DeviceRates; node?: Age
   );
   const missing = loaded?.path === key && !loaded.report;
   const { loading, loadError, refresh } = usePolling(readHistory, {
-    pollMs: rolling && !custom && !missing ? 60000 : 0,
+    // Historical buckets update by the minute, independently of the live snapshot rate.
+    pollMs: autoRefresh && rolling && !custom && !missing ? 60000 : 0,
     delayMs: 0,
   });
   const report = loaded?.path === key ? loaded.report : getCachedResponse<Archive>(key);

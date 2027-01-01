@@ -21,6 +21,8 @@ import { taskAction, taskStatusLabels } from '@/lib/tasks/actions';
 import { TaskLogView } from '@/components/tasks/task-log-dialog';
 import { formatDuration } from '@/components/logs/log-utils';
 import { useI18n } from '@/hooks/use-i18n';
+import { CursorPagination } from '@/components/common/table-pagination';
+import { usePageSize } from '@/hooks/use-table-page';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { NotificationResult } from '@/components/notifications/delivery-result';
 import type { Delivery } from '@/lib/notifications';
@@ -56,11 +58,12 @@ export function ScheduleHistory({
   const { t } = useI18n();
   const [log, setLog] = useState<Execution>();
   const [cursors, setCursors] = useState<number[]>([]);
+  const [pageSize, setPageSize] = usePageSize('schedules.history');
   const [status, setStatus] = useState('');
   const [trigger, setTrigger] = useState('');
   const [failedNotices, filterNotices] = useState(errorsOnly);
   const [page, setPage] = useState<History & { url: string }>();
-  const params = new URLSearchParams({ status, trigger });
+  const params = new URLSearchParams({ status, trigger, page_size: String(pageSize) });
   if (failedNotices) params.set('notification_errors', 'true');
   const before = cursors.at(-1);
   if (before) params.set('before', String(before));
@@ -231,24 +234,15 @@ export function ScheduleHistory({
                 </Table>
               </div>
             </div>
-            <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border/80 bg-muted/20 px-5 py-3 sm:px-6">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!before || loading}
-                onClick={() => setCursors((c) => c.slice(0, -1))}
-              >
-                {t('common.previousPage')}
-              </Button>
-              <span className="px-1 text-sm tabular-nums">{cursors.length + 1}</span>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!data?.more || !last || loading}
-                onClick={() => last && setCursors((c) => [...c, last.id])}
-              >
-                {t('common.nextPage')}
-              </Button>
+            <div className="shrink-0 bg-muted/20">
+              <CursorPagination
+                cursors={cursors}
+                setCursors={setCursors}
+                next={data?.more ? last?.id : undefined}
+                disabled={loading}
+                pageSize={pageSize}
+                onPageSizeChange={setPageSize}
+              />
             </div>
           </>
         )}

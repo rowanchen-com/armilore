@@ -63,6 +63,7 @@ export function containerFiles(target: string, node: AgentTarget | undefined, t:
         ? await agentCall<T>(node, 'docker.files', body, true, signal)
         : await apiRequest<T>('/containers/files', {
             method: 'POST',
+            writeTarget: ['list', 'read', 'size'].includes(action) ? null : '/containers',
             body: JSON.stringify(body),
             signal,
             silent: true,

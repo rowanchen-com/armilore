@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { type AgentTarget, agentCall, agentPath } from '@/lib/agent-target';
 import { errorMessage } from '@/lib/api';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { Button } from '@/components/ui/button';
 import { AsyncButton } from '@/components/common/async-button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
@@ -23,7 +24,7 @@ import { ReportStatus } from './report-status';
 export function Services({ node, lock }: AgentViewProps) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = usePanelCacheState('search', 'nodes.system', '');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     lock(busy);
@@ -137,7 +138,7 @@ export function Journal({ node }: { node: AgentTarget }) {
   const initial = new URLSearchParams(useLocation().search).get('unit') || 'armilore';
   const [unit, setUnit] = useState(initial);
   const [draft, setDraft] = useState(initial);
-  const [live, setLive] = useState(false);
+  const [live, setLive] = usePanelCacheState('refresh', 'nodes.journal', false);
   const report = useReport<{ lines: string[] }>(
     node,
     'logs.tail',

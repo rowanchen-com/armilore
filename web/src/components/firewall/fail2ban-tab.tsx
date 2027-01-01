@@ -41,7 +41,7 @@ export function Fail2banTab({ disabled, revision, change }: FirewallTabProps) {
   const [draft, setDraft] = useState<Partial<Record<Threshold, string>>>({});
   const path = '/security/fail2ban' + (selected ? '?jail=' + encodeURIComponent(selected) : '');
   const { data: f2b, loading, loadError, refresh } = useFirewallTab<Fail2banView>(path, revision);
-  const list = useRuleList(f2b?.banned ?? [], (ip) => ip, 'fw.searchAddress');
+  const list = useRuleList('firewall.fail2ban', f2b?.banned ?? [], (ip) => ip, 'fw.searchAddress');
   const locked = disabled || loading || !!loadError || !f2b?.installed;
   const value = (key: Threshold) => draft[key] ?? String(f2b?.[key] ?? '');
   const valid = ({ key, min, max }: (typeof thresholds)[number]) =>

@@ -52,6 +52,11 @@ export function useTargetPath() {
       : withTarget(path, id ?? '', binding ?? '');
 }
 
+const reports = new Set([
+  'ping', 'telemetry', 'telemetry.history', 'inventory.list', 'tasks.log', 'logs.tail',
+  'files.read', 'files.list', 'services.scan', 'firewall.status', 'docker.list', 'docker.detail',
+]);
+
 export async function agentCall<T>(
   node: AgentTarget,
   method: string,
@@ -59,8 +64,11 @@ export async function agentCall<T>(
   quiet = true,
   signal?: AbortSignal,
 ) {
+  const readOnly = reports.has(method) ||
+    (method === 'docker.files' && ['list', 'read', 'size'].includes(String(params.action)));
   const result = await apiRequest<{ data: T }>(`/nodes/${node.id}/rpc`, {
     method: 'POST',
+    writeTarget: readOnly ? null : method.startsWith('docker.') ? '/containers' : '/nodes',
     body: JSON.stringify({ binding: node.binding, method, params }),
     silent: quiet,
     signal,

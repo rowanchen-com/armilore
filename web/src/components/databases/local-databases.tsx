@@ -1,3 +1,4 @@
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { getCachedResponse } from '@/lib/query-cache';
 import { toast } from 'sonner';
 import { useCallback, useState } from 'react';
@@ -275,7 +276,7 @@ function InventoryTable({
       setParams(next, { replace: true });
     }
   }
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = usePanelCacheState('search', focus || archiveRevision ? undefined : 'databases.' + instance.install_id + '.' + tab, '');
   const [selected, setSelected] = useState<string[]>([]);
   const inventoryPath = '/databases/' + instance.install_id + '/inventory';
   const inventoryKey = inventoryPath + ':' + instance.package + ':' + instance.installed_at;
@@ -329,7 +330,7 @@ function InventoryTable({
   const hostIndex = snapshot?.account_columns.findIndex((c) => c.key === 'host') ?? -1;
   const accountHost = (row: string[]) =>
     accounts && snapshot?.mysql_accounts ? row[hostIndex] : undefined;
-  const page = useTablePage(rows, JSON.stringify([tab, focus, query]));
+  const page = useTablePage(rows, JSON.stringify([tab, focus, query]), `databases.${tab}`);
   const choices = new Set(snapshot?.backup_names);
   const picked = selected.filter((name) => choices.has(name) && (!focus || name === focus));
   const pickedNames = new Set(picked);

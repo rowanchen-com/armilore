@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/hooks/use-i18n';
+import { useLogFollow } from '@/hooks/use-refresh-preferences';
 import { dockerDetail, detailPath, type Detail } from '@/lib/docker/api';
 import type { ContainerMember } from '@/lib/docker/resources';
 import {
@@ -46,7 +47,10 @@ export function DockerDetail({
   const stats = kind === 'stats';
   const [full, setFull] = useState(false);
   const [logDialog, setLogDialog] = useState<LogDialog>();
-  const [live, setLive] = useState(stats || logs);
+  const { follow: live, setFollow: setLive, onFollowChange } = useLogFollow(
+    `containers.${kind}`,
+    stats || logs,
+  );
   const [query, setQuery] = useState<LogQuery>({
     tail: 200,
     since: 0,
@@ -60,7 +64,7 @@ export function DockerDetail({
   );
   const source = detailPath(request.kind, request.target, request.options);
   const historical = logs && !!query.range;
-  const following = live && !historical;
+  const following = (stats || logs) && live && !historical;
   const [response, setResponse] = useState<{ source: string; data: ResponseData }>();
   const [containers, setContainers] = useState<ContainerMember[]>([]);
   const [samples, setSamples] = useState<DockerSample[]>([]);
@@ -167,7 +171,7 @@ export function DockerDetail({
             text={data?.text ?? ''}
             truncated={data?.truncated}
             follow={following}
-            onFollowChange={setLive}
+            onFollowChange={onFollowChange}
             full={full}
           />
         ) : stats && samples.length ? (

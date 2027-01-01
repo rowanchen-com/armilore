@@ -1,6 +1,7 @@
 import { type AgentTarget } from '@/lib/agent-target';
 import { formatBytes, formatPercent, formatUptime } from '@/lib/format';
 import { useI18n } from '@/hooks/use-i18n';
+import { AutoRefreshSelect } from '@/components/common/auto-refresh-select';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { useReport } from './use-agent-report';
 import { ReportStatus } from './report-status';
@@ -21,9 +22,17 @@ interface Telemetry {
   disks: { mount: string; used: number; total: number; percent: number }[];
 }
 
-export function Overview({ node }: { node: AgentTarget }) {
+export function Overview({
+  node,
+  seconds = 5,
+  onSecondsChange,
+}: {
+  node: AgentTarget;
+  seconds?: number;
+  onSecondsChange?: (seconds: number) => void;
+}) {
   const { t } = useI18n();
-  const report = useReport<Telemetry>(node, 'telemetry', {}, 5000);
+  const report = useReport<Telemetry>(node, 'telemetry', {}, seconds * 1000);
   const data = report.data;
   return (
     <Card>
@@ -31,7 +40,10 @@ export function Overview({ node }: { node: AgentTarget }) {
         <CardTitle>
           {t('dash.hostStatus')} · {node.name}
         </CardTitle>
-        <ReportStatus report={report} />
+        <div className="flex flex-wrap items-center gap-2">
+          {onSecondsChange && <AutoRefreshSelect value={seconds} onChange={onSecondsChange} />}
+          <ReportStatus report={report} />
+        </div>
       </CardHeader>
       {data && (
         <CardContent className="space-y-5">

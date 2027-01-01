@@ -1,3 +1,4 @@
+import { usePanelTab } from '@/hooks/use-panel-cache-state';
 import { useCallback, useState } from 'react';
 import { DownloadButton } from '@/components/common/download-button';
 import { Archive, Trash as Trash2 } from '@phosphor-icons/react';
@@ -51,19 +52,13 @@ export function BackupsPage() {
   const record = params.get('record');
   const compose = params.get('compose') || undefined;
   const directory = params.get('directory') ?? undefined;
-  const requestedTab = params.get('tab');
-  const tab =
-    siteId !== null ||
-    record !== null ||
-    compose !== undefined ||
-    directory !== undefined ||
-    requestedTab === 'objects'
-      ? 'objects'
-      : requestedTab === 'configs'
-        ? 'configs'
-        : requestedTab === 'cloud'
-          ? 'cloud'
-          : 'snapshots';
+  const linkedObject = siteId !== null || record !== null || compose !== undefined || directory !== undefined;
+  const tab = usePanelTab(
+    'backups',
+    params.get('tab') ?? (linkedObject ? 'objects' : null),
+    ['snapshots', 'objects', 'configs', 'cloud'],
+    'snapshots',
+  );
   const [backups, setBackups] = useState(() => getCachedResponse<BackupsResponse>('/backups'));
   const { dir, root, items } = backups ?? { dir: '', root: '', items: [] };
   const snapshots = tab === 'snapshots';
@@ -141,7 +136,7 @@ export function BackupsPage() {
           <Tabs
             value={tab}
             className="min-w-0 max-w-full overflow-x-auto"
-            onValueChange={(v) => setParams(v === 'snapshots' ? {} : { tab: v })}
+            onValueChange={(v) => setParams({ tab: v })}
           >
             <TabsList>
               <TabsTrigger value="snapshots">{t('bk.tabSnapshots')}</TabsTrigger>

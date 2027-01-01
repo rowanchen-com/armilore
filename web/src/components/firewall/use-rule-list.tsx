@@ -1,17 +1,20 @@
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { useState } from 'react';
 import { SearchField } from '@/components/common/search-field';
 import { TablePagination } from '@/components/common/table-pagination';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePageSize } from '@/hooks/use-table-page';
 
 export function useRuleList<T>(
+  cacheKey: string,
   records: T[],
   describe: (record: T) => string,
   placeholder: 'fw.searchRules' | 'fw.searchAddress' = 'fw.searchRules',
 ) {
   const { t } = useI18n();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = usePanelCacheState('search', cacheKey, '');
   const [requestedPage, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = usePageSize(cacheKey);
   const keywords = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const filtered = keywords.length
     ? records.filter((row) => {

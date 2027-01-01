@@ -1,3 +1,4 @@
+import { usePanelTab } from '@/hooks/use-panel-cache-state';
 import { useSearchParams } from 'react-router';
 
 import { AccessSettingsTab } from '@/components/settings/access-tab';
@@ -29,13 +30,11 @@ export function SettingsPage() {
         ['account', t('set.account')],
       ] as const);
 
-  const requested = params.get('tab');
-  const tab: SettingsTab = tabs.find(([key]) => key === requested)?.[0] ?? 'general';
+  const tab = usePanelTab<SettingsTab>('settings', params.get('tab'), tabs.map(([key]) => key), 'general');
 
   function changeTab(nextTab: string) {
     const next = new URLSearchParams(params);
-    if (nextTab === 'general') next.delete('tab');
-    else next.set('tab', nextTab);
+    next.set('tab', nextTab);
     setParams(next, { replace: true });
   }
 

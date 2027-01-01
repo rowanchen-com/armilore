@@ -18,7 +18,9 @@ import { DialogPresence, Dialog, DialogContent, DialogDescription, DialogTitle }
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
-import { api, apiUrl, errorMessage } from '@/lib/api';
+import { AppLogo } from '@/components/apps/app-logo';
+import { api, errorMessage } from '@/lib/api';
+import { prefetchAppLogos } from '@/lib/apps/logo-cache';
 import { installationLabel, instanceVersionLabel, isContainerApp } from '@/lib/apps/instances';
 import { type InstalledAppInstance } from '@/lib/apps/types';
 import { cn } from '@/lib/utils';
@@ -92,6 +94,7 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
       .then((list) => {
         if (!active) return;
         const rows = list || [];
+        prefetchAppLogos(rows.filter((item) => item.has_logo).map((item) => item.package));
         setInstalled(rows);
         setLoadError('');
         setLoaded(true);
@@ -358,15 +361,12 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
                         </span>
 
                         <span className="relative flex size-9 shrink-0 items-center justify-center rounded-[9px] bg-white p-1.5 shadow-2xs ring-1 ring-black/[0.06] dark:bg-[#f4f5f7] dark:ring-white/15">
-                          {item.has_logo ? (
-                            <img
-                              src={apiUrl(`/apps/${item.package}/logo?v=2`)}
-                              alt={item.app_name}
-                              className="size-full object-contain"
-                            />
-                          ) : (
-                            <Storefront className="size-4 text-slate-800" />
-                          )}
+                          <AppLogo
+                            appId={item.has_logo ? item.package : null}
+                            alt={item.app_name}
+                            className="size-full object-contain"
+                            fallback={<Storefront className="size-4 text-slate-800" />}
+                          />
                           <span
                             className={cn(
                               'absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-card',
@@ -480,15 +480,12 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
                         </span>
 
                         <span className="flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-white p-1 shadow-2xs ring-1 ring-black/[0.06] dark:bg-[#f4f5f7] dark:ring-white/15">
-                          {item.has_logo ? (
-                            <img
-                              src={apiUrl(`/apps/${item.package}/logo?v=2`)}
-                              alt={item.app_name}
-                              className="size-full object-contain"
-                            />
-                          ) : (
-                            <Storefront className="size-4 text-slate-800" />
-                          )}
+                          <AppLogo
+                            appId={item.has_logo ? item.package : null}
+                            alt={item.app_name}
+                            className="size-full object-contain"
+                            fallback={<Storefront className="size-4 text-slate-800" />}
+                          />
                         </span>
 
                         <div className="min-w-0 flex-1">

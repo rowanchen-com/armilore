@@ -1,3 +1,4 @@
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { useCallback, useState } from 'react';
 import { Lock, LockOpen, Plus, Trash, UserCircle, UsersThree } from '@phosphor-icons/react';
 import { toast } from 'sonner';
@@ -31,6 +32,7 @@ import {
 } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePageSize } from '@/hooks/use-table-page';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { api } from '@/lib/api';
 
@@ -70,9 +72,9 @@ export function AccountsTab() {
   const [data, setData] = useState<AccountsInventory>({ users: [], groups: [] });
   const [view, setView] = useState<keyof AccountsInventory>('users');
   const [creating, setCreating] = useState(false);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = usePanelCacheState('search', 'system.accounts', '');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = usePageSize(`system.${view}`);
   const { loading, loadError, refresh } = usePolling(
     useCallback(async (read: PollFetcher) => {
       setData(await read<AccountsInventory>(endpoint));

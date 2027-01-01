@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
-import { apiUrl } from '@/lib/api';
+import { AppLogo } from '@/components/apps/app-logo';
 import { installationLabel, instanceLink, instanceVersionLabel } from '@/lib/apps/instances';
 import { cn } from '@/lib/utils';
 import { MAX_QUICK_APPS, QuickAppsDialog } from './quick-apps-dialog';
@@ -118,15 +118,12 @@ export function QuickAppsCard({
                       className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-left focus-visible:outline-2 focus-visible:outline-ring"
                     >
                       <span className="relative grid size-9 shrink-0 place-items-center rounded-lg border border-border/70 bg-white p-1 text-slate-800">
-                        {app.has_logo ? (
-                          <img
-                            src={apiUrl(`/apps/${app.id}/logo?v=2`)}
-                            alt={app.name}
-                            className="size-full object-contain"
-                          />
-                        ) : (
-                          <Store className="size-5 text-primary" />
-                        )}
+                        <AppLogo
+                          appId={app.has_logo ? app.id : null}
+                          alt={app.name}
+                          className="size-full object-contain"
+                          fallback={<Store className="size-5 text-primary" />}
+                        />
                         <span
                           className={cn(
                             'absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-card',

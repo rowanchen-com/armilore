@@ -1,3 +1,5 @@
+import { usePanelTab } from '@/hooks/use-panel-cache-state';
+import { useSearchParams } from 'react-router';
 import {
   DialogPresence,
   Dialog,
@@ -118,7 +120,13 @@ export function DockerWorkspace({
   lock?: (busy: boolean) => void;
 }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<Resource>(initialProject ? 'compose' : 'containers');
+  const [params, setParams] = useSearchParams();
+  const tab = usePanelTab<Resource>(
+    'containers',
+    params.get('tab') ?? (initialProject ? 'compose' : null),
+    resources,
+    'containers',
+  );
   const [refresh, setRefresh] = useState(0);
   const { loading, result, counts, warning, showOverview, read } = useDockerInventory(
     tab,
@@ -162,7 +170,7 @@ export function DockerWorkspace({
     tab,
     tab === 'volumes' ? volumeSizes.items : result?.[tab],
     view.hidden,
-    initialProject,
+    tab === 'compose' ? initialProject : '',
   );
   const checkRows = useMemo(() => rows.filter((row) => !row.Protected), [rows]);
   const targets = (selected.length ? selected : filtered).filter((row) => !row.Protected);
@@ -182,9 +190,12 @@ export function DockerWorkspace({
     setRefresh((n) => n + 1);
   }
   function switchResource(kind: Resource, state = '') {
-    setTab(kind);
+    const next = new URLSearchParams(params);
+    next.set('tab', kind);
+    if (kind !== 'compose') next.delete('compose');
+    if (next.toString() !== params.toString()) setParams(next, { replace: true });
     setActionMenu(false);
-    changeFilter(state, '');
+    changeFilter(state, kind === tab ? '' : query);
   }
   function refreshAfterTask(failed: string[]) {
     retainFailures(failed);

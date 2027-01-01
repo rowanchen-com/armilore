@@ -1,3 +1,4 @@
+import { usePanelTab } from '@/hooks/use-panel-cache-state';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Plus, ShieldCheck } from '@phosphor-icons/react';
@@ -25,16 +26,12 @@ const FIREWALL_TABS: FirewallTab[] = ['ports', 'forwards', 'ip', 'fail2ban'];
 export function FirewallPage() {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
-  const requestedTab = params.get('tab');
-  const fwTab: FirewallTab = FIREWALL_TABS.includes(requestedTab as FirewallTab)
-    ? (requestedTab as FirewallTab)
-    : 'ports';
+  const fwTab = usePanelTab('firewall', params.get('tab'), FIREWALL_TABS, 'ports');
   const [modal, setModal] = useState(false);
 
   function changeTab(nextTab: string) {
     const next = new URLSearchParams(params);
-    if (nextTab === 'ports') next.delete('tab');
-    else next.set('tab', nextTab);
+    next.set('tab', nextTab);
     setParams(next, { replace: true });
   }
   const {
