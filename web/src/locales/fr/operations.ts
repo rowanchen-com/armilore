@@ -752,6 +752,46 @@ export default {
   'tasks.failed': 'En échec',
   'tasks.interrupted': 'Interrompues',
   'tasks.duration': 'Durée',
+  'tasks.diagnostic.memory': 'Mémoire disponible insuffisante',
+  'tasks.diagnostic.memoryDetail':
+    'La compilation nécessite au moins {required} Mio de mémoire vive. Seuls {available} Mio sont disponibles.',
+  'tasks.diagnostic.memoryHint':
+    'Choisissez « Installation rapide », libérez de la mémoire ou ajoutez de la mémoire vive avant de réessayer.',
+  'tasks.diagnostic.disk':
+    'Espace temporaire insuffisant dans {path}. Il faut au moins {required} Mio libres.',
+  'tasks.diagnostic.diskDetail':
+    'Il faut au moins {required} Mio libres dans {path}. Il ne reste que {available} Mio.',
+  'tasks.diagnostic.diskHint':
+    'Libérez de l’espace dans le répertoire temporaire ou choisissez « Installation rapide ».',
+  'tasks.diagnostic.port': 'Le port TCP {port} est déjà utilisé',
+  'tasks.diagnostic.portHint':
+    'Choisissez un autre port ou vérifiez si vous pouvez arrêter sans risque le service qui occupe ce port.',
+  'tasks.diagnostic.prebuilt': 'Aucun paquet précompilé compatible',
+  'tasks.diagnostic.prebuiltHint':
+    'Choisissez une version avec un paquet ou vérifiez la mémoire et l’espace temporaire disponibles avant de compiler les sources.',
+  'tasks.diagnostic.http': 'Échec de la requête (HTTP {code})',
+  'tasks.diagnostic.download': 'Échec du téléchargement du fichier',
+  'tasks.diagnostic.networkHint':
+    'Vérifiez la connexion réseau de l’hôte, l’adresse du miroir et la disponibilité du fichier avant de réessayer.',
+  'tasks.diagnostic.checksum': 'Échec de la vérification du fichier',
+  'tasks.diagnostic.checksumHint':
+    'Vérifiez la provenance du fichier et sa somme de contrôle, puis récupérez une nouvelle copie auprès d’une source fiable.',
+  'tasks.diagnostic.cancelled': 'Un administrateur a annulé la tâche',
+  'tasks.diagnostic.checkState':
+    'Vérifiez l’état de l’application et des ressources concernées avant de réessayer.',
+  'tasks.diagnostic.timeout': 'Délai d’exécution de la tâche dépassé',
+  'tasks.diagnostic.timeoutHint':
+    'Vérifiez la dernière étape du journal et l’utilisation des ressources de l’hôte. Assurez-vous que la tâche est arrêtée avant de réessayer.',
+  'tasks.diagnostic.building': 'Compilation des sources en cours',
+  'tasks.diagnostic.fallback':
+    'Aucun paquet précompilé disponible. La compilation des sources a démarré.',
+  'tasks.diagnostic.buildHint':
+    'La compilation peut prendre du temps. Gardez suffisamment de mémoire et d’espace disque temporaire disponibles jusqu’à la fin.',
+  'tasks.diagnostic.exit': 'Échec de la tâche (code de sortie {code})',
+  'tasks.diagnostic.hiddenHint':
+    'La tâche contenait des données confidentielles. Sa sortie d’origine n’a pas été conservée. Vérifiez l’état de l’application et les journaux de l’hôte.',
+  'tasks.diagnostic.failedHint':
+    'Repérez la première erreur dans le journal ci-dessous et corrigez-la avant de réessayer.',
   'logs.time': 'Date et heure',
   'logs.actor': 'Auteur',
   'logs.resource': 'Ressource',

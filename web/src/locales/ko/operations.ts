@@ -733,6 +733,42 @@ export default {
   'tasks.failed': '실패',
   'tasks.interrupted': '중단됨',
   'tasks.duration': '소요 시간',
+  'tasks.diagnostic.memory': '사용 가능한 메모리가 부족합니다',
+  'tasks.diagnostic.memoryDetail':
+    '소스 코드 컴파일에는 최소 {required} MiB의 메모리가 필요합니다. 현재 {available} MiB를 사용할 수 있습니다.',
+  'tasks.diagnostic.memoryHint':
+    '빠른 설치를 선택하거나 메모리를 확보 또는 증설한 후 다시 시도하세요.',
+  'tasks.diagnostic.disk': '{path}의 임시 공간이 부족합니다. 최소 {required} MiB가 필요합니다.',
+  'tasks.diagnostic.diskDetail':
+    '{path}에 최소 {required} MiB의 여유 공간이 필요합니다. 현재 {available} MiB가 남아 있습니다.',
+  'tasks.diagnostic.diskHint': '임시 디렉터리의 여유 공간을 확보하거나 빠른 설치를 선택하세요.',
+  'tasks.diagnostic.port': 'TCP 포트 {port}이(가) 이미 사용 중입니다',
+  'tasks.diagnostic.portHint':
+    '다른 포트를 선택하거나 이 포트를 사용하는 서비스를 안전하게 중지할 수 있는지 확인하세요.',
+  'tasks.diagnostic.prebuilt': '사용 가능한 사전 빌드 패키지가 없습니다',
+  'tasks.diagnostic.prebuiltHint':
+    '패키지가 제공되는 버전을 선택하거나 메모리와 임시 공간이 충분한지 확인한 후 소스 코드를 컴파일하세요.',
+  'tasks.diagnostic.http': '요청 실패(HTTP {code})',
+  'tasks.diagnostic.download': '파일 다운로드 실패',
+  'tasks.diagnostic.networkHint':
+    '호스트의 네트워크 연결, 미러 주소, 파일 사용 가능 여부를 확인한 후 다시 시도하세요.',
+  'tasks.diagnostic.checksum': '파일 검증 실패',
+  'tasks.diagnostic.checksumHint':
+    '출처와 체크섬을 확인하고 신뢰할 수 있는 곳에서 파일을 다시 받으세요.',
+  'tasks.diagnostic.cancelled': '관리자가 작업을 취소했습니다',
+  'tasks.diagnostic.checkState': '다시 시도하기 전에 앱과 관련 리소스의 상태를 확인하세요.',
+  'tasks.diagnostic.timeout': '작업 시간이 초과되었습니다',
+  'tasks.diagnostic.timeoutHint':
+    '로그의 마지막 단계와 호스트 리소스 사용량을 확인하고 작업이 중지된 후 다시 시도하세요.',
+  'tasks.diagnostic.building': '소스 코드 컴파일 중',
+  'tasks.diagnostic.fallback': '사전 빌드 패키지가 없어 소스 코드 컴파일로 전환했습니다',
+  'tasks.diagnostic.buildHint':
+    '컴파일에는 시간이 오래 걸릴 수 있습니다. 완료될 때까지 메모리와 임시 디스크 공간을 충분히 확보하세요.',
+  'tasks.diagnostic.exit': '작업 실패(종료 코드 {code})',
+  'tasks.diagnostic.hiddenHint':
+    '비공개 입력이 포함된 작업이므로 원래 출력이 저장되지 않았습니다. 앱 상태와 호스트 로그를 확인하세요.',
+  'tasks.diagnostic.failedHint':
+    '아래 로그에서 첫 번째 오류를 찾아 원인을 해결한 후 다시 시도하세요.',
   'logs.time': '시각',
   'logs.actor': '수행자',
   'logs.resource': '리소스',

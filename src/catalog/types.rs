@@ -73,6 +73,15 @@ pub struct ActionSpec {
     pub fields: Vec<ActionField>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceRequirements {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_ram_mb: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_disk_mb: Option<u64>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ActionField {
     pub key: String,
@@ -94,6 +103,8 @@ pub struct ActionField {
     pub options: Vec<String>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub option_platforms: HashMap<String, Vec<Platform>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_requirements: Option<SourceRequirements>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub display: HashMap<String, HashMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

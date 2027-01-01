@@ -164,6 +164,11 @@ export default {
   'apps.trySource': 'Tự biên dịch nếu không có gói phù hợp',
   'apps.quickHelp': 'Tải gói có sẵn phù hợp với hệ thống và phiên bản.',
   'apps.compileHelp': 'Biên dịch trên máy chủ này, cần thêm thời gian.',
+  'apps.sourceRam':
+    'Biên dịch từ mã nguồn cần ít nhất {required} MiB RAM trống. Hiện chỉ còn {available} MiB.',
+  'apps.sourceDisk':
+    'Biên dịch từ mã nguồn cần ít nhất {required} MiB dung lượng trống trong /var/tmp. Hiện chỉ còn {available} MiB.',
+  'apps.preferQuickInstall': 'Nên chuyển sang “{method}” để bỏ qua bước biên dịch.',
   'apps.deploy.prebuilt': 'Cài đặt nhanh',
   'apps.deploy.source': 'Biên dịch mã nguồn',
   'apps.all': 'Tất cả ứng dụng',

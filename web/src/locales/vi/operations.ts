@@ -714,6 +714,45 @@ export default {
   'tasks.failed': 'Không đạt',
   'tasks.interrupted': 'Bị gián đoạn',
   'tasks.duration': 'Thời lượng',
+  'tasks.diagnostic.memory': 'Không đủ bộ nhớ khả dụng',
+  'tasks.diagnostic.memoryDetail':
+    'Biên dịch mã nguồn cần ít nhất {required} MiB RAM. Hiện chỉ còn {available} MiB.',
+  'tasks.diagnostic.memoryHint':
+    'Chọn Cài đặt nhanh, giải phóng bộ nhớ hoặc bổ sung RAM trước khi thử lại.',
+  'tasks.diagnostic.disk':
+    'Không đủ dung lượng tạm trong {path}. Cần ít nhất {required} MiB trống.',
+  'tasks.diagnostic.diskDetail':
+    'Cần ít nhất {required} MiB trống trong {path}. Hiện chỉ còn {available} MiB.',
+  'tasks.diagnostic.diskHint': 'Giải phóng dung lượng trong thư mục tạm hoặc chọn Cài đặt nhanh.',
+  'tasks.diagnostic.port': 'Cổng TCP {port} đang được sử dụng',
+  'tasks.diagnostic.portHint':
+    'Chọn cổng khác hoặc kiểm tra xem có thể dừng an toàn dịch vụ đang dùng cổng này không.',
+  'tasks.diagnostic.prebuilt': 'Không có gói biên dịch sẵn phù hợp',
+  'tasks.diagnostic.prebuiltHint':
+    'Chọn phiên bản có gói cài đặt hoặc kiểm tra bộ nhớ và dung lượng tạm trước khi biên dịch mã nguồn.',
+  'tasks.diagnostic.http': 'Yêu cầu thất bại (HTTP {code})',
+  'tasks.diagnostic.download': 'Không thể tải tệp xuống',
+  'tasks.diagnostic.networkHint':
+    'Kiểm tra kết nối mạng của máy chủ, địa chỉ máy chủ phản chiếu và khả năng truy cập tệp trước khi thử lại.',
+  'tasks.diagnostic.checksum': 'Xác minh tệp thất bại',
+  'tasks.diagnostic.checksumHint':
+    'Kiểm tra nguồn và mã kiểm tra, sau đó tải lại tệp từ nguồn tin cậy.',
+  'tasks.diagnostic.cancelled': 'Quản trị viên đã hủy tác vụ',
+  'tasks.diagnostic.checkState':
+    'Kiểm tra trạng thái của ứng dụng và các tài nguyên liên quan trước khi thử lại.',
+  'tasks.diagnostic.timeout': 'Tác vụ đã hết thời gian chờ',
+  'tasks.diagnostic.timeoutHint':
+    'Kiểm tra bước cuối trong nhật ký và mức sử dụng tài nguyên trên máy chủ. Đảm bảo tác vụ đã dừng trước khi thử lại.',
+  'tasks.diagnostic.building': 'Đang biên dịch mã nguồn',
+  'tasks.diagnostic.fallback':
+    'Không có gói biên dịch sẵn nên hệ thống đã chuyển sang biên dịch mã nguồn',
+  'tasks.diagnostic.buildHint':
+    'Quá trình biên dịch có thể kéo dài. Hãy đảm bảo đủ bộ nhớ và dung lượng đĩa tạm cho đến khi hoàn tất.',
+  'tasks.diagnostic.exit': 'Tác vụ thất bại (mã thoát {code})',
+  'tasks.diagnostic.hiddenHint':
+    'Đầu ra ban đầu không được lưu vì tác vụ có dữ liệu riêng tư. Hãy kiểm tra trạng thái ứng dụng và nhật ký máy chủ.',
+  'tasks.diagnostic.failedHint':
+    'Tìm lỗi đầu tiên trong nhật ký bên dưới và khắc phục trước khi thử lại.',
   'logs.time': 'Thời gian',
   'logs.actor': 'Người thực hiện',
   'logs.resource': 'Tài nguyên',

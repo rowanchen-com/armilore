@@ -168,6 +168,11 @@ export default {
   'apps.trySource': 'Compile from source if no package is available',
   'apps.quickHelp': 'Download a matching package for this system and version.',
   'apps.compileHelp': 'Build on this server. Takes longer.',
+  'apps.sourceRam':
+    'Building from source requires at least {required} MiB of available RAM. Only {available} MiB is available.',
+  'apps.sourceDisk':
+    'Building from source requires at least {required} MiB free in /var/tmp. Only {available} MiB is free.',
+  'apps.preferQuickInstall': 'Switch to “{method}” to skip compilation.',
   'apps.deploy.prebuilt': 'Quick install',
   'apps.deploy.source': 'Compile from source',
   'apps.all': 'All Apps',

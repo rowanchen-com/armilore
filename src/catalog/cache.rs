@@ -42,7 +42,8 @@ impl CatalogService {
     fn compute_dir_fingerprint(dir: &Path, packages: &[PathBuf]) -> Result<String> {
         use sha2::{Digest, Sha256};
         let mut hash = Sha256::new();
-        hash.update(b"armilore:catalog-index:v1");
+        // Earlier indexes dropped source requirements even when present in data.yml.
+        hash.update(b"armilore:catalog-index:v2");
         let mut files = Vec::new();
         for p in packages {
             for key in ["data.yml", "run.sh"].into_iter().chain(super::LOGO_FILES) {

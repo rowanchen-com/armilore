@@ -11,8 +11,8 @@ function Toaster({ ...props }: ToasterProps) {
     <Sonner
       theme={dark ? 'dark' : 'light'}
       className="toaster group"
-      offset={14}
-      mobileOffset={14}
+      offset={12}
+      mobileOffset={12}
       gap={8}
       style={{ zIndex: 100 }}
       icons={{

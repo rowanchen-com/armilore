@@ -205,6 +205,21 @@ fn check_actions(actions: &[ActionSpec], id: &str, mode: &str) -> Result<()> {
                     "{id}: optional build modules require a source build selector"
                 );
             }
+            if let Some(req) = &field.source_requirements {
+                ensure!(
+                    matches!(action.id.as_str(), "install" | "upgrade")
+                        && field.key == "build"
+                        && field.kind == "select"
+                        && field.options.iter().any(|option| option == "source"),
+                    "{id}: source_requirements require an install or upgrade source build option"
+                );
+                ensure!(
+                    (req.min_ram_mb.is_some() || req.min_disk_mb.is_some())
+                        && req.min_ram_mb != Some(0)
+                        && req.min_disk_mb != Some(0),
+                    "{id}: specify at least one source requirement in positive MiB"
+                );
+            }
             if !field.option_platforms.is_empty() {
                 ensure!(
                     matches!(action.id.as_str(), "install" | "upgrade")

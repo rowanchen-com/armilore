@@ -180,6 +180,11 @@ export default {
   'apps.trySource': 'Aus dem Quellcode kompilieren, wenn kein Paket verfügbar ist',
   'apps.quickHelp': 'Passendes Paket für dieses System und diese Version herunterladen.',
   'apps.compileHelp': 'Auf diesem Server kompilieren. Dauert länger.',
+  'apps.sourceRam':
+    'Zum Kompilieren werden mindestens {required} MiB freier Arbeitsspeicher benötigt. Nur {available} MiB sind verfügbar.',
+  'apps.sourceDisk':
+    'Zum Kompilieren werden mindestens {required} MiB freier Speicherplatz in /var/tmp benötigt. Nur {available} MiB sind frei.',
+  'apps.preferQuickInstall': 'Wählen Sie „{method}“, um die Kompilierung zu überspringen.',
   'apps.deploy.prebuilt': 'Schnellinstallation',
   'apps.deploy.source': 'Aus Quellcode kompilieren',
   'apps.all': 'Alle Apps',

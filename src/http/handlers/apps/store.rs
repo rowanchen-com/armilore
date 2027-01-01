@@ -169,12 +169,21 @@ pub async fn sync_app_store(
     ok_value(json!({ "id": task_id, "status": "running" }))
 }
 
-/// Real host CPU cores, memory capacity, install root and LAN IP for install/config drawers.
+/// Host capacity and available build resources for install and upgrade forms.
 pub async fn host_limits(State(state): State<AppState>, _: AuthUser) -> ApiResult {
+    const MIB: u64 = 1024 * 1024;
+    // Measure the recipe's scratch filesystem. A missing reading is not zero free space.
+    let tmp_free_mb = tokio::task::spawn_blocking(|| {
+        crate::ops::free_bytes(std::path::Path::new("/var/tmp"))
+            .ok()
+            .map(|bytes| bytes / MIB)
+    })
+    .await
+    .map_err(anyhow::Error::from)?;
     let snap = state.telemetry.snapshot();
     let cpu_cores = snap.cpu.cores.max(1);
     let memory_bytes = snap.memory.total;
-    let memory_mb = ((memory_bytes as f64) / (1024.0 * 1024.0) * 100.0).round() / 100.0;
+    let memory_mb = (memory_bytes as f64 / MIB as f64 * 100.0).round() / 100.0;
     let host_ip = snap.host.ips.first().cloned().unwrap_or_default();
     let root_dir = state.layout.root.to_string_lossy().replace('\\', "/");
     ok_value(json!({
@@ -182,6 +191,8 @@ pub async fn host_limits(State(state): State<AppState>, _: AuthUser) -> ApiResul
         "cpu_cores": cpu_cores,
         "memory_bytes": memory_bytes,
         "memory_mb": memory_mb,
+        "memory_available_mb": (memory_bytes > 0).then_some(snap.memory.available / MIB),
+        "tmp_free_mb": tmp_free_mb,
         "root_dir": root_dir,
         "host_ip": host_ip,
     }))

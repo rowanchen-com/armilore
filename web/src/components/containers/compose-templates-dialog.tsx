@@ -114,6 +114,7 @@ function TemplateForm({
                   type={secret && !show ? 'password' : 'text'}
                   required
                   autoComplete={secret ? 'new-password' : 'off'}
+                  onDoubleClick={secret ? (event) => event.currentTarget.select() : undefined}
                   spellCheck={false}
                   inputMode={port ? 'numeric' : undefined}
                   pattern={

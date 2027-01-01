@@ -176,6 +176,20 @@ pub struct PreparedAction {
     pub(crate) archive_revision: Option<String>,
 }
 
+impl PreparedAction {
+    /// Borrow the effective password values, including defaults. The stdin
+    /// protocol forbids embedded newlines and preserves empty field positions.
+    pub(super) fn secrets(&self) -> Vec<&[u8]> {
+        self.stdin
+            .as_deref()
+            .unwrap_or_default()
+            .lines()
+            .filter(|value| !value.is_empty())
+            .map(str::as_bytes)
+            .collect()
+    }
+}
+
 /// A saved selection is a draft for the very same manifest field as the
 /// installer. Recheck it at submission even when it came from a template.
 pub(crate) fn validate_selection(field: &ActionField, value: &str) -> Result<()> {
@@ -432,6 +446,17 @@ mod tests {
         );
         assert!(!prepared.env.contains_key("ARG_PASSWORD"));
         assert_eq!(prepared.stdin.as_deref(), Some("long-password-123\n"));
+
+        let mut fallback = field("fallback", "password");
+        fallback.default = Some(" default ".into());
+        action
+            .fields
+            .extend([field("optional", "password"), fallback]);
+        let prepared = prepare_action(&package(), &action, "0.6.83", &params).unwrap();
+        assert_eq!(
+            prepared.secrets(),
+            [b"long-password-123".as_slice(), b" default ".as_slice()]
+        );
     }
 
     #[test]

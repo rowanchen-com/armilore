@@ -174,6 +174,10 @@ export default {
   'apps.trySource': '호환되는 패키지가 없으면 소스 코드를 자동으로 컴파일',
   'apps.quickHelp': '미리 빌드된 패키지를 다운로드합니다. 시스템과 버전이 일치해야 합니다.',
   'apps.compileHelp': '이 서버에서 컴파일하므로 시간이 더 걸립니다.',
+  'apps.sourceRam': '소스 컴파일에는 최소 {required} MiB의 여유 메모리가 필요합니다. 현재 {available} MiB만 사용할 수 있습니다.',
+  'apps.sourceDisk':
+    '소스 컴파일에는 /var/tmp에 최소 {required} MiB의 여유 공간이 필요합니다. 현재 {available} MiB만 남아 있습니다.',
+  'apps.preferQuickInstall': '‘{method}’로 전환하는 것이 좋습니다.',
   'apps.deploy.prebuilt': '빠른 설치',
   'apps.deploy.source': '소스 코드 컴파일',
   'apps.all': '모든 앱',

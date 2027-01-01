@@ -757,6 +757,46 @@ export default {
   'tasks.failed': 'Fehlgeschlagen',
   'tasks.interrupted': 'Unterbrochen',
   'tasks.duration': 'Dauer',
+  'tasks.diagnostic.memory': 'Zu wenig Arbeitsspeicher verfügbar',
+  'tasks.diagnostic.memoryDetail':
+    'Für die Kompilierung sind mindestens {required} MiB RAM nötig. Nur {available} MiB sind verfügbar.',
+  'tasks.diagnostic.memoryHint':
+    'Wählen Sie „Schnellinstallation“, geben Sie Arbeitsspeicher frei oder erweitern Sie den RAM.',
+  'tasks.diagnostic.disk':
+    'Zu wenig Platz in {path}. Mindestens {required} MiB freier Speicher sind nötig.',
+  'tasks.diagnostic.diskDetail':
+    'In {path} müssen mindestens {required} MiB frei sein. Nur {available} MiB sind verfügbar.',
+  'tasks.diagnostic.diskHint':
+    'Schaffen Sie Platz im temporären Verzeichnis oder wählen Sie „Schnellinstallation“.',
+  'tasks.diagnostic.port': 'TCP-Port {port} ist bereits belegt',
+  'tasks.diagnostic.portHint':
+    'Wählen Sie einen anderen Port oder prüfen Sie, ob Sie den Dienst auf diesem Port sicher beenden können.',
+  'tasks.diagnostic.prebuilt': 'Kein passendes vorkompiliertes Paket verfügbar',
+  'tasks.diagnostic.prebuiltHint':
+    'Wählen Sie eine Version mit Paket oder prüfen Sie vor dem Kompilieren den freien Arbeits- und Festplattenspeicher.',
+  'tasks.diagnostic.http': 'Anfrage fehlgeschlagen (HTTP {code})',
+  'tasks.diagnostic.download': 'Dateidownload fehlgeschlagen',
+  'tasks.diagnostic.networkHint':
+    'Prüfen Sie die Netzwerkverbindung des Hosts, die Adresse des Spiegelservers und die Verfügbarkeit der Datei.',
+  'tasks.diagnostic.checksum': 'Dateiprüfung fehlgeschlagen',
+  'tasks.diagnostic.checksumHint':
+    'Prüfen Sie Herkunft und Prüfsumme und beziehen Sie die Datei erneut aus einer vertrauenswürdigen Quelle.',
+  'tasks.diagnostic.cancelled': 'Die Aufgabe wurde von einem Administrator abgebrochen',
+  'tasks.diagnostic.checkState':
+    'Prüfen Sie vor einem erneuten Versuch den Zustand der Anwendung und der betroffenen Ressourcen.',
+  'tasks.diagnostic.timeout': 'Zeitlimit für die Aufgabe überschritten',
+  'tasks.diagnostic.timeoutHint':
+    'Prüfen Sie den letzten Schritt im Protokoll und die Auslastung des Hosts. Stellen Sie vor einem erneuten Versuch sicher, dass die Aufgabe beendet ist.',
+  'tasks.diagnostic.building': 'Kompilierung aus dem Quellcode läuft',
+  'tasks.diagnostic.fallback':
+    'Kein vorkompiliertes Paket verfügbar. Die Software wird aus dem Quellcode kompiliert.',
+  'tasks.diagnostic.buildHint':
+    'Die Kompilierung kann länger dauern. Halten Sie dafür genügend Arbeitsspeicher und temporären Speicherplatz frei.',
+  'tasks.diagnostic.exit': 'Aufgabe fehlgeschlagen (Exit-Code {code})',
+  'tasks.diagnostic.hiddenHint':
+    'Wegen vertraulicher Eingaben wurde die ursprüngliche Ausgabe nicht gespeichert. Prüfen Sie den Anwendungsstatus und die Hostprotokolle.',
+  'tasks.diagnostic.failedHint':
+    'Suchen Sie im folgenden Protokoll nach dem ersten Fehler und beheben Sie ihn vor einem erneuten Versuch.',
   'logs.time': 'Zeitpunkt',
   'logs.actor': 'Ausgeführt von',
   'logs.resource': 'Ressource',

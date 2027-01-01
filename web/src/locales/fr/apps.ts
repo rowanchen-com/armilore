@@ -183,6 +183,11 @@ export default {
   'apps.trySource': 'Compiler les sources si aucun paquet n’est disponible',
   'apps.quickHelp': 'Télécharger un paquet adapté au système et à la version.',
   'apps.compileHelp': 'Compiler sur ce serveur. L’opération prend plus de temps.',
+  'apps.sourceRam':
+    'La compilation nécessite au moins {required} MiB de mémoire vive disponible. Il ne reste que {available} MiB.',
+  'apps.sourceDisk':
+    'La compilation nécessite au moins {required} MiB d’espace libre dans /var/tmp. Il ne reste que {available} MiB.',
+  'apps.preferQuickInstall': 'Choisissez « {method} » pour éviter la compilation.',
   'apps.deploy.prebuilt': 'Installation rapide',
   'apps.deploy.source': 'Compiler les sources',
   'apps.all': 'Toutes',

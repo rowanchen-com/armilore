@@ -140,6 +140,7 @@ export function AccountPassword({
           pattern={field?.pattern?.replaceAll('-]', '\\-]')}
           value={password}
           autoComplete="new-password"
+          onDoubleClick={(event) => event.currentTarget.select()}
           type={visible ? 'text' : 'password'}
           aria-invalid={!!password && validPassword === false}
           onChange={(e) => onChange(e.target.value)}

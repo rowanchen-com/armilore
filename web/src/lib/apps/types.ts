@@ -22,6 +22,7 @@ export interface AppActionField {
   advanced?: boolean;
   default?: string;
   options?: string[];
+  source_requirements?: { min_ram_mb?: number; min_disk_mb?: number };
   display?: Record<string, LocalizedText>;
   pattern?: string;
   choices?: 'catalog/versions';
@@ -271,6 +272,8 @@ export interface HostLimits {
   cpu_cores: number;
   memory_bytes: number;
   memory_mb: number;
+  memory_available_mb: number | null;
+  tmp_free_mb: number | null;
   root_dir: string;
   host_ip: string;
 }

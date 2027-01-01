@@ -1,12 +1,14 @@
 import { useId, useState } from 'react';
-import { Eye, EyeSlash as EyeOff, Sparkle as Sparkles, X } from '@phosphor-icons/react';
+import { Eye, EyeSlash as EyeOff, Sparkle as Sparkles, Warning, X } from '@phosphor-icons/react';
 import { CollapsibleSection } from '@/components/common/form-section';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useI18n } from '@/hooks/use-i18n';
+import { useRequestReview } from '@/hooks/use-request-review';
 import {
   actionFieldOptions,
   generateStrongPassword,
@@ -14,12 +16,13 @@ import {
   pickLocalized,
   releaseField,
 } from '@/lib/apps/fields';
-import { type AppActionField, type AppPackage } from '@/lib/apps/types';
+import type { AppActionField, AppPackage, HostLimits } from '@/lib/apps/types';
 import { cn } from '@/lib/utils';
 import { SelectionTemplates } from './selection-templates';
 
 interface ManifestFieldsProps {
   app: AppPackage;
+  hostLimits?: HostLimits | null;
   fields: AppActionField[];
   values: Record<string, string>;
   onChange: (key: string, value: string) => void;
@@ -27,6 +30,40 @@ interface ManifestFieldsProps {
   /** Optional list of field keys to omit (e.g. when represented by another control). */
   hiddenKeys?: readonly string[];
   installedVersions?: ReadonlySet<string>;
+}
+
+function SourceBuildWarning({
+  requirements,
+  hostLimits,
+  canUsePrebuilt,
+}: {
+  requirements: NonNullable<AppActionField['source_requirements']>;
+  hostLimits: HostLimits | null;
+  canUsePrebuilt: boolean;
+}) {
+  const { t } = useI18n();
+  // Catalog data may be cached. Refresh on each source selection while showing the last reading.
+  const { review } = useRequestReview<HostLimits>('/apps/host-limits', true, { timeout: 10000 });
+  const limits = review ?? hostLimits;
+  const ram = limits?.memory_available_mb;
+  const disk = limits?.tmp_free_mb;
+  const { min_ram_mb: minRam, min_disk_mb: minDisk } = requirements;
+  const lowRam = minRam != null && ram != null && ram < minRam;
+  const lowDisk = minDisk != null && disk != null && disk < minDisk;
+  if (!lowRam && !lowDisk) return null;
+
+  return (
+    <Alert variant="warning">
+      <Warning aria-hidden="true" />
+      <AlertDescription>
+        {lowRam && <p>{t('apps.sourceRam', { required: minRam, available: ram })}</p>}
+        {lowDisk && <p>{t('apps.sourceDisk', { required: minDisk, available: disk })}</p>}
+        {canUsePrebuilt && (
+          <p>{t('apps.preferQuickInstall', { method: t('apps.deploy.prebuilt') })}</p>
+        )}
+      </AlertDescription>
+    </Alert>
+  );
 }
 
 /** Fixed options are a whitelist. For an open list the display map supplies shortcuts. */
@@ -197,6 +234,7 @@ export function ManifestFields(props: ManifestFieldsProps) {
 
 function FieldGrid({
   app,
+  hostLimits,
   fields,
   values,
   onChange,
@@ -235,6 +273,17 @@ function FieldGrid({
           (versions ? options.length <= 8 : options.length <= 3) &&
           !['tag', 'build', 'profile'].includes(field.key);
         const showPwd = Boolean(revealed[field.key]);
+        const sourceWarning =
+          field.key === 'build' &&
+          value === 'source' &&
+          field.source_requirements &&
+          hostLimits !== undefined && (
+            <SourceBuildWarning
+              requirements={field.source_requirements}
+              hostLimits={hostLimits}
+              canUsePrebuilt={options.includes('prebuilt')}
+            />
+          );
         if (field.key === 'build' && options.length === 1) {
           const method = options[0];
           return (
@@ -246,6 +295,7 @@ function FieldGrid({
                 </span>
               </div>
               {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+              {sourceWarning}
             </div>
           );
         }
@@ -302,6 +352,7 @@ function FieldGrid({
                   {t('apps.trySource')}
                 </label>
               )}
+              {sourceWarning}
             </fieldset>
           );
         }
@@ -435,6 +486,7 @@ function FieldGrid({
                   required={field.required}
                   disabled={disabled}
                   autoComplete="new-password"
+                  onDoubleClick={(event) => event.currentTarget.select()}
                   className="rounded-r-none font-mono"
                   onChange={(e) => onChange(field.key, e.target.value)}
                 />
@@ -494,6 +546,7 @@ function FieldGrid({
                 {hint}
               </p>
             )}
+            {sourceWarning}
           </div>
         );
       })}

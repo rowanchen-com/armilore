@@ -165,6 +165,11 @@ export default {
   'apps.trySource': 'Собрать из исходников при отсутствии пакета',
   'apps.quickHelp': 'Скачать пакет для этой системы и версии.',
   'apps.compileHelp': 'Собрать на сервере. Займёт больше времени.',
+  'apps.sourceRam':
+    'Для сборки из исходников нужно не менее {required} МиБ свободной оперативной памяти. Доступно только {available} МиБ.',
+  'apps.sourceDisk':
+    'Для сборки из исходников нужно не менее {required} МиБ свободного места в /var/tmp. Доступно только {available} МиБ.',
+  'apps.preferQuickInstall': 'Чтобы обойтись без сборки, выберите «{method}».',
   'apps.deploy.prebuilt': 'Быстрая установка',
   'apps.deploy.source': 'Сборка из исходников',
   'apps.all': 'Все приложения',

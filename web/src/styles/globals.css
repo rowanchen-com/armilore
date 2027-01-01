@@ -406,9 +406,28 @@ html[lang^='ko'] {
   box-shadow: 0 3px 14px rgb(0 0 0 / 10%);
 }
 
-body:has([data-drawer='true'][data-state='open'])
-  .toaster[data-sonner-toaster][data-y-position='top'] {
-  top: calc(4rem + 8px);
+.toaster[data-sonner-toaster][data-y-position='top'] {
+  top: 12px;
+}
+
+@media (width >= 640px) {
+  body:has([data-drawer='true'][data-state='open'])
+    .toaster[data-sonner-toaster][data-y-position='top'][data-x-position='center'] {
+    inset-inline: auto 60px;
+    margin-inline: 0;
+    width: auto;
+    max-width: min(420px, calc(100vw - 120px));
+
+    /* The stack is absolutely positioned. Size each toast against the viewport
+       instead of the zero-width right anchor, preserving Sonner's transforms. */
+    [data-sonner-toast][data-styled='true'] {
+      inset-inline: auto 0;
+      margin-inline: auto 0;
+      width: max-content;
+      max-width: inherit;
+      overflow-wrap: anywhere;
+    }
+  }
 }
 
 /* Suppress duplicate native picker triangles across modern Chromium/WebKit/Gecko */

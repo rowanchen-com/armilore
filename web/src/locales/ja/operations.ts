@@ -745,6 +745,44 @@ export default {
   'tasks.failed': '失敗',
   'tasks.interrupted': '中断',
   'tasks.duration': '所要時間',
+  'tasks.diagnostic.memory': '空きメモリが不足しています',
+  'tasks.diagnostic.memoryDetail':
+    'ソースからのビルドには最低 {required} MiB のメモリが必要です。現在の空きは {available} MiB です。',
+  'tasks.diagnostic.memoryHint':
+    '「クイックインストール」を選ぶか、メモリを解放または増設してから再試行してください。',
+  'tasks.diagnostic.disk':
+    '{path} の一時領域が不足しています。最低 {required} MiB の空きが必要です。',
+  'tasks.diagnostic.diskDetail':
+    '{path} に最低 {required} MiB の空きが必要です。現在の空きは {available} MiB です。',
+  'tasks.diagnostic.diskHint':
+    '一時ディレクトリの空き容量を増やすか、「クイックインストール」を選んでください。',
+  'tasks.diagnostic.port': 'TCP ポート {port} は使用中です',
+  'tasks.diagnostic.portHint':
+    '別のポートを選ぶか、このポートを使用中のサービスを安全に停止できるか確認してください。',
+  'tasks.diagnostic.prebuilt': '利用可能なビルド済みパッケージがありません',
+  'tasks.diagnostic.prebuiltHint':
+    'パッケージのあるバージョンを選ぶか、メモリと一時領域の空きを確認してからソースからビルドしてください。',
+  'tasks.diagnostic.http': 'リクエストに失敗しました（HTTP {code}）',
+  'tasks.diagnostic.download': 'ファイルのダウンロードに失敗しました',
+  'tasks.diagnostic.networkHint':
+    'ホストのネットワーク接続、ミラーのアドレス、ファイルの公開状況を確認してから再試行してください。',
+  'tasks.diagnostic.checksum': 'ファイルの検証に失敗しました',
+  'tasks.diagnostic.checksumHint':
+    '配布元とチェックサムを確認し、信頼できる配布元からファイルを再取得してください。',
+  'tasks.diagnostic.cancelled': '管理者がタスクをキャンセルしました',
+  'tasks.diagnostic.checkState': '再試行する前に、アプリと関連リソースの状態を確認してください。',
+  'tasks.diagnostic.timeout': 'タスクがタイムアウトしました',
+  'tasks.diagnostic.timeoutHint':
+    'ログの最後の処理とホストのリソース使用状況を確認し、タスクが停止してから再試行してください。',
+  'tasks.diagnostic.building': 'ソースからビルド中です',
+  'tasks.diagnostic.fallback': 'ビルド済みパッケージがないため、ソースからのビルドに切り替えました',
+  'tasks.diagnostic.buildHint':
+    'ビルドには時間がかかる場合があります。完了まで十分な空きメモリと一時領域を確保してください。',
+  'tasks.diagnostic.exit': 'タスクに失敗しました（終了コード {code}）',
+  'tasks.diagnostic.hiddenHint':
+    '機密情報が入力されたため、元の出力は保存されませんでした。アプリの状態とホストのログを確認してください。',
+  'tasks.diagnostic.failedHint':
+    '下のログで最初のエラーを確認し、原因を解消してから再試行してください。',
   'logs.time': '日時',
   'logs.actor': '実行者',
   'logs.resource': 'リソース',

@@ -487,6 +487,7 @@ function AppInstallDialogBody({
 
                 <ManifestFields
                   app={app}
+                  hostLimits={hostLimits}
                   fields={primaryFields}
                   installedVersions={installedVersions}
                   values={formValues}

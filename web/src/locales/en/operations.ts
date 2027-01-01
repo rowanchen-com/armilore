@@ -723,6 +723,44 @@ export default {
   'tasks.failed': 'Failed',
   'tasks.interrupted': 'Interrupted',
   'tasks.duration': 'Duration',
+  'tasks.diagnostic.memory': 'Not enough available memory',
+  'tasks.diagnostic.memoryDetail':
+    'Compiling from source needs at least {required} MiB of RAM. Only {available} MiB is available.',
+  'tasks.diagnostic.memoryHint':
+    'Choose Quick install, free up memory or add more RAM before retrying.',
+  'tasks.diagnostic.disk':
+    'Not enough temporary space in {path}. At least {required} MiB is required.',
+  'tasks.diagnostic.diskDetail':
+    'The build needs {required} MiB of free space in {path}. Only {available} MiB is available.',
+  'tasks.diagnostic.diskHint': 'Free up space in the temporary directory or choose Quick install.',
+  'tasks.diagnostic.port': 'TCP port {port} is already in use',
+  'tasks.diagnostic.portHint':
+    'Choose another port or check whether you can safely stop the service using this one.',
+  'tasks.diagnostic.prebuilt': 'No compatible prebuilt package is available',
+  'tasks.diagnostic.prebuiltHint':
+    'Select a version with a package or check available memory and temporary space before compiling from source.',
+  'tasks.diagnostic.http': 'Request failed (HTTP {code})',
+  'tasks.diagnostic.download': 'File download failed',
+  'tasks.diagnostic.networkHint':
+    'Check the host network connection, mirror address and file availability before retrying.',
+  'tasks.diagnostic.checksum': 'File verification failed',
+  'tasks.diagnostic.checksumHint':
+    'Check the source and checksum, then get a fresh copy from a trusted source.',
+  'tasks.diagnostic.cancelled': 'An administrator canceled the task',
+  'tasks.diagnostic.checkState':
+    'Check the state of the application and related resources before retrying.',
+  'tasks.diagnostic.timeout': 'Task timed out',
+  'tasks.diagnostic.timeoutHint':
+    'Review the last step in the log and host resource usage. Confirm that the task has stopped before retrying.',
+  'tasks.diagnostic.building': 'Compiling from source',
+  'tasks.diagnostic.fallback': 'No prebuilt package is available. Compiling from source instead.',
+  'tasks.diagnostic.buildHint':
+    'Compilation can take a while. Keep enough memory and temporary disk space available until it finishes.',
+  'tasks.diagnostic.exit': 'Task failed with exit code {code}',
+  'tasks.diagnostic.hiddenHint':
+    'The original output was not saved because the task used private input. Check the application status and host logs.',
+  'tasks.diagnostic.failedHint':
+    'Look for the first error in the log below and address it before retrying.',
   'logs.time': 'Time',
   'logs.actor': 'Actor',
   'logs.resource': 'Resource',

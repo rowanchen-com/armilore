@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft } from '@phosphor-icons/react';
+import { ArrowLeft, Info, WarningCircle } from '@phosphor-icons/react';
 import { DownloadButton } from '@/components/common/download-button';
 import { Link } from 'react-router';
 import type { BatchResults } from '@/components/containers/container-batch';
@@ -25,6 +25,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { archiveReport } from '@/lib/docker/image-archive';
 import { taskAction } from '@/lib/tasks/actions';
+import { taskDiagnostic } from '@/lib/tasks/diagnostics';
 import { taskOutput } from '@/lib/tasks/output';
 import type { TransferQueued } from '@/components/files/transfer-retry';
 import { ApiRequestError } from '@/lib/api';
@@ -220,6 +221,13 @@ function TaskLogBody({
   }, [snapshot?.output, snapshot?.action, digest, t, transferring]);
   const lines = useMemo(() => (displayed ? displayed.split('\n') : []), [displayed]);
   const size = useMemo(() => new TextEncoder().encode(displayed).byteLength, [displayed]);
+  const diagnostic = useMemo(
+    () =>
+      task && !report && !fileOutput && !loadError
+        ? taskDiagnostic(task.output, task.status, t)
+        : undefined,
+    [task, report, fileOutput, loadError, t],
+  );
   const running = task?.status === 'running';
   const destination =
     extracting || transferring
@@ -432,6 +440,19 @@ function TaskLogBody({
                       ? 'apps.recoveryStopped'
                       : 'apps.recoveryUnconfirmed',
               )}
+            </AlertDescription>
+          </Alert>
+        )}
+        {diagnostic && (
+          <Alert
+            variant={diagnostic.variant}
+            role={diagnostic.variant === 'destructive' ? 'alert' : 'status'}
+            className="shrink-0 wrap-anywhere"
+          >
+            {diagnostic.variant === 'info' ? <Info /> : <WarningCircle />}
+            <AlertDescription>
+              <span className="font-medium">{diagnostic.title}</span>
+              <span className="text-muted-foreground">{diagnostic.advice}</span>
             </AlertDescription>
           </Alert>
         )}

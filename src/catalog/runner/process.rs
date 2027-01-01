@@ -171,9 +171,14 @@ pub(super) async fn execute_action(
             );
         }
     };
-    let mut log = TaskOutput::default();
     let input = prepared.stdin.as_deref();
-    let private_input = input.is_some() || compose_override.is_some();
+    let secrets = prepared.secrets();
+    let mut stdout_filter = Redactor::new(Pipe::Stdout, &secrets);
+    let mut stderr_filter = Redactor::new(Pipe::Stderr, &secrets);
+    let mut log = TaskOutput::default();
+    // An arbitrary Compose document can contain credentials that are not
+    // manifest fields. Only expose fixed milestones for that separate input.
+    let custom_compose = temp_compose_path.is_some();
     let transactional = (package.is_container()
         || matches!(
             package.lifecycle.rollback.as_str(),
@@ -209,24 +214,27 @@ pub(super) async fn execute_action(
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             while out || err {
                 tokio::select! {
-                    n=stdout.read(&mut a),if out=>{
-                        let n=n?;out=n>0;
+                    n = stdout.read(&mut a), if out => {
+                        let n = n?;
+                        out = n > 0;
                         if out {
-                            if private_input || transactional {
+                            if custom_compose || transactional {
                                 dirty |= milestone.record(&a[..n]);
                             }
-                            if !private_input {
-                                log.push(&a[..n]);
-                                dirty=true;
+                            if !custom_compose {
+                                dirty |= stdout_filter.push(&a[..n], &mut log);
                             }
                         }
                     },
-                    n=stderr.read(&mut b),if err=>{
-                        let n=n?;err=n>0;
-                        if err && !private_input {log.push(&b[..n]);dirty=true;}
+                    n = stderr.read(&mut b), if err => {
+                        let n = n?;
+                        err = n > 0;
+                        if err && !custom_compose {
+                            dirty |= stderr_filter.push(&b[..n], &mut log);
+                        }
                     },
-                    _=tick.tick(),if dirty=>{
-                        let text=if private_input { milestone.text() } else { log.text() };
+                    _ = tick.tick(), if dirty => {
+                        let text = if custom_compose { milestone.text() } else { log.text() };
                         if let Err(e)=state.db.with_conn(|c|{
                             c.execute("UPDATE tasks SET output=?1 WHERE id=?2 AND status='running'",params![text,task_id])?;
                             Ok(())
@@ -279,10 +287,12 @@ pub(super) async fn execute_action(
     if let Some(p) = temp_compose_path {
         let _ = std::fs::remove_file(p);
     }
-    // Do not publish untrusted stdout for commands that received secrets, even on error.
-    let mut text = if private_input {
+    let mut text = if custom_compose {
         milestone.text()
     } else {
+        let complete = matches!(&result, Some(Ok(Ok(exit))) if exit.code().is_some());
+        stdout_filter.finish(complete, &mut log);
+        stderr_filter.finish(complete, &mut log);
         log.text()
     };
     if transactional && matches!(milestone.recovery, Some("failed" | "started")) {
@@ -325,7 +335,7 @@ pub(super) async fn execute_action(
 }
 
 /// Track recovery even when cancellation races with a failed rollback.
-/// Tasks with private stdin only expose predefined lifecycle milestones. Keep a
+/// Custom Compose tasks only expose predefined lifecycle milestones. Keep a
 /// bounded partial line because an async read may split a marker at any byte.
 #[derive(Default)]
 struct LifecycleProgress {
@@ -345,8 +355,7 @@ impl LifecycleProgress {
                 }
                 continue;
             }
-            // Persist only these fixed messages. Never copy any part of a
-            // private task's output (including client diagnostics) into the log.
+            // Only fixed messages may be copied into the Compose summary.
             for event in ["[sql created]", "[sql exists]", "[sql check]"] {
                 if self.line == event.as_bytes() && !self.milestones.contains(&event) {
                     self.milestones.push(event);
@@ -390,7 +399,7 @@ impl LifecycleProgress {
 
     fn text(&self) -> String {
         let mut text =
-            "[armilore] Output hidden because the task contains private input.".to_owned();
+            "[armilore] Custom Compose output restricted to lifecycle events.".to_owned();
         if self.percent != 0 {
             text.push_str(&format!("\n[progress] {}", self.percent));
         }
@@ -405,30 +414,273 @@ impl LifecycleProgress {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pipe {
+    Stdout,
+    Stderr,
+}
+
+/// Each pipe needs its own byte window. A read from the other pipe must
+/// neither release a possible password prefix nor interrupt a match.
+struct Redactor<'a> {
+    pipe: Pipe,
+    secrets: &'a [&'a [u8]],
+    max_len: usize,
+    tail: Vec<u8>,
+    covered: usize,
+}
+
+const REDACTED: &[u8] = b"[REDACTED]";
+
+impl<'a> Redactor<'a> {
+    fn new(pipe: Pipe, secrets: &'a [&'a [u8]]) -> Self {
+        Self {
+            pipe,
+            secrets,
+            max_len: secrets.iter().map(|secret| secret.len()).max().unwrap_or(0),
+            tail: Vec::new(),
+            covered: 0,
+        }
+    }
+
+    fn push(&mut self, bytes: &[u8], log: &mut TaskOutput) -> bool {
+        if self.max_len == 0 {
+            log.push(self.pipe, bytes);
+            return !bytes.is_empty();
+        }
+        self.tail.extend_from_slice(bytes);
+        self.drain(false, log)
+    }
+
+    fn drain(&mut self, eof: bool, log: &mut TaskOutput) -> bool {
+        let mut clean = Vec::with_capacity(self.tail.len());
+        let mut pos = 0;
+        while pos < self.tail.len() {
+            let rest = &self.tail[pos..];
+            // Retain up to max_len - 1 bytes. Release unambiguous suffixes
+            // immediately so a complete progress line never waits for more I/O.
+            if !eof
+                && rest.len() < self.max_len
+                && self
+                    .secrets
+                    .iter()
+                    .any(|secret| secret.len() > rest.len() && secret.starts_with(rest))
+            {
+                break;
+            }
+            // Check starts inside an existing match, too. Overlapping secrets
+            // extend the same masked span, even when they cross a read boundary.
+            let matched = self
+                .secrets
+                .iter()
+                .filter(|secret| rest.starts_with(secret))
+                .map(|secret| secret.len())
+                .max()
+                .unwrap_or(0);
+            if self.covered == 0 {
+                if matched == 0 {
+                    clean.push(rest[0]);
+                } else {
+                    clean.extend_from_slice(REDACTED);
+                }
+            }
+            self.covered = self.covered.max(matched).saturating_sub(1);
+            pos += 1;
+        }
+        self.tail.drain(..pos);
+        log.push(self.pipe, &clean);
+        !clean.is_empty()
+    }
+
+    fn finish(mut self, complete: bool, log: &mut TaskOutput) {
+        if complete {
+            self.drain(true, log);
+        } else if !self.tail.is_empty() && self.covered == 0 {
+            // Cancellation, timeout or a pipe error may have cut a password
+            // short. The only bytes held back are a possible secret prefix.
+            log.push(self.pipe, REDACTED);
+        }
+    }
+}
+
 /// Keep recent diagnostics even if a long-running installer floods its output pipes.
 #[derive(Default)]
 struct TaskOutput {
     bytes: std::collections::VecDeque<u8>,
+    partial: [Vec<u8>; 2],
+    last: Option<Pipe>,
     truncated: bool,
 }
 impl TaskOutput {
-    fn push(&mut self, data: &[u8]) {
-        let overflow = (self.bytes.len() + data.len()).saturating_sub(MAX_TASK_OUTPUT);
+    fn push(&mut self, pipe: Pipe, data: &[u8]) {
+        if data.is_empty() {
+            return;
+        }
+        // Join sanitized lines per pipe so interleaved reads cannot split a
+        // progress marker, a diagnostic or a multibyte character. Bound long
+        // lines too, even if the child never prints a newline.
+        let line = &mut self.partial[pipe as usize];
+        let start = line.len();
+        line.extend_from_slice(data);
+        let mut end = data
+            .iter()
+            .rposition(|&b| b == b'\n')
+            .map_or(0, |i| start + i + 1);
+        if line.len() - end >= 8192 {
+            // The final UTF-8 character may still be incomplete.
+            end = line
+                .iter()
+                .rposition(|&b| b & 0xc0 != 0x80)
+                .filter(|&i| line.len() - i <= 4)
+                .unwrap_or(line.len());
+        }
+        if end == 0 {
+            return;
+        }
+        if self.last.is_some_and(|last| last != pipe) && self.bytes.back() != Some(&b'\n') {
+            self.bytes.push_back(b'\n');
+        }
+        self.last = Some(pipe);
+        self.bytes.extend(line.drain(..end));
+        let overflow = self.bytes.len().saturating_sub(MAX_TASK_OUTPUT);
         if overflow > 0 {
             self.bytes.drain(..overflow);
             self.truncated = true;
         }
-        self.bytes.extend(data);
     }
     fn text(&mut self) -> String {
-        let prefix = if self.truncated {
-            "[armilore] earlier output truncated\n"
-        } else {
-            ""
+        let mut text = String::from_utf8_lossy(self.bytes.make_contiguous()).into_owned();
+        // Include incomplete lines in live snapshots without committing their
+        // position until a newline arrives. Keep the pipes separated.
+        let order = match self.last {
+            Some(Pipe::Stderr) => [Pipe::Stderr, Pipe::Stdout],
+            _ => [Pipe::Stdout, Pipe::Stderr],
         };
-        format!(
-            "{prefix}{}",
-            String::from_utf8_lossy(self.bytes.make_contiguous())
-        )
+        for pipe in order {
+            let line = &self.partial[pipe as usize];
+            if line.is_empty() {
+                continue;
+            }
+            if !text.is_empty() && !text.ends_with('\n') && self.last != Some(pipe) {
+                text.push('\n');
+            }
+            text.push_str(&String::from_utf8_lossy(line));
+        }
+        if self.truncated || text.len() > MAX_TASK_OUTPUT {
+            const PREFIX: &str = "[armilore] earlier output truncated\n";
+            let skip = (text.len() + PREFIX.len()).saturating_sub(MAX_TASK_OUTPUT);
+            text.replace_range(..text.ceil_char_boundary(skip), PREFIX);
+        }
+        text
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn passwords_are_hidden_at_every_chunk_boundary_and_in_live_snapshots() {
+        let diagnostic = concat!(
+            "Insufficient available RAM for SQL compilation (need at least 2048 MiB, available 800 MiB)\n",
+            "Need at least 20480 MiB free in /var/tmp (available 123 MiB)\n",
+            "TCP port 3306 is already in use\n",
+        );
+        let secret = "密码X#984";
+        let secrets = [secret.as_bytes()];
+        for split in 0..=secret.len() {
+            let mut log = TaskOutput::default();
+            let mut filter = Redactor::new(Pipe::Stderr, &secrets);
+            filter.push(diagnostic.as_bytes(), &mut log);
+            filter.push(&secret.as_bytes()[..split], &mut log);
+            if split < secret.len() {
+                assert_eq!(log.text(), diagnostic);
+            }
+            filter.push(&secret.as_bytes()[split..], &mut log);
+            assert_eq!(log.text(), format!("{diagnostic}[REDACTED]"));
+            filter.finish(true, &mut log);
+            assert_eq!(log.text(), format!("{diagnostic}[REDACTED]"));
+        }
+    }
+
+    #[test]
+    fn handles_shared_prefixes_overlaps_and_adjacent_passwords_one_byte_at_a_time() {
+        let secrets: &[&[u8]] = &[b"abc", b"abcdef", b"efgh", b"z"];
+        let mut filter = Redactor::new(Pipe::Stdout, secrets);
+        let mut log = TaskOutput::default();
+        for byte in b"abc abcdefghzz abc" {
+            filter.push(std::slice::from_ref(byte), &mut log);
+            assert!(filter.tail.len() < filter.max_len);
+            assert!(!log.text().contains("abc"));
+        }
+        filter.finish(true, &mut log);
+        assert_eq!(
+            log.text(),
+            "[REDACTED] [REDACTED][REDACTED][REDACTED] [REDACTED]"
+        );
+    }
+
+    #[test]
+    fn interleaved_pipes_preserve_utf8_and_lifecycle_markers() {
+        let secrets: &[&[u8]] = &[b"pw1234"];
+        let mut out = Redactor::new(Pipe::Stdout, secrets);
+        let mut err = Redactor::new(Pipe::Stderr, secrets);
+        let mut log = TaskOutput::default();
+        out.push(b"[prog", &mut log);
+        err.push(b"error pw12", &mut log);
+        out.push(b"ress] 55\npw", &mut log);
+        assert!(log.text().contains("[progress] 55\n"));
+        assert!(!log.text().contains("pw"));
+        err.push(b"34\n", &mut log);
+        out.push(b"1234\n[roll", &mut log);
+        err.push(&"警告".as_bytes()[..2], &mut log);
+        out.push(b"back] restored\n", &mut log);
+        err.push(&"警告".as_bytes()[2..], &mut log);
+        out.finish(true, &mut log);
+        err.finish(true, &mut log);
+        let text = log.text();
+        assert_eq!(
+            text,
+            "[progress] 55\nerror [REDACTED]\n[REDACTED]\n[rollback] restored\n警告"
+        );
+        assert_eq!(
+            reported_recovery("install", &text, "failed"),
+            Some("restored")
+        );
+    }
+
+    #[test]
+    fn interrupted_prefix_is_masked_but_normal_eof_keeps_unmatched_text() {
+        for complete in [true, false] {
+            let mut log = TaskOutput::default();
+            let mut filter = Redactor::new(Pipe::Stdout, &[b"password"]);
+            filter.push(b"reason: pass", &mut log);
+            assert_eq!(log.text(), "reason: ");
+            filter.finish(complete, &mut log);
+            assert_eq!(
+                log.text(),
+                if complete {
+                    "reason: pass"
+                } else {
+                    "reason: [REDACTED]"
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn truncation_bounds_expanding_replacements_and_keeps_latest_diagnostic() {
+        let mut log = TaskOutput::default();
+        let mut filter = Redactor::new(Pipe::Stdout, &[b"@"]);
+        for _ in 0..8 {
+            filter.push(&[b'@'; 8192], &mut log);
+        }
+        filter.push(b"\nport in use", &mut log);
+        filter.finish(true, &mut log);
+        let text = log.text();
+        assert!(text.len() <= MAX_TASK_OUTPUT);
+        assert!(text.starts_with("[armilore] earlier output truncated\n"));
+        assert!(!text.contains('@'));
+        assert!(text.ends_with("[REDACTED]\nport in use"));
     }
 }

@@ -65,6 +65,9 @@ pub(super) fn resolve_options(actions: &mut [ActionSpec], host: &DistroProfile) 
         });
         field.option_platforms.clear();
         field.display.retain(|key, _| field.options.contains(key));
+        if !field.options.iter().any(|option| option == "source") {
+            field.source_requirements = None;
+        }
         if field
             .default
             .as_ref()

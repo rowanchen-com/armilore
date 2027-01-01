@@ -310,6 +310,7 @@ function AppUpgradeDialogBody({
 
             <ManifestFields
               app={pkg}
+              hostLimits={hostLimits}
               fields={upgradeFields}
               values={formValues}
               onChange={(k, v) => {

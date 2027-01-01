@@ -675,6 +675,37 @@ export default {
   'tasks.failed': '失敗',
   'tasks.interrupted': '已中斷',
   'tasks.duration': '耗時',
+  'tasks.diagnostic.memory': '可用記憶體不足',
+  'tasks.diagnostic.memoryDetail':
+    '原始碼編譯至少需要 {required} MiB 記憶體，目前僅有 {available} MiB 可用',
+  'tasks.diagnostic.memoryHint': '建議選擇「快速安裝」，或釋放記憶體、增加主機記憶體後再試。',
+  'tasks.diagnostic.disk': '{path} 暫存空間不足，至少需要 {required} MiB',
+  'tasks.diagnostic.diskDetail':
+    '{path} 至少需要 {required} MiB 暫存空間，目前僅剩 {available} MiB',
+  'tasks.diagnostic.diskHint': '請清理暫存目錄，或改用「快速安裝」。',
+  'tasks.diagnostic.port': 'TCP 連接埠 {port} 已被占用',
+  'tasks.diagnostic.portHint':
+    '請選擇其他連接埠，或確認可安全停止占用該連接埠的服務後再釋放連接埠。',
+  'tasks.diagnostic.prebuilt': '沒有可用的預先編譯套件',
+  'tasks.diagnostic.prebuiltHint':
+    '請選擇提供安裝套件的版本，或確認記憶體和暫存空間充足後改用原始碼編譯。',
+  'tasks.diagnostic.http': '請求失敗（HTTP {code}）',
+  'tasks.diagnostic.download': '檔案下載失敗',
+  'tasks.diagnostic.networkHint': '請檢查主機網路、鏡像站網址及所需檔案是否可用，然後再試。',
+  'tasks.diagnostic.checksum': '檔案驗證失敗',
+  'tasks.diagnostic.checksumHint': '請核對來源與校驗值，重新取得可信任的檔案後再試。',
+  'tasks.diagnostic.cancelled': '管理員已取消任務',
+  'tasks.diagnostic.checkState': '請先確認應用程式和相關資源的目前狀態，再決定是否重試。',
+  'tasks.diagnostic.timeout': '任務執行逾時',
+  'tasks.diagnostic.timeoutHint':
+    '請檢查日誌中最後執行的步驟和主機資源使用情形，確認任務已停止後再試。',
+  'tasks.diagnostic.building': '正在編譯原始碼',
+  'tasks.diagnostic.fallback': '沒有可用的預先編譯套件，已自動改用原始碼編譯',
+  'tasks.diagnostic.buildHint': '編譯可能需要較長時間，期間請保留足夠的可用記憶體和暫存磁碟空間。',
+  'tasks.diagnostic.exit': '執行失敗（結束代碼 {code}）',
+  'tasks.diagnostic.hiddenHint':
+    '此任務含有私密輸入，未儲存原始輸出。請先檢查應用程式狀態和主機日誌。',
+  'tasks.diagnostic.failedHint': '請查看下方日誌中的第一個錯誤，排除原因後再試。',
   'logs.time': '時間',
   'logs.actor': '操作者',
   'logs.resource': '資源',

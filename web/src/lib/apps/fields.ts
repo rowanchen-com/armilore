@@ -132,12 +132,36 @@ export function portError(values: Record<string, string>, t: Translate): string 
 }
 
 export function generateStrongPassword(length = 16): string {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789_!@%-+=';
-  const bytes = new Uint32Array(length);
-  crypto.getRandomValues(bytes);
-  let out = '';
-  for (let i = 0; i < length; i++) {
-    out += alphabet[bytes[i] % alphabet.length];
+  if (!Number.isInteger(length) || length < 3 || length > 0xffffffff) {
+    throw new RangeError('Invalid password length');
   }
-  return out;
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  const words = new Uint32Array(32);
+  let index = words.length;
+  function draw(bound: number) {
+    const range = 2 ** 32;
+    const limit = range - (range % bound);
+    for (;;) {
+      if (index === words.length) {
+        crypto.getRandomValues(words);
+        index = 0;
+      }
+      const word = words[index++];
+      if (word < limit) return word % bound;
+    }
+  }
+  // Reject whole candidates so every valid password has the same probability.
+  let chars: string[];
+  do {
+    chars = Array.from({ length }, () => alphabet[draw(alphabet.length)]);
+  } while (
+    !chars.some((c) => /[A-Z]/.test(c)) ||
+    !chars.some((c) => /[a-z]/.test(c)) ||
+    !chars.some((c) => /[0-9]/.test(c))
+  );
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = draw(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
 }

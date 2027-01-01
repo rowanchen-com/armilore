@@ -182,6 +182,10 @@ export default {
   'apps.trySource': '対応するパッケージがない場合にソースから自動でビルド',
   'apps.quickHelp': 'OS とバージョンに合ったビルド済みパッケージをダウンロードします。',
   'apps.compileHelp': 'このサーバー上でビルドするため、時間がかかります。',
+  'apps.sourceRam': 'ソースからのビルドには {required} MiB 以上の空きメモリが必要です。現在の空きは {available} MiB です。',
+  'apps.sourceDisk':
+    'ソースからのビルドには /var/tmp に {required} MiB 以上の空き容量が必要です。現在の空きは {available} MiB です。',
+  'apps.preferQuickInstall': '「{method}」への切り替えをおすすめします。',
   'apps.deploy.prebuilt': 'クイックインストール',
   'apps.deploy.source': 'ソースからビルド',
   'apps.all': 'すべてのアプリ',
