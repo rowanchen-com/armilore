@@ -2,53 +2,8 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
-  'apps.runtimeOptions': 'Versionen verwalten',
   'apps.runtimeChanged':
     'Die Installation lässt sich nicht eindeutig bestimmen. Aktualisieren Sie die Liste der installierten Apps.',
-  'apps.rebuildScope':
-    'Beim Neuerstellen wird diese Version ersetzt und der Dienst unterbrochen. Beim Wechsel der Websites bleibt diese Installation erhalten.',
-  'apps.chooseRuntime': 'Zielversion auswählen',
-  'apps.noRuntime': 'Keine weiteren Versionen verfügbar. Synchronisieren Sie zuerst den App-Store.',
-  'apps.switchScope':
-    '{count} Websites nutzen diese Version. Wählen Sie eine andere Version aus, um Erweiterungen zu vergleichen und Websites auszuwählen.',
-  'apps.runtimeStopped':
-    'Der FPM-Socket der Zielversion ist nicht verfügbar. Starten Sie die Version und aktualisieren Sie die Ansicht.',
-  'apps.moduleReportEmpty': 'Keine geladenen Erweiterungen gemeldet.',
-  'apps.moduleReportFailed': 'Erweiterungen konnten nicht geprüft werden.',
-  'apps.missingModules': 'In der Zielversion fehlen folgende Erweiterungen – {modules}',
-  'apps.modulesMatch': 'Alle {count} geladenen Erweiterungen sind in der Zielversion vorhanden.',
-  'apps.reviewModules':
-    'Ich habe die Anforderungen der Websites geprüft. Mir ist bewusst, dass fehlende Erweiterungen zu Ausfällen führen können.',
-  'apps.parallelInstall':
-    'Installiert die Version parallel zur aktuellen. Unterstützte Build-Optionen und Erweiterungen sind vorausgewählt. Die Konfigurationsdateien bleiben getrennt. Kehren Sie anschließend hierher zurück, um die Websites zu prüfen und umzustellen.',
-  'apps.noBoundSites': 'Keine Website nutzt diese Version.',
-  'apps.confirmSwitch':
-    '{count} Websites von {from} auf {to} umstellen. Jede Website wird einzeln geprüft und neu geladen. Beide Versionen bleiben verfügbar, sodass Sie zurückwechseln können.',
-  'apps.templates': 'Vorlagen',
-  'apps.templateScope':
-    'Verwenden Sie diese Auswahl für mehrere Versionen von {app} auf diesem Host. Das Anwenden einer Vorlage ändert nur die Auswahl.',
-  'apps.saveChoices': 'Als neue Vorlage speichern',
-  'apps.chooseFirst': 'Wählen Sie Einträge aus, bevor Sie eine Vorlage speichern.',
-  'apps.useCurrentChoices': 'Inhalt durch die aktuelle Auswahl ersetzen',
-  'apps.templateConflict':
-    'Prüfen Sie die aktualisierte Liste. Die Vorlage wurde geändert, der Name ist vergeben oder das Limit von 64 Vorlagen ist erreicht.',
-  'apps.templateUnavailable': 'Einige Optionen sind in dieser Liste nicht verfügbar.',
-  'apps.applySelection': 'Anwenden',
-  'apps.deleteTemplateHint': 'Installierte Apps und Module bleiben unverändert.',
-  'apps.allModules': 'Alle Erweiterungen',
-  'apps.skippedExtensions':
-    'Für {count} geladene Erweiterungen wurden die aktuellen Versionen beibehalten.',
-  'apps.addBuildModules': 'Zusätzliche Module – {items}',
-  'apps.removeBuildModules':
-    'Wenn Sie {items} aus diesem Build entfernen, können abhängige Dienste eventuell nicht mehr starten.',
-  'apps.buildModulesChanged':
-    'Die Build-Module haben sich geändert. Aktualisieren Sie die Instanz und prüfen Sie Ihre Auswahl.',
-  'apps.checkExtension': 'Prüfen Sie vor der Installation die Kompatibilität mit {version}.',
-  'apps.notPreselected':
-    'Prüfen Sie die folgenden, nicht vorausgewählten Erweiterungen manuell – {items}',
-  'apps.installMissing': 'Fehlende Erweiterungen für {version} installieren',
-  'apps.extensionScope':
-    'Nur {version} wird geändert. Anschließend werden die Erweiterungen erneut geprüft. Die Websites behalten ihre aktuelle Version.',
   'apps.snap.title': 'Konfigurationsverlauf',
   'apps.snap.create': 'Snapshot der aktuellen Konfiguration erstellen',
   'apps.snap.scope':
@@ -170,26 +125,9 @@ export default {
   'apps.rebuildLocal': 'Aktuelles Image anhand seiner ID ohne erneuten Download verwenden.',
   'apps.selectionCount': '{count} ausgewählt',
   'apps.clearSelection': 'Auswahl aufheben',
-  'apps.editPackages': 'Pakete und Versionen bearbeiten',
-  'apps.packageHelp': 'Trennen Sie Paketnamen durch Kommas.',
-  'apps.fixedModules':
-    'Die Schnellinstallation verwendet Standardmodule. Für eine eigene Auswahl kompilieren Sie aus dem Quellcode.',
   'apps.recommended': 'Empfohlen',
-  'apps.versionInUse':
-    'Diese Version ist installiert. Wählen Sie eine andere aus oder erstellen Sie sie unter „Installiert“ neu.',
-  'apps.trySource': 'Aus dem Quellcode kompilieren, wenn kein Paket verfügbar ist',
-  'apps.quickHelp': 'Passendes Paket für dieses System und diese Version herunterladen.',
-  'apps.compileHelp': 'Auf diesem Server kompilieren. Dauert länger.',
-  'apps.sourceRam':
-    'Zum Kompilieren werden mindestens {required} MiB freier Arbeitsspeicher benötigt. Nur {available} MiB sind verfügbar.',
-  'apps.sourceDisk':
-    'Zum Kompilieren werden mindestens {required} MiB freier Speicherplatz in /var/tmp benötigt. Nur {available} MiB sind frei.',
-  'apps.preferQuickInstall': 'Wählen Sie „{method}“, um die Kompilierung zu überspringen.',
-  'apps.deploy.prebuilt': 'Schnellinstallation',
-  'apps.deploy.source': 'Aus Quellcode kompilieren',
   'apps.all': 'Alle Apps',
   'apps.installed': 'Installiert',
-  'apps.nativeTab': 'Native Apps & Laufzeiten',
   'apps.containerTab': 'Docker-Apps',
   'apps.settingsTab': 'Store-Einstellungen',
   'apps.sortMode': 'Sortieren',
@@ -213,13 +151,11 @@ export default {
   'apps.stop': 'Stoppen',
   'apps.restart': 'Neu starten',
   'apps.reload': 'Neu laden',
-  'apps.refresh': 'Aktualisieren',
   'apps.syncStore': 'Store synchronisieren',
   'apps.syncLocal': 'Lokal neu einlesen',
   'apps.syncTaskTitle': 'App-Store synchronisieren',
   'apps.searchPlaceholder': 'Apps suchen …',
   'apps.actionRun': 'Ausführen',
-  'apps.actionRunning': 'Wird ausgeführt …',
   'apps.actionQueued': 'Hintergrundaufgabe eingereiht',
   'apps.actionFailed': 'Aktion fehlgeschlagen – prüfen Sie das Aufgabenprotokoll',
   'apps.actionSuccess': 'Aktion erfolgreich',
@@ -240,8 +176,6 @@ export default {
   'apps.uninstallModalTitle': 'Deinstallation · {app}',
   'apps.startInstall': 'Installation bestätigen',
   'apps.installing': 'Wird installiert …',
-  'apps.deploy.standalone': 'Nativ',
-  'apps.deploy.container': 'Container',
   'apps.instanceName': 'Name',
   'apps.instanceNamePlaceholder': 'Instanzkennung (Buchstaben, Ziffern, Bindestriche)',
   'apps.multipleVersions': 'Mehrere Versionen',
@@ -253,11 +187,8 @@ export default {
   'apps.requiresMissing':
     'Benötigt {items}. Installieren und starten Sie zuerst die Abhängigkeiten.',
   'apps.goInstallDep': 'Jetzt installieren',
-  'apps.conflicts':
-    'Konflikt mit nativer Installation von {items} (Docker-Container können parallel laufen)',
-  'apps.conflictsInstalled':
-    '{items} ist bereits nativ installiert und verwendet dieselben Pfade oder Ports auf dem Host. Deinstallieren Sie die vorhandene Instanz oder verwenden Sie für den Parallelbetrieb einen Docker-Container mit einem anderen Port.',
-  'apps.switchToContainer': 'Docker-Container verwenden',
+  'apps.conflicts': 'Konflikt mit {items}',
+  'apps.conflictsInstalled': 'Entfernen Sie zuerst die inkompatiblen Apps: {items}.',
   'apps.serviceControl': 'Dienststeuerung',
   'apps.output': 'Aufgabenprotokoll',
   'apps.back': 'Zurück',
@@ -303,8 +234,7 @@ export default {
   'apps.manualUpdate': 'Einzeln aktualisieren',
   'apps.updateOptions': 'Update-Optionen',
   'apps.updateSubmitted': 'Aufträge übermittelt ({count})',
-  'apps.batchUpdateHint':
-    'Die Build-Optionen bleiben erhalten. Container laden das neue Image und behalten das alte. Konfigurationssnapshots enthalten keine Anwendungsdaten. Für eine Offline-Sicherung einzeln aktualisieren.',
+  'apps.batchUpdateHint': 'Das neue Image wird geladen, das alte bleibt erhalten. Konfigurationssnapshots enthalten keine App-Daten. Für ein Offline-Backup einzeln aktualisieren.',
   'apps.templateChanged':
     'Die Compose-Vorlage wurde aktualisiert. Vergleichen Sie die Änderungen und behalten Sie Ihren Entwurf oder laden Sie die aktuelle Vorlage.',
   'apps.keepComposeDraft': 'Entwurf behalten',
@@ -337,42 +267,13 @@ export default {
   'apps.homepage': 'Projektwebsite',
   'apps.requirements': 'Voraussetzungen',
   'apps.panelMismatch': 'Diese Anwendung benötigt eine andere Panelversion.',
-  'apps.platformMismatch': 'Für diese Systemversion und Architektur ist kein Paket verfügbar.',
+  'apps.platformMismatch': 'Für diese Architektur ist kein Container-Image verfügbar.',
   'apps.architectures': 'Architekturen',
   'apps.readme': 'Dokumentation',
   'apps.noReadme': 'Keine Dokumentation verfügbar.',
   'apps.tab.status': 'Status',
   'apps.tab.tune': 'Optimierung',
   'apps.tab.config': 'Konfiguration',
-  'apps.tab.extensions': 'Erweiterungen',
-  'apps.recipe': 'Verwaltungsskripte',
-  'apps.recipeCheck': 'Lokalen Store prüfen',
-  'apps.recipeOriginal': 'Originalskripte wiederherstellen',
-  'apps.recipeUpdate': 'Skripte aktualisieren',
-  'apps.recipeHint':
-    'Künftige Aktionen können Skripte aus dem lokalen Store mit Administratorrechten ausführen. Prüfen Sie, ob Sie dieser Quelle vertrauen. Die Softwareversion und laufende Dienste bleiben beim Skriptwechsel unverändert.',
-  'apps.recipeRevertHint':
-    'Künftige Aktionen verwenden die bei der Installation oder beim letzten Upgrade gespeicherten Skripte. Software und Daten bleiben unverändert.',
-  'apps.recipeSaved': 'Verwaltungsskripte gewechselt',
-  'apps.recipeUnavailable': 'Kein kompatibles Rezept für diese Version im Store',
-  'apps.recipeCurrent': 'Entspricht dem lokalen Store',
-  'apps.recipeAvailable': 'Kompatibles Update verfügbar',
-  'apps.recipeStoreOriginal': 'Der lokale Store entspricht den ursprünglichen Skripten',
-  'apps.recipeMissing': 'Dieses Paket fehlt im lokalen Store',
-  'apps.recipeUnreadable': 'Lokales Rezept nicht lesbar. Store synchronisieren und erneut prüfen.',
-  'apps.recipeDamaged':
-    'Die aktiven Skripte konnten nicht verifiziert werden. Ein Dateivergleich ist nicht möglich. Die geprüften Originalskripte können wiederhergestellt werden.',
-  'apps.recipeLost':
-    'Originalrezept nicht verfügbar. Passende Sicherung der Installation wiederherstellen.',
-  'apps.recipeRepairable': 'Das Originalrezept fehlt. Eine identische lokale Kopie ist verfügbar.',
-  'apps.recipeRepair': 'Originalrezept wiederherstellen',
-  'apps.recipeRepairHint':
-    'Nur die fehlende Kopie wird ergänzt. Der SHA-256-Wert muss dem Installationseintrag entsprechen. Skriptauswahl und laufender Dienst bleiben unverändert.',
-  'apps.recipeRepaired': 'Originalrezept wiederhergestellt',
-  'apps.recipeFiles': 'Dateiänderungen',
-  'apps.recipeAdded': 'Neu',
-  'apps.recipeModified': 'Geändert',
-  'apps.recipeRemoved': 'Entfernt',
   'apps.tab.tools': 'Aktionen',
   'apps.tab.logs': 'Protokolle',
   'apps.tab.readme': 'Anleitung',
@@ -395,52 +296,38 @@ export default {
   'apps.pauseBackupHint':
     'Die automatischen Sicherungen werden angehalten. Auch bei Abbruch der Deinstallation bleibt der Zeitplan pausiert. Sie können ihn in den geplanten Aufgaben fortsetzen.',
   'apps.backupPaused': 'Sicherungszeitplan „{name}“ pausiert',
-  'apps.uninstallConfirmLabel': 'Geben Sie zur Bestätigung der Deinstallation „{name}“ ein',
-  'apps.autoFill': 'Automatisch ausfüllen',
   'apps.confirmUninstall': 'Deinstallation bestätigen',
   'apps.taskLogTitle': 'Ausführungsprotokoll',
   'apps.runInBackground': 'Im Hintergrund ausführen',
-  'apps.taskRunning': 'Aufgabe läuft …',
-  'apps.emptyInstalled':
-    'Noch keine Apps installiert. Stöbern Sie unter „Native Apps & Laufzeiten“ oder „Docker-Apps“.',
-  'apps.native.readOnlyConfig':
+  'apps.emptyInstalled': 'Keine Apps installiert. Wählen Sie eine App im Store aus.',
+  'apps.workbench.readOnlyConfig':
     'Nur Lesezugriff. Prüfen Sie auf dem Linux-Host, ob die Instanz installiert ist und die Konfigurationsdateien vorhanden sind.',
-  'apps.native.configWarning':
+  'apps.workbench.configWarning':
     'Sie bearbeiten die Hauptkonfiguration. Prüfen Sie vor dem Speichern die Syntax und laden oder starten Sie den Dienst anschließend bei Bedarf neu.',
-  'apps.native.configChecked':
-    'Beim Speichern wird die Konfiguration geprüft. Bei Fehlern werden die ursprünglichen Dateien wiederhergestellt.',
-  'apps.native.reloadConfig': 'Neu laden',
-  'apps.native.saveBoth': 'Beide Dateien speichern',
-  'apps.native.savedStopped':
-    'Konfiguration geprüft und gespeichert. Der Dienst ist gestoppt. Die Änderungen werden beim nächsten Start wirksam.',
-  'apps.native.settingSource': 'Zieldatei',
-  'apps.native.recipeChanged':
-    'Das Verwaltungsrezept wurde während der Bearbeitung gewechselt. Aktuelle Konfiguration laden und Einstellungen erneut prüfen.',
-  'apps.native.overrides':
+  'apps.workbench.configChecked': 'Laufende Container prüfen beim Speichern die Konfiguration. Bei Fehlern werden die Dateien wiederhergestellt. Manche Änderungen erfordern einen Neustart.',
+  'apps.workbench.reloadConfig': 'Neu laden',
+  'apps.workbench.saveBoth': 'Beide Dateien speichern',
+  'apps.workbench.savedStopped': 'Gespeichert. Der Container ist gestoppt. Die Prüfung steht bis zum nächsten Start aus.',
+  'apps.workbench.settingSource': 'Zieldatei',
+  'apps.workbench.overrides':
     'Diese Dateien überschreiben einige Einstellungen. Ändern Sie die betroffenen Werte unter „Optimierung“.',
-  'apps.native.sourceChanged':
+  'apps.workbench.sourceChanged':
     'Eine Einstellung stammt jetzt aus einer anderen Datei. Laden Sie die aktuelle Konfiguration und bearbeiten Sie sie erneut.',
-  'apps.native.saveConfig': 'Konfiguration speichern',
-  'apps.native.saveTune': 'Optimierung speichern',
-  'apps.native.generatePreset': 'Empfohlene Werte erstellen',
-  'apps.native.presetApplied':
+  'apps.workbench.saveConfig': 'Konfiguration speichern',
+  'apps.workbench.saveTune': 'Optimierung speichern',
+  'apps.workbench.generatePreset': 'Empfohlene Werte erstellen',
+  'apps.workbench.presetApplied':
     'Empfohlene Werte für {cpu} Kerne und {mem} MB RAM erstellt. Bitte prüfen und speichern.',
-  'apps.native.scenario': 'Lastprofil',
-  'apps.native.extSearch': 'Erweiterungen nach Name oder Beschreibung suchen …',
-  'apps.native.extCore': 'Fest integriert',
-  'apps.native.extInstalled': 'Installiert',
-  'apps.native.extNotInstalled': 'Verfügbar',
-  'apps.native.extInstall': 'Installieren',
-  'apps.native.extRemove': 'Deinstallieren',
-  'apps.native.fileLog': 'App-Protokolldatei',
+  'apps.workbench.scenario': 'Lastprofil',
+  'apps.workbench.fileLog': 'App-Protokolldatei',
   'apps.composeNameHint':
     'Beginnen Sie mit einem Kleinbuchstaben oder einer Ziffer. Erlaubt sind Kleinbuchstaben, Ziffern, Binde- und Unterstriche.',
-  'apps.native.runtimeLog': 'Dienstprotokoll',
+  'apps.workbench.runtimeLog': 'Dienstprotokoll',
   'apps.storeSettings.repoTitle': 'Katalog-Repository & Synchronisierung',
   'apps.storeSettings.repoDescription':
     'Quelle, Branch und Synchronisationsrhythmus für den Anwendungskatalog festlegen.',
   'apps.storeSettings.repoUrl': 'URL des Git-Repositorys',
-  'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/rowanchen-com/armilore-appstore.git',
+  'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/armilore/appstore.git',
   'apps.storeSettings.repoBranch': 'Branch',
   'apps.storeSettings.catalogPath': 'Aktives Katalogverzeichnis',
   'apps.storeSettings.saveRepo': 'Repository speichern',

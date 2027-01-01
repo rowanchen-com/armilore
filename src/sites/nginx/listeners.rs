@@ -255,7 +255,7 @@ pub(crate) fn check_active(
         ensure!(!tcp.contains(&port), "port {port} belongs to the panel");
     }
     state.db.with_conn(|c| {
-        let mut q = c.prepare("SELECT primary_domain, site_type, spec_json FROM websites WHERE enabled=1 AND id<>?1 AND custom_config=''")?;
+        let mut q = c.prepare("SELECT primary_domain, site_type, spec_json, json_extract(spec_json,'$.provider_install_id') FROM websites WHERE enabled=1 AND id<>?1 AND custom_config=''")?;
         let mut rows = q.query([site.id])?;
         while let Some(row) = rows.next()? {
             let name:String = row.get(0)?;
@@ -266,7 +266,8 @@ pub(crate) fn check_active(
                 for port in &other.stream_ports {
                     ensure!(!ports.contains(port), "port {port} is already used by {name}");
                 }
-            } else if stream {
+            } else if stream || row.get::<_,Option<i64>>(3)? != site.spec["provider_install_id"].as_i64() {
+                // A TCP/UDP listener can only be shared by vhosts of one master.
                 let peer = Plan::from_options(&other)?;
                 for port in peer.ports() {
                     ensure!(!tcp.contains(&port), "TCP port {port} is already used by {name}");

@@ -122,11 +122,6 @@ pub async fn update_installed_config(
         return Err(ApiError::bad_request("application is not installed"));
     }
 
-    if !package.is_container() {
-        return Err(ApiError::bad_request(
-            "use the native configuration editor or a declared package action to change this service",
-        ));
-    }
     package
         .check_compatibility()
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
@@ -231,9 +226,7 @@ pub async fn update_installed_config(
     package
         .resolve_image_tag(&dir, &mut prepared)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    if !package.lifecycle.upgrade_scope.is_empty()
-        && prepared.env.get("ARG_TAG") != cfg.params.get("tag")
-    {
+    if prepared.env.get("ARG_TAG") != cfg.params.get("tag") {
         return Err(ApiError::bad_request(
             "use Upgrade to change the image version",
         ));

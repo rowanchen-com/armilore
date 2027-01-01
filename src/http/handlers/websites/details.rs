@@ -78,7 +78,6 @@ pub(super) fn stage_directory(
         false,
         &[
             paths.root.join("panel"),
-            paths.server_dir.clone(),
             paths.backup_dir.clone(),
             paths.docker_dir.clone(),
         ],

@@ -110,7 +110,7 @@ CREATE TABLE app_installs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     package TEXT NOT NULL,
     name TEXT NOT NULL UNIQUE,
-    deployment TEXT NOT NULL CHECK (deployment IN ('standalone', 'container')),
+    deployment TEXT NOT NULL CHECK (deployment = 'container'),
     version TEXT NOT NULL,
     params_json TEXT NOT NULL DEFAULT '{}',
     advanced_json TEXT NOT NULL DEFAULT '{}',
@@ -127,24 +127,13 @@ CREATE TABLE app_installs (
     install_dir TEXT NOT NULL DEFAULT '',
     last_probed_at INTEGER NOT NULL DEFAULT 0,
     bundle_digest TEXT NOT NULL CHECK (length(bundle_digest) = 64),
-    management_digest TEXT CHECK (length(management_digest) = 64),
     fastcgi_binding TEXT GENERATED ALWAYS AS (
-        CASE WHEN fastcgi_socket <> '' THEN 'managed:' || version || ':' || id END
+        CASE WHEN deployment='container' AND fastcgi_socket <> '' THEN 'managed:' || name || ':' || id END
     ) VIRTUAL UNIQUE,
     fastcgi_socket TEXT NOT NULL DEFAULT '',
     ignored_update TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX idx_app_installs_pkg ON app_installs(package);
-
-CREATE TABLE app_selections (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    package TEXT NOT NULL,
-    field TEXT NOT NULL,
-    name TEXT NOT NULL COLLATE NOCASE,
-    selection TEXT NOT NULL,
-    revision INTEGER NOT NULL DEFAULT 1,
-    UNIQUE(package,field,name)
-);
 
 CREATE TABLE app_grants (
     member_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -367,13 +356,6 @@ CREATE TABLE task_owners (
     FOREIGN KEY(member_id,install_id) REFERENCES app_grants(member_id,install_id) ON DELETE CASCADE
 );
 
-CREATE TABLE task_archives (
-    task_id INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
-    install_id INTEGER NOT NULL REFERENCES app_installs(id) ON DELETE CASCADE,
-    revision TEXT NOT NULL
-);
-CREATE INDEX idx_task_archive_install ON task_archives(install_id);
-
 CREATE TABLE task_checkpoints (
     task_id INTEGER PRIMARY KEY,
     payload_json TEXT NOT NULL DEFAULT '{}',
@@ -408,7 +390,7 @@ CREATE TABLE schedules (
     local_retain INTEGER NOT NULL DEFAULT -1,
     website_database TEXT,
     include_site_databases INTEGER NOT NULL DEFAULT 0,
-    native_database TEXT,
+    instance_database TEXT,
     CHECK ((backup_scope = 'website') = (website_id > 0)),
     CHECK ((backup_scope = 'app') = (install_id > 0))
 );
@@ -514,21 +496,21 @@ CREATE TABLE backup_records (
     remote_check_task INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
     local_released_at INTEGER NOT NULL DEFAULT 0,
     website_database TEXT,
-    native_restore_target TEXT,
-    native_inventory TEXT,
-    native_restore_instance TEXT,
+    instance_restore_target TEXT,
+    instance_inventory TEXT,
+    instance_restore_instance TEXT,
     CHECK ((scope = 'website') = (website_id > 0)),
     CHECK (scope <> 'website' OR source_ref <> ''),
-    CHECK (scope <> 'native_database' OR (
-        install_id > 0 AND database_name <> '' AND source_ref <> ''
-        AND database_defaults IS NOT NULL AND native_inventory IS NOT NULL
+    CHECK (scope <> 'instance_database' OR (
+        install_id > 0 AND app_version <> '' AND database_name <> '' AND source_ref <> ''
+        AND database_defaults IS NOT NULL AND instance_inventory IS NOT NULL
     )),
     CHECK (scope <> 'app' OR (install_id > 0 AND app_version <> '' AND source_ref <> '' AND app_settings IS NOT NULL))
 );
 CREATE INDEX idx_backup_records_created ON backup_records(created_at DESC);
 CREATE INDEX idx_backup_records_target ON backup_records(scope, target_name, database_name, id DESC);
 CREATE INDEX idx_backup_records_website ON backup_records(website_id, id DESC) WHERE scope='website';
-CREATE INDEX idx_backup_records_install ON backup_records(install_id, id DESC) WHERE scope='app';
+CREATE INDEX idx_backup_records_install ON backup_records(scope, install_id, id DESC);
 CREATE INDEX idx_backup_check_task ON backup_records(remote_check_task) WHERE remote_check_task IS NOT NULL;
 CREATE INDEX idx_backup_records_retention ON backup_records(schedule_id, storage_id, scope, id DESC);
 CREATE INDEX idx_backup_records_safety ON backup_records(safety_id);
@@ -560,7 +542,6 @@ CREATE TABLE schedule_backup_results (
     retried_by INTEGER,
     detail TEXT NOT NULL DEFAULT '',
     website_database TEXT,
-    native_archive TEXT,
     UNIQUE(task_id,website_id,target,database_name)
 );
 CREATE INDEX idx_schedule_result_record ON schedule_backup_results(record_id) WHERE record_id IS NOT NULL;

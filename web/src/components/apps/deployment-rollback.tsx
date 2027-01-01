@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { useDeploymentReview } from './use-deployment-review';
+import { useDeploymentReview } from '@/hooks/use-deployment-review';
 import { ArrowCounterClockwise as RotateCcw } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';

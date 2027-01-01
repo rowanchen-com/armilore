@@ -41,7 +41,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import type { StorageTarget } from '@/lib/backups/storage';
+import type { StorageTarget } from '@/lib/backup-storage';
 import {
   Table,
   TableBody,
@@ -135,10 +135,10 @@ export function SchedulesPage() {
   }
   const targetLabel = (item: ScheduleItem) =>
     item.backup_scope === 'databases'
-      ? item.native_database
-        ? item.native_database.source.name +
+      ? item.instance_database
+        ? item.instance_database.source.name +
           ' / ' +
-          (item.native_database.all ? t('jobs.allDbs') : item.native_database.names.join(', '))
+          (item.instance_database.all ? t('jobs.allDbs') : item.instance_database.names.join(', '))
         : item.database_targets
             ?.map(
               (item) =>
@@ -367,8 +367,8 @@ export function SchedulesPage() {
                   {row.website_database_changed && !row.website_missing && (
                     <p className="text-xs text-destructive">{t('bk.bindingChanged')}</p>
                   )}
-                  {row.native_changed && (
-                    <p className="text-xs text-destructive">{t('jobs.nativeChanged')}</p>
+                  {row.instance_changed && (
+                    <p className="text-xs text-destructive">{t('jobs.instanceChanged')}</p>
                   )}
                   {(row.website_missing || row.app_missing) && (
                     <p className="text-xs text-destructive">
@@ -379,7 +379,7 @@ export function SchedulesPage() {
                     {row.backup_scope === 'directory'
                       ? t('bk.backupDirectory')
                       : row.backup_scope === 'databases'
-                        ? t(row.native_database ? 'sql.local' : 'jobs.dbSet')
+                        ? t(row.instance_database ? 'sql.local' : 'jobs.dbSet')
                         : row.backup_scope === 'websites'
                           ? t(row.include_site_databases ? 'jobs.websiteSetWithDb' : 'jobs.siteSet')
                           : t(`jobs.${row.action}`)}
@@ -496,7 +496,7 @@ export function SchedulesPage() {
                       size="sm"
                       disabled={
                         busy.has(row.id) ||
-                        row.native_changed ||
+                        row.instance_changed ||
                         row.website_missing ||
                         row.website_database_changed ||
                         row.app_missing ||
@@ -537,7 +537,7 @@ export function SchedulesPage() {
                             busy.has(row.id) ||
                             (!row.enabled && !!row.timing_error) ||
                             (!row.enabled &&
-                              (row.native_changed ||
+                              (row.instance_changed ||
                                 row.website_missing ||
                                 row.website_database_changed ||
                                 row.app_missing ||

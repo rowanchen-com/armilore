@@ -114,38 +114,37 @@ id: web
 name: Web
 version: '1.0'
 group: web
-kind: native
-deployment: standalone
-capabilities: [web.nginx]
+kind: container
+deployment: container
+capabilities: [container, web.nginx]
 compatibility: { min_panel: "0.0.1", architectures: [amd64, arm64] }
-lifecycle: {verify: installed, rollback: none}
+lifecycle: {verify: running, rollback: none}
 actions: [{id: install}, {id: test}, {id: reload}]
 workbench:
-  service_units: [armilore-web]
   config_check: test-reload
-  config_path: ${ARMILORE_ROOT}/server/web/conf/nginx.conf
-  log_path: ${ARMILORE_ROOT}/server/web/logs/error.log
+  config_path: ${ARMILORE_ROOT}/docker/apps/${ARMILORE_INSTANCE_NAME}/conf/nginx.conf
+  log_path: ${ARMILORE_ROOT}/docker/apps/${ARMILORE_INSTANCE_NAME}/logs/error.log
 "#,
         )
         .unwrap();
         let (_, digest) = state.catalog.capture_bundle("web").unwrap();
-        let home = layout.server_dir.join("web");
-        fs::create_dir_all(home.join("conf")).unwrap();
-        fs::create_dir_all(home.join("sbin")).unwrap();
+        let home = layout.docker_dir.join("apps/web");
+        fs::create_dir_all(home.join("conf/sites-enabled")).unwrap();
+        fs::create_dir_all(home.join("conf/sites-available")).unwrap();
         fs::write(home.join("conf/nginx.conf"), "events {}\n").unwrap();
         // Exercise the real command, include and rollback paths without a system daemon.
-        let bin = home.join("sbin/nginx");
+        let bin = home.join("mock-docker");
         fs::write(
             &bin,
             r#"#!/bin/sh
 set -eu
-test "$1" = -p && test "$3" = -c && test -f "$4" || exit 1
-site="$2/conf/sites-enabled/armilore-1.conf"
+test "$1" = exec && test "$3" = nginx && test "$4" = -c && test -f "$5" || exit 1
+site="$(dirname "$5")/sites-enabled/armilore-1.conf"
 test -f "$site"
-case "$5" in
+case "$6" in
   -t) ! grep -q 'reject-this' "$site" ;;
   -T) printf '# configuration file %s:\n' "$site" ;;
-  -s) test "$6" = reload && echo reload >> "$2/reloads" ;;
+  -s) test "$7" = reload && echo reload >> "$(dirname "$5")/../reloads" ;;
   *) exit 1 ;;
 esac
 "#,
@@ -155,7 +154,7 @@ esac
         db.with_conn(|c| {
             c.execute(
                 "INSERT INTO app_installs(id, package, name, deployment, version, bundle_digest)
-                 VALUES (1, 'web', 'web', 'standalone', '1.0', ?1)",
+                 VALUES (1, 'web', 'web', 'container', '1.0', ?1)",
                 [digest],
             )?;
             c.execute(
@@ -166,7 +165,7 @@ esac
             Ok(())
         })
         .unwrap();
-
+        apply::TEST_DOCKER.scope(bin, async {
         let site = apply::fetch_site(&state, 1).unwrap().unwrap();
         apply::apply_site(&state, &site).await.unwrap();
 
@@ -207,7 +206,7 @@ esac
                 .count(),
             3
         );
-
+        }).await;
         let _ = fs::remove_dir_all(&root);
     }
 }

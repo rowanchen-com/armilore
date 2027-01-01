@@ -21,44 +21,14 @@ impl ActionField {
 }
 
 impl ActionSpec {
-    /// Batch submission supplies only the release. Other choices must be
-    /// reusable without editing a template or dropping installed modules.
-    pub(crate) fn can_reuse_upgrade(
-        &self,
-        params: &BTreeMap<String, String>,
-        edit_compose: bool,
-    ) -> bool {
+    pub(crate) fn can_reuse_upgrade(&self, edit_compose: bool) -> bool {
         self.id == "upgrade"
             && !edit_compose
-            && self.fields.iter().all(|field| match field.key.as_str() {
-                "tag" | "version" => true,
-                "build" => params
-                    .get("build")
-                    .is_none_or(|saved| field.options.contains(saved)),
-                "profile" if field.kind == "multiple" => {
-                    self.saved_build_profile(params).is_none_or(|saved| {
-                        saved
-                            .split(',')
-                            .filter(|key| !key.is_empty())
-                            .all(|key| field.options.iter().any(|option| option == key))
-                    })
-                }
-                _ => false,
-            })
+            && self.fields.iter().all(ActionField::is_release_selector)
     }
 
-    /// Return the saved profile when it can be reviewed against the current recipe.
-    pub(crate) fn saved_build_profile(&self, params: &BTreeMap<String, String>) -> Option<String> {
-        self.fields.iter().find(|field| field.key == "profile")?;
-        params
-            .get("profile")
-            .filter(|value| !value.is_empty())
-            .cloned()
-    }
-
-    pub(crate) fn needs_installed_version(&self, container: bool) -> bool {
-        self.resource == "version"
-            || (container && matches!(self.id.as_str(), "upgrade" | "rebuild" | "rollback"))
+    pub(crate) fn needs_installed_version(&self) -> bool {
+        matches!(self.id.as_str(), "upgrade" | "rebuild" | "rollback")
     }
 }
 
@@ -73,10 +43,7 @@ pub fn prepare_container_advanced(
     let cname = cfg.container_name.trim();
     if !cname.is_empty() {
         ensure!(
-            cname.len() <= 128
-                && cname
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-')),
+            cname.len() <= 128 && crate::docker::valid_name(cname),
             "invalid container name"
         );
         extra.insert("ARMILORE_CONTAINER_NAME".into(), cname.to_string());
@@ -171,9 +138,8 @@ pub struct PreparedAction {
     /// Password fields are sent over stdin, one per line, matching the
     /// `read -r` calls in the catalog scripts.
     pub stdin: Option<String>,
-    /// Catalog release directory. A custom container image tag belongs in ARG_TAG.
+    /// Catalog release directory and numeric APP_IMAGE_TAG value.
     pub selected_version: String,
-    pub(crate) archive_revision: Option<String>,
 }
 
 impl PreparedAction {
@@ -188,43 +154,6 @@ impl PreparedAction {
             .map(str::as_bytes)
             .collect()
     }
-}
-
-/// A saved selection is a draft for the very same manifest field as the
-/// installer. Recheck it at submission even when it came from a template.
-pub(crate) fn validate_selection(field: &ActionField, value: &str) -> Result<()> {
-    ensure!(
-        field.kind == "multiple"
-            && !value.is_empty()
-            && value.len() <= MAX_PARAM_LEN
-            && !value.chars().any(char::is_control),
-        "invalid selection for {}",
-        field.key
-    );
-
-    let mut seen = std::collections::HashSet::new();
-    ensure!(
-        value.split(',').all(|item| {
-            // A version constraint does not create a second package.
-            let key = if field.options.is_empty() {
-                item.split_once(':').map_or(item, |(name, _)| name)
-            } else {
-                item
-            };
-            !key.is_empty()
-                && !(field.suggest == "workbench/extensions" && key.starts_with("builtin/"))
-                && seen.insert(key)
-                && (field.options.is_empty() || field.options.iter().any(|v| v == item))
-        }),
-        "invalid or repeated selection for {}",
-        field.key
-    );
-
-    if let Some(pattern) = &field.pattern {
-        let regex = compile_field_pattern(&field.key, pattern)?;
-        ensure!(regex.is_match(value), "invalid value for {}", field.key);
-    }
-    Ok(())
 }
 
 pub fn prepare_action(
@@ -263,19 +192,14 @@ pub fn prepare_action(
             continue;
         }
         ensure!(
-            matches!(
-                field.kind.as_str(),
-                "text" | "password" | "select" | "multiple" | "directory"
-            ),
+            matches!(field.kind.as_str(), "text" | "password" | "select"),
             "unsupported field type: {}",
             field.kind
         );
 
         let mut value = params.get(&field.key).cloned().unwrap_or_default();
         if value.is_empty() {
-            if field.version_default {
-                value = version.to_owned();
-            } else if let Some(default) = &field.default {
+            if let Some(default) = &field.default {
                 value = default.clone();
             }
         }
@@ -304,18 +228,14 @@ pub fn prepare_action(
                     .ok_or_else(|| anyhow::anyhow!("{} must be between 1 and 65535", field.key))?;
                 ensure!(ports.insert(port), "duplicate host port {port}");
             }
-            if field.kind == "multiple" {
-                validate_selection(field, &value)?;
-            } else if !field.options.is_empty() {
+            if !field.options.is_empty() {
                 ensure!(
                     field.options.iter().any(|option| option == &value),
                     "invalid value for {}",
                     field.key
                 );
             }
-            if field.kind != "multiple"
-                && let Some(pattern) = &field.pattern
-            {
+            if let Some(pattern) = &field.pattern {
                 let regex = compile_field_pattern(&field.key, pattern)?;
                 ensure!(regex.is_match(&value), "invalid value for {}", field.key);
             }
@@ -329,13 +249,6 @@ pub fn prepare_action(
         }
     }
 
-    ensure!(
-        !env.contains_key("ARG_PROFILE")
-            || env
-                .get("ARG_BUILD")
-                .is_some_and(|method| method == "source"),
-        "optional build modules require a source build"
-    );
     let stdin = if has_password {
         let mut payload = passwords.join("\n");
         payload.push('\n');
@@ -348,7 +261,6 @@ pub fn prepare_action(
         env,
         stdin,
         selected_version: version.to_owned(),
-        archive_revision: None,
     })
 }
 
@@ -460,35 +372,6 @@ mod tests {
     }
 
     #[test]
-    fn version_default_uses_selected_release() {
-        let mut action = ActionSpec {
-            id: "install".into(),
-            destructive: false,
-            label: HashMap::new(),
-            resource: String::new(),
-            fields: vec![],
-        };
-        let mut tag = field("tag", "text");
-        tag.required = true;
-        tag.version_default = true;
-        let mut port = field("port", "text");
-        port.required = true;
-        port.default = Some("4224".into());
-        action.fields.extend([tag, port]);
-
-        let prepared = prepare_action(&package(), &action, "1.0.0", &BTreeMap::new()).unwrap();
-        assert_eq!(
-            prepared.env.get("ARG_TAG").map(String::as_str),
-            Some("1.0.0")
-        );
-        assert_eq!(
-            prepared.env.get("ARG_PORT").map(String::as_str),
-            Some("4224")
-        );
-        assert_eq!(prepared.selected_version, "1.0.0");
-    }
-
-    #[test]
     fn options_pattern_and_unknown_params_are_validated() {
         let mut action = ActionSpec {
             id: "install".into(),
@@ -521,14 +404,14 @@ mod tests {
             destructive: false,
             label: HashMap::new(),
             resource: String::new(),
-            fields: vec![field("version", "select")],
+            fields: vec![field("tag", "select")],
         };
         versioned.fields[0].choices = Some("catalog/versions".into());
-        let duplicate = BTreeMap::from([("version".to_string(), "0.6.83".to_string())]);
+        let duplicate = BTreeMap::from([("tag".to_string(), "0.6.83".to_string())]);
         assert!(prepare_action(&package(), &versioned, "0.6.83", &duplicate).is_err());
         assert!(prepare_action(&package(), &versioned, "9.9", &BTreeMap::new()).is_err());
         let prepared = prepare_action(&package(), &versioned, "1.0.0", &BTreeMap::new()).unwrap();
         assert_eq!(prepared.selected_version, "1.0.0");
-        assert!(!prepared.env.contains_key("ARG_VERSION"));
+        assert!(!prepared.env.contains_key("ARG_TAG"));
     }
 }

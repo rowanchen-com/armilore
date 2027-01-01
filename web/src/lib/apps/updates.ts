@@ -1,5 +1,4 @@
 import { api, errorMessage } from '@/lib/api';
-import { isContainerApp } from './instances';
 import type { InstalledAppInstance } from './types';
 
 export type UpdateItem = InstalledAppInstance & {
@@ -39,7 +38,7 @@ export async function submitUpdates(items: UpdateItem[], backup: boolean) {
         expected_version: item.update.current,
         recommended: true,
         backup,
-        pull_image: isContainerApp(item) || undefined,
+        pull_image: true,
       }),
     ),
   );

@@ -1,8 +1,8 @@
-//! Website engines are installed capabilities. A deployment, its binary, paths
+//! Website engines are installed capabilities. A deployment, its container, paths
 //! and health check must always refer to the same installation.
 use super::nginx::NginxPaths;
 use crate::{
-    catalog::{probe, web},
+    catalog::{deployment::container, web},
     state::AppState,
 };
 use anyhow::{Result, ensure};
@@ -29,7 +29,9 @@ pub(crate) struct Engine {
     pub binding: Binding,
     name: String,
     version: String,
-    unit: Option<String>,
+    container_name: String,
+    instance_name: String,
+    capabilities: Vec<String>,
     status: Status,
     fastcgi_ready: bool,
 }
@@ -39,18 +41,19 @@ impl Engine {
         self.status == Status::Running
     }
 
-    async fn check(&mut self, paths: &NginxPaths, unit: Option<&str>) {
-        if !paths.present() || !paths.enabled.is_dir() || !paths.available.is_dir() {
+    async fn check(&mut self, paths: &NginxPaths) {
+        if !paths.present() {
             return;
         }
         self.fastcgi_ready = paths
             .fastcgi_params
             .metadata()
             .is_ok_and(|m| m.is_file() && m.len() > 0);
-        let Some(unit) = unit else { return };
-        self.status = match probe::unit_state(unit).await.as_ref().map(|s| s.as_deref()) {
-            Ok(Some("active")) => Status::Running,
-            Ok(Some("inactive" | "failed")) => Status::Stopped,
+        self.status = match container::inspect(&self.container_name, &self.instance_name).await {
+            Ok(Some(live)) if live.status == "running" => Status::Running,
+            Ok(Some(live)) if matches!(live.status.as_str(), "exited" | "created") => {
+                Status::Stopped
+            }
             Ok(None) => Status::Incomplete,
             _ => Status::Unknown,
         };
@@ -62,56 +65,53 @@ pub(crate) fn managed_paths(
     package: &str,
     install_id: i64,
 ) -> Result<NginxPaths> {
-    let matches = web::providers(state, Some(package))?;
-    match matches.as_slice() {
-        [provider] => {
-            ensure!(
-                install_id == provider.id,
-                "website is bound to another installation of {package}"
-            );
-            NginxPaths::managed(&state.layout.root, provider)
-        }
-        [] => anyhow::bail!("no compatible installed web server for {package}"),
-        _ => anyhow::bail!("ambiguous web server installation: {package}"),
-    }
+    let matches = web::providers(state, Some(package), Some(install_id))?;
+    let provider = matches
+        .iter()
+        .find(|p| p.id == install_id)
+        .ok_or_else(|| anyhow::anyhow!("no compatible installation of {package}"))?;
+    NginxPaths::managed(&state.layout.root, provider)
 }
 
-async fn inspect(state: &AppState, package: Option<String>) -> Result<Vec<Engine>> {
+async fn inspect(
+    state: &AppState,
+    package: Option<String>,
+    install: Option<i64>,
+) -> Result<Vec<Engine>> {
     let copy = state.clone();
     let providers =
-        tokio::task::spawn_blocking(move || web::providers(&copy, package.as_deref())).await??;
-    let mut engines = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    for provider in providers {
-        ensure!(
-            seen.insert(provider.package.clone()),
-            "ambiguous web server installation: {}",
-            provider.package
-        );
-        let mut engine = Engine {
-            binding: Binding {
-                package: provider.package.clone(),
-                install_id: provider.id,
-            },
-            name: provider.name.clone(),
-            version: provider.version.clone(),
-            unit: provider
-                .unit
-                .as_ref()
-                .map(|unit| format!("{}.service", unit.trim_end_matches(".service"))),
-            status: Status::Incomplete,
-            fastcgi_ready: false,
-        };
-        if let Ok(paths) = NginxPaths::managed(&state.layout.root, &provider) {
-            engine.check(&paths, provider.unit.as_deref()).await;
-        }
-        engines.push(engine);
-    }
+        tokio::task::spawn_blocking(move || web::providers(&copy, package.as_deref(), install))
+            .await??;
+    use futures_util::{StreamExt, stream};
+    let root = &state.layout.root;
+    let engines = stream::iter(providers)
+        .map(|provider| async move {
+            let mut engine = Engine {
+                binding: Binding {
+                    package: provider.package.clone(),
+                    install_id: provider.id,
+                },
+                name: provider.name.clone(),
+                version: provider.version.clone(),
+                container_name: provider.container_name.clone(),
+                instance_name: provider.instance_name.clone(),
+                capabilities: provider.capabilities.clone(),
+                status: Status::Incomplete,
+                fastcgi_ready: false,
+            };
+            if let Ok(paths) = NginxPaths::managed(root, &provider) {
+                engine.check(&paths).await;
+            }
+            engine
+        })
+        .buffered(6)
+        .collect()
+        .await;
     Ok(engines)
 }
 
 pub(crate) async fn inventory(state: &AppState) -> Result<serde_json::Value> {
-    let mut providers = inspect(state, None).await?;
+    let mut providers = inspect(state, None, None).await?;
     providers.sort_by_key(|engine| !engine.ready());
     Ok(serde_json::json!({
         "sites_dir":state.layout.sites_dir,
@@ -133,7 +133,7 @@ pub(crate) async fn require_running(
         );
     }
     let package = expected.map(|b| b.package.clone());
-    let mut engines = inspect(state, package).await?;
+    let mut engines = inspect(state, package, expected.map(|b| b.install_id)).await?;
     ensure!(engines.len() <= 1, "select an installed web server");
     let engine = engines
         .pop()
@@ -152,8 +152,59 @@ pub(crate) async fn require_running(
         }
         Status::Stopped => anyhow::bail!("start the installed web server first"),
         Status::Incomplete => {
-            anyhow::bail!("web server installation or its service definition is incomplete")
+            anyhow::bail!("web container or its configuration is missing")
         }
         Status::Unknown => anyhow::bail!("cannot verify the web server's running state"),
     }
+}
+
+/// Only accept an installed provider ID. Never accept a command or container name from the UI.
+pub(crate) async fn control(state: &AppState, id: i64, action: &str) -> Result<()> {
+    use anyhow::Context;
+    let package: String = state.db.with_conn(|db| {
+        Ok(db.query_row(
+            "SELECT package FROM app_installs WHERE id=?1 AND deployment='container'",
+            [id],
+            |row| row.get(0),
+        )?)
+    })?;
+    let _app = crate::ops::lock_resource(&format!("app:{package}")).await;
+    let _locks = crate::catalog::instances::deployment_locks(None, true).await;
+    let paths = managed_paths(state, &package, id)?;
+    let live = container::inspect(&paths.container_name, &paths.instance_name)
+        .await?
+        .context("missing web container")?;
+    match action {
+        "reload" => super::apply::reload_engine(state, &package, id, &paths).await?,
+        "start" | "stop" | "restart" => {
+            if action == "restart" && live.status == "running" {
+                super::apply::check_provider_sites(state, &package, id).await?;
+            }
+            let mut cmd = tokio::process::Command::new("docker");
+            cmd.args([action, &live.container_id])
+                .kill_on_drop(true)
+                .stdin(std::process::Stdio::null());
+            let output = tokio::time::timeout(std::time::Duration::from_secs(45), cmd.output())
+                .await
+                .context("web container operation timed out")??;
+            ensure!(output.status.success(), "web container operation failed");
+            let current = container::inspect(&paths.container_name, &paths.instance_name)
+                .await?
+                .context("missing web container")?;
+            ensure!(
+                current.container_id == live.container_id
+                    && if action == "stop" {
+                        current.status == "exited"
+                    } else {
+                        current.status == "running"
+                    },
+                "web container did not reach expected state"
+            );
+            if action != "stop" {
+                super::apply::check_provider_sites(state, &package, id).await?;
+            }
+        }
+        _ => anyhow::bail!("unsupported web engine action"),
+    }
+    Ok(())
 }

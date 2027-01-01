@@ -72,7 +72,7 @@ pub(super) fn publish(dir: &Path, site: i64, entry: &str, group: Option<u32>) ->
             }
         }
     }
-    // Shared by standalone and system Nginx. Only the owning worker group of
+    // Shared by managed web containers. Only the owning worker group of
     // each site may read its file. Workers cannot list or write the directory.
     fs::set_permissions(
         dir,

@@ -1,3 +1,6 @@
+import type { Messages } from '../types';
+import type source from '../zh-CN/settings';
+
 export default {
   'set.scopeMetrics': 'Только метрики',
   'set.metricsHint':
@@ -19,7 +22,6 @@ export default {
   'set.releaseNotes': 'Список изменений',
   'set.checkedAt': 'Последняя проверка',
   'set.publishedAt': 'Опубликовано',
-  'set.releaseFiles': 'Файлы выпуска',
   'set.checkHelp': 'Проверка последней стабильной версии на GitHub без автоматической установки.',
   'set.localHelp': 'Локальная сборка не подключена к каналу обновлений.',
   'set.localBuild': 'Локальная сборка',
@@ -34,12 +36,6 @@ export default {
   'set.logoDefault': 'Сбросить логотип',
   'set.changeLogo': 'Сменить логотип',
   'set.panelName': 'Название панели',
-  'factor.code': 'Введите 6 цифр',
-  'factor.hint':
-    'Отсканируйте QR-код в приложении аутентификации или добавьте секрет вручную. Затем введите 6 цифр для завершения настройки.',
-  'factor.setup': 'Настроить двухфакторную проверку',
-  'factor.enable': 'Проверить и включить',
-  'factor.off': 'Отключить двухфакторную проверку',
   'set.general': 'Общее и тема',
   'set.access': 'Защита и HTTPS',
   'set.members': 'Участники',
@@ -117,7 +113,6 @@ export default {
     'Пароль должен содержать от {min} символов, занимать не более {max} байт и не состоять только из пробелов.',
   'set.usernameTaken': 'Это имя пользователя уже занято.',
   'set.passwordIncorrect': 'Текущий пароль неверен.',
-  'factor.expired': 'Срок действия QR-кода истёк. Настройте двухфакторную аутентификацию заново.',
   'set.username': 'Имя пользователя',
   'set.role': 'Роль',
   'set.memberMfa': '2FA',
@@ -166,7 +161,6 @@ export default {
     'Будет создан самоподписанный сертификат на 20 лет. Браузер может вывести предупреждение о доверии.',
   'set.regenCertConfirm': 'Создать заново',
   'set.updateAvailable': 'Доступно обновление',
-  'set.latestVersion': 'Последняя версия',
   'set.installUpdate': 'Установить обновление',
   'set.updateSpace': 'На разделе с каталогом {path} нужно около {required}. Доступно {available}.',
   'set.updateSpaceLow': 'Освободите место и обновите сведения перед установкой.',
@@ -201,4 +195,11 @@ export default {
   'set.updateRefreshPage': 'Перезагрузить страницу',
   'set.updateTarget': 'Целевая сборка',
   'set.updateFinishedAt': 'Завершено',
-} as const;
+  'tkx.cancel': 'Отмена',
+  'tkx.retry': 'Повторить',
+  'tkx.stopping': 'Останавливается',
+  'tkx.stopWarning':
+    'Остановка скрипта может сохранить часть изменений. Проверьте хост перед повтором.',
+  'tkx.cancelled': 'Запрошена остановка. Ожидание завершения процесса.',
+  'tkx.retried': 'Повтор задачи зарегистрирован',
+} satisfies Messages<typeof source>;

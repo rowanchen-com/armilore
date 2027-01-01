@@ -56,7 +56,7 @@ export function WorkbenchTuneTab({
         <div className="flex flex-wrap items-center gap-2">
           {scenarios.length > 0 && (
             <NativeSelect
-              aria-label={t('apps.native.scenario')}
+              aria-label={t('apps.workbench.scenario')}
               size="default"
               value={scenario}
               wrapperClassName="w-[180px]"
@@ -78,7 +78,7 @@ export function WorkbenchTuneTab({
               onClick={onApplyPreset}
             >
               <Sparkles className="size-3.5 text-primary" />
-              {t('apps.native.generatePreset')}
+              {t('apps.workbench.generatePreset')}
             </Button>
           )}
         </div>
@@ -90,7 +90,7 @@ export function WorkbenchTuneTab({
           onClick={onSaveTune}
         >
           {savingTune ? <Spinner /> : <Save className="size-3.5" />}
-          {t('apps.native.saveTune')}
+          {t('apps.workbench.saveTune')}
         </Button>
       </div>
 
@@ -167,7 +167,7 @@ export function WorkbenchTuneTab({
               )}
               {sources[field.key] && (
                 <p className="break-all text-xs text-muted-foreground">
-                  {t('apps.native.settingSource')} <code>{sources[field.key]}</code>
+                  {t('apps.workbench.settingSource')} <code>{sources[field.key]}</code>
                 </p>
               )}
             </div>

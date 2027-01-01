@@ -9,7 +9,7 @@ import { ProgressBar } from '@/components/ui/progress';
 import { useI18n } from '@/hooks/use-i18n';
 import { apiProgress, ApiRequestError, errorMessage } from '@/lib/api';
 import { formatBytes } from '@/lib/format';
-import type { BackupRecord } from './backup-records';
+import type { BackupRecord } from './backup-record';
 
 type Check = {
   revision: string;

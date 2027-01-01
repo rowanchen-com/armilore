@@ -12,7 +12,7 @@ export type FileTransfer = {
 };
 export type Decision = 'keep' | 'rename' | 'skip' | 'replace';
 type Choice = { mode: Decision; name?: string; revision?: string };
-export type Collision = {
+type Collision = {
   row: FileEntry;
   existing?: FileEntry;
   alternative: string;

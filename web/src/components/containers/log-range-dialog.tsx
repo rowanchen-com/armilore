@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { downloadLog } from '@/components/logs/download-log';
+import { downloadLog } from '@/lib/download-log';
 import { dockerDetail } from '@/lib/docker/api';
 import { errorMessage } from '@/lib/api';
 import type { AgentTarget } from '@/lib/agent-target';

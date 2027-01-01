@@ -1,11 +1,11 @@
-//! Account grants for remote SQL profiles. Only validated identifiers and fixed privilege lists enter SQL.
+//! Account grants for SQL profiles and containers. Only validated identifiers and fixed privilege lists enter SQL.
 use super::{ProfileCreds, client::postgres, run_mysql, validate_name, validate_sql_ident};
 use anyhow::{Result, bail, ensure};
 use serde::Deserialize;
 mod directory;
 mod grants;
+pub(crate) mod instance;
 mod manage;
-pub(crate) mod native;
 pub(crate) use directory::Identity;
 use grants::{mysql_pattern, postgres_grant};
 pub(crate) use manage::AccountChange;

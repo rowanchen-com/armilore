@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/lib/api';
-import { canonicalIp } from '@/lib/network';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -13,20 +12,22 @@ import {
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/hooks/use-i18n';
-import { formatBytes, formatTimestamp } from '@/lib/format';
-import { pickLocalized } from '@/lib/apps/fields';
-import type { AppAction, InstalledAppInstance } from '@/lib/apps/types';
-import { AccountPassword } from './account-fields';
-import type { Inventory, Selection } from './local-databases';
+import type { InstalledAppInstance } from '@/lib/apps/types';
+import {
+  accountValues,
+  emptyAccount,
+  sqlIdentifier,
+  validSqlPassword,
+} from '@/lib/databases/sql-account';
+import { AccountFields, AccountPassword, PrivilegeField } from './account-fields';
+import type { Inventory, Selection } from './use-local-inventory';
 
 interface Props {
   instance: InstalledAppInstance;
   snapshot: Inventory;
   operation: Selection;
   title: string;
-  busy: boolean;
-  onChanged: (account: boolean) => void;
-  run: (spec: AppAction, values: Record<string, string>, revision?: string) => Promise<void>;
+  onChanged: (account: boolean, backupId?: number) => void;
   onClose: () => void;
 }
 
@@ -35,358 +36,250 @@ export function LocalActionDialog({
   snapshot,
   operation,
   title,
-  busy: taskBusy,
   onChanged,
-  run,
   onClose,
 }: Props) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const [target, setTarget] = useState('');
-  const [targetMode, setTargetMode] = useState('existing');
+  const [charset, setCharset] = useState('utf8mb4');
   const [confirmation, setConfirmation] = useState('');
   const [withAccount, enable] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const busy = taskBusy || saving;
-  const [source, setSource] = useState('localhost');
-  const [address, setAddress] = useState('');
-  const host = operation.host ?? (source === 'address' ? canonicalIp(address.trim()) : source);
-  const [user, setUser] = useState<string>();
-  const op = operation.action;
-  const canProvision = op === 'create' && instance.actions.some((a) => a.id === 'provision');
-  const provision = canProvision && withAccount;
-  const actionSpec = instance.actions.find((a) => a.id === (provision ? 'provision' : op));
-  const removing = op === 'drop' || op === 'drop-user';
-  const typed = op === 'restore';
-  const restoreNew = op === 'restore' && targetMode === 'create';
-  const creating = op === 'create' || restoreNew;
+  const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState(emptyAccount);
+  const { action: op, name } = operation;
+  const creating = op === 'create';
+  const adding = (creating && withAccount) || op === 'user';
+  const chooseDatabase = op === 'user' || op === 'grant' || op === 'revoke';
+  const destructive = op === 'drop' || op === 'drop-user' || op === 'revoke';
+  const database = op === 'drop' ? name : target.trim();
+  const expected = op === 'revoke' ? database : name;
+  const mysql = snapshot.mysql_accounts;
+  const profile = { engine: mysql ? 'mysql' : 'postgres' } as const;
+  const max = mysql ? 64 : 63;
   const taken =
-    creating && snapshot.databases.some(([name]) => name.toLowerCase() === target.toLowerCase());
-  const username = user ?? (provision ? target.slice(0, 31) : '');
-  const creatingUser = provision || op === 'user';
-  const mysql =
-    snapshot.mysql_accounts &&
-    ['create', 'user', 'password', 'grant', 'revoke', 'drop-user'].includes(op);
+    creating && snapshot.databases.some(([db]) => db.toLowerCase() === database.toLowerCase());
+  const reserved =
+    /^(mysql|sys|performance_schema|information_schema|template0|template1)$/i.test(database) ||
+    (!mysql && database === 'postgres');
+  const suggested = creating ? database.slice(0, mysql ? 32 : 63) : '';
+  const account = accountValues(profile, draft, suggested, true);
+  const { username, host, privilege, password } = account.body;
   const conflict =
-    creatingUser &&
-    snapshot.accounts.some(([name, from]) => name === username && (!mysql || host === from));
-  const linked = creatingUser && snapshot.linked_accounts.includes(username);
-  const validTarget =
-    (!mysql || !creatingUser || !!host) &&
-    (!creating || (/^[a-z][a-z0-9_]{0,47}$/.test(target) && !taken)) &&
-    (!creatingUser || (/^[a-z][a-z0-9_]{0,30}$/.test(username) && !conflict && !linked));
-  const expected = removing ? operation.name : target;
-  if (!actionSpec) return null;
-  async function execute(form: HTMLFormElement) {
-    if (!validTarget || !actionSpec || busy || (typed && (!expected || confirmation !== expected)))
-      return;
-    if (op === 'restore' && !operation.archive) return;
-    const params: Record<string, string> = {};
-    for (const [key, value] of new FormData(form)) {
-      if (typeof value === 'string') params[key] = value;
-    }
-    if (mysql) {
-      setSaving(true);
-      try {
-        await api.post('/databases/' + instance.install_id + '/mysql', {
+    adding &&
+    snapshot.accounts.some(
+      ([user, from]) =>
+        user === username && (!mysql || host?.toLowerCase() === from?.toLowerCase()),
+    );
+  const linked = adding && snapshot.linked_accounts.includes(username);
+  const valid =
+    (!creating || (sqlIdentifier(database, max) && !taken && !reserved)) &&
+    (!chooseDatabase || !!database) &&
+    (!adding || (account.valid && !conflict && !linked)) &&
+    (op !== 'password' || validSqlPassword(password)) &&
+    (!destructive || (!!expected && confirmation === expected));
+
+  async function execute() {
+    if (!valid || busy) return;
+    setBusy(true);
+    try {
+      const result = await api.post<true | { backup_id: number }>(
+        '/databases/' + instance.install_id + '/change',
+        {
           installed_at: instance.installed_at,
-          change: { ...params, action: actionSpec.id, host: params.user ? host : undefined },
-        });
-        toast.success(title + ' · ' + t('apps.actionSuccess'));
-        onChanged(op !== 'create');
-      } catch (error) {
-        toast.error(errorMessage(error));
-      } finally {
-        setSaving(false);
+          change: {
+            action: creating && withAccount ? 'provision' : op,
+            database: database || undefined,
+            charset: creating && mysql ? charset : undefined,
+            user: adding ? username : op === 'drop' ? undefined : name || undefined,
+            host: adding ? host : operation.host,
+            privilege: adding || op === 'grant' ? privilege : undefined,
+            password: adding || op === 'password' ? password : undefined,
+            confirmation: destructive ? confirmation : undefined,
+          },
+        },
+      );
+      toast.success(title + ' · ' + t('apps.actionSuccess'));
+      onChanged(!creating && op !== 'drop', result === true ? undefined : result.backup_id);
+    } catch (error) {
+      const message = errorMessage(error);
+      if (creating && message.startsWith('database created, account setup incomplete:')) {
+        toast.warning(t('acct.partial', { database }));
+        onChanged(false);
+      } else {
+        toast.error(message);
       }
-    } else await run(actionSpec, params, operation.archive?.revision);
+    } finally {
+      setBusy(false);
+    }
   }
+
   return (
-    <Dialog
-      open
-      onOpenChange={(v) => {
-        if (!busy && !v) onClose();
-      }}
-    >
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+    <Dialog open onOpenChange={(open) => !busy && !open && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl" showCloseButton={!busy}>
         <DialogHeader>
           <DialogTitle>
             {title} · {instance.app_name} · {instance.name}
           </DialogTitle>
         </DialogHeader>
         <form
-          className="grid min-w-0 gap-4 text-sm"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void execute(e.currentTarget);
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void execute();
           }}
         >
-          {canProvision && (
-            <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border/80 bg-muted/25 px-3 py-2.5 font-medium select-none">
-              <input
-                type="checkbox"
-                className="size-4 shrink-0 accent-primary"
-                checked={withAccount}
-                disabled={busy}
-                onChange={(event) => enable(event.target.checked)}
-              />
-              {t('acct.alsoCreate')}
-            </label>
-          )}
-          {operation.host && (
-            <p className="font-mono break-all">
-              {operation.name}@{operation.host}
-            </p>
-          )}
-          {op === 'create' && (mysql || snapshot.diagnostics === 'postgres') && (
-            <label className="grid gap-1.5 font-medium">
-              {t('sql.encoding')}
-              {mysql ? (
-                <NativeSelect name="charset" defaultValue="utf8mb4">
-                  {['utf8mb4', 'utf8', 'latin1'].map((c) => (
-                    <NativeSelectOption key={c} value={c}>
-                      {c}
+          <fieldset disabled={busy} className="grid min-w-0 gap-4 text-sm sm:grid-cols-2">
+            {name && (
+              <strong className="font-mono break-all sm:col-span-2">
+                {name}
+                {operation.host && '@' + operation.host}
+              </strong>
+            )}
+            {creating && (
+              <>
+                <label className="grid content-start gap-1.5 font-medium">
+                  {t('sql.database')}
+                  <Input
+                    required
+                    autoFocus
+                    value={target}
+                    maxLength={max}
+                    autoComplete="off"
+                    aria-invalid={!!target && (taken || reserved || !sqlIdentifier(database, max))}
+                    onChange={(e) => setTarget(e.target.value)}
+                  />
+                  <span
+                    className={
+                      taken || reserved
+                        ? 'text-xs text-destructive'
+                        : 'text-xs text-muted-foreground'
+                    }
+                  >
+                    {taken
+                      ? t('sql.exists')
+                      : reserved
+                        ? t('acct.reserved')
+                        : t('dbops.nameRule', { max })}
+                  </span>
+                </label>
+                <label className="grid content-start gap-1.5 font-medium">
+                  {t('sql.encoding')}
+                  {mysql ? (
+                    <NativeSelect value={charset} onChange={(e) => setCharset(e.target.value)}>
+                      {['utf8mb4', 'utf8', 'latin1'].map((c) => (
+                        <NativeSelectOption key={c} value={c}>
+                          {c}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  ) : (
+                    <Input readOnly value="UTF8" />
+                  )}
+                </label>
+                <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border/80 bg-muted/25 px-3 py-2.5 font-medium select-none sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    className="size-4 shrink-0 accent-primary"
+                    checked={withAccount}
+                    onChange={(event) => enable(event.target.checked)}
+                  />
+                  {t('acct.alsoCreate')}
+                </label>
+              </>
+            )}
+            {chooseDatabase && (
+              <label className="grid gap-1.5 font-medium sm:col-span-2">
+                {t('sql.database')}
+                <NativeSelect
+                  required
+                  value={target}
+                  onChange={(e) => {
+                    setTarget(e.target.value);
+                    setConfirmation('');
+                  }}
+                >
+                  <NativeSelectOption value="">
+                    {t(snapshot.backup_names?.length ? 'sql.selectTarget' : 'acct.noDatabase')}
+                  </NativeSelectOption>
+                  {snapshot.backup_names?.map((db) => (
+                    <NativeSelectOption value={db} key={db}>
+                      {db}
                     </NativeSelectOption>
                   ))}
                 </NativeSelect>
-              ) : (
-                <Input readOnly value="UTF8" />
-              )}
-            </label>
-          )}
-          {mysql && creatingUser && (
-            <div className="grid gap-1.5 font-medium">
-              <span>{t('dbops.host')}</span>
-              <div className="flex flex-wrap gap-2">
-                <NativeSelect
-                  aria-label={t('dbops.host')}
-                  value={source}
-                  onChange={(e) => setSource(e.target.value)}
-                  wrapperClassName="min-w-36 flex-1"
-                >
-                  <NativeSelectOption value="localhost">{t('sql.localHost')}</NativeSelectOption>
-                  <NativeSelectOption value="%">{t('dbops.anyHost')}</NativeSelectOption>
-                  <NativeSelectOption value="address">{t('sql.sourceIp')}</NativeSelectOption>
-                </NativeSelect>
-                {source === 'address' && (
-                  <Input
-                    className="min-w-40 flex-1"
-                    required
-                    placeholder="192.0.2.10"
-                    value={address}
-                    aria-label={t('sql.sourceIp')}
-                    aria-invalid={!host}
-                    onChange={(e) => setAddress(e.target.value)}
-                  />
-                )}
-              </div>
-            </div>
-          )}
-          {operation.archive && (
-            <div className="space-y-1 rounded-lg border bg-muted/30 p-3 text-sm">
-              <div className="break-all font-mono">{operation.archive.name}</div>
-              <p className="text-muted-foreground">
-                {formatTimestamp(operation.archive.modified)} ·{' '}
-                {formatBytes(operation.archive.size)}
-              </p>
-              {!creating && <p>{t('sql.emptyTarget')}</p>}
-              <input type="hidden" name="archive" value={operation.archive.name} />
-            </div>
-          )}
-          {op === 'drop' && (
-            <p className="text-destructive">
-              {t('sql.dropHint')} {t('dbRemoval.pause')}
-            </p>
-          )}
-          {op === 'drop-user' && <p className="text-destructive">{t('acct.deleteHint')}</p>}
-          {actionSpec.fields?.map((f) => {
-            const key = f.key;
-            if (removing && (key === 'user' || key === 'database'))
-              return (
-                <div key={key}>
-                  {!operation.host && (
-                    <strong className="font-mono break-all">{operation.name}</strong>
-                  )}
-                  <input type="hidden" name={key} value={operation.name} />
-                </div>
-              );
-            if (key === 'archive' && operation.archive) return null;
-            const hint = pickLocalized(f.hint, locale, '');
-            if (f.type === 'password') {
-              return (
-                <LocalPassword
-                  key={key}
-                  name={key}
-                  pattern={f.pattern}
-                  required={f.required}
-                  hint={hint || t('sql.passwordRule')}
-                />
-              );
-            }
-            if (f.type === 'select') {
-              const mode = key === 'target_mode' && op === 'restore';
-              return (
-                <label key={key} className="grid gap-1.5 font-medium">
-                  {pickLocalized(f.label, locale, key)}
-                  <NativeSelect
-                    name={key}
-                    required={f.required}
-                    defaultValue={mode ? undefined : f.default}
-                    value={mode ? targetMode : undefined}
-                    disabled={busy}
-                    onChange={
-                      mode
-                        ? (e) => {
-                            setTargetMode(e.target.value);
-                            setTarget('');
-                            setConfirmation('');
-                          }
-                        : undefined
-                    }
-                  >
-                    {f.options?.map((option) => (
-                      <NativeSelectOption key={option} value={option}>
-                        {pickLocalized(f.display?.[option], locale, option)}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                  {hint && (!mode || restoreNew) && (
-                    <span className="text-xs text-muted-foreground">{hint}</span>
-                  )}
-                </label>
-              );
-            }
-            const selectDb =
-              key === 'database' &&
-              ['restore', 'grant', 'revoke', 'user'].includes(operation.action);
-            const fixed =
-              !selectDb &&
-              !!operation.name &&
-              (key === 'user' || key === 'database' || key === 'archive');
-            return (
-              <label key={key} className="grid gap-1.5 font-medium">
-                {key === 'database'
-                  ? t('sql.database')
-                  : key === 'user'
-                    ? t('runtime.username')
-                    : key === 'archive'
-                      ? t('backups.fileName')
-                      : pickLocalized(f.label, locale, key)}
-                {key === 'database' && creating ? (
-                  <>
-                    <Input
-                      required
-                      autoFocus
-                      name={key}
-                      value={target}
-                      maxLength={48}
-                      disabled={busy}
-                      pattern={f.pattern}
-                      autoComplete="off"
-                      aria-invalid={taken}
-                      onChange={(event) => {
-                        setTarget(event.target.value);
-                        setConfirmation('');
-                      }}
-                    />
-                    <span
-                      className={
-                        taken ? 'text-sm text-destructive' : 'text-xs text-muted-foreground'
-                      }
-                    >
-                      {t(taken ? 'sql.exists' : 'sql.nameRule')}
-                    </span>
-                  </>
-                ) : key === 'user' && creatingUser ? (
-                  <>
-                    <Input
-                      required
-                      autoFocus={op === 'user'}
-                      name={key}
-                      value={username}
-                      maxLength={31}
-                      pattern={f.pattern}
-                      autoComplete="off"
-                      aria-invalid={conflict || linked}
-                      onChange={(e) => setUser(e.target.value)}
-                    />
-                    {(conflict || linked) && (
-                      <span className="text-sm text-destructive" role="alert">
-                        {t(linked ? 'acct.protected' : 'acct.exists')}
-                      </span>
-                    )}
-                  </>
-                ) : selectDb ? (
-                  <NativeSelect
-                    required
-                    name={key}
-                    value={target}
-                    onChange={(e) => {
-                      setTarget(e.target.value);
-                      setConfirmation('');
-                    }}
-                  >
-                    <NativeSelectOption value="">{t('sql.selectTarget')}</NativeSelectOption>
-                    {snapshot.databases
-                      .filter((r) => /^[a-z][a-z0-9_]{0,47}$/.test(r[0]))
-                      .map((r) => (
-                        <NativeSelectOption value={r[0]} key={r[0]}>
-                          {r[0]}
-                        </NativeSelectOption>
-                      ))}
-                  </NativeSelect>
-                ) : (
-                  <Input
-                    name={key}
-                    required={f.required}
-                    readOnly={fixed}
-                    defaultValue={fixed ? operation.name : undefined}
-                    pattern={f.pattern}
-                    autoComplete="off"
-                    maxLength={key === 'user' ? 31 : key === 'database' ? 48 : undefined}
-                  />
-                )}
-                {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
-                {!hint && !fixed && !selectDb && key !== 'database' && (
-                  <span className="text-xs text-muted-foreground">{t('sql.nameRule')}</span>
-                )}
               </label>
-            );
-          })}
-          {typed && expected && validTarget && (
-            <label className="grid gap-1.5 font-medium">
-              {t('common.typeToConfirm', { text: expected })}
-              <Input
-                autoFocus
-                value={confirmation}
-                autoComplete="off"
-                onChange={(e) => setConfirmation(e.target.value)}
-              />
-            </label>
-          )}
+            )}
+            {adding && (
+              <AccountFields
+                profile={profile}
+                ipOnly
+                draft={draft}
+                suggested={suggested}
+                onChange={setDraft}
+                database={database}
+              >
+                {(conflict || linked) && (
+                  <p role="alert" className="text-sm text-destructive sm:col-span-2">
+                    {t(linked ? 'acct.protected' : 'acct.exists')}
+                  </p>
+                )}
+              </AccountFields>
+            )}
+            {op === 'grant' && (
+              <>
+                <PrivilegeField
+                  privilege={privilege}
+                  onChange={(privilege) => setDraft({ ...draft, privilege })}
+                />
+                <p className="text-muted-foreground sm:col-span-2">{t('acct.scope')}</p>
+              </>
+            )}
+            {op === 'password' && (
+              <div className="space-y-2 sm:col-span-2">
+                <AccountPassword
+                  password={password}
+                  onChange={(password) => setDraft({ ...draft, password })}
+                />
+                <p className="text-muted-foreground">{t('acct.passwordHint')}</p>
+              </div>
+            )}
+            {destructive && (
+              <p className="text-destructive sm:col-span-2">
+                {t(
+                  op === 'drop'
+                    ? 'dbRemoval.warning'
+                    : op === 'revoke'
+                      ? 'acct.revokeHint'
+                      : 'acct.deleteHint',
+                )}
+              </p>
+            )}
+            {destructive && expected && (
+              <label className="grid gap-1.5 font-medium sm:col-span-2">
+                {t('common.typeToConfirm', { text: expected })}
+                <Input
+                  autoFocus
+                  value={confirmation}
+                  autoComplete="off"
+                  onChange={(e) => setConfirmation(e.target.value)}
+                />
+              </label>
+            )}
+          </fieldset>
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={busy} onClick={() => onClose()}>
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
               {t('common.cancel')}
             </Button>
             <Button
               type="submit"
-              variant={actionSpec.destructive ? 'destructive' : 'default'}
-              disabled={busy || !validTarget || (typed && (!expected || confirmation !== expected))}
+              variant={destructive ? 'destructive' : 'default'}
+              disabled={busy || !valid}
             >
-              {saving ? t('common.loading') : restoreNew ? t('bk.recreate') : title}
+              {busy ? t('common.loading') : title}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
   );
-}
-
-function LocalPassword(field: {
-  name: string;
-  pattern?: string;
-  required?: boolean;
-  hint: string;
-}) {
-  const [password, setPassword] = useState('');
-  return <AccountPassword field={field} password={password} onChange={setPassword} />;
 }

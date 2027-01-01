@@ -9,7 +9,7 @@ pub(super) struct ChallengeFile(PathBuf);
 
 impl ChallengeFile {
     pub(super) fn publish(layout: &Layout, token: &str, content: &str) -> Result<Self> {
-        let server = layout.server_dir.symlink_metadata()?;
+        let server = layout.docker_dir.join("sites-runtime").symlink_metadata()?;
         ensure!(server.is_dir(), "invalid server directory");
         {
             use std::os::unix::fs::MetadataExt;

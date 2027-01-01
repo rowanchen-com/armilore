@@ -6,7 +6,7 @@
  * - Gives cached route transitions a crisp, brief glide without blocking clicks.
  */
 
-export interface TopProgressSnapshot {
+interface TopProgressSnapshot {
   visible: boolean;
   progress: number;
   finishing: boolean;

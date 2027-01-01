@@ -52,7 +52,6 @@ export default {
   'mon.siteExpiry': '网站剩余有效期',
   'mon.siteTarget': '网站',
   'mon.setDeadline': '设置网站到期时间',
-  'mon.siteDeadline': '到期 {date}',
   'mon.endDate': '到期时间',
   'mon.clearExpiry': '清除日期',
   'mon.siteChanged': '网站已变更，列表已刷新。请重新设置。',

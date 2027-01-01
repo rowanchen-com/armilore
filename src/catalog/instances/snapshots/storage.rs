@@ -1,6 +1,6 @@
 //! Only generated names and numbered payloads are opened inside the private store.
 pub(crate) mod library;
-use super::{AppState, Files, InstalledAppConfig, Instance, MAX_FILE, Origin, read_file};
+use super::{AppState, Files, InstalledAppConfig, Instance, Kind, MAX_FILE, Origin, read_file};
 use crate::ops;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -35,6 +35,7 @@ struct Manifest {
 
 #[derive(Serialize)]
 pub(crate) struct Entry {
+    kind: Kind,
     install_id: i64,
     package: String,
     instance_name: String,
@@ -125,7 +126,7 @@ fn inspect(
     let bytes = read_file(&path, MAX_MANIFEST)?;
     let manifest: Manifest = serde_json::from_slice(&bytes)?;
     ensure!(
-        matches!(manifest.schema, 1 | 2) && (1..=10).contains(&manifest.files.len()),
+        matches!(manifest.schema, 1..=3) && (1..=10).contains(&manifest.files.len()),
         "unsupported snapshot format"
     );
     ensure!(
@@ -150,6 +151,7 @@ fn inspect(
             .as_secs() as i64
     };
     let entry = Entry {
+        kind: manifest.instance.kind,
         install_id: id,
         package: manifest.instance.id.clone(),
         instance_name: manifest.instance.instance_name.clone(),
@@ -207,8 +209,14 @@ pub(crate) struct History {
     unavailable: usize,
 }
 
-pub(crate) fn list(state: &AppState, cfg: &InstalledAppConfig) -> Result<History> {
+fn list(state: &AppState, cfg: &InstalledAppConfig) -> Result<History> {
     read_history(state, cfg.install_id, Some(cfg))
+}
+
+pub(crate) fn list_kind(state: &AppState, cfg: &InstalledAppConfig, kind: Kind) -> Result<History> {
+    let mut history = list(state, cfg)?;
+    history.entries.retain(|entry| entry.kind == kind);
+    Ok(history)
 }
 
 fn read_history(state: &AppState, id: i64, cfg: Option<&InstalledAppConfig>) -> Result<History> {
@@ -276,8 +284,8 @@ fn delete_entry(
     Ok(())
 }
 
-fn prune(state: &AppState, cfg: &InstalledAppConfig, newest: &str) -> Result<()> {
-    let history = list(state, cfg)?;
+fn prune(state: &AppState, cfg: &InstalledAppConfig, kind: Kind, newest: &str) -> Result<()> {
+    let history = list_kind(state, cfg, kind)?;
     let older = history
         .entries
         .iter()
@@ -291,6 +299,7 @@ fn prune(state: &AppState, cfg: &InstalledAppConfig, newest: &str) -> Result<()>
 pub(super) fn write(
     state: &AppState,
     cfg: &InstalledAppConfig,
+    kind: Kind,
     origin: Origin,
     task_id: Option<i64>,
     files: &Files,
@@ -330,11 +339,11 @@ pub(super) fn write(
             });
         }
         let manifest = Manifest {
-            schema: 2,
+            schema: 3,
             task_id,
             origin,
             created_at: now.as_second(),
-            instance: Instance::from(cfg),
+            instance: Instance::from(cfg, kind),
             files: records,
         };
         let data = serde_json::to_vec(&manifest)?;
@@ -362,7 +371,7 @@ pub(super) fn write(
         return Err(e);
     }
     if matches!(origin, Origin::Edit | Origin::Reconfigure)
-        && let Err(e) = prune(state, cfg, &name)
+        && let Err(e) = prune(state, cfg, kind, &name)
     {
         tracing::warn!("automatic configuration history retention failed: {e}");
     }

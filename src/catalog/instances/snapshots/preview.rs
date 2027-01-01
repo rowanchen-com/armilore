@@ -1,10 +1,10 @@
 //! Compare a verified snapshot with the current installation. Paths in the archive are
-//! labels only. A container draft goes through the ordinary reconfiguration queue.
+//! labels only. A Compose draft goes through the ordinary reconfiguration queue.
 use super::{
-    AppState, ContainerAdvancedConfig, InstalledAppConfig, compose_dir, compose_revision,
-    is_container, live_files, storage,
+    AppState, ContainerAdvancedConfig, InstalledAppConfig, Kind, compose_dir, compose_files,
+    compose_revision, storage,
 };
-use anyhow::Result;
+use anyhow::{Context, Result};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -50,17 +50,16 @@ struct ComposeDraft {
 
 pub(crate) fn inspect(state: &AppState, cfg: &InstalledAppConfig, name: &str) -> Result<Preview> {
     let (saved, mut archived, archive_revision) = storage::load(state, cfg, name)?;
-    let container = is_container(cfg);
-    let (mut live, revision, checked) = if container {
-        let current = live_files(state, cfg)?;
+    let (mut live, revision, checked) = if saved.kind == Kind::Compose {
+        let current = compose_files(state, cfg)?;
         let revision = compose_revision(state, cfg, &current)?;
         (current, revision, false)
     } else {
-        crate::catalog::workbench::recovery_source(state, cfg)?
+        crate::catalog::workbench::recovery_source(state, cfg)?.context("unsupported workbench")?
     };
     let mut problem = None;
     let mut compose = None;
-    if container {
+    if saved.kind == Kind::Compose {
         let dir = compose_dir(state, cfg)?;
         let base = dir.join("docker-compose.yml");
         let env = dir.join(".env");
@@ -89,7 +88,7 @@ pub(crate) fn inspect(state: &AppState, cfg: &InstalledAppConfig, name: &str) ->
     } else if !live.keys().eq(archived.keys()) {
         problem = Some("layout");
     }
-    if saved.version != cfg.version && !checked {
+    if saved.version != cfg.version && (!checked || cfg.service_status == "stopped") {
         problem = Some("version");
     }
     let paths: BTreeSet<_> = live.keys().chain(archived.keys()).cloned().collect();

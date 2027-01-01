@@ -35,7 +35,7 @@ export interface Inventory {
   raid: string;
 }
 
-export interface MountFields {
+interface MountFields {
   device: string;
   mount_point: string;
   fs_type: string;
@@ -61,7 +61,7 @@ export interface MountDraft extends MountFields {
   old_mount_point?: string;
 }
 
-export type DeviceRow = BlockDevice & { depth: number; key: string };
+type DeviceRow = BlockDevice & { depth: number; key: string };
 
 export function flatten(devices: BlockDevice[], parent = '', depth = 0): DeviceRow[] {
   return devices.flatMap((device) => {

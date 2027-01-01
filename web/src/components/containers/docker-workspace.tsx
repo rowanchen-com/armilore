@@ -1,49 +1,7 @@
-import { useAuth } from '@/hooks/use-auth';
-import { usePanelTab } from '@/hooks/use-panel-cache-state';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import {
-  DialogPresence,
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogHeader,
-  DialogDescription,
-  DialogFooter,
-} from '@/components/ui/dialog';
-import { Spinner } from '@/components/ui/spinner';
-import { BatchImageDialog } from './batch-image-dialog';
-import { ImageCheckDialog } from './image-check-dialog';
-import { useImageChecks } from './use-image-checks';
-import { available } from '@/lib/docker/image-check';
-import { StatusBadge } from '@/components/common/status-badge';
-import { ContainerReplacement } from './container-replacement';
-import { ReplacementReview } from './replacement-review';
-import { ContainerCommit } from './container-commit';
-import { ImageDialog } from './image-dialog';
-import { DockerPruneDialog } from './docker-prune-dialog';
-import { taskAction } from '@/lib/tasks/actions';
-import { formTitles } from '@/lib/docker/forms';
-import {
-  containerCounts,
-  pruneActions,
-  type PruneAction,
-  type DockerRow,
-  resources,
-  type DockerResource,
-} from '@/lib/docker/resources';
-import { DockerResourceTable } from './docker-resource-table';
-import { useVolumeSizes } from './use-volume-sizes';
-import { useDockerRows } from './use-docker-rows';
-import { ContainerListControls } from './container-list-controls';
-import { useContainerView } from './use-container-view';
-import { ContainerPortsDialog } from './container-ports';
-import { useContainerSamples } from './use-container-samples';
-import { TablePagination } from '@/components/common/table-pagination';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { useDockerActions } from './use-docker-actions';
-import {
   Package as Boxes,
-  Cloud,
   Cube,
   Database,
   GearSix,
@@ -52,35 +10,28 @@ import {
   Plus,
 } from '@phosphor-icons/react';
 import { RefreshButton } from '@/components/common/refresh-button';
-import { SearchField } from '@/components/common/search-field';
-import { RegistryDialog } from '@/components/containers/registry-dialog';
-import { DockerSettingsTab } from './docker-settings-tab';
-import { ComposeServices } from './compose-services';
-import { VolumeSnapshots } from './volume-snapshots';
-import { VolumeSwitch } from './volume-switch';
-import { ComposeArchives } from './compose-archives';
-import { ComposeTemplatesDialog } from '@/components/containers/compose-templates-dialog';
-import { ContainerExecDialog } from '@/components/containers/container-exec-dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { DockerSetup } from './docker-setup';
+import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
-import { formatShortTime, formatTimestamp } from '@/lib/format';
-import { useDockerInventory, useInventoryRefresh } from './use-docker-inventory';
+import { usePanelTab } from '@/hooks/use-panel-cache-state';
 import type { AgentTarget } from '@/lib/agent-target';
+import { formTitles } from '@/lib/docker/forms';
+import { resources, type DockerResource } from '@/lib/docker/resources';
+import { DockerResourcePanel } from './docker-resource-panel';
+import { DockerSettingsTab } from './docker-settings-tab';
+import { DockerSetup } from './docker-setup';
 import { DockerTaskStatus } from './docker-task-status';
-import { ContainerBatchActions } from './container-batch';
-import { DockerDetail } from './docker-detail';
-import { DockerEditor } from './docker-editor';
+import { DockerWorkspaceDialogs } from './docker-workspace-dialogs';
+import { useContainerSamples } from './use-container-samples';
+import { useContainerView } from './use-container-view';
+import { useDockerDialogs } from './use-docker-dialogs';
+import { useDockerInventory, useInventoryRefresh } from './use-docker-inventory';
+import { useDockerRows } from './use-docker-rows';
 import { useDockerTask } from './use-docker-task';
-
-const ContainerFiles = lazy(() =>
-  import('./container-files').then((module) => ({ default: module.ContainerFiles })),
-);
-const ComposeEditor = lazy(() => import('./compose-editor'));
+import { useVolumeSizes } from './use-volume-sizes';
 
 type ContainerTab = DockerResource | 'settings';
 const tabs: readonly ContainerTab[] = [...resources, 'settings'];
@@ -92,13 +43,6 @@ const icons = {
   volumes: Database,
   compose: Boxes,
 };
-const searchLabels = {
-  containers: 'containers.serviceFilter',
-  images: 'containers.imageFilter',
-  networks: 'containers.networkFilter',
-  volumes: 'containers.volumeFilter',
-  compose: 'containers.composeFilter',
-} as const;
 
 const createActions = {
   containers: 'container.create',
@@ -137,58 +81,18 @@ export function DockerWorkspace({
     node,
     'page',
   );
-  const containers = result?.containers;
-  const counts = useMemo(() => containers && containerCounts(containers), [containers]);
   const view = useContainerView();
   const volumeSizes = useVolumeSizes(tab === 'volumes' ? result?.volumes : undefined, node);
-  const [ports, setPorts] = useState<DockerRow>();
-  const imageChecks = useImageChecks(
-    !node && tab === 'containers' && !!result?.writable && !!result.container_tools?.image_check,
-  );
-  const lastCheck = imageChecks.task;
-  const [batchImages, setBatchImages] = useState<DockerRow[]>();
   const [actionMenu, setActionMenu] = useState(false);
-  const [prune, setPrune] = useState<PruneAction>();
-  const [registries, setRegistries] = useState(false);
-  const [archivesOpen, setArchivesOpen] = useState(false);
-  const [snapshotsOpen, setSnapshotsOpen] = useState(false);
-  const [templatesOpen, setTemplatesOpen] = useState(false);
-  const {
-    rows,
-    query,
-    search,
-    filter,
-    filtered,
-    visible,
-    order,
-    selected,
-    selectedIds,
-    changeFilter,
-    changeSort,
-    checkItems,
-    selectFailed,
-    clear,
-    retainFailures,
-    pagination,
-  } = useDockerRows(
+  const list = useDockerRows(
     tab,
     tab === 'volumes' ? volumeSizes.items : tab && result?.[tab],
     view.hidden,
     tab === 'compose' ? initialProject : '',
   );
-  const checkRows = useMemo(() => rows.filter((row) => !row.Protected), [rows]);
-  const targets = (selected.length ? selected : filtered).filter((row) => !row.Protected);
-  const updates = useMemo(() => {
-    const live = new Set(checkRows.map((row) => row.ID));
-    return new Map(
-      lastCheck?.results
-        .filter((item) => live.has(item.id) && available(item))
-        .map((item) => [item.id, item]),
-    );
-  }, [lastCheck, checkRows]);
-  const canPrune = !warning && !!result?.writable && (!node || !!result.scoped_prune);
-  const pruneAction = tab && tab !== 'compose' ? pruneActions[tab] : undefined;
+  const { rows, visible, selected, clear, changeFilter, selectFailed, retainFailures } = list;
   const selectable = tab === 'containers' && !!result?.writable && !warning;
+
   function reload() {
     clear();
     setRefresh((n) => n + 1);
@@ -203,53 +107,30 @@ export function DockerWorkspace({
     setActionMenu(false);
     changeFilter('');
   }
+
   function refreshAfterTask(failed: string[]) {
     retainFailures(failed);
     setRefresh((n) => n + 1);
   }
-  const { task, setTask, submit, pending, active } = useDockerTask(
-    refreshAfterTask,
-    node,
-    result?.manage,
-  );
 
+  const tasks = useDockerTask(refreshAfterTask, node, result?.manage);
+  const { task, setTask, submit, pending } = tasks;
+  const dialogs = useDockerDialogs(tab, result, node, submit, reload);
   const {
-    actions,
-    removing,
-    setRemoving,
-    volumeSwitch,
-    setVolumeSwitch,
-    commit,
-    setCommit,
-    replacement,
-    setReplacement,
-    imageOp,
-    setImageOp,
-    editor,
-    setEditor,
-    detail,
-    setDetail,
-    execTarget,
-    setExecTarget,
     fileTarget,
-    setFileTarget,
-    project,
-    setProject: openProject,
-  } = useDockerActions(tab, result, node, submit, reload, setPorts);
-  const [force, setForce] = useState(false);
-  function closeRemove() {
-    setRemoving(undefined);
-    setForce(false);
-  }
-  const [serviceFocus, setServiceFocus] = useState<string>();
-  function setProject(name?: string, service?: string) {
-    setServiceFocus(service);
-    openProject(name);
-  }
+    setDetail,
+    setImageOp,
+    setEditor,
+    setPrune,
+    setRegistries,
+    setTemplatesOpen,
+  } = dialogs;
+
   useEffect(() => {
     lock?.(pending || !!fileTarget);
     return () => lock?.(false);
   }, [lock, pending, fileTarget]);
+
   const action = tab && createActions[tab];
   const showStats =
     tab === 'containers' && !!result?.batch_stats && !view.hidden.has('containers.stats');
@@ -258,37 +139,13 @@ export function DockerWorkspace({
     sampling,
     retry: retrySamples,
   } = useContainerSamples(visible, showStats && !loading && !warning ? result : undefined, node);
-  const blocked = !!(
-    actionMenu ||
-    removing ||
-    loading ||
-    sampling ||
-    pending ||
-    selected.length ||
-    editor ||
-    commit ||
-    replacement ||
-    batchImages ||
-    imageChecks.dialog ||
-    detail ||
-    imageOp ||
-    project ||
-    ports ||
-    execTarget ||
-    fileTarget ||
-    registries ||
-    archivesOpen ||
-    snapshotsOpen ||
-    volumeSwitch ||
-    templatesOpen ||
-    prune
-  );
+  const blocked =
+    actionMenu || dialogs.open || loading || sampling || pending || selected.length > 0;
   useInventoryRefresh(
     tab === 'containers' && result?.available && !blocked ? view.seconds : 0,
     read,
   );
-  const hidden = new Set(view.hidden);
-  if (!showStats) hidden.add('containers.stats');
+
   const visibleTabs = localAdmin || (node && (!tab || supportsOverview)) ? tabs : resources;
   return (
     <>
@@ -407,597 +264,38 @@ export function DockerWorkspace({
               submit={node ? undefined : submit}
             />
           ) : (
-            <>
-              {tab === 'containers' && !!result.replacements?.length && (
-                <ReplacementReview
-                  tickets={result.replacements}
-                  batch={!!result.container_tools?.batch_replace}
-                  containers={result.containers ?? []}
-                  node={node}
-                  submit={submit}
-                  pending={!result.writable || pending || loading || !!warning}
-                />
-              )}
-              {node && !result.manage && tab !== 'compose' && (
-                <p className="px-card text-xs text-muted-foreground">
-                  {t('containers.nodeUpgrade')}
-                </p>
-              )}
-              {!result.writable && !node && (
-                <p className="px-card text-xs text-muted-foreground">{t('containers.readOnly')}</p>
-              )}
-              <div className="flex flex-wrap items-center gap-2 px-card py-3">
-                <SearchField
-                  label={t(searchLabels[tab])}
-                  className="max-w-xs"
-                  value={query}
-                  onChange={(value) => changeFilter(filter, value)}
-                />
-                {localAdmin && tab === 'compose' && (
-                  <Button variant="outline" disabled={pending} onClick={() => setTemplatesOpen(true)}>
-                    <Boxes />
-                    {t('dk.templates')}
-                  </Button>
-                )}
-                {localAdmin && tab === 'images' && (
-                  <Button variant="outline" disabled={pending} onClick={() => setRegistries(true)}>
-                    <Cloud />
-                    {t('dk.registry')}
-                  </Button>
-                )}
-                {tab === 'volumes' && result.writable && result.volume_snapshots && (
-                  <Button
-                    variant="outline"
-                    disabled={pending}
-                    onClick={() => setSnapshotsOpen(true)}
-                  >
-                    {t('containers.volumeSnapshots')}
-                  </Button>
-                )}
-                {tab === 'compose' && result.writable && result.compose_history && (
-                  <Button
-                    variant="outline"
-                    disabled={pending}
-                    onClick={() => setArchivesOpen(true)}
-                  >
-                    {t('containers.archivedProjects')}
-                  </Button>
-                )}
-                {tab === 'containers' && (
-                  <ContainerListControls
-                    view={view}
-                    stats={!!result.batch_stats}
-                    counts={counts}
-                    filter={filter}
-                    onFilter={changeFilter}
-                  />
-                )}
-                {selectable && result.container_tools?.image_check && (
-                  <div className="flex max-w-full flex-wrap items-center gap-1">
-                    <Button
-                      variant="outline"
-                      disabled={
-                        loading ||
-                        pending ||
-                        imageChecks.busy ||
-                        (!targets.length && !!(selected.length || search || filter || node))
-                      }
-                      onClick={() =>
-                        imageChecks.start(targets, !selected.length && !search && !filter)
-                      }
-                    >
-                      {imageChecks.busy && <Spinner />}
-                      {t('containers.checkImages')} · {targets.length}
-                    </Button>
-                    {imageChecks.canConfigure && !lastCheck && (
-                      <Button
-                        variant="ghost"
-                        disabled={imageChecks.busy}
-                        onClick={() => imageChecks.last(checkRows)}
-                      >
-                        {t('containers.checkSchedule')}
-                      </Button>
-                    )}
-                    {lastCheck && (
-                      <Button
-                        variant="ghost"
-                        disabled={imageChecks.busy}
-                        title={formatTimestamp(lastCheck.finished_at ?? lastCheck.created_at)}
-                        onClick={() => imageChecks.last(checkRows)}
-                      >
-                        {lastCheck.status === 'running' ? (
-                          <>
-                            <Spinner />
-                            {lastCheck.results.length} / {lastCheck.total}
-                          </>
-                        ) : (
-                          <>
-                            {t('containers.checkReport')}
-                            {lastCheck.status !== 'success' && (
-                              <StatusBadge status={lastCheck.status} />
-                            )}
-                            {updates.size > 0 && (
-                              <span>
-                                {t('containers.checkUpdates')} {updates.size}
-                              </span>
-                            )}
-                          </>
-                        )}
-                      </Button>
-                    )}
-                  </div>
-                )}
-                {tab === 'volumes' && rows.some((row) => row.Usage !== undefined) && (
-                  <>
-                    <NativeSelect
-                      wrapperClassName="w-fit"
-                      aria-label={t('containers.imageUsage')}
-                      value={filter}
-                      onChange={(e) => changeFilter(e.target.value)}
-                    >
-                      <NativeSelectOption value="">{t('containers.allVolumes')}</NativeSelectOption>
-                      <NativeSelectOption value="used">
-                        {t('containers.imageUsed')}
-                      </NativeSelectOption>
-                      <NativeSelectOption value="unused">
-                        {t('containers.imageUnused')}
-                      </NativeSelectOption>
-                    </NativeSelect>
-                    {result.writable && (
-                      <Button
-                        variant="outline"
-                        disabled={pending || loading || volumeSizes.loading}
-                        onClick={volumeSizes.scan}
-                      >
-                        {volumeSizes.loading && <Spinner />}
-                        {t('containers.measureVolumes')}
-                        {volumeSizes.time != null && (
-                          <time
-                            className="text-xs text-muted-foreground"
-                            title={formatTimestamp(volumeSizes.time)}
-                          >
-                            {formatShortTime(volumeSizes.time)}
-                          </time>
-                        )}
-                      </Button>
-                    )}
-                  </>
-                )}
-                {tab === 'images' && result.image_tools && (
-                  <>
-                    <NativeSelect
-                      wrapperClassName="w-fit"
-                      aria-label={t('containers.imageUsage')}
-                      value={filter}
-                      onChange={(e) => changeFilter(e.target.value)}
-                    >
-                      <NativeSelectOption value="">{t('containers.allImages')}</NativeSelectOption>
-                      <NativeSelectOption value="used">
-                        {t('containers.imageUsed')}
-                      </NativeSelectOption>
-                      <NativeSelectOption value="unused">
-                        {t('containers.imageUnused')}
-                      </NativeSelectOption>
-                      <NativeSelectOption value="dangling">
-                        {t('containers.imageDangling')}
-                      </NativeSelectOption>
-                    </NativeSelect>
-                    {result.writable && (
-                      <>
-                        <Button
-                          variant="outline"
-                          disabled={pending}
-                          onClick={() => setImageOp({ action: 'image.build' })}
-                        >
-                          {t('containers.imageBuild')}
-                        </Button>
-                        <Button
-                          variant="outline"
-                          disabled={pending}
-                          onClick={() => setImageOp({ action: 'image.load' })}
-                        >
-                          {t('containers.imageLoad')}
-                        </Button>
-                      </>
-                    )}
-                  </>
-                )}
-                {pruneAction &&
-                  (tab === 'images' ? result.writable && result.image_tools : canPrune) && (
-                    <Button
-                      variant="outline"
-                      disabled={pending || loading}
-                      onClick={() => setPrune(pruneAction)}
-                    >
-                      {taskAction(pruneAction, t)}
-                    </Button>
-                  )}
-                {selectable && selected.length > 0 && (
-                  <ContainerBatchActions
-                    nodeName={node?.name}
-                    selected={selected}
-                    replace={
-                      result.container_tools?.batch_replace &&
-                      selected.some(
-                        (item) =>
-                          !item.ComposeProject &&
-                          ['running', 'created', 'exited'].includes(item.State ?? ''),
-                      )
-                        ? () => setBatchImages(selected)
-                        : undefined
-                    }
-                    pending={pending || loading}
-                    submit={submit}
-                    clear={clear}
-                  />
-                )}
-                <div className="ml-auto flex flex-wrap items-center gap-3 text-sm text-muted-foreground tabular-nums">
-                  {report?.received && (
-                    <time
-                      className="text-xs"
-                      dateTime={new Date(report.received * 1000).toISOString()}
-                    >
-                      {t('containers.sampleAt', { time: formatShortTime(report.received) })}
-                    </time>
-                  )}
-                  <span>
-                    {filtered.length} / {rows.length}
-                  </span>
-                </div>
-              </div>
-              <DockerResourceTable
-                tab={tab}
-                visible={visible}
-                clearFilter={search || filter ? () => changeFilter('', '') : undefined}
-                actions={actions}
-                onMenu={setActionMenu}
-                sort={order}
-                changeSort={changeSort}
-                disabled={!!warning}
-                active={active}
-                selectedIds={selectedIds}
-                checkItems={selectable ? checkItems : undefined}
-                hidden={tab === 'containers' ? hidden : undefined}
-                tools={{
-                  localBackups: !node && tab === 'volumes',
-                  samples: warning ? {} : report?.samples,
-                  updates: selectable && !imageChecks.busy ? updates : undefined,
-                  openUpdate: (row) =>
-                    imageChecks.last([row, ...checkRows.filter((item) => item.ID !== row.ID)]),
-                  openUsage: (target, name) => setDetail({ kind: 'stats', target, name }),
-                  openPorts: setPorts,
-                  openProject:
-                    tab === 'containers' && result.compose_services && result.writable
-                      ? setProject
-                      : undefined,
-                }}
-              />
-              {filtered.length > 20 && <TablePagination {...pagination} />}
-            </>
+            <DockerResourcePanel
+              tab={tab}
+              node={node}
+              localAdmin={localAdmin}
+              result={result}
+              loading={loading}
+              warning={!!warning}
+              list={list}
+              selectable={selectable}
+              view={view}
+              showStats={showStats}
+              report={report}
+              volumeSizes={volumeSizes}
+              tasks={tasks}
+              dialogs={dialogs}
+              onMenu={setActionMenu}
+            />
           )}
         </CardContent>
       </Card>
-      <DialogPresence>
-        {volumeSwitch && (
-          <VolumeSwitch
-            key={[node?.id, node?.binding, volumeSwitch.source].join(':')}
-            choice={volumeSwitch}
-            node={node}
-            pending={pending}
-            submit={submit}
-            close={() => setVolumeSwitch(undefined)}
-            onQueued={() => {
-              setVolumeSwitch(undefined);
-              switchTab('containers');
-            }}
-          />
-        )}
-      </DialogPresence>
-      <DialogPresence>
-        {snapshotsOpen && (
-          <VolumeSnapshots
-            key={[node?.id, node?.binding].join(':')}
-            node={node}
-            pending={pending}
-            submit={submit}
-            onRestored={result?.volume_switch ? setVolumeSwitch : undefined}
-            volumes={rows}
-            close={() => setSnapshotsOpen(false)}
-          />
-        )}
-      </DialogPresence>
-      <DialogPresence>
-        {removing && (
-          <Dialog
-            open
-            onOpenChange={(open) => {
-              if (!open) closeRemove();
-            }}
-          >
-            <DialogContent className="sm:max-w-md">
-              <DialogHeader>
-                <DialogTitle className="break-all">
-                  {t('common.delete')} · {node && node.name + ' / '}
-                  {removing.name}
-                </DialogTitle>
-                <DialogDescription>{t('containers.removeWarning')}</DialogDescription>
-              </DialogHeader>
-              {removing.running && (
-                <label className="flex cursor-pointer items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4 accent-destructive"
-                    checked={force}
-                    onChange={(e) => setForce(e.target.checked)}
-                  />
-                  <span>
-                    {t('containers.forceRemove')}
-                    <span className="block text-xs text-muted-foreground">
-                      {t('containers.killHint')}
-                    </span>
-                  </span>
-                </label>
-              )}
-              <DialogFooter>
-                <Button variant="outline" onClick={closeRemove}>
-                  {t('common.cancel')}
-                </Button>
-                <Button
-                  variant="destructive"
-                  disabled={(removing.running && !force) || active?.ids.has(removing.target)}
-                  onClick={() => {
-                    void submit({
-                      action: 'container.remove',
-                      target: removing.target,
-                      confirm: removing.target,
-                      ...(force ? { force: true } : {}),
-                    });
-                    closeRemove();
-                  }}
-                >
-                  {t('common.delete')}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        )}
-      </DialogPresence>
-      <DialogPresence>
-        {ports && (
-          <ContainerPortsDialog
-            row={ports}
-            local={!node && !!result?.writable && !warning}
-            close={() => setPorts(undefined)}
-          />
-        )}
-      </DialogPresence>
-      <DialogPresence>
-        {fileTarget && (
-          <Suspense
-            fallback={
-              <Dialog
-                open
-                onOpenChange={(open) => {
-                  if (!open) setFileTarget(undefined);
-                }}
-              >
-                <DialogContent className="max-w-sm">
-                  <DialogTitle>{t('containers.files')}</DialogTitle>
-                  <div className="flex items-center gap-2 text-sm" role="status">
-                    <Spinner />
-                    {t('common.loading')}
-                  </div>
-                </DialogContent>
-              </Dialog>
-            }
-          >
-            <ContainerFiles
-              key={[node?.id, node?.binding, fileTarget.target].join(':')}
-              {...fileTarget}
-              node={node}
-              close={() => setFileTarget(undefined)}
-            />
-          </Suspense>
-        )}
-      </DialogPresence>
-      <DialogPresence>
-        {imageChecks.dialog && (
-          <ImageCheckDialog
-            key={imageChecks.host?.task?.id ?? 0}
-            host={imageChecks.host}
-            rows={imageChecks.dialog.rows}
-            node={node}
-            submit={submit}
-            pending={pending || !!warning}
-            compose={result?.compose_services ? setProject : undefined}
-            close={imageChecks.close}
-          />
-        )}
-      </DialogPresence>
-      <DialogPresence>
-        {batchImages && (
-          <BatchImageDialog
-            selected={batchImages}
-            node={node}
-            submit={submit}
-            pending={pending}
-            close={() => setBatchImages(undefined)}
-          />
-        )}
-      </DialogPresence>
-      <DialogPresence>
-        {replacement && (
-          <ContainerReplacement
-            key={replacement.id}
-            target={replacement.id}
-            edit={replacement.edit}
-            tools={result?.container_tools}
-            task={task}
-            node={node}
-            submit={submit}
-            close={() => setReplacement(undefined)}
-            pending={pending}
-          />
-        )}
-      </DialogPresence>
-      <DialogPresence>
-        {commit && (
-          <ContainerCommit
-            key={commit}
-            target={commit}
-            backup={result?.image_tools?.backup}
-            queued={() => setProject(undefined)}
-            node={node}
-            pending={pending}
-            submit={submit}
-            close={() => setCommit(undefined)}
-          />
-        )}
-      </DialogPresence>
-      <DialogPresence>
-        {imageOp && (
-          <ImageDialog
-            operation={imageOp}
-            node={node}
-            submit={submit}
-            pending={pending}
-            close={() => setImageOp(undefined)}
-            paths={result?.image_tools}
-          />
-        )}
-      </DialogPresence>
-      <DialogPresence>
-        {prune && (
-          <DockerPruneDialog
-            key={prune}
-            action={prune}
-            node={node}
-            submit={submit}
-            pending={pending}
-            close={() => setPrune(undefined)}
-          />
-        )}
-      </DialogPresence>
-      <DialogPresence>
-        {archivesOpen && (
-          <ComposeArchives
-            node={node}
-            select={(target) => {
-              setArchivesOpen(false);
-              setEditor({ action: 'compose.save', target, archived: true });
-            }}
-            close={() => setArchivesOpen(false)}
-          />
-        )}
-      </DialogPresence>
-      <DialogPresence>
-        {editor?.action === 'compose.save' ? (
-          <Suspense fallback={<p role="status">{t('common.loading')}</p>}>
-            <ComposeEditor
-              key={node?.binding}
-              canApply={!!result?.compose_history}
-              task={task}
-              node={node}
-              editor={editor}
-              submit={submit}
-              close={() => setEditor(undefined)}
-              busy={pending}
-            />
-          </Suspense>
-        ) : (
-          editor &&
-          result?.writable && (
-            <DockerEditor
-              task={task}
-              node={node}
-              tools={result.container_tools}
-              interfaces={result.interfaces}
-              editor={editor}
-              submit={submit}
-              close={() => setEditor(undefined)}
-              busy={pending}
-            />
-          )
-        )}
-      </DialogPresence>
-      <DialogPresence>
-        {project && (
-          <ComposeServices
-            key={project}
-            project={project}
-            focus={serviceFocus}
-            edit={() => {
-              setProject(undefined);
-              switchTab('compose');
-              setEditor({ action: 'compose.save', target: project });
-            }}
-            node={node}
-            managed={
-              !!result?.writable &&
-              (tab === 'containers' || !!rows.find((row) => row.Name === project)?.Managed)
-            }
-            commit={result?.writable && result.image_tools?.commit ? setCommit : undefined}
-            paused={!!detail || !!execTarget || !!commit}
-            busy={pending}
-            task={task}
-            dismissTask={() => setTask(undefined)}
-            submit={submit}
-            view={setDetail}
-            terminal={!node || result?.terminal ? setExecTarget : undefined}
-            close={() => setProject(undefined)}
-          />
-        )}
-      </DialogPresence>
-      <DialogPresence>
-        {detail && (
-          <DockerDetail
-            logTools={result?.log_tools}
-            key={[node?.binding, detail.kind, detail.target, detail.service, detail.member].join(':')}
-            node={node}
-            detail={detail}
-            close={() => setDetail(undefined)}
-          />
-        )}
-      </DialogPresence>
-      <DialogPresence>
-        {execTarget && (!node || result?.terminal) && (
-          <ContainerExecDialog
-            node={node}
-            target={execTarget.target}
-            name={execTarget.name}
-            onClose={() => setExecTarget(null)}
-          />
-        )}
-      </DialogPresence>
-      {localAdmin && (
-        <>
-          <DialogPresence>
-            {registries && (
-              <RegistryDialog
-                close={() => setRegistries(false)}
-                pull={(prefix) => {
-                  setRegistries(false);
-                  switchTab('images');
-                  setEditor({ action: 'image.pull', value: prefix });
-                }}
-              />
-            )}
-          </DialogPresence>
-          <DialogPresence>
-            {templatesOpen && (
-              <ComposeTemplatesDialog
-                writable={!pending && !saving && !warning && (!tab || !!result?.writable)}
-                onClose={() => setTemplatesOpen(false)}
-                onSelect={(name, yaml) => {
-                  setTemplatesOpen(false);
-                  switchTab('compose');
-                  setEditor({ action: 'compose.save', value: name, yaml });
-                }}
-              />
-            )}
-          </DialogPresence>
-        </>
-      )}
+      <DockerWorkspaceDialogs
+        tab={tab}
+        node={node}
+        localAdmin={localAdmin}
+        result={result}
+        warning={!!warning}
+        rows={rows}
+        saving={saving}
+        tasks={tasks}
+        dialogs={dialogs}
+        switchTab={switchTab}
+      />
     </>
   );
 }

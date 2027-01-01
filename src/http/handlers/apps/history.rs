@@ -28,11 +28,11 @@ fn busy() -> ApiError {
     }
 }
 
-// Acquire in the runner's order so that a review sees one recipe and one
+// Acquire in the runner's order so that a review sees one package and one
 // deployment, even while another request is refreshing the catalog.
 struct Installation {
     target: InstalledAppConfig,
-    _docker: Option<tokio::sync::OwnedMutexGuard<()>>,
+    _docker: tokio::sync::OwnedMutexGuard<()>,
     _checkout: crate::catalog::CheckoutRead,
     _app: tokio::sync::OwnedMutexGuard<()>,
 }
@@ -41,11 +41,7 @@ async fn acquire(state: &AppState, id: i64) -> Result<Installation, ApiError> {
     let target = snapshots::config(state, id).map_err(|e| ApiError::bad_request(e.to_string()))?;
     let app = crate::ops::try_lock_resource(&format!("app:{}", target.id)).ok_or_else(busy)?;
     let checkout = crate::catalog::checkout_lock().read().await;
-    let docker = if snapshots::is_container(&target) {
-        Some(crate::ops::try_lock_resource("docker").ok_or_else(busy)?)
-    } else {
-        None
-    };
+    let docker = crate::ops::try_lock_resource("docker").ok_or_else(busy)?;
     Ok(Installation {
         target,
         _app: app,
@@ -96,7 +92,7 @@ pub async fn project_backup(
 ) -> ApiResult {
     let plan = {
         let _locked = acquire(&state, id).await?;
-        crate::catalog::project_backup::standalone(&state, id)
+        crate::catalog::project_backup::independent(&state, id)
             .await
             .map_err(|error| ApiError::bad_request(error.to_string()))?
     };
@@ -152,17 +148,28 @@ pub async fn rollback(
     private_json(json!({"target":target}))
 }
 
+#[derive(Deserialize)]
+pub struct SnapshotQuery {
+    #[serde(default)]
+    kind: snapshots::Kind,
+}
+
 pub async fn list(
     State(state): State<AppState>,
     Path((_entrance, id)): Path<(String, i64)>,
+    Query(query): Query<SnapshotQuery>,
     _: AdminUser,
 ) -> ApiResult {
-    access(state, id, None, snapshots::list).await
+    access(state, id, None, move |state, cfg| {
+        snapshots::list_kind(state, cfg, query.kind)
+    })
+    .await
 }
 
 pub async fn create(
     State(state): State<AppState>,
     Path((_entrance, id)): Path<(String, i64)>,
+    Query(query): Query<SnapshotQuery>,
     AdminUser(user): AdminUser,
     headers: HeaderMap,
 ) -> ApiResult {
@@ -170,8 +177,8 @@ pub async fn create(
         state,
         id,
         Some(("snapshot_create", user.username, client_ip(&headers))),
-        move |state, _| {
-            snapshots::capture(state, id, snapshots::Origin::Manual, None, None)?;
+        move |state, cfg| {
+            snapshots::create(state, cfg, query.kind)?;
             Ok(json!({"saved":true}))
         },
     )

@@ -27,7 +27,7 @@ import { formatTimestamp } from '@/lib/format';
 import { AutoRefreshSelect } from '@/components/common/auto-refresh-select';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { taskAction, taskTarget, taskStatusLabels, matchingTaskActions } from '@/lib/tasks/actions';
-import { formatDuration } from './log-utils';
+import { formatDuration } from '@/lib/log-utils';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 
 interface TaskRow {

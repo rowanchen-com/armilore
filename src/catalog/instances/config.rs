@@ -11,7 +11,7 @@ impl CatalogService {
             let mut stmt = c.prepare(
                 "SELECT id, package, name, deployment, version, params_json, advanced_json,
                         compose_yaml, web_ui, service_status, installed_at,
-                        last_probed_at, fastcgi_socket, COALESCE(management_digest,bundle_digest)
+                        last_probed_at, fastcgi_socket, bundle_digest
                         FROM app_installs WHERE id = ?1",
             )?;
             let mut rows = stmt.query([install_id])?;
@@ -72,32 +72,24 @@ impl CatalogService {
         let params: BTreeMap<String, String> = serde_json::from_str(&params_json)?;
         let advanced: ContainerAdvancedConfig = serde_json::from_str(&advanced_json)?;
 
-        let raw_compose =
-            if deployment == "container" && crate::catalog::valid_release_version(&version) {
-                std::fs::read_to_string(
-                    bundle_dir
-                        .join("versions")
-                        .join(&version)
-                        .join("docker-compose.yml"),
-                )
-                .unwrap_or_default()
-            } else {
-                String::new()
-            };
+        let raw_compose = if crate::catalog::valid_release_version(&version) {
+            std::fs::read_to_string(
+                bundle_dir
+                    .join("versions")
+                    .join(&version)
+                    .join("docker-compose.yml"),
+            )
+            .unwrap_or_default()
+        } else {
+            String::new()
+        };
         let docker_compose = if !compose_yaml.trim().is_empty() {
             compose_yaml
         } else {
             raw_compose.clone()
         };
         let root_str = self.root_dir.to_string_lossy().replace('\\', "/");
-        let subdirectory = crate::catalog::version_subdirectory(&manifest.raw.actions, &version);
-        let install_dir = resolve_install_dir(
-            &root_str,
-            &pkg_id,
-            &deployment,
-            &instance_name,
-            subdirectory,
-        );
+        let install_dir = resolve_install_dir(&root_str, &instance_name);
 
         Ok(Some(InstalledAppConfig {
             fastcgi_socket,

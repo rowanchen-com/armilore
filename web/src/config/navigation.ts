@@ -21,6 +21,8 @@ import {
 
 import type { MessageKey } from '@/lib/i18n';
 
+export const PROJECT_URL = 'https://github.com/armilore/armilore';
+
 export interface NavItem {
   path: string;
   labelKey: MessageKey;

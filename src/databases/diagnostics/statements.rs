@@ -1,11 +1,14 @@
 //! Cumulative statement statistics and recorded slow events are different data sources.
 use super::{Order, Source};
-use crate::databases::{client, validate_sql_ident};
+use crate::databases::validate_sql_ident;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::time::Duration;
-use tokio::process::Command;
+use std::{
+    io::{Read, Seek, SeekFrom},
+    os::unix::fs::OpenOptionsExt,
+    path::Path,
+};
 
 #[derive(Deserialize, Serialize)]
 struct Statement {
@@ -26,6 +29,8 @@ struct Settings {
     schema: Option<String>,
     #[serde(skip_serializing)]
     stats: Option<u8>,
+    #[serde(skip_serializing)]
+    log_file: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -43,7 +48,8 @@ impl Source {
             "SELECT HEX(JSON_OBJECT(
                'threshold_ms',@@GLOBAL.long_query_time*1000,
                'enabled',IF(@@GLOBAL.slow_query_log,1,0),
-               'stats',IF(@@GLOBAL.performance_schema,1,0),'output',@@GLOBAL.log_output))"
+               'stats',IF(@@GLOBAL.performance_schema,1,0),'output',@@GLOBAL.log_output,
+               'log_file',@@GLOBAL.slow_query_log_file))"
         } else {
             "SELECT json_build_object(
                'threshold_ms',setting::bigint,'enabled',(setting::bigint>=0)::int,
@@ -109,15 +115,29 @@ impl Source {
         let settings = self.settings().await?;
         let outputs = settings.output.as_deref().unwrap_or_default();
         let has = |mode: &str| outputs.split(',').any(|s| s.trim() == mode);
-        if has("FILE") && matches!(self, Self::Installed { .. }) {
-            let cmd = Command::from(self.recipe_command("inventory_slow_log", None)?);
-            let raw = client::execute(cmd, "mysql", None, Duration::from_secs(10)).await?;
-            let rows = raw
-                .lines()
-                .rev()
-                .take(50)
-                .map(serde_json::from_str)
-                .collect::<Result<Vec<SlowEvent>, _>>()?;
+        if !has("TABLE")
+            && has("FILE")
+            && let Self::Installed { dir, .. } = self
+        {
+            let file = settings
+                .log_file
+                .as_deref()
+                .context("missing slow log path")?;
+            let name = file
+                .strip_prefix("/var/lib/mysql/")
+                .or_else(|| file.strip_prefix("./"))
+                .unwrap_or(file);
+            ensure!(
+                !name.is_empty()
+                    && name.ends_with(".log")
+                    && name
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)),
+                "slow log must be in the mounted data directory"
+            );
+            let data = dir.join("data");
+            let name = name.to_owned();
+            let rows = tokio::task::spawn_blocking(move || slow_events(&data, &name)).await??;
             return Ok(json!({"settings":settings,"rows":rows,"source":"file"}));
         }
         if !has("TABLE") {
@@ -135,4 +155,65 @@ impl Source {
             .await?;
         Ok(json!({"settings":settings,"rows":rows,"source":"table"}))
     }
+}
+
+// Only numeric metadata leaves this reader. The query text can contain passwords,
+// so never return raw lines, including in an error.
+fn slow_events(dir: &Path, name: &str) -> Result<Vec<SlowEvent>> {
+    use std::collections::VecDeque;
+    const LIMIT: u64 = 2 * 1024 * 1024;
+    ensure!(
+        dir.symlink_metadata()?.is_dir(),
+        "invalid database data directory"
+    );
+    let mut file = match std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(dir.join(name))
+    {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        other => other.context("cannot open slow query log")?,
+    };
+    let meta = file.metadata()?;
+    ensure!(meta.is_file(), "invalid slow query log");
+    file.seek(SeekFrom::Start(meta.len().saturating_sub(LIMIT)))?;
+    let mut tail = Vec::new();
+    file.take(LIMIT).read_to_end(&mut tail)?;
+    let mut events = VecDeque::new();
+    for line in String::from_utf8_lossy(&tail).lines() {
+        if let Some(record) = line.strip_prefix("# Query_time: ") {
+            if let Some(event) = slow_event(record) {
+                if events.len() == 50 {
+                    events.pop_front();
+                }
+                events.push_back(event);
+            }
+        } else if let Some(seconds) = line.strip_prefix("SET timestamp=")
+            && let Some(event) = events.back_mut()
+        {
+            event.started = seconds
+                .trim_end_matches(';')
+                .split('.')
+                .next()
+                .and_then(|v| v.parse().ok());
+        }
+    }
+    Ok(events.into_iter().rev().collect())
+}
+
+fn slow_event(record: &str) -> Option<SlowEvent> {
+    let mut fields = record.split_ascii_whitespace();
+    let duration_ms = fields.next()?.parse::<f64>().ok()? * 1000.0;
+    let field = |key| record.split_once(key)?.1.split_ascii_whitespace().next();
+    let lock_ms = field("Lock_time:")?.parse::<f64>().ok()? * 1000.0;
+    if !duration_ms.is_finite() || !lock_ms.is_finite() {
+        return None;
+    }
+    Some(SlowEvent {
+        started: None,
+        duration_ms,
+        lock_ms,
+        examined: field("Rows_examined:")?.parse().ok()?,
+        sent: field("Rows_sent:")?.parse().ok()?,
+    })
 }

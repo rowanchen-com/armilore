@@ -4,7 +4,7 @@ import { AsyncButton } from '@/components/common/async-button';
 import { Input } from '@/components/ui/input';
 import { useI18n } from '@/hooks/use-i18n';
 import { apiRequest, errorMessage } from '@/lib/api';
-import type { GitRevision } from './types';
+import type { GitRevision } from '@/lib/daemon-types';
 
 export interface ReleasePreview {
   working_dir: string;

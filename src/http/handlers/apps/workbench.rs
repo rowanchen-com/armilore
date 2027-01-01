@@ -24,10 +24,6 @@ pub(super) fn routes() -> axum::Router<AppState> {
             get(get_instance_usage),
         )
         .route(
-            "/apps/installed/{install_id}/extensions",
-            get(get_workbench_extensions),
-        )
-        .route(
             "/apps/installed/{install_id}/workbench",
             get(get_workbench_profile),
         )
@@ -100,17 +96,6 @@ async fn get_workbench_profile(
     Ok(response)
 }
 
-async fn get_workbench_extensions(
-    State(state): State<AppState>,
-    Path((_entrance, install_id)): Path<(String, i64)>,
-    _: AdminUser,
-) -> ApiResult {
-    let items = workbench::list_extensions(&state, install_id)
-        .await
-        .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    ok_json(items)
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct EditTarget {
@@ -143,9 +128,9 @@ async fn save_configuration(
 ) -> ApiResult {
     super::super::finish_change(async move {
         let category = match &change {
-            workbench::Change::Files { .. } => "native_config",
-            workbench::Change::Tune(_) => "native_tune",
-            workbench::Change::Restore { .. } => "native_restore",
+            workbench::Change::Files { .. } => "app_config",
+            workbench::Change::Tune(_) => "app_tune",
+            workbench::Change::Restore { .. } => "app_restore",
         };
         let result = workbench::save_configuration(
             &state,
@@ -261,7 +246,7 @@ async fn clear_workbench_log(
 ) -> ApiResult {
     let result = workbench::clear_error_log(&state, install_id, &req.version).await;
     state.db.log_operation(
-        "native_log",
+        "app_log",
         "clear",
         &format!("instance#{install_id}"),
         &user.username,

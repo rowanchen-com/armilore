@@ -223,8 +223,8 @@ pub async fn get_task(
     let task = state.db.with_conn(|c| {
         let mut stmt = c.prepare(
             "SELECT id, status, output, package, action, created_at, finished_at,
-                (SELECT record_id FROM backup_task_records WHERE task_id=tasks.id), target, a.install_id, a.revision
-                FROM tasks LEFT JOIN task_archives a ON a.task_id=tasks.id WHERE tasks.id = ?1",
+                (SELECT record_id FROM backup_task_records WHERE task_id=tasks.id), target
+                FROM tasks WHERE tasks.id = ?1",
         )?;
         let mut rows = stmt.query([id])?;
         if let Some(row) = rows.next()? {
@@ -278,8 +278,6 @@ pub async fn get_task(
                 "remote_batch": crate::docker::replacement_batch(&action) || (package.starts_with("node:") && action.starts_with("batch.")),
                 "website_batch": action=="website.batch",
                 "backup_record": row.get::<_,Option<i64>>(7)?,
-                "native_archive":row.get::<_,Option<i64>>(9)?.zip(row.get::<_,Option<String>>(10)?)
-                    .map(|(instance,revision)| json!({"instance":instance,"revision":revision})),
                 "backup_set": match action.as_str(){
                     "website.backup"=>Some("website"),
                     "database.backup"=>Some("database"),

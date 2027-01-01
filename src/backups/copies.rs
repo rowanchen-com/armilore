@@ -169,25 +169,6 @@ impl RemoteCopy {
     }
 }
 
-// Native recipes publish a private digest next to the archive. A cloud copy
-// stores the payload only. Recreate the digest from the verified ledger.
-pub(super) fn native_checksum(path: &Path, sha: &str) -> Result<Option<PathBuf>> {
-    let file = path.with_added_extension("sha256");
-    match file.symlink_metadata() {
-        Ok(meta) => {
-            ensure!(
-                meta.is_file()
-                    && meta.len() == 65
-                    && fs::read(&file)? == format!("{sha}\n").as_bytes(),
-                "native backup checksum file changed"
-            );
-            Ok(Some(file))
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e.into()),
-    }
-}
-
 fn publish_download(copy: &RemoteCopy, payload: &Path) -> Result<()> {
     let exists = match copy.path.symlink_metadata() {
         Ok(meta) => {
@@ -203,33 +184,9 @@ fn publish_download(copy: &RemoteCopy, payload: &Path) -> Result<()> {
             "local copy differs; preserve or move it before retrieving"
         );
     }
-    let mut published = None;
-    if copy.scope == "native_database" && native_checksum(&copy.path, &copy.sha)?.is_none() {
-        use std::io::Write;
-        let stage = payload.with_file_name("checksum");
-        let mut options = fs::OpenOptions::new();
-        options.create_new(true).write(true);
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut file = options.open(&stage)?;
-        writeln!(file, "{}", copy.sha)?;
-        file.sync_all()?;
-        drop(file);
-        let file = copy.path.with_added_extension("sha256");
-        fs::hard_link(stage, &file)?;
-        published = Some((file.clone(), file.symlink_metadata()?));
-    }
     // Publish without overwriting a file created while the download ran.
-    if !exists && let Err(error) = fs::hard_link(payload, &copy.path) {
-        if let Some((file, before)) = published
-            && !copy.path.try_exists()?
-            && crate::ops::metadata_unchanged(&before, &file.symlink_metadata()?)?
-        {
-            fs::remove_file(file)?;
-        }
-        return Err(error.into());
+    if !exists {
+        fs::hard_link(payload, &copy.path)?;
     }
     Ok(())
 }
@@ -312,14 +269,7 @@ impl RemoteCopy {
             None
         };
         self.eligible(state, owner)?;
-        unlink(
-            state,
-            &self.scope,
-            &self.name,
-            &self.path,
-            &before,
-            &self.sha,
-        )?;
+        unlink(state, &self.scope, &self.name, &self.path, &before)?;
         state.db.with_conn(|c|{
             ensure!(c.execute("UPDATE backup_records SET local_released_at=unixepoch() WHERE id=?1 AND filename=?2 AND sha256=?3",
                 params![self.id,self.name,self.sha])?==1,"backup record changed");
@@ -348,7 +298,6 @@ pub(super) fn unlink(
     name: &str,
     path: &Path,
     before: &fs::Metadata,
-    sha: &str,
 ) -> Result<()> {
     ensure!(
         record_path(state, scope, name)? == path
@@ -358,15 +307,7 @@ pub(super) fn unlink(
     if scope == "panel" {
         snapshots::delete_snapshot(state, name, &crate::ops::file_revision(before)?)
     } else {
-        let checksum = if scope == "native_database" {
-            native_checksum(path, sha)?
-        } else {
-            None
-        };
         fs::remove_file(path)?;
-        if let Some(file) = checksum {
-            fs::remove_file(file)?;
-        }
         Ok(())
     }
 }

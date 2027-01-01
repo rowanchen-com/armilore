@@ -10,7 +10,7 @@ export interface FastCgiRuntime {
   pools: FastCgiPool[];
 }
 
-export interface FastCgiPool {
+interface FastCgiPool {
   name: string;
   owner_id: number | null;
   ready: boolean;

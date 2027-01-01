@@ -58,7 +58,6 @@ export default {
   'mon.siteExpiry': 'Website time to expiry',
   'mon.siteTarget': 'Website',
   'mon.setDeadline': 'Set website expiry',
-  'mon.siteDeadline': 'Expires {date}',
   'mon.endDate': 'Expiry time',
   'mon.clearExpiry': 'Clear date',
   'mon.siteChanged': 'Website changed. Check the refreshed list and try again.',

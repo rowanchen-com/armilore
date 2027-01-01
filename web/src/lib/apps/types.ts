@@ -3,15 +3,7 @@ import type { DistroProfile } from '@/lib/distro';
 /** Wire types shared by the catalog, installed instances and workbench. */
 export type LocalizedText = Record<string, string>;
 
-type AppActionFieldType = 'text' | 'password' | 'select' | 'multiple' | 'directory';
-
-export interface AppArchive {
-  name: string;
-  size: number;
-  modified: number;
-  revision: string;
-  sha256: string;
-}
+type AppActionFieldType = 'text' | 'password' | 'select';
 
 export interface AppActionField {
   key: string;
@@ -22,14 +14,10 @@ export interface AppActionField {
   advanced?: boolean;
   default?: string;
   options?: string[];
-  source_requirements?: { min_ram_mb?: number; min_disk_mb?: number };
   display?: Record<string, LocalizedText>;
   pattern?: string;
   choices?: 'catalog/versions';
-  version_default?: boolean;
   install_only?: boolean;
-  suggest?: string;
-  manual_on?: Record<string, string[]>;
 }
 
 export interface AppAction {
@@ -78,8 +66,8 @@ export interface AppPackage {
   version: string;
   versions: string[];
   group: string;
-  kind: string;
-  deployment: string;
+  kind: 'container';
+  deployment: 'container';
   homepage: string;
   description: LocalizedText;
   capabilities: string[];
@@ -109,8 +97,6 @@ export interface InstalledAppInstance {
   sql_copy_engine?: 'mysql' | 'postgres';
   sql_backup_engine?: 'mysql' | 'postgres';
   supports_upgrade_backup: boolean;
-  build_method?: 'source' | 'prebuilt' | null;
-  build_profile?: string | null;
   image_tag?: string | null;
   capabilities: string[];
   install_id: number;
@@ -118,8 +104,8 @@ export interface InstalledAppInstance {
   name: string;
   app_name: string;
   group: string;
-  kind: string;
-  deployment: string;
+  kind: 'container';
+  deployment: 'container';
   version: string;
   latest_version: string;
   update?: { current: string; version: string; ignored: boolean; batch: boolean };
@@ -151,8 +137,8 @@ export interface AppSavedConfig {
   id: string;
   name: string;
   instance_name: string;
-  kind: string;
-  deployment: string;
+  kind: 'container';
+  deployment: 'container';
   version: string;
   service_status: string;
   installed_at: number;
@@ -185,19 +171,6 @@ export interface StoreSettings {
   last_sync_message: string;
   catalog_path: string;
   has_local_catalog: boolean;
-}
-
-export type ExtensionInventory = AppExtensionItem<LocalizedText>[];
-
-export interface AppExtensionItem<Description = string> {
-  slug: string;
-  name: string;
-  package: string;
-  manual_on?: string[];
-  description: Description;
-  installed: boolean;
-  core: boolean;
-  manageable: boolean;
 }
 
 interface WorkbenchTuneField {
@@ -250,7 +223,6 @@ interface TuneForm {
 
 export interface WorkbenchProfile {
   config_revision: string;
-  recipe_revision: string | null;
   tune_sources: Record<string, string>;
   config_error?: string | null;
   version: string;
@@ -272,8 +244,6 @@ export interface HostLimits {
   cpu_cores: number;
   memory_bytes: number;
   memory_mb: number;
-  memory_available_mb: number | null;
-  tmp_free_mb: number | null;
   listening_tcp_ports?: number[];
   root_dir: string;
   host_ip: string;

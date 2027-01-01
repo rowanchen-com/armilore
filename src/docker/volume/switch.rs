@@ -1,4 +1,4 @@
-//! Change the backing volume of one standalone container. Only replace the
+//! Change the backing volume of one non-Compose container. Only replace the
 //! reviewed source, preserving each destination, access mode and subpath.
 use super::inventory;
 use crate::docker::{engine::Engine, hex_id, valid_name};

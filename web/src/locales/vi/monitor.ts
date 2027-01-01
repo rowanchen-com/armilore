@@ -1,3 +1,6 @@
+import type { Messages } from '../types';
+import type source from '../zh-CN/monitor';
+
 export default {
   'mon.allMetrics': 'Tất cả chỉ số',
   'mon.ruleChanged': 'Quy tắc đã thay đổi. Hãy kiểm tra cài đặt mới nhất trước khi lưu lại.',
@@ -54,7 +57,6 @@ export default {
   'mon.siteExpiry': 'Thời hạn trang web',
   'mon.siteTarget': 'Trang web',
   'mon.setDeadline': 'Đặt thời hạn trang web',
-  'mon.siteDeadline': 'Hết hạn {date}',
   'mon.endDate': 'Thời gian hết hạn',
   'mon.clearExpiry': 'Xóa ngày',
   'mon.siteChanged': 'Trang web đã thay đổi. Kiểm tra danh sách mới và thử lại.',
@@ -169,4 +171,4 @@ export default {
   'mon.killTitle': 'Kết thúc tiến trình {name} (PID {pid})?',
   'mon.killDesc': 'Cần quyền truy cập máy Linux. PID 1 và tiến trình Armilore luôn được bảo vệ.',
   'mon.killed': 'Đã kết thúc tiến trình PID {pid}',
-} as const;
+} satisfies Messages<typeof source>;

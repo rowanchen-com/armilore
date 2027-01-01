@@ -2,7 +2,6 @@ import { DialogPresence } from '@/components/ui/dialog';
 import {
   compatibilityMessage,
   instanceAccessUrl,
-  isContainerApp,
   packageForInstance,
   resolveMountPath,
 } from '@/lib/apps/instances';
@@ -98,7 +97,6 @@ function AppParamsDialogBody({
   const navigate = useNavigate();
   const formId = useId();
 
-  const containerMode = isContainerApp(instance);
   const displayName =
     instance.name && instance.name !== instance.package
       ? `${instance.app_name} (${instance.name})`
@@ -111,15 +109,15 @@ function AppParamsDialogBody({
   const editableFields = installFields.filter(
     (field) => !field.install_only && !releaseField(field),
   );
-  const initialFields = installFields.filter((field) => field.install_only && field.key !== 'tag');
+  const initialFields = installFields.filter((field) => field.install_only && !releaseField(field));
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [retry, setRetry] = useState(0);
   const [config, setConfig] = useState<AppSavedConfig | null>(null);
   const [editRequested, setEditing] = useState(initialEdit);
-  const issue = containerMode ? compatibilityMessage(t, instance.unavailable) : '';
-  const canEdit = isAdmin && containerMode && !!config?.config_revision && !issue;
+  const issue = compatibilityMessage(t, instance.unavailable);
+  const canEdit = isAdmin && instance.runner_available && !!config?.config_revision && !issue;
   const editing = canEdit && editRequested;
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
 
@@ -134,9 +132,7 @@ function AppParamsDialogBody({
   const editableValues = Object.fromEntries(
     editableFields.map((field) => [
       field.key,
-      formValues[field.key] ??
-        config?.params[field.key] ??
-        (field.version_default ? (config?.version ?? instance.version) : (field.default ?? '')),
+      formValues[field.key] ?? config?.params[field.key] ?? field.default ?? '',
     ]),
   );
   const [advanced, setAdvanced] = useState<ContainerAdvancedConfig>(() =>
@@ -205,7 +201,7 @@ function AppParamsDialogBody({
   }
 
   const rebuildWarning = t(
-    containerMode && config?.advanced?.edit_compose && !advanced.edit_compose
+    config?.advanced?.edit_compose && !advanced.edit_compose
       ? 'apps.resetComposeWarn'
       : 'apps.reconfigureWarn',
   );
@@ -214,11 +210,7 @@ function AppParamsDialogBody({
     e.preventDefault();
     if (!editing || submitting || !config?.config_revision) return;
 
-    const params = buildActionParams(
-      editableFields,
-      editableValues,
-      containerMode ? advanced : undefined,
-    );
+    const params = buildActionParams(editableFields, editableValues, advanced);
     const issue = portError(params, t);
     if (issue) {
       setFormError(issue);
@@ -230,7 +222,7 @@ function AppParamsDialogBody({
       setFormError(t('apps.requiredFields', { fields: names.join(', ') }));
       return;
     }
-    if (containerMode && advanced.edit_compose && !composeYaml.trim()) {
+    if (advanced.edit_compose && !composeYaml.trim()) {
       setFormError(t('apps.composeEmpty'));
       return;
     }
@@ -243,8 +235,8 @@ function AppParamsDialogBody({
         {
           params,
           revision: config.config_revision,
-          advanced: containerMode ? advanced : undefined,
-          docker_compose: containerMode && advanced.edit_compose ? composeYaml : undefined,
+          advanced,
+          docker_compose: advanced.edit_compose ? composeYaml : undefined,
         },
       );
       toast.success(t('apps.actionQueued'));
@@ -296,7 +288,7 @@ function AppParamsDialogBody({
             <AlertDescription>{t('apps.composeChanged')}</AlertDescription>
           </Alert>
         )}
-        {containerMode && !loading && !!config && !config.config_revision && (
+        {!loading && !!config && !config.config_revision && (
           <Alert variant="warning">
             <AlertDescription>{config.config_error || t('apps.snap.noRevision')}</AlertDescription>
           </Alert>
@@ -396,7 +388,6 @@ function AppParamsDialogBody({
                       ? (config?.version ?? instance.version)
                       : (config?.params[field.key] ?? '');
                     const val =
-                      containerMode &&
                       field.key === 'bind' &&
                       config?.advanced?.allow_port &&
                       config.advanced.specify_ip?.trim()
@@ -404,17 +395,7 @@ function AppParamsDialogBody({
                         : installedValue;
                     const isPwd = field.type === 'password';
                     const showPwd = Boolean(revealed[field.key]);
-                    const displayVal =
-                      field.type === 'multiple'
-                        ? val
-                            .split(',')
-                            .map((item) => {
-                              const [key, version] = item.split(':');
-                              const name = pickLocalized(field.display?.[key], locale, key);
-                              return version ? name + ' ' + version : name;
-                            })
-                            .join(' · ')
-                        : pickLocalized(field.display?.[val], locale, val);
+                    const displayVal = pickLocalized(field.display?.[val], locale, val);
                     return (
                       <tr key={field.key}>
                         <th className="w-[180px] border-r border-border bg-muted/55 px-4 py-3.5 text-left font-semibold text-subtle-foreground">
@@ -454,7 +435,7 @@ function AppParamsDialogBody({
                     );
                   })}
 
-                  {containerMode && config && (
+                  {config && (
                     <>
                       <tr>
                         <th className="w-[180px] border-r border-border bg-muted/55 px-4 py-3.5 text-left font-semibold text-subtle-foreground">
@@ -497,7 +478,7 @@ function AppParamsDialogBody({
                 <div className="text-sm font-medium text-muted-foreground">{t('apps.mounts')}</div>
                 <div className="w-full min-w-0 divide-y divide-border overflow-hidden rounded-[8px] border border-border bg-card">
                   {instance.mounts.map((m) => {
-                    const resolved = resolveMountPath(m.host, hostLimits?.root_dir, instance);
+                    const resolved = resolveMountPath(m.host, hostLimits?.root_dir, instance.name);
                     return (
                       <div
                         key={m.host}
@@ -545,7 +526,7 @@ function AppParamsDialogBody({
                 <AlertDescription>{t('apps.snap.draftNote')}</AlertDescription>
               </Alert>
             )}
-            {installFields.some((field) => field.install_only && field.key === 'tag') && (
+            {installFields.some(releaseField) && (
               <p className="text-sm text-muted-foreground">
                 {t('apps.managedImage', {
                   tag: config?.params.tag || instance.image_tag || instance.version,
@@ -563,28 +544,25 @@ function AppParamsDialogBody({
             )}
             <ManifestFields
               app={pkg}
-              fields={editableFields}
+              fields={editableFields.filter((field) => field.key !== 'bind')}
               values={editableValues}
               onChange={handleFieldChange}
               disabled={submitting}
-              hiddenKeys={containerMode ? ['bind'] : []}
             />
 
-            {containerMode && (
-              <ContainerAdvancedSection
-                hasBind={installFields.some((field) => field.key === 'bind')}
-                appId={instance.name}
-                config={advanced}
-                onChange={handleAdvancedChange}
-                composeYaml={composeYaml}
-                onComposeChange={setComposeYaml}
-                rawComposeTemplate={config?.raw_compose}
-                onShowDiff={config?.raw_compose ? () => setDiffOpen(true) : undefined}
-                hostLimits={hostLimits}
-                showPullImage={false}
-                disabled={submitting}
-              />
-            )}
+            <ContainerAdvancedSection
+              hasBind={editableFields.some((field) => field.key === 'bind')}
+              appId={instance.name}
+              config={advanced}
+              onChange={handleAdvancedChange}
+              composeYaml={composeYaml}
+              onComposeChange={setComposeYaml}
+              rawComposeTemplate={config?.raw_compose}
+              onShowDiff={config?.raw_compose ? () => setDiffOpen(true) : undefined}
+              hostLimits={hostLimits}
+              showPullImage={false}
+              disabled={submitting}
+            />
 
             {formError && (
               <Alert variant="destructive">
@@ -596,7 +574,7 @@ function AppParamsDialogBody({
       </div>
 
       <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t px-5 py-3 justify-end">
-        {isAdmin && containerMode && config?.config_revision && (
+        {isAdmin && config?.config_revision && (
           <div className="mr-auto">
             <ConfigHistory
               mode="compose"

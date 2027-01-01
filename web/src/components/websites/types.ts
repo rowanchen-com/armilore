@@ -1,4 +1,4 @@
-import type { ProjectHealth } from '@/components/system/daemons/types';
+import type { ProjectHealth } from '@/lib/daemon-types';
 import type { SiteRedirect } from './redirects';
 
 type ApplyStatus = 'draft' | 'applied' | 'error';
@@ -39,7 +39,7 @@ export interface CustomHeader {
   value: string;
 }
 
-export interface CorsConfig {
+interface CorsConfig {
   enabled: boolean;
   allow_origins: string;
   allow_methods: string;

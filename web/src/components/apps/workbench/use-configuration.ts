@@ -4,7 +4,9 @@ import { api, apiRequest, ApiRequestError, errorMessage } from '@/lib/api';
 import type { InstalledAppInstance, WorkbenchProfile } from '@/lib/apps/types';
 import { useI18n } from '@/hooks/use-i18n';
 
-export function useConfiguration(instance: Pick<InstalledAppInstance,'install_id' | 'version' | 'deep_manage'>) {
+export function useConfiguration(
+  instance: Pick<InstalledAppInstance, 'install_id' | 'version' | 'deep_manage'>,
+) {
   const { t } = useI18n();
   const { install_id, version, deep_manage } = instance;
   const [profile, setProfile] = useState<WorkbenchProfile | null>(null);
@@ -119,7 +121,7 @@ export function useConfiguration(instance: Pick<InstalledAppInstance,'install_id
         },
       );
       if (request.current === n) {
-        toast.success(t(result.reload_pending ? 'apps.native.savedStopped' : 'common.success'));
+        toast.success(t(result.reload_pending ? 'apps.workbench.savedStopped' : 'common.success'));
         await refresh();
       }
     } catch (err) {
@@ -129,7 +131,7 @@ export function useConfiguration(instance: Pick<InstalledAppInstance,'install_id
           const server = await read();
           if (request.current !== n) return;
           if (server.config_error || !server.editable)
-            setError(server.config_error || t('apps.native.readOnlyConfig'));
+            setError(server.config_error || t('apps.workbench.readOnlyConfig'));
           else setLatest(server);
         } catch (readError) {
           if (request.current === n) setError(errorMessage(readError));
@@ -151,7 +153,6 @@ export function useConfiguration(instance: Pick<InstalledAppInstance,'install_id
     savingConfig: saving === 'config',
     save,
     loadingProfile,
-    refresh,
     reload: () => {
       setLoadingProfile(true);
       void refresh();

@@ -2,51 +2,8 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
-  'apps.runtimeOptions': '버전 관리',
   'apps.runtimeChanged':
     '선택한 인스턴스를 식별할 수 없습니다. 설치된 앱 목록을 새로 고친 후 다시 시도하세요.',
-  'apps.rebuildScope':
-    '다시 빌드하면 현재 버전의 프로그램이 교체되고 서비스가 중단됩니다. 사이트가 사용할 버전만 바꾸면 기존 인스턴스가 유지됩니다.',
-  'apps.chooseRuntime': '대상 버전 선택',
-  'apps.noRuntime': '다른 버전이 없습니다. 먼저 앱 스토어를 동기화하세요.',
-  'apps.switchScope':
-    '현재 버전에 사이트 {count}개가 연결되어 있습니다. 다른 버전을 선택한 후 확장 모듈을 확인하고 사이트별로 전환할 수 있습니다.',
-  'apps.runtimeStopped':
-    '대상 버전의 FPM 소켓을 사용할 수 없습니다. 해당 버전을 시작한 후 새로 고치세요.',
-  'apps.moduleReportEmpty': '불러온 확장 모듈을 찾을 수 없습니다.',
-  'apps.moduleReportFailed': '확장 모듈을 확인할 수 없습니다.',
-  'apps.missingModules': '대상 버전에 없는 확장 모듈: {modules}',
-  'apps.modulesMatch': '현재 사용 중인 확장 모듈 {count}개가 모두 대상 버전에서도 로드되었습니다.',
-  'apps.reviewModules':
-    '사이트의 의존성을 확인했으며 필요한 확장 모듈이 없으면 사이트가 정상 작동하지 않을 수 있음을 이해했습니다.',
-  'apps.parallelInstall':
-    '새 버전은 별도로 설치됩니다. 기존 컴파일 옵션과 확장 모듈 중 지원되는 항목은 미리 선택되며 설정 파일은 복사되지 않습니다. 설치 후 여기로 돌아와 확인한 다음 사이트를 전환하세요.',
-  'apps.noBoundSites': '현재 버전에 연결된 사이트가 없습니다.',
-  'apps.confirmSwitch':
-    '사이트 {count}개를 {from}에서 {to} 버전으로 전환합니다. 각 사이트의 설정을 검증하고 다시 불러옵니다. 기존 버전이 유지되므로 대상 버전에서 다시 전환할 수 있습니다.',
-  'apps.templates': '템플릿 선택',
-  'apps.templateScope':
-    '같은 호스트에서 {app} 앱의 여러 버전에 이 선택 항목을 재사용할 수 있습니다. 템플릿을 적용하면 체크 상태만 바뀝니다.',
-  'apps.saveChoices': '새 템플릿으로 저장',
-  'apps.chooseFirst': '먼저 저장할 항목을 선택하세요.',
-  'apps.useCurrentChoices': '현재 선택 항목으로 템플릿 덮어쓰기',
-  'apps.templateConflict':
-    '템플릿이 변경되었거나 이름이 중복되었거나 템플릿 수가 64개에 도달했습니다. 목록을 확인하세요.',
-  'apps.templateUnavailable': '현재 목록에 일부 항목이 없어 바로 적용할 수 없습니다.',
-  'apps.applySelection': '적용',
-  'apps.deleteTemplateHint': '템플릿만 삭제합니다. 설치된 앱과 모듈에는 영향이 없습니다.',
-  'apps.allModules': '모든 확장 모듈',
-  'apps.skippedExtensions': '이미 불러온 확장 모듈 {count}개를 건너뛰고 기존 버전을 유지했습니다.',
-  'apps.addBuildModules': '컴파일에 추가할 모듈: {items}',
-  'apps.removeBuildModules':
-    '컴파일 대상에서 다음 모듈을 제거합니다. {items}. 이 모듈에 의존하는 서비스가 시작되지 않을 수 있습니다.',
-  'apps.buildModulesChanged':
-    '컴파일된 모듈이 변경되었습니다. 인스턴스 정보를 새로 고친 후 다시 확인하세요.',
-  'apps.checkExtension': '먼저 이 확장 모듈이 {version} 버전과 호환되는지 확인하세요.',
-  'apps.notPreselected': '직접 확인해야 하므로 자동 선택하지 않은 확장 모듈: {items}',
-  'apps.installMissing': '{version} 버전에 누락된 확장 모듈 설치',
-  'apps.extensionScope':
-    '{version} 버전에만 설치합니다. 설치 후 확장 모듈을 다시 확인하세요. 사이트는 기존 버전을 계속 사용합니다.',
   'apps.snap.title': '설정 기록',
   'apps.snap.create': '현재 설정 저장',
   'apps.snap.scope':
@@ -164,25 +121,9 @@ export default {
     '이미지 ID로 현재 이미지를 계속 사용합니다. 저장소에서 다운로드하지 않습니다.',
   'apps.selectionCount': '{count}개 선택',
   'apps.clearSelection': '모두 지우기',
-  'apps.editPackages': '확장 패키지 및 버전 편집',
-  'apps.packageHelp': '패키지 이름은 쉼표로 구분하세요.',
-  'apps.fixedModules':
-    '빠른 설치에는 표준 모듈이 사용됩니다. 직접 선택한 컴파일 옵션은 소스 코드를 컴파일할 때만 적용됩니다.',
   'apps.recommended': '권장',
-  'apps.versionInUse':
-    '이미 설치된 버전입니다. 다른 버전을 선택하거나 설치된 앱 목록에서 다시 빌드하세요.',
-  'apps.trySource': '호환되는 패키지가 없으면 소스 코드를 자동으로 컴파일',
-  'apps.quickHelp': '미리 빌드된 패키지를 다운로드합니다. 시스템과 버전이 일치해야 합니다.',
-  'apps.compileHelp': '이 서버에서 컴파일하므로 시간이 더 걸립니다.',
-  'apps.sourceRam': '소스 컴파일에는 최소 {required} MiB의 여유 메모리가 필요합니다. 현재 {available} MiB만 사용할 수 있습니다.',
-  'apps.sourceDisk':
-    '소스 컴파일에는 /var/tmp에 최소 {required} MiB의 여유 공간이 필요합니다. 현재 {available} MiB만 남아 있습니다.',
-  'apps.preferQuickInstall': '‘{method}’로 전환하는 것이 좋습니다.',
-  'apps.deploy.prebuilt': '빠른 설치',
-  'apps.deploy.source': '소스 코드 컴파일',
   'apps.all': '모든 앱',
   'apps.installed': '설치됨',
-  'apps.nativeTab': '네이티브 앱 및 런타임',
   'apps.containerTab': '컨테이너 앱',
   'apps.settingsTab': '스토어 설정',
   'apps.sortMode': '순서 변경',
@@ -205,13 +146,11 @@ export default {
   'apps.stop': '중지',
   'apps.restart': '다시 시작',
   'apps.reload': '설정 다시 불러오기',
-  'apps.refresh': '상태 새로고침',
   'apps.syncStore': '스토어 동기화',
   'apps.syncLocal': '로컬 목록 새로고침',
   'apps.syncTaskTitle': '앱 스토어 동기화',
   'apps.searchPlaceholder': '앱 이름 또는 분류 검색…',
   'apps.actionRun': '실행',
-  'apps.actionRunning': '실행 중…',
   'apps.actionQueued': '작업이 제출되어 백그라운드에서 실행 중입니다.',
   'apps.actionFailed': '작업에 실패했습니다. 작업 로그를 확인하세요.',
   'apps.actionSuccess': '작업을 완료했습니다.',
@@ -232,8 +171,6 @@ export default {
   'apps.uninstallModalTitle': '제거 · {app}',
   'apps.startInstall': '설치 확인',
   'apps.installing': '설치 중…',
-  'apps.deploy.standalone': '네이티브 설치',
-  'apps.deploy.container': '컨테이너 배포',
   'apps.instanceName': '이름',
   'apps.instanceNamePlaceholder': '앱 인스턴스 ID (영문자, 숫자, 하이픈)',
   'apps.multipleVersions': '여러 버전',
@@ -245,11 +182,8 @@ export default {
   'apps.requiresMissing':
     '이 앱에는 다음 구성 요소가 필요합니다. 먼저 설치하고 시작하세요. {items}',
   'apps.goInstallDep': '설치하러 가기',
-  'apps.conflicts':
-    '동시에 네이티브로 설치할 수 없는 앱: {items} (컨테이너 배포 시 함께 사용 가능)',
-  'apps.conflictsInstalled':
-    '이미 네이티브로 설치된 앱이 있습니다. {items}. 시스템 패키지가 디렉터리와 기본 포트를 공유하므로 동시에 네이티브로 설치할 수 없습니다. 충돌하는 구성 요소를 제거하거나 별도 포트를 지정해 컨테이너로 배포하세요.',
-  'apps.switchToContainer': '컨테이너 배포로 전환',
+  'apps.conflicts': '충돌하는 앱: {items}',
+  'apps.conflictsInstalled': '먼저 충돌하는 앱을 제거하세요: {items}.',
   'apps.serviceControl': '서비스 제어',
   'apps.output': '실행 로그',
   'apps.back': '뒤로',
@@ -296,8 +230,7 @@ export default {
   'apps.manualUpdate': '개별 업그레이드',
   'apps.updateOptions': '업그레이드 옵션',
   'apps.updateSubmitted': '제출한 작업({count})',
-  'apps.batchUpdateHint':
-    '기존 빌드 옵션을 유지합니다. 컨테이너는 새 이미지를 가져오고 기존 이미지도 보관합니다. 설정 스냅샷에는 앱 데이터가 포함되지 않습니다. 중지 후 백업하려면 개별적으로 업그레이드하세요.',
+  'apps.batchUpdateHint': '새 이미지를 가져오고 기존 이미지는 유지합니다. 설정 스냅샷에 앱 데이터는 포함되지 않습니다. 중지 후 백업하려면 개별적으로 업그레이드하세요.',
   'apps.templateChanged':
     'Compose 템플릿이 변경되었습니다. 차이를 확인한 후 초안을 유지하거나 최신 템플릿으로 복원하세요.',
   'apps.keepComposeDraft': '초안 유지',
@@ -330,41 +263,13 @@ export default {
   'apps.homepage': '공식 웹사이트',
   'apps.requirements': '설치 요건',
   'apps.panelMismatch': '이 앱을 설치하려면 다른 패널 버전이 필요합니다.',
-  'apps.platformMismatch': '현재 운영체제와 아키텍처에 맞는 설치 패키지가 없습니다.',
+  'apps.platformMismatch': '이 아키텍처에 맞는 컨테이너 이미지가 없습니다.',
   'apps.architectures': '지원 아키텍처',
   'apps.readme': '사용 안내',
   'apps.noReadme': '등록된 앱 문서가 없습니다.',
   'apps.tab.status': '서비스 상태',
   'apps.tab.tune': '성능 튜닝',
   'apps.tab.config': '설정 편집',
-  'apps.tab.extensions': '확장 모듈 관리',
-  'apps.recipe': '관리 스크립트',
-  'apps.recipeCheck': '로컬 스토어 확인',
-  'apps.recipeOriginal': '원래 스크립트로 복원',
-  'apps.recipeUpdate': '관리 스크립트 업데이트',
-  'apps.recipeHint':
-    '이후 관리 작업에는 로컬 스토어의 스크립트가 사용되며 관리자 권한으로 실행될 수 있습니다. 신뢰할 수 있는 출처인지 확인하세요. 이번에는 스크립트만 교체하며 소프트웨어를 업그레이드하거나 서비스를 다시 시작하지 않습니다.',
-  'apps.recipeRevertHint':
-    '이후 관리 작업에는 설치 또는 마지막 업그레이드 시 저장한 스크립트가 사용됩니다. 소프트웨어와 데이터는 변경되지 않습니다.',
-  'apps.recipeSaved': '관리 스크립트를 변경했습니다.',
-  'apps.recipeUnavailable': '스토어에 같은 버전의 호환 설치 스크립트가 없습니다.',
-  'apps.recipeCurrent': '로컬 스토어와 일치',
-  'apps.recipeAvailable': '호환되는 스크립트 업데이트 있음',
-  'apps.recipeStoreOriginal': '로컬 스토어가 원본 스크립트와 일치합니다',
-  'apps.recipeMissing': '로컬 스토어에 이 패키지가 없습니다',
-  'apps.recipeUnreadable': '로컬 레시피를 읽을 수 없습니다. 스토어를 동기화하고 다시 확인하세요.',
-  'apps.recipeDamaged':
-    '현재 스크립트의 검증에 실패하여 파일을 비교할 수 없습니다. 검증된 원본 스크립트로 복원할 수 있습니다.',
-  'apps.recipeLost': '원본 레시피를 사용할 수 없습니다. 설치 기록과 일치하는 백업에서 복원하세요.',
-  'apps.recipeRepairable': '원본 레시피가 없습니다. 동일한 로컬 사본을 사용할 수 있습니다.',
-  'apps.recipeRepair': '원본 레시피 복구',
-  'apps.recipeRepairHint':
-    '누락된 사본만 복구합니다. 저장 전에 설치 기록의 SHA-256과 일치하는지 확인합니다. 선택한 스크립트와 실행 중인 서비스는 그대로 유지됩니다.',
-  'apps.recipeRepaired': '원본 레시피를 복구했습니다',
-  'apps.recipeFiles': '파일 변경 사항',
-  'apps.recipeAdded': '추가',
-  'apps.recipeModified': '수정',
-  'apps.recipeRemoved': '삭제',
   'apps.tab.tools': '운영 도구',
   'apps.tab.logs': '실행 로그',
   'apps.tab.readme': '사용 안내',
@@ -388,50 +293,37 @@ export default {
   'apps.pauseBackupHint':
     '자동 백업이 중단됩니다. 제거를 취소해도 일시 중지 상태가 유지되며 예약 작업에서 다시 시작할 수 있습니다.',
   'apps.backupPaused': '백업 일정 ‘{name}’을 일시 중지했습니다',
-  'apps.uninstallConfirmLabel': '제거를 확인하려면 앱 ID ‘{name}’ 입력',
-  'apps.autoFill': '자동 입력',
   'apps.confirmUninstall': '제거 확인',
   'apps.taskLogTitle': '작업 실행 로그',
   'apps.runInBackground': '백그라운드에서 실행',
-  'apps.taskRunning': '작업 실행 중…',
-  'apps.emptyInstalled':
-    '아직 설치한 앱이 없습니다. ‘네이티브 앱 및 런타임’ 또는 ‘컨테이너 앱’에서 설치할 앱을 선택하세요.',
-  'apps.native.readOnlyConfig':
+  'apps.emptyInstalled': '설치된 앱이 없습니다. 스토어에서 앱을 선택하세요.',
+  'apps.workbench.readOnlyConfig':
     '현재 읽기 전용입니다. Linux 환경에서 실행 중인지, 인스턴스가 설치되어 있고 편집할 수 있는 설정 파일이 있는지 확인하세요.',
-  'apps.native.configWarning':
+  'apps.workbench.configWarning':
     '기본 설정 파일을 편집하고 있습니다. 구문을 확인하고 저장한 후 필요에 따라 설정을 다시 불러오거나 서비스를 다시 시작하세요.',
-  'apps.native.configChecked': '저장할 때 설정을 검사하고 실패하면 원래 파일을 복원합니다.',
-  'apps.native.reloadConfig': '다시 불러오기',
-  'apps.native.saveBoth': '설정 두 개 모두 저장',
-  'apps.native.savedStopped':
-    '설정을 확인하고 저장했습니다. 서비스는 중지된 상태이며 다음에 시작하면 적용됩니다.',
-  'apps.native.settingSource': '설정을 기록할 파일',
-  'apps.native.recipeChanged':
-    '편집 중에 관리 레시피가 변경되었습니다. 최신 구성을 불러온 후 설정을 다시 확인하세요.',
-  'apps.native.overrides':
+  'apps.workbench.configChecked': '실행 중인 컨테이너에서 저장 시 설정을 확인하고 실패하면 원래 파일을 복원합니다. 일부 변경에는 재시작이 필요합니다.',
+  'apps.workbench.reloadConfig': '다시 불러오기',
+  'apps.workbench.saveBoth': '설정 두 개 모두 저장',
+  'apps.workbench.savedStopped': '저장했습니다. 컨테이너가 중지되어 다음 시작 시 설정을 확인합니다.',
+  'apps.workbench.settingSource': '설정을 기록할 파일',
+  'apps.workbench.overrides':
     '다음 파일이 일부 매개변수를 덮어씁니다. 해당 매개변수는 성능 튜닝에서 변경하세요.',
-  'apps.native.sourceChanged':
+  'apps.workbench.sourceChanged':
     '매개변수의 원본 파일이 변경되었습니다. 최신 설정을 불러온 후 다시 편집하세요.',
-  'apps.native.saveConfig': '설정 저장',
-  'apps.native.saveTune': '튜닝 매개변수 저장',
-  'apps.native.generatePreset': '권장 설정 생성',
-  'apps.native.presetApplied':
+  'apps.workbench.saveConfig': '설정 저장',
+  'apps.workbench.saveTune': '튜닝 매개변수 저장',
+  'apps.workbench.generatePreset': '권장 설정 생성',
+  'apps.workbench.presetApplied':
     '현재 호스트의 CPU {cpu}코어와 메모리 {mem}MB에 맞춰 권장 매개변수를 생성했습니다. 확인 후 ‘저장’을 눌러 적용하세요.',
-  'apps.native.scenario': '최적화 시나리오',
-  'apps.native.extSearch': '확장 모듈 이름 또는 설명 검색…',
-  'apps.native.extCore': '기본 내장',
-  'apps.native.extInstalled': '설치됨',
-  'apps.native.extNotInstalled': '설치되지 않음',
-  'apps.native.extInstall': '확장 모듈 설치',
-  'apps.native.extRemove': '제거',
-  'apps.native.fileLog': '앱 로그 파일',
+  'apps.workbench.scenario': '최적화 시나리오',
+  'apps.workbench.fileLog': '앱 로그 파일',
   'apps.composeNameHint':
     '영문 소문자나 숫자로 시작하고 영문 소문자, 숫자, 하이픈, 밑줄만 사용하세요.',
-  'apps.native.runtimeLog': '서비스 실행 로그',
+  'apps.workbench.runtimeLog': '서비스 실행 로그',
   'apps.storeSettings.repoTitle': '앱 스토어 저장소 및 동기화',
   'apps.storeSettings.repoDescription': '앱 카탈로그의 소스, 브랜치 및 동기화 주기를 설정합니다.',
   'apps.storeSettings.repoUrl': 'Git 저장소 주소',
-  'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/rowanchen-com/armilore-appstore.git',
+  'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/armilore/appstore.git',
   'apps.storeSettings.repoBranch': '대상 브랜치',
   'apps.storeSettings.catalogPath': '현재 스토어 디렉터리',
   'apps.storeSettings.saveRepo': '저장소 설정 저장',

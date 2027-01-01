@@ -32,6 +32,30 @@ fn check_startup_schema(conn: &Connection) -> Result<()> {
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )?;
     let mut mismatches = Vec::new();
+    for (table, column) in [
+        ("schedules", "instance_database"),
+        ("backup_records", "instance_inventory"),
+    ] {
+        if !conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name=?2)",
+            [table, column],
+            |r| r.get::<_, bool>(0),
+        )? {
+            mismatches.push(table);
+        }
+    }
+    let installs: String = conn.query_row(
+        "SELECT COALESCE((SELECT sql FROM sqlite_schema
+                          WHERE type='table' AND name='app_installs'), '')",
+        [],
+        |row| row.get(0),
+    )?;
+    let contract: String = installs.split_ascii_whitespace().collect();
+    if !contract.contains("CHECK(deployment='container')")
+        || !contract.contains("'managed:'||name||':'||id")
+    {
+        mismatches.push("app_installs");
+    }
     if !library {
         mismatches.push("terminal_libraries");
     }

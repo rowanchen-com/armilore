@@ -1,4 +1,4 @@
-//! A bounded inventory for native dumps. A successful client exit and a valid
+//! A bounded inventory for instance dumps. A successful client exit and a valid
 //! archive checksum alone do not establish that every object was imported.
 use crate::databases::diagnostics::Source;
 use anyhow::{Context, Result, ensure};

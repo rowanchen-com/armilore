@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
-import { isLocalSql } from '@/lib/apps/instances';
+import { isSqlBackupInstance } from '@/components/databases/use-sql-instances';
+import { instanceDatabaseLink, instanceSource } from '@/lib/databases/instance';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/hooks/use-i18n';
@@ -26,10 +27,10 @@ export function AppBackupHint({
       {cold && (
         <span className="mt-1 block font-medium text-foreground">
           {t('bk.coldApp')}
-          {isLocalSql(app) && app.actions.some((a) => a.id === 'dump') && (
+          {isSqlBackupInstance(app) && (
             <Link
               className="ms-1 underline underline-offset-2"
-              to={'/databases?instance=' + app.install_id}
+              to={instanceDatabaseLink(instanceSource(app, app.sql_backup_engine))}
               onClick={onLeave}
             >
               {t('bk.liveSql')}

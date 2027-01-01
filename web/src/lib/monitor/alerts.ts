@@ -29,7 +29,7 @@ export const metricKeys = Object.keys(metrics) as Metric[];
 export const operators = { gt: '>', gte: '≥', lt: '<', lte: '≤' };
 type Operator = keyof typeof operators;
 
-export interface Condition {
+interface Condition {
   name: string;
   metric: Metric;
   target: string;
@@ -48,7 +48,7 @@ export interface AlertRule extends Condition {
   repeat_limit: number;
   channels: Pick<Channel, 'id' | 'revision'>[];
 }
-export interface Silence {
+interface Silence {
   until: number;
   note?: string;
   actor?: string;

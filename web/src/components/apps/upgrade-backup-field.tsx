@@ -3,7 +3,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/hooks/use-i18n';
 import { ProjectPreview, type ProjectBackupPlan } from '@/components/backups/project-backup';
-import type { useDeploymentReview } from './use-deployment-review';
+import type { useDeploymentReview } from '@/hooks/use-deployment-review';
 
 export type BackupMode = 'none' | 'settings' | 'directory';
 

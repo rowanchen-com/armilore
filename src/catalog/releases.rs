@@ -13,8 +13,6 @@ pub(super) struct Release {
     version: String,
     #[serde(default)]
     files: Vec<String>,
-    source_sha256: Option<String>,
-    #[serde(default)]
     image: String,
 }
 
@@ -37,15 +35,6 @@ impl Release {
             "version mismatch for {}",
             path.display()
         );
-        if let Some(hash) = &data.source_sha256 {
-            ensure!(
-                hash.len() == 64
-                    && hash
-                        .bytes()
-                        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
-                "invalid source_sha256"
-            );
-        }
         Ok(data)
     }
 
@@ -91,6 +80,17 @@ impl Release {
         Ok(hex::encode(hash.finalize()))
     }
 
+    /// APP_IMAGE_TAG stores the selected version. The template supplies any
+    /// flavor suffix, which must also be present on pinned recovery images.
+    pub(in crate::catalog) fn deployment_tag(&self, selected: &str) -> Result<String> {
+        let suffix = self
+            .image_tag()?
+            .strip_prefix(&self.version)
+            .filter(|tail| tail.is_empty() || tail.starts_with('-'))
+            .context("image tag must match the release version")?;
+        Ok(format!("{selected}{suffix}"))
+    }
+
     fn image_tag(&self) -> Result<&str> {
         let (image, tag) = self.image.rsplit_once(':').context("image has no tag")?;
         ensure!(
@@ -132,93 +132,41 @@ pub(super) fn load_versions(dir: &Path, raw: &RawManifest) -> Result<Vec<String>
         release
             .check_assets(&root)
             .with_context(|| format!("{id}/{version}"))?;
-        if raw.deployment == "standalone" {
-            ensure!(
-                release.image.is_empty(),
-                "{id}/{version}: image settings require a container"
-            );
-        } else {
-            ensure!(
-                release.source_sha256.is_none(),
-                "{id}/{version}: a container cannot declare a source archive"
-            );
-            let tag = release.image_tag()?;
-            if !raw.lifecycle.upgrade_scope.is_empty() {
-                ensure!(
-                    raw.lifecycle.permits_upgrade(version, version) && tag == version.as_str(),
-                    "{id}/{version}: scoped image must match a numeric release version"
-                );
-            }
-            super::actions::validate_compose_yaml(&release.compose(dir)?)
-                .with_context(|| format!("{id}/{version}: invalid Compose file"))?;
-        }
+        release.deployment_tag(version)?;
+        ensure!(
+            raw.lifecycle.upgrade_scope.is_empty()
+                || raw.lifecycle.permits_upgrade(version, version),
+            "invalid upgrade scope for {id}/{version}"
+        );
+        super::actions::validate_compose_yaml(&release.compose(dir)?)
+            .with_context(|| format!("{id}/{version}: invalid Compose file"))?;
     }
     Ok(versions)
-}
-
-pub(super) struct RuntimeRelease {
-    pub tag: String,
-    pub source_sha256: Option<String>,
 }
 
 impl AppPackage {
     pub(crate) fn compose_revision(&self, dir: &Path, version: &str) -> Result<String> {
         ensure!(
-            self.is_container() && self.versions.iter().any(|entry| entry == version),
+            self.versions.iter().any(|entry| entry == version),
             "unknown Compose release"
         );
         let release = Release::read(dir, version)?;
         release.compose_revision(&release.compose(dir)?)
     }
 
-    pub(super) fn runtime_release(
-        &self,
-        dir: &Path,
-        version: &str,
-    ) -> Result<Option<RuntimeRelease>> {
-        if self.is_container() {
-            return Ok(None);
-        }
-        ensure!(
-            self.versions.iter().any(|v| v == version),
-            "{}: undeclared package version {version}",
-            self.id
-        );
-        let data = Release::read(dir, version)?;
-        Ok(Some(RuntimeRelease {
-            tag: format!("pkg-{}-{version}", self.id),
-            source_sha256: data.source_sha256,
-        }))
-    }
-
-    /// Only the template version is a directory. A user-supplied image tag
-    /// is passed to Compose separately and must never become a path.
     pub(crate) fn resolve_image_tag(
         &self,
         dir: &Path,
         prepared: &mut PreparedAction,
     ) -> Result<()> {
-        if !self.is_container() {
-            return Ok(());
-        }
         let tag = prepared.env.get("ARG_TAG").map_or("", String::as_str);
         let version = prepared.selected_version.as_str();
-        let scoped = !self.lifecycle.upgrade_scope.is_empty();
-        if scoped {
-            ensure!(
-                tag.is_empty() || tag == version,
-                "image version must match a catalog release"
-            );
-        }
-        if tag.is_empty() {
-            let release = Release::read(dir, version)?;
-            let image_tag = release.image_tag()?;
-            ensure!(
-                !scoped || image_tag == version,
-                "scoped image must match the release version"
-            );
-            prepared.env.insert("ARG_TAG".into(), image_tag.to_owned());
-        }
+        ensure!(
+            tag.is_empty() || tag == version,
+            "image version must match a catalog release"
+        );
+        Release::read(dir, version)?.deployment_tag(version)?;
+        prepared.env.insert("ARG_TAG".into(), version.to_owned());
         Ok(())
     }
 }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Trash as Trash2 } from '@phosphor-icons/react';
+import { SlidersHorizontal, Trash as Trash2 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { DialogPresence } from '@/components/ui/dialog';
@@ -8,7 +8,10 @@ import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { BackupWorkspace } from '@/components/backups/backup-workspace';
 import { canBackUpApp } from '@/components/backups/backup-sources';
+import { AppReadme } from '../app-readme';
+import { DeploymentRebuild } from '../deployment-rebuild';
 import { AppDialog } from '@/components/apps/app-dialog';
+import { CopyButton } from '@/components/common/copy-button';
 import { ConfigEditorLoading } from '@/components/common/config-editor-loading';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/hooks/use-auth';
@@ -17,7 +20,6 @@ import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
 import { pickLocalized } from '@/lib/apps/fields';
 import {
-  canManageRecipe,
   instanceTools,
   instanceVersionLabel,
   packageForInstance,
@@ -38,7 +40,6 @@ import { useConfiguration } from './use-configuration';
 import { ConfigurationReview } from './configuration-review';
 import { ConfigHistory } from '../config-history';
 import { WorkbenchConfigTab } from './config-tab';
-import { WorkbenchExtensionsTab } from './extensions-tab';
 import { WorkbenchLogsTab } from './logs-tab';
 import { WorkbenchStatusTab } from './status-tab';
 import { InstanceTools } from '../instance-tools';
@@ -53,9 +54,9 @@ interface AppWorkbenchProps {
   initialTab?: WorkbenchTab;
   onClose: () => void;
   onUpdated: () => Promise<void>;
-  onToggleHome?: (inst: InstalledAppInstance, nextHome: boolean) => Promise<void>;
-  onOpenUpgrade?: (inst: InstalledAppInstance) => void;
-  onOpenUninstall?: (inst: InstalledAppInstance) => void;
+  onOpenParams: (inst: InstalledAppInstance) => void;
+  onOpenUpgrade: (inst: InstalledAppInstance) => void;
+  onOpenUninstall: (inst: InstalledAppInstance) => void;
 }
 
 // Available tabs and controls follow the selected instance's actions and workbench.
@@ -80,10 +81,7 @@ function WorkbenchSession(props: AppWorkbenchProps & { instance: InstalledAppIns
     tab: props.initialTab ?? 'status',
   });
   const instance = props.instances.find(
-    (i) =>
-      i.install_id === selection.id &&
-      i.package === props.instance.package &&
-      i.deployment === props.instance.deployment,
+    (i) => i.install_id === selection.id && i.package === props.instance.package,
   );
   const pkg = useMemo(() => packageForInstance(instance ?? null, props.pkg), [instance, props.pkg]);
   if (!instance || !pkg)
@@ -115,7 +113,7 @@ function AppWorkbenchBody({
   initialTab = 'status',
   onClose,
   onUpdated,
-  onToggleHome,
+  onOpenParams,
   onOpenUpgrade,
   onOpenUninstall,
 }: Omit<AppWorkbenchProps, 'instance' | 'pkg'> & {
@@ -127,17 +125,19 @@ function AppWorkbenchBody({
   const { isAdmin } = useAuth();
   const confirm = useConfirm();
 
-  const runtimeInstances = instances.filter(
-    (i) => i.package === instance.package && i.deployment === instance.deployment,
-  );
+  const siblings = instances.filter((item) => item.package === instance.package);
+  const displayName =
+    instance.name && instance.name !== instance.package
+      ? instance.app_name + ' (' + instance.name + ')'
+      : instance.app_name;
   const hasDeepProfile = instance.deep_manage;
   const allowBackup = isAdmin && canBackUpApp(instance);
-  const multiVersion = instance.actions.some((a) => a.resource === 'version');
-  const hasExtensions = instance.actions.some(
-    (a) => a.id === 'add' && a.fields?.some((f) => f.key === 'extensions'),
-  );
+  const hasLogs = hasDeepProfile || instance.actions.some((action) => action.id === 'logs');
+  const [rebuilding, setRebuilding] = useState(false);
+  const [savingHome, setSavingHome] = useState(false);
+  const [clearingLog, setClearingLog] = useState(false);
 
-  const [tab, setTab] = useState<WorkbenchTab>(initialTab);
+  const [requestedTab, setTab] = useState<WorkbenchTab>(initialTab);
   const editor = useConfiguration(instance);
   const {
     profile,
@@ -182,9 +182,10 @@ function AppWorkbenchBody({
     busy: actionBusy,
   } = useInstanceAction(instance, onUpdated, () => setSelectedAction(null));
   const inlineOutput = task?.output ?? '';
-  const busy = actionBusy || savingConfig || savingTune;
+  const saving = savingConfig || savingTune || savingHome || clearingLog;
+  const busy = actionBusy || saving;
   async function leaveEditor(change: () => void) {
-    if (savingTune || savingConfig) return;
+    if (saving || submitting) return;
     if (primaryChanged || secondaryChanged || changedSettings.length) {
       if (
         !(await confirm({
@@ -211,18 +212,41 @@ function AppWorkbenchBody({
   const versionAction = instanceVersionAction(instance);
   const toolActions = instanceTools(instance, SERVICE_ACTION_IDS);
 
+  const tab =
+    (requestedTab === 'config' && !hasDeepProfile) ||
+    (requestedTab === 'tune' && !loadingProfile && !tuneGroups.length) ||
+    (requestedTab === 'tools' && !toolActions.length && !selectedAction) ||
+    (requestedTab === 'backups' && !allowBackup) ||
+    (requestedTab === 'logs' && !hasLogs)
+      ? 'status'
+      : requestedTab;
+
+  async function toggleHome(home: boolean) {
+    if (busy || !isAdmin) return;
+    setSavingHome(true);
+    try {
+      await api.put('/apps/installed/' + instance.install_id + '/home', { home });
+      await onUpdated();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSavingHome(false);
+    }
+  }
+
   function applyRecommendedPreset() {
     if (!canRecommend || !profile?.editable || !isAdmin || savingTune) return;
     const cpu = hostLimits.cpu_cores;
     const mem = Math.round(hostLimits.memory_mb);
     const generated = recommend(preset, selectedScenario, mem, cpu, tuneValues);
     setTuneValues((prev) => ({ ...prev, ...generated }));
-    toast.success(t('apps.native.presetApplied', { cpu, mem }));
+    toast.success(t('apps.workbench.presetApplied', { cpu, mem }));
   }
 
   async function handleClearErrorLog() {
     if (
       !isAdmin ||
+      clearingLog ||
       !profile?.error_log_path ||
       !(await confirm({
         title: t('apps.clearLogs') + ' / ' + instance.app_name,
@@ -231,6 +255,7 @@ function AppWorkbenchBody({
       }))
     )
       return;
+    setClearingLog(true);
     try {
       await api.post(`/apps/installed/${instance.install_id}/workbench/clear-log`, {
         version: profile.version,
@@ -239,11 +264,17 @@ function AppWorkbenchBody({
       return true;
     } catch (err) {
       toast.error(errorMessage(err));
+    } finally {
+      setClearingLog(false);
     }
   }
 
   async function handleActionClick(act: AppAction) {
-    if (!isAdmin || busy) return;
+    if (!isAdmin || busy || !instance.runner_available) return;
+    if (act.id === 'rebuild') {
+      setRebuilding(true);
+      return;
+    }
     if (act.fields?.length) {
       setSelectedAction(act);
       setTab('tools');
@@ -252,7 +283,7 @@ function AppWorkbenchBody({
     if (act.destructive) {
       const label = pickLocalized(act.label, locale, act.id);
       const ok = await confirm({
-        title: t('apps.confirmTitle', { action: label, app: instance.app_name }),
+        title: t('apps.confirmTitle', { action: label, app: displayName }),
         description: t('apps.confirmDestructive'),
         confirmText: label,
         destructive: act.id === 'stop',
@@ -264,12 +295,22 @@ function AppWorkbenchBody({
 
   const activeTuneGroup = tuneGroups.find((g) => g.id === tuneGroupId) ?? tuneGroups[0];
 
+  if (rebuilding)
+    return (
+      <DeploymentRebuild
+        installId={instance.install_id}
+        onUpdated={onUpdated}
+        onClose={() => setRebuilding(false)}
+        onSettings={() => onOpenParams(instance)}
+      />
+    );
+
   return (
     <AppDialog
       onClose={() => void leaveEditor(onClose)}
-      title={instance.app_name}
-      busy={submitting || savingConfig || savingTune}
-      wide
+      title={displayName}
+      busy={submitting || saving}
+      drawer
       actions={
         <div className="flex flex-wrap items-center gap-1.5">
           <InstanceStatus instance={instance} />
@@ -283,7 +324,7 @@ function AppWorkbenchBody({
         <TaskLogView
           embedded
           taskId={viewingTaskId}
-          title={instance.app_name}
+          title={displayName}
           onBack={() => setViewingTaskId(null)}
           onClose={() => void leaveEditor(onClose)}
           onNavigate={() => void leaveEditor(onClose)}
@@ -311,32 +352,30 @@ function AppWorkbenchBody({
                   </TabsTrigger>
                 )}
                 {hasDeepProfile && <TabsTrigger value="config">{t('apps.tab.config')}</TabsTrigger>}
-                {hasExtensions && (
-                  <TabsTrigger value="extensions">{t('apps.tab.extensions')}</TabsTrigger>
-                )}
-                {(toolActions.length > 0 || (isAdmin && canManageRecipe(instance))) && (
+                {(toolActions.length > 0 || selectedAction) && (
                   <TabsTrigger value="tools">{t('apps.tab.tools')}</TabsTrigger>
                 )}
                 {allowBackup && <TabsTrigger value="backups">{t('nav.backups')}</TabsTrigger>}
-                <TabsTrigger value="logs">{t('apps.tab.logs')}</TabsTrigger>
+                {hasLogs && <TabsTrigger value="logs">{t('apps.tab.logs')}</TabsTrigger>}
+                <TabsTrigger value="readme">{t('apps.tab.readme')}</TabsTrigger>
               </TabsList>
             </Tabs>
 
-            {multiVersion && runtimeInstances.length > 1 && (
+            {siblings.length > 1 && (
               <NativeSelect
-                aria-label={t('apps.version')}
+                aria-label={t('apps.instanceName')}
                 disabled={busy || loadingProfile}
                 size="default"
                 value={String(instance.install_id)}
-                wrapperClassName="w-[116px] shrink-0"
+                wrapperClassName="w-48 max-w-full shrink-0"
                 onChange={(e) => {
                   const next = Number(e.target.value);
                   void leaveEditor(() => onSelect(next, tab));
                 }}
               >
-                {runtimeInstances.map((item) => (
+                {siblings.map((item) => (
                   <NativeSelectOption key={item.install_id} value={String(item.install_id)}>
-                    {item.app_name} {item.version}
+                    {item.name} · {instanceVersionLabel(item, t)}
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
@@ -365,7 +404,7 @@ function AppWorkbenchBody({
                 role="status"
                 className="rounded-lg border bg-muted p-3 text-sm text-muted-foreground"
               >
-                {t('apps.native.readOnlyConfig')} {profile.config_error ?? profile.config_path}
+                {t('apps.workbench.readOnlyConfig')} {profile.config_error ?? profile.config_path}
               </p>
             )}
             {tab === 'backups' && allowBackup ? (
@@ -386,7 +425,7 @@ function AppWorkbenchBody({
                 busy={busy}
                 isAdmin={isAdmin}
                 onActionClick={(act) => void handleActionClick(act)}
-                onToggleHome={onToggleHome}
+                onToggleHome={(home) => void toggleHome(home)}
                 onClose={onClose}
               />
             ) : tab === 'tune' && activeTuneGroup ? (
@@ -414,7 +453,7 @@ function AppWorkbenchBody({
                   isAdmin &&
                   profile?.editable && (
                     <ConfigHistory
-                      mode="native"
+                      mode="workbench"
                       instance={instance}
                       disabled={
                         busy ||
@@ -441,14 +480,8 @@ function AppWorkbenchBody({
                 onReload={() => void leaveEditor(editor.reload)}
                 onSave={() => void editor.save('config')}
               />
-            ) : tab === 'extensions' && hasExtensions ? (
-              <WorkbenchExtensionsTab
-                key={instance.install_id}
-                instance={instance}
-                busy={busy}
-                isAdmin={isAdmin}
-                onRun={runManifestAction}
-              />
+            ) : tab === 'readme' ? (
+              <AppReadme id={instance.package} />
             ) : tab === 'tools' ? (
               <InstanceTools
                 key={instance.install_id + ':' + (selectedAction?.id ?? '')}
@@ -457,15 +490,10 @@ function AppWorkbenchBody({
                 toolActions={toolActions}
                 selectedAction={selectedAction}
                 runningActionId={runningActionId}
-                busy={busy}
+                busy={busy || !instance.runner_available}
                 isAdmin={isAdmin}
-                inlineOutput={inlineOutput}
                 onActionClick={(act) => void handleActionClick(act)}
                 onClearSelection={() => setSelectedAction(null)}
-                onUpdated={async () => {
-                  await onUpdated();
-                  await editor.refresh();
-                }}
                 onRun={runManifestAction}
               />
             ) : (
@@ -474,42 +502,53 @@ function AppWorkbenchBody({
                 installId={instance.install_id}
                 errorPath={profile?.error_log_path}
                 isAdmin={isAdmin}
+                busy={busy}
                 onClearErrorLog={handleClearErrorLog}
               />
+            )}
+            {(tab === 'status' || tab === 'tools') && inlineOutput && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-sm text-muted-foreground">
+                  <span>{t('apps.output')}</span>
+                  <CopyButton text={inlineOutput} variant="ghost" size="icon-xs" />
+                </div>
+                <pre className="max-h-64 overflow-auto rounded-lg border bg-muted p-3 font-mono text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">
+                  {inlineOutput}
+                </pre>
+              </div>
             )}
           </div>
 
           <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/80 bg-muted/20 px-5 py-3 sm:px-6">
-            <div className="flex items-center gap-2">
-              {versionAction && onOpenUpgrade && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!isAdmin || busy}
+                onClick={() => void leaveEditor(() => onOpenParams(instance))}
+              >
+                <SlidersHorizontal className="size-3.5" />
+                {t('apps.params')}
+              </Button>
+              {versionAction && (
                 <Button
                   type="button"
                   variant="outline"
                   size="default"
                   disabled={!isAdmin || busy}
-                  onClick={() =>
-                    void leaveEditor(() => {
-                      onClose();
-                      onOpenUpgrade(instance);
-                    })
-                  }
+                  onClick={() => void leaveEditor(() => onOpenUpgrade(instance))}
                 >
                   {t(versionAction)}
                 </Button>
               )}
-              {onOpenUninstall && instance.actions.some((a) => a.id === 'uninstall') && (
+              {instance.runner_available && instance.actions.some((a) => a.id === 'uninstall') && (
                 <Button
                   type="button"
                   variant="ghost"
                   size="default"
                   disabled={!isAdmin || busy}
                   className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                  onClick={() =>
-                    void leaveEditor(() => {
-                      onClose();
-                      onOpenUninstall(instance);
-                    })
-                  }
+                  onClick={() => void leaveEditor(() => onOpenUninstall(instance))}
                 >
                   <Trash2 className="size-3.5" />
                   {t('apps.uninstall')}
@@ -519,7 +558,7 @@ function AppWorkbenchBody({
             <Button
               type="button"
               variant="outline"
-              disabled={submitting || savingConfig || savingTune}
+              disabled={submitting || saving}
               onClick={() => void leaveEditor(onClose)}
             >
               {t('common.close')}

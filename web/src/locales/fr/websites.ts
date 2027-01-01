@@ -2,264 +2,12 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/websites';
 
 export default {
-  'webErr.proxyLimit': 'Maximum de 32 règles de proxy inverse.',
-  'webErr.proxyPath': 'Le chemin de proxy inverse {path} est en double.',
-  'webErr.cors': 'Gérez les en-têtes Access-Control dans les paramètres CORS.',
-  'webErr.phpCache': 'Le cache de pages nécessite un site PHP.',
-  'webErr.trusted':
-    'Indiquez au plus 256 adresses de proxy de confiance. Ne faites pas confiance à toutes les adresses.',
-  'webErr.siteType': 'Le type de site {name} n’est pas pris en charge.',
-  'webErr.missing': 'Site introuvable. Actualisez la liste.',
-  'cert.deleteOrder':
-    'Le certificat, la clé privée et la commande de renouvellement ACME associée seront définitivement supprimés.',
-  'cert.orderBusy': 'La commande ACME a changé ou est en cours. Actualisez la liste.',
-  'webErr.engine': 'Sélectionnez à nouveau l’instance du serveur web installée.',
-  'webErr.fastcgi': 'Vérifiez les paramètres FastCGI et le pool PHP-FPM du site PHP.',
-  'webErr.deploy':
-    'Activez le site et appliquez sa configuration gérée avant de déployer le certificat.',
-  'cert.label': 'Note ou nom (facultatif)',
-  'cert.defaultName': 'Par défaut, le CN ou le premier SAN du certificat',
-  'cert.importFile': 'Importer un fichier local',
-  'cert.fileFailed': 'Sélectionnez un fichier PEM lisible de 1 Mio maximum.',
-  'cert.issuer': 'Émetteur',
-  'cert.exportHint':
-    'Le fichier PEM contient la chaîne de certificats et la clé privée non chiffrée. Conservez-le en lieu sûr.',
-  'cert.notCovered': 'Le certificat ne couvre pas {name}.',
-  'cert.notValid': 'Le certificat est expiré ou pas encore valide.',
-  'cert.invalidPem': 'Fournissez un certificat PEM valide et la clé privée correspondante.',
-  'cert.keyInChain': 'Retirez la clé privée de la chaîne et saisissez-la dans le champ dédié.',
-  'cert.noSan': 'Le SAN ne contient aucun nom DNS ni adresse IP valide.',
-  'cert.notFound': 'Certificat introuvable. Actualisez et sélectionnez-le à nouveau.',
-  'cert.cannotDelete': 'Le certificat est utilisé ou a été supprimé.',
-  'cert.required': 'Sélectionnez un certificat pour activer HTTPS.',
-  'cert.wildcardTld':
-    'HTTPS ne prend pas en charge les jokers de premier niveau tels que example.*.',
-  'webErr.panelPort': 'Le panneau utilise le port {port}.',
-  'webErr.used': 'Le port {port} est utilisé par {name}.',
-  'webErr.other': 'Un autre service utilise le port {port}.',
-  'webErr.unbound': 'Après rechargement, le serveur web n’écoute pas sur le port {port}.',
-  'webErr.protocol': 'Le port {port} nécessite {protocol}.',
-  'webErr.mixed': 'Le port {port} ne peut pas servir HTTP et HTTPS à la fois.',
-  'webErr.conflict': '{name} utilise un autre protocole sur le port {port}.',
-  'webErr.defaultSite': '{name} est déjà le site par défaut du port {port}.',
-  'webErr.bindFirst': 'Associez un port HTTPS à {host} avant de forcer HTTPS.',
-  'webErr.duplicate': 'Le couple domaine et port {pair} est en double.',
-  'webErr.bindings':
-    'Indiquez le domaine principal en premier et faites correspondre les autres associations aux alias.',
-  'webErr.bindingLimit': 'Maximum de 65 associations de domaines.',
-  'webErr.ipv6': 'Adresse IPv6 invalide. Saisissez le port séparément.',
-  'webErr.domainLength': 'Le domaine ne peut pas dépasser 253 caractères.',
-  'webErr.streamName': 'Vérifiez le nom du proxy TCP/UDP (1 à 100 caractères).',
-  'webErr.streamHttp':
-    'Les proxys TCP/UDP ne prennent pas en charge les associations HTTP ni les certificats de site.',
-  'webErr.coverageLimit': 'Vérifiez de 1 à 6 500 noms à la fois.',
-  'webErr.nginxTimeout': 'La commande Nginx a expiré.',
-  'webErr.nginxFailed':
-    'Échec du test ou du rechargement de Nginx. Consultez le journal du service.',
-  'webErr.start':
-    'Démarrage de Nginx impossible. Vérifiez l’installation et les droits d’exécution.',
-  'webErr.config': 'Impossible de lire ou de vérifier la configuration Nginx et ses inclusions.',
-  'webErr.streamConfig':
-    'Le proxy TCP/UDP nécessite une configuration principale Nginx gérée par Armilore.',
-  'webErr.streamInclude': 'Ajoutez l’inclusion stream d’Armilore au bloc stream Nginx existant.',
-  'webErr.direct': 'Nginx charge {path} directement. Incluez uniquement sites-enabled.',
-  'webErr.notLoaded': 'Nginx n’a pas chargé {path}.',
-  'webErr.stillLoaded': 'Nginx charge toujours le site désactivé {path}.',
-  'webErr.listener': 'Impossible de vérifier les ports d’écoute du serveur web.',
-  'webErr.rollback':
-    'Échec de la restauration. Vérifiez immédiatement la configuration du site et les journaux du service.',
-  'webErr.root': 'Utilisez un chemin absolu sans .. ni lien symbolique pour la racine du site.',
-  'webErr.streamPolicy':
-    'Vérifiez la stratégie, le poids et le délai d’échec des serveurs en amont.',
-  'webErr.streamPrimary':
-    'Activez au moins un nœud principal. Le hachage IP exclut les nœuds de secours.',
-  'siteGroup.title': 'Groupe de sites',
-  'siteGroup.all': 'Tous les groupes',
-  'siteGroup.none': 'Sans groupe',
-  'siteGroup.choose': 'Choisir une destination',
-  'siteGroup.manage': 'Gérer les groupes',
-  'siteGroup.name': 'Nom du groupe',
-  'siteGroup.default': 'Par défaut',
-  'siteGroup.setDefault': 'Utiliser par défaut pour les nouveaux sites',
-  'siteGroup.hint':
-    'Sélectionnez des sites et utilisez les actions groupées pour les déplacer. Avant de supprimer un groupe, déplacez ses sites et retirez-lui le statut de groupe par défaut.',
-  'siteGroup.duplicate': 'Ce nom de groupe existe déjà.',
-  'siteGroup.delete': 'Supprimer le groupe de sites',
-  'siteGroup.save': 'Enregistrer le groupe de sites',
-  'siteGroup.move': 'Déplacer vers un groupe',
-  'siteGroup.moveHint':
-    'Seul le groupe sera modifié. Nginx continuera de fonctionner sans rechargement.',
-  'siteBatch.inUse': 'Un site utilise déjà ce domaine ou ce répertoire.',
-  'siteBatch.checking': 'Vérification des domaines et des répertoires…',
-  'siteBatch.directory':
-    'Le répertoire est inaccessible ou non vide. Vérifiez-le avant de créer ce site séparément.',
-  'siteBatch.poolPolicy':
-    'Les nouveaux sites utilisent le pool par défaut. Chaque site conserve le nom de son pool lors du changement de version.',
   'web.poolTaken': 'Un autre site utilise ce pool.',
   'web.poolMissing': 'Aucun pool de ce nom n’est actif dans la version cible.',
-  'siteBatch.skipInvalid': 'Ignorer les lignes invalides',
   'web.siteName': 'Nom du site',
   'web.siteNameLength':
     'Le nom du site est limité à 100 caractères. Pour un domaine long, choisissez un nom plus court.',
-  'siteBatch.exclude': 'Retirer du lot',
-  'siteBatch.excludeInvalid': 'Exclure les sites non admissibles',
-  'siteBatch.limit': 'Un lot peut contenir jusqu’à 100 sites.',
-  'siteBatch.checkingCert': 'Vérification du certificat pour les domaines sélectionnés…',
-  'siteBatch.covered': 'Le certificat couvre tous les domaines des sites sélectionnés.',
-  'siteBatch.changedCert':
-    'Le certificat a changé. Fermez cette fenêtre, actualisez les sites et sélectionnez à nouveau le certificat.',
-  'siteBatch.certificate': 'Associer un certificat',
-  'siteBatch.replaceCert':
-    'Tous les sites sélectionnés utiliseront ce certificat et le paramètre de redirection HTTPS ci-dessous.',
-  'siteBatch.filter': 'Tous les sites',
-  'siteBatch.title': 'Actions groupées',
-  'siteBatch.history': 'Historique des lots',
-  'siteBatch.create': 'Créer des sites',
-  'siteBatch.delete': 'Supprimer les sites',
-  'siteBatch.enable': 'Activer les sites',
-  'siteBatch.disable': 'Désactiver les sites',
-  'siteBatch.php': 'Changer de version PHP',
-  'siteBatch.http': 'Ne plus imposer HTTPS',
   'web.globalLogs': 'Journaux globaux',
-  'siteBatch.columns':
-    '4 colonnes au maximum, 100 caractères pour le nom, 2 000 pour les notes et 64 alias.',
-  'siteBatch.domain': 'Vérifiez le nom de domaine.',
-  'siteBatch.duplicate': 'Domaine ou dossier en double.',
-  'siteBatch.folder': 'Saisissez un seul nom de dossier.',
-  'siteBatch.select': 'Sélectionner jusqu’aux 100 premiers résultats',
-  'siteBatch.custom': 'Examinez les configurations personnalisées une par une.',
-  'siteBatch.nonPhp': 'Sélectionnez uniquement des sites PHP.',
-  'siteBatch.notMaintained': 'Ce site n’est pas en maintenance.',
-  'siteBatch.noCert': 'Associez d’abord un certificat à ce site.',
-  'siteBatch.skipped': 'Non exécuté',
-  'siteBatch.unknown': 'Résultat inconnu. Vérifiez ce site.',
-  'siteBatch.cancelHint':
-    'Arrêt après l’application ou l’annulation des modifications du site en cours. Les changements terminés seront conservés.',
-  'siteBatch.continue': 'Reprendre les opérations en attente',
-  'siteBatch.retry': 'Réessayer uniquement les échecs',
-  'siteBatch.deleteHint':
-    'Supprime les fiches des sites et leurs configurations Nginx, puis désactive leurs sauvegardes planifiées. Les dossiers, bases et sauvegardes existantes sont conservés.',
-  'siteBatch.background':
-    'Les sites sont traités un par un. Les échecs sont consignés et le traitement continue. Consultez l’historique des lots après avoir fermé cette fenêtre.',
-  'siteBatch.format':
-    'Un site par ligne. Séparez les domaines, le dossier, le nom et la note par des barres verticales. Seuls les domaines sont obligatoires.',
-  'siteBatch.proxyFormat':
-    'Un site par ligne. Séparez les domaines, l’URL cible, le nom et la note par des barres verticales. Les deux premiers champs sont obligatoires.',
-  'siteBatch.importHint':
-    'Ajoutez des domaines avec + dans l’aperçu. Les sites sont activés dès leur création. Vérifiez les dossiers non vides séparément.',
-  'maint.disable': 'Désactiver {domain} ?',
-  'maint.disableHint':
-    'L’hôte virtuel Nginx sera supprimé. Les requêtes pourront atteindre le site par défaut. Pour une interruption temporaire, activez le mode maintenance dans les paramètres du site.',
-  'maint.started': 'Démarrer la maintenance',
-  'maint.ended': 'Terminer la maintenance',
-  'maint.updated': 'Modifier les paramètres de maintenance',
-  'maint.clone':
-    'Le site source est en maintenance. Vérifiez les paramètres et les données du nouveau site avant de l’activer manuellement.',
-  'maint.deferred':
-    'Les modifications sont enregistrées pendant la maintenance. Les redirections, les routes du proxy et les règles d’accès aux applications prendront effet à la fin de la maintenance.',
-  'siteReview.open': 'Voir les changements',
-  'siteReview.title': 'Vérifier la configuration du site',
-  'siteReview.hint':
-    'Comparez le fichier sur disque à la configuration proposée. Cet aperçu n’écrit aucun fichier. Lors de l’enregistrement, Nginx vérifie et recharge la configuration.',
-  'siteReview.manual':
-    'Le fichier actuel contient des modifications manuelles ou ne peut pas être comparé à la version gérée. Il sera remplacé par la configuration ci-dessous.',
-  'siteReview.auth':
-    'Les identifiants de l’authentification de base changeront également. Les mots de passe et le contenu du fichier de mots de passe sont masqués.',
-  'siteReview.back': 'Retour à la modification',
-  'siteReview.overwrite': 'Écraser et appliquer',
-  'siteReview.conflict':
-    'La configuration a changé ou contient des modifications manuelles. Vérifiez les changements ou rouvrez le site si sa version a changé.',
-  'siteReview.failed': 'Impossible de vérifier la configuration du site',
-  'pageCache.tab': 'Cache de pages',
-  'pageCache.title': 'Cache de pages PHP',
-  'pageCache.hint':
-    'Indiquez uniquement les pages publiques identiques pour tous les visiteurs. Excluez les pages d’administration, les commandes et les profils personnels.',
-  'pageCache.ttl': 'Durée par défaut (secondes)',
-  'pageCache.size': 'Limite du site (Mio)',
-  'pageCache.paths': 'Chemins publics, un par ligne, sensibles à la casse',
-  'pageCache.invalid':
-    'Indiquez 1 à 32 chemins distincts commençant par /, de 240 caractères maximum. Utilisez des lettres ASCII, des chiffres, des points, des tirets et des traits de soulignement. Excluez les dossiers cachés, les paramètres et les jokers.',
-  'pageCache.range': 'Saisissez des nombres entiers dans les limites indiquées.',
-  'pageCache.rules':
-    'Seuls les chemins initiaux des requêtes GET et HEAD anonymes sont retenus. Les paramètres, cookies ou identifiants excluent la requête. Seules les réponses 200 pouvant être mises en cache sont conservées. La durée définie par l’application est prioritaire.',
-  'pageCache.manual':
-    'La configuration actuelle diffère de la version gérée. Vérifiez et enregistrez la configuration gérée pour appliquer ces règles.',
-  'pageCache.paused':
-    'Le cache est suspendu lorsque le site est désactivé ou que l’authentification de base est active.',
-  'pageCache.saveFirst': 'Enregistrez les modifications avant d’actualiser le cache actif.',
-  'pageCache.header':
-    'Dans l’en-tête X-Armilore-Cache, HIT indique une réponse en cache, MISS une entrée absente et BYPASS un contournement.',
-  'pageCache.refresh': 'Actualiser le cache',
-  'pageCache.confirm': 'Actualiser le cache de pages de {domain} ?',
-  'pageCache.scope':
-    'Le serveur web recharge la configuration avec une nouvelle clé de cache pour ce site. Les anciennes entrées sont invalidées immédiatement et les fichiers sont supprimés progressivement.',
-  'pageCache.refreshed': 'Le cache de pages du site a été actualisé.',
-  'pageCache.reserved':
-    'Supprimez l’en-tête personnalisé X-Armilore-Cache. Il est réservé à l’état du cache.',
-  'maint.title': 'Mode maintenance',
-  'maint.summary':
-    'Les sites actifs afficheront une page 503 à la place du proxy, des redirections et de PHP. L’obligation d’utiliser HTTPS et les vérifications des certificats restent actives.',
-  'maint.manual':
-    'Ce site utilise une configuration personnalisée. Vérifiez et enregistrez une configuration gérée par le panneau avant d’activer la maintenance.',
-  'maint.default': 'Ce site est en maintenance. Veuillez réessayer plus tard.',
-  'maint.message': 'Message aux visiteurs',
-  'maint.retry': 'Délai avant une nouvelle tentative (minutes)',
-  'maint.hint':
-    'Retry-After indique aux clients quand réessayer. Pour rétablir le service, désactivez la maintenance et enregistrez. La maintenance ne se termine pas automatiquement.',
-  'maint.invalid':
-    'Saisissez un message sur une ligne et un nombre entier de minutes entre 1 et 1 440.',
-  'maint.enter': 'Activer la maintenance pour {domain} ?',
-  'maint.leave': 'Terminer la maintenance de {domain} ?',
-  'maint.restore':
-    'Les paramètres actuels du site seront appliqués. En cas d’échec, la page de maintenance restera en place.',
-  'maint.readOnly':
-    'La configuration est en lecture seule pendant la maintenance. Désactivez-la et enregistrez avant de modifier la configuration ou de restaurer un instantané.',
-  'redir.title': 'Redirections',
-  'redir.kind': 'Correspondance',
-  'redir.domain': 'Domaine',
-  'redir.path': 'Chemin exact',
-  'redir.directory': 'Dossier et sous-chemins',
-  'redir.missing': 'Réponse 404',
-  'redir.order':
-    'Priorité aux domaines, puis aux chemins exacts et enfin au dossier correspondant le plus long. La règle 404 est appliquée en dernier.',
-  'redir.add': 'Ajouter une règle',
-  'redir.empty':
-    'Aucune redirection. Redirigez les anciennes URL ou choisissez une destination pour les pages introuvables.',
-  'redir.nameHint': 'Facultatif, p. ex. migration de domaine',
-  'redir.hosts': 'Domaines sources',
-  'redir.unbound': 'Non associé',
-  'redir.from': 'Chemin source',
-  'redir.to': 'Destination',
-  'redir.code': 'Code d’état',
-  'redir.301': 'Permanente',
-  'redir.302': 'Temporaire',
-  'redir.307': 'Temporaire, méthode conservée',
-  'redir.308': 'Permanente, méthode conservée',
-  'redir.preserve': 'Éléments à transmettre',
-  'redir.none': 'Destination uniquement',
-  'redir.query': 'Paramètres de requête uniquement',
-  'redir.uri': 'Chemin et paramètres d’origine',
-  'redir.suffix': 'Sous-chemin et paramètres',
-  'redir.intercept': 'Inclure les réponses 404 des proxies inverses et de PHP',
-  'redir.bound': 'Sélectionnez des domaines associés et retirez les autres.',
-  'redir.invalidPath':
-    'Saisissez un chemin commençant par / sans joker, fichier caché ni paramètre de requête.',
-  'redir.invalidTarget':
-    'Saisissez une URL HTTP(S) ou un chemin commençant par /. Les règles de domaine nécessitent une URL complète.',
-  'redir.queryConflict':
-    'Supprimez les paramètres de la destination ou choisissez « Destination uniquement ».',
-  'redir.duplicate':
-    'Une seule règle active est autorisée par source et par type de correspondance.',
-  'redir.removeSource':
-    'Un domaine retiré est encore utilisé par une redirection. Modifiez ou désactivez d’abord la règle dans les paramètres du site.',
-  'redir.inspect': 'Vérifier les redirections en chaîne',
-  'redir.request': 'Chemin et paramètres de la requête',
-  'redir.check': 'Vérifier',
-  'redir.simulate404': 'Simuler une réponse 404',
-  'redir.scope':
-    'Vérifie les règles actives sans contacter la destination. Les vérifications de certificat ignorent les redirections.',
-  'redir.noMatch': 'Aucune redirection correspondante',
-  'redir.cloned': 'Les redirections seront copiées sur le nouveau site et désactivées.',
   'web.logs': 'Journaux du site',
   'web.accessLog': 'Journal des accès',
   'web.errorLog': 'Journal des erreurs',
@@ -285,7 +33,6 @@ export default {
   'web.sharedPorts':
     'Chaque domaine utilise les ports qui lui sont associés. Un seul protocole est autorisé par port.',
   'web.auto443': 'Les domaines liés au port 80 écoutent aussi sur le port HTTPS 443.',
-  'web.oneDomainPerLine': 'Saisissez un domaine par ligne. Le premier sera le domaine principal.',
   'web.aliasDuplicate': 'Domaine en double',
   'web.aliases': 'Domaines supplémentaires',
   'web.editSite': 'Paramètres du site',
@@ -331,7 +78,7 @@ export default {
   'web.engineStatusStopped': 'Arrêté',
   'web.engineStatusUnavailable': 'Indisponible',
   'web.engineStopHint': 'Arrêter ce moteur Web ?',
-  'web.engineUnavailable': 'L’unité de service est indisponible.',
+  'web.engineUnavailable': 'Le conteneur du serveur web est indisponible.',
   'web.engineConfigure': 'Configurer',
   'web.type': 'Type',
   'web.incompleteHeader': 'Renseignez le nom et la valeur de l’en-tête ou retirez la ligne.',
@@ -341,7 +88,6 @@ export default {
   'web.preview': 'Aperçu de la configuration',
   'web.addCert': 'Importer un certificat',
   'web.certManual': 'Importer un certificat PEM',
-  'web.configStatus': 'État de la configuration',
   'web.apply': 'Appliquer la configuration',
   'web.applying': 'Application…',
   'web.applyError': 'Échec de l’application',
@@ -350,7 +96,6 @@ export default {
   'web.toggleApplyFailed': 'État inchangé. Échec de l’application : ',
   'web.applyHint':
     'La création, l’activation, la désactivation ou l’application des paramètres d’un site écrit et recharge automatiquement la configuration Nginx. En cas d’échec, consultez l’erreur dans la liste et réessayez.',
-  'web.managedEngine': '{name} · Autonome',
   'web.fastCgiParamsMissing':
     'Le fichier fastcgi_params est absent ou vide. Restaurez-le avant de créer un site PHP.',
   'web.engineIncomplete':
@@ -362,7 +107,6 @@ export default {
   'web.appliedAt': 'Appliquée le',
   'web.applyFailed': 'Impossible d’appliquer la configuration : ',
   'web.toggleFailed': 'Impossible de changer l’état d’activation : ',
-  'web.deleteFailed': 'Impossible de supprimer le site : ',
   'web.readOnly':
     'En lecture seule, vous pouvez consulter les sites, l’état et l’aperçu de leur configuration. La création, l’activation, l’application, la suppression et la gestion des certificats sont réservées aux administrateurs.',
   'web.typeStatic': 'Statique',
@@ -424,26 +168,6 @@ export default {
   'web.proxyProjectHint':
     'Seule l’adresse est renseignée. Publiez le site depuis la gestion des projets pour l’associer.',
   'web.proxyPlain': 'Proxy inverse sans projet associé.',
-  'cert.expiring': 'Expire sous 30 jours',
-  'cert.future': 'Pas encore valide',
-  'cert.unknown': 'Validité inconnue',
-  'cert.sites': 'Associé à un site',
-  'cert.panel': 'Certificat du panneau',
-  'cert.order': 'Commande ACME',
-  'cert.unused': 'Sans association',
-  'cert.bindings': 'Utilisé par',
-  'cert.allSources': 'Toutes les sources',
-  'cert.allStatuses': 'Tous les états',
-  'cert.allBindings': 'Toutes les associations',
-  'cert.selfSigned': 'Autosigné',
-  'cert.search': 'Rechercher un nom, un domaine, un site ou une empreinte',
-  'cert.noMatch': 'Aucun certificat correspondant',
-  'cert.lessThanDay': 'Moins d’un jour',
-  'cert.remaining': 'Jours restants · {days}',
-  'cert.details': 'Détails',
-  'cert.inUse':
-    'Le panneau, un site ou une commande ACME en cours utilise ce certificat. Les sites désactivés conservent leurs associations.',
-  'cert.starts': 'Valide à partir du',
   'web.certSource': 'Source',
   'web.certSan': 'Domaines / SAN',
   'web.certExpires': 'Valide jusqu’au',
@@ -454,4 +178,453 @@ export default {
     'Sa configuration Nginx sera supprimée et Nginx rechargé. Les fichiers du répertoire du site seront conservés.',
   'web.certDeleteTitle': 'Supprimer le certificat {name} ?',
   'web.certDeleteDesc': 'Le certificat et sa clé privée seront supprimés définitivement.',
+  'webErr.proxyLimit': 'Maximum de 32 règles de proxy inverse.',
+  'webErr.proxyPath': 'Le chemin de proxy inverse {path} est en double.',
+  'webErr.cors': 'Gérez les en-têtes Access-Control dans les paramètres CORS.',
+  'webErr.phpCache': 'Le cache de pages nécessite un site PHP.',
+  'webErr.trusted':
+    'Indiquez au plus 256 adresses de proxy de confiance. Ne faites pas confiance à toutes les adresses.',
+  'webErr.siteType': 'Le type de site {name} n’est pas pris en charge.',
+  'webErr.missing': 'Site introuvable. Actualisez la liste.',
+  'webErr.engine': 'Sélectionnez à nouveau l’instance du serveur web installée.',
+  'webErr.fastcgi': 'Vérifiez les paramètres FastCGI et le pool PHP-FPM du site PHP.',
+  'webErr.deploy':
+    'Activez le site et appliquez sa configuration gérée avant de déployer le certificat.',
+  'webErr.panelPort': 'Le panneau utilise le port {port}.',
+  'webErr.used': 'Le port {port} est utilisé par {name}.',
+  'webErr.other': 'Un autre service utilise le port {port}.',
+  'webErr.unbound': 'Après rechargement, le serveur web n’écoute pas sur le port {port}.',
+  'webErr.protocol': 'Le port {port} nécessite {protocol}.',
+  'webErr.mixed': 'Le port {port} ne peut pas servir HTTP et HTTPS à la fois.',
+  'webErr.conflict': '{name} utilise un autre protocole sur le port {port}.',
+  'webErr.defaultSite': '{name} est déjà le site par défaut du port {port}.',
+  'webErr.bindFirst': 'Associez un port HTTPS à {host} avant de forcer HTTPS.',
+  'webErr.duplicate': 'Le couple domaine et port {pair} est en double.',
+  'webErr.bindings':
+    'Indiquez le domaine principal en premier et faites correspondre les autres associations aux alias.',
+  'webErr.bindingLimit': 'Maximum de 65 associations de domaines.',
+  'webErr.ipv6': 'Adresse IPv6 invalide. Saisissez le port séparément.',
+  'webErr.domainLength': 'Le domaine ne peut pas dépasser 253 caractères.',
+  'webErr.streamName': 'Vérifiez le nom du proxy TCP/UDP (1 à 100 caractères).',
+  'webErr.streamHttp':
+    'Les proxys TCP/UDP ne prennent pas en charge les associations HTTP ni les certificats de site.',
+  'webErr.coverageLimit': 'Vérifiez de 1 à 6 500 noms à la fois.',
+  'webErr.nginxTimeout': 'La commande Nginx a expiré.',
+  'webErr.nginxFailed':
+    'Échec du test ou du rechargement de Nginx. Consultez le journal du service.',
+  'webErr.start':
+    'Démarrage de Nginx impossible. Vérifiez l’installation et les droits d’exécution.',
+  'webErr.config': 'Impossible de lire ou de vérifier la configuration Nginx et ses inclusions.',
+  'webErr.streamConfig':
+    'Le proxy TCP/UDP nécessite une configuration principale Nginx gérée par Armilore.',
+  'webErr.streamInclude': 'Ajoutez l’inclusion stream d’Armilore au bloc stream Nginx existant.',
+  'webErr.direct': 'Nginx charge {path} directement. Incluez uniquement sites-enabled.',
+  'webErr.notLoaded': 'Nginx n’a pas chargé {path}.',
+  'webErr.stillLoaded': 'Nginx charge toujours le site désactivé {path}.',
+  'webErr.listener': 'Impossible de vérifier les ports d’écoute du serveur web.',
+  'webErr.rollback':
+    'Échec de la restauration. Vérifiez immédiatement la configuration du site et les journaux du service.',
+  'webErr.root': 'Utilisez un chemin absolu sans .. ni lien symbolique pour la racine du site.',
+  'webErr.streamPolicy':
+    'Vérifiez la stratégie, le poids et le délai d’échec des serveurs en amont.',
+  'webErr.streamPrimary':
+    'Activez au moins un nœud principal. Le hachage IP exclut les nœuds de secours.',
+  'wb.title': 'Gestion du site — {domain}',
+  'wb.tabGeneral': 'Général et réécriture',
+  'wb.tabProxy': 'Règles de proxy',
+  'wb.tabSecurity': 'Sécurité et TLS',
+  'wb.tabRaw': 'Configuration Nginx',
+  'wb.rewritePreset': 'Modèle de réécriture',
+  'wb.defaultServer': 'Utiliser comme serveur par défaut (default_server)',
+  'wb.maxBodySize': 'Taille maximale d’envoi (client_max_body_size)',
+  'wb.proxyRules': 'Règles de proxy inverse par chemin',
+  'wb.addProxyRule': 'Ajouter une règle de proxy',
+  'wb.proxyReserved':
+    'La racine du site et le chemin ACME sont réservés. Pour appliquer un proxy à tout le site, changez de type de site.',
+  'wb.hostHeader': 'Remplacer l’en-tête Host',
+  'wb.websocket': 'Activer WebSocket',
+  'wb.cacheSeconds': 'Cache du navigateur (s)',
+  'wb.noProxyRules': 'Aucune règle de proxy supplémentaire. Ajoutez une règle de chemin ci-dessus.',
+  'wb.limits': 'Limites de débit et de connexions',
+  'wb.siteConcurrency': 'Connexions simultanées au site',
+  'wb.ipConcurrency': 'Connexions simultanées par IP',
+  'wb.transferRate': 'Par requête (Kio/s)',
+  'wb.requestRate': 'Requêtes par IP et par seconde',
+  'wb.burst': 'Requêtes supplémentaires en rafale',
+  'wb.limitHint':
+    'Laissez vide ou saisissez 0 pour ne pas imposer de limite. Tout dépassement de la tolérance de rafale ou du nombre de connexions simultanées renvoie HTTP 429.',
+  'wb.limitRange': 'Saisissez des nombres entiers dans les plages indiquées.',
+  'wb.needLimit': 'Définissez au moins une limite.',
+  'wb.needRate': 'Définissez un débit de requêtes par IP avant d’autoriser les rafales.',
+  'wb.ipRequired':
+    'Saisissez au moins une adresse IP ou un sous-réseau, ou désactivez le filtre IP.',
+  'wb.extensions': 'Extensions de fichiers protégées',
+  'wb.hotlink': 'Protection contre les liens directs',
+  'wb.hotlinkAllowEmpty': 'Autoriser un Referer vide',
+  'wb.basicAuth': 'Authentification HTTP Basic',
+  'wb.authUser': 'Nom d’utilisateur',
+  'wb.authPassword': 'Mot de passe (laisser vide pour le conserver)',
+  'wb.authRealm': 'Nom du domaine d’authentification',
+  'wb.authConfigured': 'Identifiants .htpasswd configurés',
+  'wb.ipFilter': 'Contrôle d’accès par IP',
+  'wb.ipFilterOff': 'Désactivé',
+  'wb.ipFilterAllow': 'Autoriser uniquement les IP listées',
+  'wb.ipFilterDeny': 'Bloquer les IP listées',
+  'wb.customHeaders': 'En-têtes de réponse personnalisés',
+  'wb.cors': 'Partage de ressources entre origines (CORS)',
+  'wb.corsEnabled': 'Activer CORS',
+  'wb.corsHint':
+    'Une origine par ligne, par exemple https://app.example.com. Le joker * est incompatible avec les identifiants.',
+  'wb.corsOrigins': 'Origines autorisées',
+  'wb.corsMethods': 'Méthodes autorisées',
+  'wb.corsHeaders': 'En-têtes autorisés',
+  'wb.corsCredentials': 'Autoriser les identifiants',
+  'wb.corsPreflight': 'Traiter les requêtes de prévalidation',
+  'wb.corsOriginRequired': 'Saisissez au moins une origine autorisée lorsque CORS est activé.',
+  'wb.realIp': 'IP réelle du client',
+  'wb.realIpEnabled': 'Activer l’IP réelle du client',
+  'wb.realIpHint':
+    'Restaure l’IP du visiteur depuis un en-tête de proxy approuvé derrière un CDN ou un proxy inverse.',
+  'wb.realIpTrusted': 'Adresses des proxys approuvés',
+  'wb.realIpHeader': 'En-tête IP du client',
+  'wb.realIpCustom': 'En-tête personnalisé',
+  'wb.realIpCustomHeader': 'Nom de l’en-tête personnalisé',
+  'wb.realIpRecursive': 'Résoudre récursivement la chaîne de proxys',
+  'wb.realIpTrustedRequired': 'Saisissez au moins une adresse de proxy approuvée.',
+  'wb.realIpHeaderRequired': 'Saisissez le nom de l’en-tête IP personnalisé.',
+  'wb.addHeader': 'Ajouter un en-tête',
+  'wb.headerName': 'Nom de l’en-tête',
+  'wb.headerValue': 'Valeur de l’en-tête',
+  'wb.sslPolicy': 'Politique de sécurité HTTPS / TLS',
+  'wb.http2': 'Activer HTTP/2',
+  'wb.hsts': 'Activer HSTS (Strict-Transport-Security)',
+  'wb.hstsSubdomains': 'Inclure les sous-domaines',
+  'wb.tlsModern': 'TLSv1.3 uniquement (moderne)',
+  'wb.tlsIntermediate': 'TLSv1.2 + TLSv1.3 (intermédiaire)',
+  'wb.rawWarning':
+    'L’enregistrement lance nginx -t et sauvegarde le fichier précédent. En cas d’erreur de syntaxe, la configuration est rétablie automatiquement sans interruption.',
+  'wb.saveAndApply': 'Enregistrer et appliquer',
+  'wb.saveRaw': 'Valider et enregistrer',
+  'wb.rollback': 'Rétablir la version précédente',
+  'wb.rollbackTitle': 'Rétablir la configuration Nginx de {domain} ?',
+  'wb.rollbackDesc':
+    'Restaure le dernier instantané vérifié depuis l’espace de récupération et recharge Nginx.',
+  'wb.rolledBack': 'Configuration précédente rétablie',
+  'wb.savedWorkbench': 'Paramètres du site enregistrés et appliqués',
+  'siteGroup.title': 'Groupe de sites',
+  'siteGroup.all': 'Tous les groupes',
+  'siteGroup.none': 'Sans groupe',
+  'siteGroup.choose': 'Choisir une destination',
+  'siteGroup.manage': 'Gérer les groupes',
+  'siteGroup.name': 'Nom du groupe',
+  'siteGroup.default': 'Par défaut',
+  'siteGroup.setDefault': 'Utiliser par défaut pour les nouveaux sites',
+  'siteGroup.hint':
+    'Sélectionnez des sites et utilisez les actions groupées pour les déplacer. Avant de supprimer un groupe, déplacez ses sites et retirez-lui le statut de groupe par défaut.',
+  'siteGroup.duplicate': 'Ce nom de groupe existe déjà.',
+  'siteGroup.delete': 'Supprimer le groupe de sites',
+  'siteGroup.save': 'Enregistrer le groupe de sites',
+  'siteGroup.move': 'Déplacer vers un groupe',
+  'siteGroup.moveHint':
+    'Seul le groupe sera modifié. Nginx continuera de fonctionner sans rechargement.',
+  'siteBatch.inUse': 'Un site utilise déjà ce domaine ou ce répertoire.',
+  'siteBatch.checking': 'Vérification des domaines et des répertoires…',
+  'siteBatch.directory':
+    'Le répertoire est inaccessible ou non vide. Vérifiez-le avant de créer ce site séparément.',
+  'siteBatch.poolPolicy':
+    'Les nouveaux sites utilisent le pool par défaut. Chaque site conserve le nom de son pool lors du changement de version.',
+  'siteBatch.skipInvalid': 'Ignorer les lignes invalides',
+  'siteBatch.exclude': 'Retirer du lot',
+  'siteBatch.excludeInvalid': 'Exclure les sites non admissibles',
+  'siteBatch.limit': 'Un lot peut contenir jusqu’à 100 sites.',
+  'siteBatch.checkingCert': 'Vérification du certificat pour les domaines sélectionnés…',
+  'siteBatch.covered': 'Le certificat couvre tous les domaines des sites sélectionnés.',
+  'siteBatch.changedCert':
+    'Le certificat a changé. Fermez cette fenêtre, actualisez les sites et sélectionnez à nouveau le certificat.',
+  'siteBatch.certificate': 'Associer un certificat',
+  'siteBatch.replaceCert':
+    'Tous les sites sélectionnés utiliseront ce certificat et le paramètre de redirection HTTPS ci-dessous.',
+  'siteBatch.filter': 'Tous les sites',
+  'siteBatch.title': 'Actions groupées',
+  'siteBatch.history': 'Historique des lots',
+  'siteBatch.create': 'Créer des sites',
+  'siteBatch.delete': 'Supprimer les sites',
+  'siteBatch.enable': 'Activer les sites',
+  'siteBatch.disable': 'Désactiver les sites',
+  'siteBatch.php': 'Changer de version PHP',
+  'siteBatch.http': 'Ne plus imposer HTTPS',
+  'siteBatch.columns':
+    '4 colonnes au maximum, 100 caractères pour le nom, 2 000 pour les notes et 64 alias.',
+  'siteBatch.domain': 'Vérifiez le nom de domaine.',
+  'siteBatch.duplicate': 'Domaine ou dossier en double.',
+  'siteBatch.folder': 'Saisissez un seul nom de dossier.',
+  'siteBatch.custom': 'Examinez les configurations personnalisées une par une.',
+  'siteBatch.nonPhp': 'Sélectionnez uniquement des sites PHP.',
+  'siteBatch.notMaintained': 'Ce site n’est pas en maintenance.',
+  'siteBatch.noCert': 'Associez d’abord un certificat à ce site.',
+  'siteBatch.skipped': 'Non exécuté',
+  'siteBatch.unknown': 'Résultat inconnu. Vérifiez ce site.',
+  'siteBatch.cancelHint':
+    'Arrêt après l’application ou l’annulation des modifications du site en cours. Les changements terminés seront conservés.',
+  'siteBatch.continue': 'Reprendre les opérations en attente',
+  'siteBatch.retry': 'Réessayer uniquement les échecs',
+  'siteBatch.deleteHint':
+    'Supprime les fiches des sites et leurs configurations Nginx, puis désactive leurs sauvegardes planifiées. Les dossiers, bases et sauvegardes existantes sont conservés.',
+  'siteBatch.background':
+    'Les sites sont traités un par un. Les échecs sont consignés et le traitement continue. Consultez l’historique des lots après avoir fermé cette fenêtre.',
+  'siteBatch.format':
+    'Un site par ligne. Séparez les domaines, le dossier, le nom et la note par des barres verticales. Seuls les domaines sont obligatoires.',
+  'siteBatch.proxyFormat':
+    'Un site par ligne. Séparez les domaines, l’URL cible, le nom et la note par des barres verticales. Les deux premiers champs sont obligatoires.',
+  'siteBatch.importHint':
+    'Ajoutez des domaines avec + dans l’aperçu. Les sites sont activés dès leur création. Vérifiez les dossiers non vides séparément.',
+  'maint.disableHint':
+    'L’hôte virtuel Nginx sera supprimé. Les requêtes pourront atteindre le site par défaut. Pour une interruption temporaire, activez le mode maintenance dans les paramètres du site.',
+  'maint.started': 'Démarrer la maintenance',
+  'maint.ended': 'Terminer la maintenance',
+  'maint.updated': 'Modifier les paramètres de maintenance',
+  'maint.clone':
+    'Le site source est en maintenance. Vérifiez les paramètres et les données du nouveau site avant de l’activer manuellement.',
+  'maint.deferred':
+    'Les modifications sont enregistrées pendant la maintenance. Les redirections, les routes du proxy et les règles d’accès aux applications prendront effet à la fin de la maintenance.',
+  'maint.title': 'Mode maintenance',
+  'maint.summary':
+    'Les sites actifs afficheront une page 503 à la place du proxy, des redirections et de PHP. L’obligation d’utiliser HTTPS et les vérifications des certificats restent actives.',
+  'maint.manual':
+    'Ce site utilise une configuration personnalisée. Vérifiez et enregistrez une configuration gérée par le panneau avant d’activer la maintenance.',
+  'maint.default': 'Ce site est en maintenance. Veuillez réessayer plus tard.',
+  'maint.message': 'Message aux visiteurs',
+  'maint.retry': 'Délai avant une nouvelle tentative (minutes)',
+  'maint.hint':
+    'Retry-After indique aux clients quand réessayer. Pour rétablir le service, désactivez la maintenance et enregistrez. La maintenance ne se termine pas automatiquement.',
+  'maint.invalid':
+    'Saisissez un message sur une ligne et un nombre entier de minutes entre 1 et 1 440.',
+  'maint.enter': 'Activer la maintenance pour {domain} ?',
+  'maint.leave': 'Terminer la maintenance de {domain} ?',
+  'maint.restore':
+    'Les paramètres actuels du site seront appliqués. En cas d’échec, la page de maintenance restera en place.',
+  'maint.readOnly':
+    'La configuration est en lecture seule pendant la maintenance. Désactivez-la et enregistrez avant de modifier la configuration ou de restaurer un instantané.',
+  'siteReview.open': 'Voir les changements',
+  'siteReview.title': 'Vérifier la configuration du site',
+  'siteReview.hint':
+    'Comparez le fichier sur disque à la configuration proposée. Cet aperçu n’écrit aucun fichier. Lors de l’enregistrement, Nginx vérifie et recharge la configuration.',
+  'siteReview.manual':
+    'Le fichier actuel contient des modifications manuelles ou ne peut pas être comparé à la version gérée. Il sera remplacé par la configuration ci-dessous.',
+  'siteReview.auth':
+    'Les identifiants de l’authentification de base changeront également. Les mots de passe et le contenu du fichier de mots de passe sont masqués.',
+  'siteReview.back': 'Retour à la modification',
+  'siteReview.overwrite': 'Écraser et appliquer',
+  'siteReview.conflict':
+    'La configuration a changé ou contient des modifications manuelles. Vérifiez les changements ou rouvrez le site si sa version a changé.',
+  'siteReview.failed': 'Impossible de vérifier la configuration du site',
+  'pageCache.tab': 'Cache de pages',
+  'pageCache.title': 'Cache de pages PHP',
+  'pageCache.hint':
+    'Indiquez uniquement les pages publiques identiques pour tous les visiteurs. Excluez les pages d’administration, les commandes et les profils personnels.',
+  'pageCache.ttl': 'Durée par défaut (secondes)',
+  'pageCache.size': 'Limite du site (Mio)',
+  'pageCache.paths': 'Chemins publics, un par ligne, sensibles à la casse',
+  'pageCache.invalid':
+    'Indiquez 1 à 32 chemins distincts commençant par /, de 240 caractères maximum. Utilisez des lettres ASCII, des chiffres, des points, des tirets et des traits de soulignement. Excluez les dossiers cachés, les paramètres et les jokers.',
+  'pageCache.range': 'Saisissez des nombres entiers dans les limites indiquées.',
+  'pageCache.rules':
+    'Seuls les chemins initiaux des requêtes GET et HEAD anonymes sont retenus. Les paramètres, cookies ou identifiants excluent la requête. Seules les réponses 200 pouvant être mises en cache sont conservées. La durée définie par l’application est prioritaire.',
+  'pageCache.manual':
+    'La configuration actuelle diffère de la version gérée. Vérifiez et enregistrez la configuration gérée pour appliquer ces règles.',
+  'pageCache.paused':
+    'Le cache est suspendu lorsque le site est désactivé ou que l’authentification de base est active.',
+  'pageCache.saveFirst': 'Enregistrez les modifications avant d’actualiser le cache actif.',
+  'pageCache.header':
+    'Dans l’en-tête X-Armilore-Cache, HIT indique une réponse en cache, MISS une entrée absente et BYPASS un contournement.',
+  'pageCache.refresh': 'Actualiser le cache',
+  'pageCache.confirm': 'Actualiser le cache de pages de {domain} ?',
+  'pageCache.scope':
+    'Le serveur web recharge la configuration avec une nouvelle clé de cache pour ce site. Les anciennes entrées sont invalidées immédiatement et les fichiers sont supprimés progressivement.',
+  'pageCache.refreshed': 'Le cache de pages du site a été actualisé.',
+  'pageCache.reserved':
+    'Supprimez l’en-tête personnalisé X-Armilore-Cache. Il est réservé à l’état du cache.',
+  'redir.title': 'Redirections',
+  'redir.kind': 'Correspondance',
+  'redir.domain': 'Domaine',
+  'redir.path': 'Chemin exact',
+  'redir.directory': 'Dossier et sous-chemins',
+  'redir.missing': 'Réponse 404',
+  'redir.order':
+    'Priorité aux domaines, puis aux chemins exacts et enfin au dossier correspondant le plus long. La règle 404 est appliquée en dernier.',
+  'redir.add': 'Ajouter une règle',
+  'redir.empty':
+    'Aucune redirection. Redirigez les anciennes URL ou choisissez une destination pour les pages introuvables.',
+  'redir.nameHint': 'Facultatif, p. ex. migration de domaine',
+  'redir.hosts': 'Domaines sources',
+  'redir.unbound': 'Non associé',
+  'redir.from': 'Chemin source',
+  'redir.to': 'Destination',
+  'redir.code': 'Code d’état',
+  'redir.301': 'Permanente',
+  'redir.302': 'Temporaire',
+  'redir.307': 'Temporaire, méthode conservée',
+  'redir.308': 'Permanente, méthode conservée',
+  'redir.preserve': 'Éléments à transmettre',
+  'redir.none': 'Destination uniquement',
+  'redir.query': 'Paramètres de requête uniquement',
+  'redir.uri': 'Chemin et paramètres d’origine',
+  'redir.suffix': 'Sous-chemin et paramètres',
+  'redir.intercept': 'Inclure les réponses 404 des proxies inverses et de PHP',
+  'redir.bound': 'Sélectionnez des domaines associés et retirez les autres.',
+  'redir.invalidPath':
+    'Saisissez un chemin commençant par / sans joker, fichier caché ni paramètre de requête.',
+  'redir.invalidTarget':
+    'Saisissez une URL HTTP(S) ou un chemin commençant par /. Les règles de domaine nécessitent une URL complète.',
+  'redir.queryConflict':
+    'Supprimez les paramètres de la destination ou choisissez « Destination uniquement ».',
+  'redir.duplicate':
+    'Une seule règle active est autorisée par source et par type de correspondance.',
+  'redir.removeSource':
+    'Un domaine retiré est encore utilisé par une redirection. Modifiez ou désactivez d’abord la règle dans les paramètres du site.',
+  'redir.inspect': 'Vérifier les redirections en chaîne',
+  'redir.request': 'Chemin et paramètres de la requête',
+  'redir.check': 'Vérifier',
+  'redir.simulate404': 'Simuler une réponse 404',
+  'redir.scope':
+    'Vérifie les règles actives sans contacter la destination. Les vérifications de certificat ignorent les redirections.',
+  'redir.noMatch': 'Aucune redirection correspondante',
+  'redir.cloned': 'Les redirections seront copiées sur le nouveau site et désactivées.',
+  'siteLink.phpUnavailable': 'Socket PHP-FPM indisponible',
+  'siteLink.instanceChanged':
+    'L’instance installée ne correspond plus. Sélectionnez à nouveau une instance.',
+  'siteLink.manual': 'Configuration manuelle',
+  'siteLink.changed': 'Ce site a changé. Fermez et rouvrez l’éditeur.',
+  'siteLink.noDatabase': 'Aucune',
+  'siteLink.useExisting': 'Utiliser une base existante',
+  'siteLink.addConnection': 'Ajouter une connexion',
+  'siteLink.createHint':
+    'L’enregistrement crée la base et l’associe au site. En cas d’échec de l’attribution des droits ou du déploiement, la base est conservée et le site reste désactivé.',
+  'siteLink.savedDisabled': 'Base créée, site désactivé',
+  'siteLink.grantFailed':
+    'Échec de la configuration du compte. Vérifiez l’utilisateur de la base et ses droits avant d’activer le site.',
+  'siteLink.applyFailed':
+    'La base est associée. Corrigez l’erreur de déploiement et activez le site enregistré sans recréer la base.',
+  'siteLink.savePassword':
+    'Conservez le mot de passe avant de fermer. Seuls les noms de la connexion et de la base sont enregistrés dans les paramètres du site.',
+  'siteLink.installDatabase': 'Installer un serveur de base de données depuis le catalogue',
+  'siteLink.attemptedPassword':
+    'Il s’agit du mot de passe saisi. Vérifiez le compte et ses droits avant utilisation. Les mots de passe des comptes existants sont inchangés.',
+  'siteLink.root': 'Racine du site',
+  'siteLink.rootRule':
+    'Commencez par une lettre, un chiffre ou un trait de soulignement. Les points et tirets sont aussi autorisés après le premier caractère.',
+  'siteLink.database': 'Associer une base',
+  'siteLink.explain':
+    'Enregistrez le profil et le nom de la base pour la sauvegarder depuis la liste des sites. Le code du site et les mots de passe restent inchangés.',
+  'siteLink.backup': 'Sauvegarder la base associée',
+  'siteLink.missing': 'Aucune base associée disponible pour ce site.',
+  'clone.action': 'Cloner',
+  'clone.title': 'Cloner le site',
+  'clone.submit': 'Démarrer le clonage',
+  'clone.files': 'Copier les fichiers du site',
+  'clone.exclude': 'Exclure des fichiers ou dossiers',
+  'clone.excludeHint':
+    'Séparez les noms par des virgules. Les correspondances exactes s’appliquent à toute profondeur. Laissez vide pour tout copier.',
+  'clone.invalidExclusions':
+    'Saisissez jusqu’à 64 noms de 255 octets maximum chacun. Retirez les chemins, jokers et caractères de contrôle.',
+  'clone.skipped': 'Fichiers ou dossiers ignorés · {count}',
+  'clone.fileHint':
+    'Suspendez les écritures au préalable. Les liens symboliques, fichiers spéciaux et dossiers situés sur un autre périphérique interrompent la copie.',
+  'clone.settings': 'Conserver les règles du site',
+  'clone.inherit':
+    'Conserve les réécritures, les proxies et les contrôles d’accès. Choisissez les domaines et certificats séparément.',
+  'clone.fresh': 'Utiliser les règles par défaut sans les restrictions d’accès d’origine.',
+  'clone.manual':
+    'La source utilise une configuration manuelle. Le clone restera désactivé avec les règles par défaut.',
+  'clone.database': 'Copier la base sur le même serveur',
+  'clone.mysql':
+    'Suspendez les écritures. Seules les tables InnoDB sont prises en charge, sans vues, déclencheurs, routines ni événements.',
+  'clone.postgres':
+    'Déconnectez d’abord les autres sessions. PostgreSQL copie les privilèges des objets depuis la source.',
+  'clone.different': 'Saisissez un nom de base différent.',
+  'clone.saved': 'J’ai enregistré les nouveaux identifiants. Le mot de passe ne sera plus affiché.',
+  'clone.enable': 'Activer après un clonage réussi',
+  'clone.review':
+    'Le clone restera désactivé. Vérifiez les règles d’accès et mettez à jour les paramètres de la base dans l’application avant d’activer le site.',
+  'clone.check': 'Vérification de la source, de l’environnement et du certificat',
+  'clone.directory': 'Préparation d’un dossier distinct pour le site',
+  'clone.schema': 'Vérification du schéma source et du nom cible',
+  'clone.reserve': 'Création du site désactivé',
+  'clone.apply': 'Application des paramètres du site',
+  'clone.disabled': 'Clonage terminé. Vérifiez les paramètres avant d’activer le nouveau site.',
+  'clone.retained': 'Le nouveau site reste désactivé. Corrigez l’erreur avant de l’activer.',
+  'clone.copied': 'Fichiers copiés : {count} · {size}',
+  'clone.scan': 'Fichiers analysés : {count} · {size}',
+  'runtime.dbProfiles': 'Bases distantes',
+  'runtime.addConnection': 'Ajouter une connexion',
+  'runtime.engine': 'Moteur',
+  'runtime.address': 'Adresse',
+  'runtime.username': 'Nom d’utilisateur',
+  'runtime.password': 'Mot de passe',
+  'runtime.addRemoteDb': 'Ajouter une base distante',
+  'runtime.connectionName': 'Nom de la connexion',
+  'runtime.deleteProfileTitle': 'Supprimer la connexion {name} ?',
+  'runtime.deleteProfileDesc':
+    'Seule la connexion enregistrée sera supprimée. La base de données restera intacte.',
+  'runtime.projectHosting': 'Hébergement de projets',
+  'project.checking': 'Enregistrement du projet…',
+  'project.create': 'Nouveau projet',
+  'project.destination': 'Publier sur',
+  'project.dynamic': 'Utilisateur dynamique',
+  'project.empty': 'Ajoutez un service HTTP local pour vérifier son état et y associer un domaine.',
+  'project.endpoint': 'Adresse et sites',
+  'project.endpointHint':
+    'L’application doit écouter sur cette adresse. Au démarrage, le chemin de contrôle doit renvoyer un code HTTP 2xx.',
+  'project.portBusy': 'Ce port est déjà utilisé. Choisissez un port local libre.',
+  'project.executable':
+    'Le programme est introuvable ou n’est pas un fichier ordinaire. Vérifiez son chemin absolu.',
+  'project.permission': 'Le fichier n’est pas exécutable. Vérifiez les droits d’exécution.',
+  'project.separateDir': 'Utilisez deux répertoires distincts, sans les imbriquer.',
+  'project.oldCommand': 'La commande de démarrage pointe encore vers la version précédente.',
+  'project.invalidUser':
+    'Choisissez un utilisateur existant autre que root ou laissez ce champ vide.',
+  'project.health': 'Vérifier l’état',
+  'project.impact': 'Les requêtes vers ces sites seront interrompues.',
+  'project.linked':
+    'Modifiez la cible du proxy ou retirez les sites associés avant de changer le port ou de supprimer le projet.',
+  'project.path': 'Chemin de contrôle',
+  'project.port': 'Port local',
+  'project.publish': 'Publier le site',
+  'project.return': 'Revenir à ce projet',
+  'project.switch': 'Changer de projet',
+  'project.detach':
+    'Une configuration manuelle ou un changement de cible dissocie le site de {name}. Le projet continue de fonctionner.',
+  'project.switchHint':
+    'Seule la cible principale change. Les certificats et les autres règles sont conservés. L’ancien projet reste actif pour permettre un retour.',
+  'project.userHint':
+    'Laissez vide pour créer un utilisateur dynamique dédié ou indiquez un utilisateur existant autre que root. Stockez les données persistantes dans STATE_DIRECTORY.',
+  'project.prepare': 'Préparer une version',
+  'project.prepareHint':
+    'Choisissez un répertoire distinct et un port libre. La version aura son propre répertoire de données. Les sites resteront sur le projet actuel jusqu’au changement.',
+  'project.from': 'Issu de {name}',
+  'project.nameTaken': 'Ce nom de service est déjà utilisé.',
+  'project.portTaken': 'Ce port est réservé à {name}.',
+  'project.restoreTo': 'Revenir à {name}',
+  'project.startPrevious': 'Démarrez d’abord le projet précédent.',
+  'project.local': 'Dossier local',
+  'project.inspect': 'Voir le commit',
+  'project.repoFolder': 'Dossier du dépôt',
+  'project.repoRoot': 'Racine du dépôt',
+  'project.invalidFolder': 'Utilisez un chemin relatif, par exemple services/api.',
+  'project.missingFolder': 'Ce dossier est absent du commit sélectionné.',
+  'project.gitLinks':
+    'Ce dossier contient des liens symboliques ou des sous-modules. Utilisez un répertoire local préparé.',
+  'project.gitHint':
+    'Utilisez un dépôt HTTPS public prêt à démarrer. Seul le commit choisi est récupéré, sans installation de dépendances ni compilation. Pour les sous-modules ou les liens symboliques, utilisez un dossier local.',
+  'project.keepFiles':
+    'Le service du projet sera supprimé. Le code et les données seront conservés. Dossier de travail : {path}.',
+  'project.fetch': 'Récupération du commit Git',
+  'project.stage': 'Préparation du répertoire distinct',
+  'project.ready': 'Projet prêt. Le routage des sites reste inchangé.',
+  'project.gitChanged': 'La branche a changé. Vérifiez à nouveau le commit.',
+  'project.gitMissing': 'Installez Git sur le serveur ou utilisez un dossier local.',
+  'project.gitReadFailed':
+    'Branche inaccessible. Vérifiez l’URL HTTPS publique, la branche et l’accès au réseau.',
+  'project.gitExists':
+    'Ce dossier existe déjà. Choisissez un autre nom ou utilisez le dossier local existant.',
 } satisfies Messages<typeof source>;

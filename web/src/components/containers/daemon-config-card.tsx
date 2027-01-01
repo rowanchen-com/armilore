@@ -277,7 +277,7 @@ export function DaemonConfigCard({ pending, revision, onSaved, onSavingChange }:
                   : undefined
               }
             >
-              {t('apps.native.saveConfig')}
+              {t('apps.workbench.saveConfig')}
             </AsyncButton>
           </div>
         )}

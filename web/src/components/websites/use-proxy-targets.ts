@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { DaemonItem } from '@/components/system/daemons/types';
+import type { DaemonItem } from '@/lib/daemon-types';
 import { useAuth } from '@/hooks/use-auth';
 import { apiRequest } from '@/lib/api';
 import type { InstalledAppInstance } from '@/lib/apps/types';

@@ -63,11 +63,13 @@ export function WorkbenchConfigTab({
     <div className="space-y-3.5">
       <Alert variant="warning">
         <AlertDescription className="text-sm">
-          {profile?.check_on_save ? t('apps.native.configChecked') : t('apps.native.configWarning')}
+          {profile?.check_on_save
+            ? t('apps.workbench.configChecked')
+            : t('apps.workbench.configWarning')}
         </AlertDescription>
         {overrides.length > 0 && (
           <AlertDescription className="break-all">
-            {t('apps.native.overrides')} <code>{overrides.join(', ')}</code>
+            {t('apps.workbench.overrides')} <code>{overrides.join(', ')}</code>
           </AlertDescription>
         )}
       </Alert>
@@ -113,7 +115,7 @@ export function WorkbenchConfigTab({
             onClick={onReload}
           >
             <RotateCcw weight="regular" className="size-3.5" />
-            {t('apps.native.reloadConfig')}
+            {t('apps.workbench.reloadConfig')}
           </Button>
           <Button
             type="button"
@@ -122,7 +124,7 @@ export function WorkbenchConfigTab({
             onClick={onSave}
           >
             {savingConfig ? <Spinner /> : <Save className="size-3.5" />}
-            {count > 1 ? t('apps.native.saveBoth') : t('apps.native.saveConfig')}
+            {count > 1 ? t('apps.workbench.saveBoth') : t('apps.workbench.saveConfig')}
           </Button>
         </div>
       </div>

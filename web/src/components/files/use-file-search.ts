@@ -14,7 +14,7 @@ export type SearchHit = FileEntry &
         mark: [number, number];
       })
   );
-export type SearchMode = 'names' | 'content' | 'both';
+type SearchMode = 'names' | 'content' | 'both';
 export interface Options {
   query: string;
   mode: SearchMode;

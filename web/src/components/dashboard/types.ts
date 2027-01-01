@@ -1,5 +1,4 @@
 import type { DeviceRates, MetricSample, Range } from '@/lib/monitor/metrics';
-import type { InstalledAppInstance } from '@/lib/apps/types';
 
 export interface OverviewSnapshot {
   io: DeviceRates;
@@ -39,8 +38,6 @@ export interface QuickAppItem {
   image_tag?: string | null;
   has_logo: boolean;
   service_status?: string;
-  deployment: string;
-  build_method: InstalledAppInstance['build_method'];
   web_ui?: string;
   port?: string;
 }

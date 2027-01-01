@@ -135,11 +135,11 @@ pub async fn database_plan(
     ok_json(plan)
 }
 
-pub(crate) async fn native_plan(
+pub(crate) async fn instance_plan(
     State(state): State<AppState>,
     Path((_entrance, id)): Path<(String, i64)>,
     _: AdminUser,
-    Json(selection): Json<backups::restore::native::Selection>,
+    Json(selection): Json<backups::restore::instance::Selection>,
 ) -> ApiResult {
     let plan = selection
         .review(&state, id)
@@ -148,15 +148,15 @@ pub(crate) async fn native_plan(
     ok_json(plan)
 }
 
-pub(crate) async fn restore_native(
+pub(crate) async fn restore_instance(
     State(state): State<AppState>,
     Path((_entrance, id)): Path<(String, i64)>,
     AdminUser(user): AdminUser,
     headers: HeaderMap,
-    Json(request): Json<backups::restore::native::Request>,
+    Json(request): Json<backups::restore::instance::Request>,
 ) -> ApiResult {
     queue(
-        Job::NativeRestore(id, request),
+        Job::InstanceRestore(id, request),
         state,
         user.username,
         client_ip(&headers),
@@ -248,6 +248,7 @@ pub struct RecordQuery {
     scope: Option<String>,
     target_name: Option<String>,
     database_name: Option<String>,
+    filename: Option<String>,
     website_id: Option<i64>,
     install_id: Option<i64>,
 }
@@ -286,9 +287,9 @@ struct BackupRecord {
     app_unavailable: bool,
     rollback_install_id: Option<i64>,
     app_install_id: Option<i64>,
-    native_install_id: Option<i64>,
-    native_source: Option<backups::sql_batch::Source>,
-    native_restore_instance: Option<backups::sql_batch::Source>,
+    instance_install_id: Option<i64>,
+    instance_source: Option<backups::sql_batch::Source>,
+    instance_restore_instance: Option<backups::sql_batch::Source>,
     app_package: Option<String>,
     upgrade_tag: Option<String>,
     upgrade_image: Option<String>,
@@ -303,7 +304,7 @@ struct BackupRecord {
     restore_task_status: Option<String>,
     restore_state: String,
     restored_directory: String,
-    native_restore_target: Option<String>,
+    instance_restore_target: Option<String>,
     directory_excludes: String,
     directory_identity: String,
     restore_error: String,
@@ -313,7 +314,7 @@ struct BackupRecord {
     protected: bool,
 }
 
-fn instance_source(value: &str) -> Option<backups::sql_batch::Source> {
+fn parse_instance_source(value: &str) -> Option<backups::sql_batch::Source> {
     let source = serde_json::from_str(value).ok()?;
     matches!(source, backups::sql_batch::Source::Instance { .. }).then_some(source)
 }
@@ -321,8 +322,8 @@ fn instance_source(value: &str) -> Option<backups::sql_batch::Source> {
 fn read_record(state: &AppState, row: &rusqlite::Row<'_>) -> rusqlite::Result<BackupRecord> {
     let scope: String = row.get("scope")?;
     let source: String = row.get("source_ref")?;
-    let native_source = if scope == "native_database" {
-        instance_source(&source)
+    let instance_source = if scope == "instance_database" {
+        parse_instance_source(&source)
     } else {
         None
     };
@@ -380,12 +381,12 @@ fn read_record(state: &AppState, row: &rusqlite::Row<'_>) -> rusqlite::Result<Ba
         app_unavailable: row.get("app_unavailable")?,
         rollback_install_id: row.get("rollback_install_id")?,
         app_install_id: row.get("app_install_id")?,
-        native_install_id: row.get("native_install_id")?,
-        native_source,
-        native_restore_instance: row
-            .get::<_, Option<String>>("native_restore_instance")?
+        instance_install_id: row.get("instance_install_id")?,
+        instance_source,
+        instance_restore_instance: row
+            .get::<_, Option<String>>("instance_restore_instance")?
             .as_deref()
-            .and_then(instance_source),
+            .and_then(parse_instance_source),
         app_package: row.get("app_package")?,
         upgrade_tag: row.get("upgrade_tag")?,
         upgrade_image: row.get("upgrade_image")?,
@@ -400,7 +401,7 @@ fn read_record(state: &AppState, row: &rusqlite::Row<'_>) -> rusqlite::Result<Ba
         restore_task_status: row.get("restore_task_status")?,
         restore_state: row.get("restore_state")?,
         restored_directory: row.get("restored_directory")?,
-        native_restore_target: row.get("native_restore_target")?,
+        instance_restore_target: row.get("instance_restore_target")?,
         directory_excludes: row.get("directory_excludes")?,
         directory_identity: row.get("directory_identity")?,
         restore_error: row.get("restore_error")?,
@@ -435,8 +436,8 @@ pub async fn list_records(
     }
     if let Some(id) = query.install_id {
         match query.scope.as_deref() {
-            Some("native_database") if id > 0 => {
-                filter.push_str(" AND r.scope='native_database' AND r.install_id=?");
+            Some("instance_database") if id > 0 => {
+                filter.push_str(" AND r.scope='instance_database' AND r.install_id=?");
                 bindings.push(id.into());
             }
             Some("app") if id > 0 => {
@@ -460,6 +461,10 @@ pub async fn list_records(
         filter.push_str(" AND r.database_name=?");
         bindings.push(database.into());
     }
+    if let Some(filename) = query.filename.filter(|name| !name.is_empty()) {
+        filter.push_str(" AND instr(lower(r.filename), lower(?)) > 0");
+        bindings.push(filename.into());
+    }
     bindings.push(i64::from(limit).into());
     let items = tokio::task::spawn_blocking(move || load_records(&state, &filter, bindings))
         .await
@@ -476,7 +481,7 @@ fn load_records(
         let mut stmt = c.prepare(&format!(
             "SELECT r.id, r.scope, r.target_name, r.storage_id, COALESCE(t.name, 'Local') AS storage_name,
                     r.filename, r.remote_path,r.remote_checked_at,r.remote_check_ok,r.remote_check_task,r.local_released_at, r.size, r.sha256, r.status, r.error, r.created_at,
-                    r.restore_state,r.restore_error,r.restore_time,r.restored_directory,r.native_restore_target,r.directory_excludes,r.directory_identity, COALESCE(s.id,0) AS safety_id,s.sha256 AS safety_sha256,
+                    r.restore_state,r.restore_error,r.restore_time,r.restored_directory,r.instance_restore_target,r.directory_excludes,r.directory_identity, COALESCE(s.id,0) AS safety_id,s.sha256 AS safety_sha256,
                     json_extract(r.website_database,'$.name') AS linked_database,
                     json_extract(r.website_database,'$.profile') AS linked_profile,
                     r.website_database IS NOT NULL AND (
@@ -496,17 +501,17 @@ fn load_records(
                         ORDER BY b.task_id LIMIT 1
                     ) END AS resume_task_id,
                     last_restore.id AS restore_task_id, last_restore.status AS restore_task_status,
-                    CASE WHEN r.scope='native_database' THEN (
+                    CASE WHEN r.scope='instance_database' THEN (
                         SELECT a.id FROM app_installs a WHERE a.id=r.install_id AND a.name=r.target_name AND a.version=r.app_version
                           AND a.package=json_extract(r.source_ref,'$.package') AND a.installed_at=json_extract(r.source_ref,'$.installed_at')
-                          AND a.deployment='standalone'
-                    ) END AS native_install_id,
-                    r.native_restore_instance,
+                          AND a.deployment='container'
+                    ) END AS instance_install_id,
+                    r.instance_restore_instance,
                     app.id AS app_install_id, app.package AS app_package,
                     json_extract(CASE WHEN json_valid(r.app_settings) THEN r.app_settings END,'$.upgrade.tag') AS upgrade_tag,
                     json_extract(CASE WHEN json_valid(r.app_settings) THEN r.app_settings END,'$.upgrade.image_id') AS upgrade_image,
                     COALESCE(json_array_length(CASE WHEN json_valid(r.app_settings) THEN r.app_settings END,'$.upgrade.extras'),0) AS external_sources,r.project_revision<>'' AS project_backup,
-                    CASE WHEN app.deployment='container' AND r.status='success'
+                    CASE WHEN r.status='success'
                          AND json_extract(CASE WHEN json_valid(previous.value) THEN previous.value END,'$.backup_record')=r.id
                       THEN app.id END AS rollback_install_id,
                     r.app_version,r.scope='app' AND (app.id IS NULL OR r.app_version<>app.version) AS app_unavailable
@@ -516,7 +521,7 @@ fn load_records(
                  AND (r.scope='website' OR s.target_name=r.target_name)
              LEFT JOIN websites w ON r.scope='website' AND w.id=r.website_id
              LEFT JOIN app_installs app ON r.scope='app' AND app.name=r.target_name
-                 AND r.install_id=app.id
+                 AND r.install_id=app.id AND app.deployment='container'
              LEFT JOIN settings previous ON previous.key='previous_config:'||app.id
              LEFT JOIN backup_targets t ON t.id = r.storage_id
              LEFT JOIN tasks last_restore ON last_restore.id=(

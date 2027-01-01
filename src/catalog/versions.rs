@@ -63,20 +63,11 @@ pub(super) fn recommended_release<'a>(
     versions: &'a [String],
     lifecycle: &super::types::LifecycleSpec,
 ) -> Option<&'a str> {
-    let numeric = |v: &str| {
-        v.split('.')
-            .all(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()))
-    };
-    if !numeric(current)
-        || version_subdirectory(actions, current).is_some()
-        || !actions
-            .iter()
-            .any(|a| a.id == "upgrade" && a.resource != "version")
-    {
+    if !valid_release_version(current) || !actions.iter().any(|a| a.id == "upgrade") {
         return None;
     }
     let newer = |target: &str| {
-        numeric(target)
+        valid_release_version(target)
             && compare_version(target, current).is_gt()
             && lifecycle.permits_upgrade(current, target)
     };
@@ -93,35 +84,8 @@ pub(super) fn recommended_release<'a>(
     versions.iter().map(String::as_str).find(|v| newer(v))
 }
 
-pub(super) fn versioned_install(actions: &[ActionSpec]) -> bool {
-    actions
-        .iter()
-        .any(|action| action.id == "install" && action.resource == "version")
-}
-
-pub(crate) fn version_subdirectory<'a>(
-    actions: &[ActionSpec],
-    version: &'a str,
-) -> Option<&'a str> {
-    versioned_install(actions).then_some(version)
-}
-
-pub(super) fn resolve_install_dir(
-    root: &str,
-    id: &str,
-    deployment: &str,
-    instance_name: &str,
-    subdirectory: Option<&str>,
-) -> String {
-    let trimmed = root.trim_end_matches('/');
-    match (deployment, subdirectory) {
-        ("container", _) => format!("{trimmed}/docker/apps/{instance_name}"),
-        ("standalone", Some(ver)) if valid_release_version(ver) => {
-            format!("{trimmed}/server/{id}/{ver}")
-        }
-        ("standalone", None) => format!("{trimmed}/server/{id}"),
-        _ => String::new(),
-    }
+pub(super) fn resolve_install_dir(root: &str, instance_name: &str) -> String {
+    format!("{}/docker/apps/{instance_name}", root.trim_end_matches('/'))
 }
 
 pub(crate) fn valid_app_id(id: &str) -> bool {
@@ -143,20 +107,11 @@ pub(super) fn valid_field_key(key: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
-pub(super) fn numeric_release(version: &str) -> bool {
+pub(crate) fn valid_release_version(version: &str) -> bool {
     (2..=4).contains(&version.split('.').count())
         && version.split('.').all(|part| {
             (1..=8).contains(&part.len())
                 && (part == "0" || !part.starts_with('0'))
                 && part.bytes().all(|b| b.is_ascii_digit())
         })
-}
-
-pub(crate) fn valid_release_version(version: &str) -> bool {
-    numeric_release(version)
-        || (version.len() == 10
-            && version.as_bytes()[4] == b'.'
-            && version.as_bytes()[7] == b'.'
-            && version.bytes().all(|b| b.is_ascii_digit() || b == b'.')
-            && jiff::civil::Date::strptime("%Y.%m.%d", version).is_ok())
 }

@@ -41,7 +41,7 @@ impl From<&Plan> for Receipt {
         Self {
             image_id: plan.original.image_id.clone(),
             container: plan.container.clone(),
-            tag: plan.cfg.params["tag"].clone(),
+            tag: plan.image_tag.clone(),
             storage: plan.storage.clone(),
             last_activation: None,
             source_id: plan.original.container_id.clone(),
@@ -150,7 +150,7 @@ impl Receipt {
             self.container == plan.container
                 && live.image_id == self.image_id
                 && matches!(live.status.as_str(), "created" | "exited")
-                && plan.cfg.params["tag"] == self.tag,
+                && plan.image_tag == self.tag,
             "roll back to the original image, leaving the container stopped"
         );
         ensure!(

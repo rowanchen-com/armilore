@@ -1,4 +1,4 @@
-//! Diagnostics for a saved SQL profile or a native installation.
+//! Diagnostics for a saved SQL profile or a container installation.
 use crate::databases::target::Target;
 use crate::{
     databases::diagnostics::{Disconnect, Inspection},
@@ -53,7 +53,7 @@ pub async fn disconnect(
     Json(req): Json<DisconnectRequest>,
 ) -> ApiResult {
     crate::http::handlers::finish_change(async move {
-        // Same lock order as native lifecycle actions. Do not wait for a restart
+        // Same lock order as container lifecycle actions. Do not wait for a restart
         // and then reuse an old session ID against a freshly started instance.
         let mut _app = None;
         let mut _catalog = None;
@@ -65,7 +65,7 @@ pub async fn disconnect(
                 target.profile.clone()
             }
             Target::Instance(id) => {
-                let package = super::native_id(&state, *id)?;
+                let package = super::instance_id(&state, *id)?;
                 _app = Some(
                     crate::ops::try_lock_resource(&format!("app:{package}"))
                         .ok_or_else(|| ApiError::bad_request("application is busy"))?,

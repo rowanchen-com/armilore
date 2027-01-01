@@ -1,6 +1,6 @@
 import { Badge } from '@/components/ui/badge';
 import { useI18n } from '@/hooks/use-i18n';
-import type { LogPriority } from './log-utils';
+import type { LogPriority } from '@/lib/log-utils';
 
 export function HostPriorityBadge({ priority }: { priority: LogPriority }) {
   const { t } = useI18n();

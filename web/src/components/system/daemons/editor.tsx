@@ -17,7 +17,7 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
 import { Repository, type ReleasePreview } from './repository';
-import { daemonPath, type DaemonItem } from './types';
+import { daemonPath, type DaemonItem } from '@/lib/daemon-types';
 
 interface Props {
   editing?: DaemonItem;

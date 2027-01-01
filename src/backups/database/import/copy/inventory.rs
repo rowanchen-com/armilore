@@ -89,7 +89,6 @@ pub(super) async fn destination(state: &AppState, source: &Source, name: &str) -
         source.database_settings(name).await?.is_none(),
         "destination database already exists"
     );
-    let (host, port) = source.maintenance_endpoint().await?;
-    Bindings::for_endpoint(&state.db, source.engine(), host, port, name)?.ensure_unused()?;
+    Bindings::for_database(&state.db, &source.profile().connection, name)?.ensure_unused()?;
     source.creation_server().await
 }

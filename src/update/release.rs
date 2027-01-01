@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
-const REPOSITORY: &str = "rowanchen-com/armilore";
+const REPOSITORY: &str = "armilore/armilore";
 const ASSETS: [&str; 4] = [
     "armilore-linux-amd64",
     "armilore-linux-arm64",

@@ -1,3 +1,6 @@
+import type { Messages } from '../types';
+import type source from '../zh-CN/terminal';
+
 export default {
   'term.sessionClosed': '[đã đóng phiên]',
   'term.newTab': 'Thẻ mới',
@@ -13,4 +16,4 @@ export default {
   'term.runSnippet': 'Chạy',
   'term.insertSnippet': 'Chèn',
   'term.openHere': 'Mở terminal tại đây',
-} as const;
+} satisfies Messages<typeof source>;

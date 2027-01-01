@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { DialogPresence } from '@/components/ui/dialog';
 import { AppDialog } from '@/components/apps/app-dialog';
+import { AppParamsDialog } from '@/components/apps/app-params-dialog';
 import { AppUninstallDialog } from '@/components/apps/app-uninstall-dialog';
 import { AppUpgradeDialog } from '@/components/apps/app-upgrade-dialog';
 import { useAppCatalog } from '@/components/apps/use-app-catalog';
@@ -10,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { useI18n } from '@/hooks/use-i18n';
 
 export type EngineView =
-  | { action: 'workbench' | 'upgrade' | 'uninstall'; id: number; pkg: string }
+  | { action: 'workbench' | 'params' | 'upgrade' | 'uninstall'; id: number; pkg: string }
   | { action: 'task'; id: number; title: string };
 
 interface Props {
@@ -76,6 +77,9 @@ export default function EngineWorkbench({
         instances={installed}
         hostLimits={hostLimits}
         initialTab="status"
+        onOpenParams={(inst) =>
+          onView({ action: 'params', id: inst.install_id, pkg: inst.package })
+        }
         onOpenUpgrade={(inst) =>
           onView({ action: 'upgrade', id: inst.install_id, pkg: inst.package })
         }
@@ -83,10 +87,15 @@ export default function EngineWorkbench({
           onView({ action: 'uninstall', id: inst.install_id, pkg: inst.package })
         }
       />
+      <AppParamsDialog
+        {...shared}
+        instance={view.action === 'params' ? instance : null}
+        hostLimits={hostLimits}
+        onTaskStarted={onTaskStarted}
+      />
       <AppUpgradeDialog
         {...shared}
         instance={view.action === 'upgrade' ? instance : null}
-        hostLimits={hostLimits}
         storeSettings={storeSettings}
         onTaskStarted={onTaskStarted}
       />

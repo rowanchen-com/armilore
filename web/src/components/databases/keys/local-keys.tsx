@@ -1,13 +1,11 @@
 import { useCallback, useState } from 'react';
-import { DialogPresence } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
+import { apiRequest } from '@/lib/api';
 import type { InstalledAppInstance } from '@/lib/apps/types';
-import type { DbProfile, SqlProfile } from '@/lib/databases/profiles';
-import { ProfileDialog } from '../profile-dialog';
 import { KeyBrowser } from './key-browser';
-import { ProfileSwitch } from './connections';
+import { Keyspaces, type Keyspace } from './keyspaces';
 
 export function LocalKeys({
   instance,
@@ -17,84 +15,71 @@ export function LocalKeys({
   revision: number;
 }) {
   const { t } = useI18n();
-  const [profiles, setProfiles] = useState<DbProfile[]>();
-  const [selected, setSelected] = useState<string>();
+  const [tab, select] = useState('keys');
   const [working, setWorking] = useState(false);
-  const [draft, setDraft] = useState<SqlProfile>();
   const [db, setDb] = useState(0);
+  const [keyspaces, setKeyspaces] = useState<Keyspace[]>();
+  const [slow, setSlow] = useState<string>();
+  const { install_id, installed_at } = instance;
   const load = useCallback(
-    async (read: PollFetcher) => setProfiles(await read<DbProfile[]>('/database-profiles')),
-    [],
+    async (read: PollFetcher, signal: AbortSignal) => {
+      if (tab === 'dbs') {
+        const inventory = await read<{ keyspaces: Keyspace[] }>(
+          '/databases/' + install_id + '/inventory',
+          null,
+        );
+        setKeyspaces(inventory.keyspaces);
+      } else if (tab === 'slow') {
+        const report = await apiRequest<{ output: string }>('/databases/ops/slow-queries', {
+          method: 'POST',
+          signal,
+          body: JSON.stringify({ instance: install_id, installed_at }),
+        });
+        signal.throwIfAborted();
+        setSlow(report.output);
+      }
+    },
+    [tab, install_id, installed_at],
   );
-  const { loadError, refresh } = usePolling(load, { pollMs: 0, delayMs: 0, refreshKey: revision });
-  const port = Number(instance.port);
-  const local =
-    profiles?.filter(
-      (p) =>
-        p.engine === 'redis' &&
-        p.port === port &&
-        ['127.0.0.1', 'localhost', '::1'].includes(p.host),
-    ) ?? [];
-  const profile = local.find((p) => p.name === selected) ?? local[0];
-  function select(p: DbProfile) {
-    setSelected(p.name);
-    setDb(0);
-  }
-  if (loadError)
-    return (
-      <p role="alert" className="text-destructive">
-        {loadError}
-      </p>
-    );
-  if (!profiles) return <p role="status">{t('common.loading')}</p>;
+  const { loadError, loading } = usePolling(load, { pollMs: 0, delayMs: 0, refreshKey: revision });
+
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        {profile && (
-          <ProfileSwitch profiles={local} current={profile.name} disabled={working} open={select} />
-        )}
-        <Button
-          disabled={working}
-          variant={profile ? 'outline' : 'default'}
-          onClick={() =>
-            setDraft({
-              name: profiles.some((p) => p.name === instance.name)
-                ? instance.name + '-' + port
-                : instance.name,
-              engine: 'redis',
-              host: '127.0.0.1',
-              port,
-              username: '',
-            })
-          }
-        >
-          {t('runtime.addConnection')}
-        </Button>
-      </div>
-      {profile && (
+      <Tabs value={tab} onValueChange={(next) => !working && select(next)}>
+        <TabsList>
+          <TabsTrigger value="keys">{t('kv.keys')}</TabsTrigger>
+          <TabsTrigger value="dbs">{t('dbops.redisInfo')}</TabsTrigger>
+          <TabsTrigger value="slow">{t('dbops.slowQueries')}</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      {tab === 'keys' ? (
         <KeyBrowser
-          key={JSON.stringify([profile.name, profile.created_at, revision])}
-          profile={profile}
+          key={revision}
+          profile={instance}
           working={working}
           setWorking={setWorking}
           initialDb={db}
           onDbChange={setDb}
         />
+      ) : loadError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {loadError}
+        </p>
+      ) : loading ? (
+        <p role="status">{t('common.loading')}</p>
+      ) : tab === 'dbs' ? (
+        <Keyspaces
+          items={keyspaces ?? []}
+          open={(n) => {
+            setDb(n);
+            select('keys');
+          }}
+        />
+      ) : (
+        <pre className="max-h-[52vh] overflow-auto rounded-md border bg-muted/40 p-3 font-mono text-xs whitespace-pre-wrap">
+          {slow?.trim() || t('common.empty')}
+        </pre>
       )}
-      <DialogPresence>
-        {draft && (
-          <ProfileDialog
-            initial={draft}
-            onClose={() => setDraft(undefined)}
-            onSaved={(value, created_at) => {
-              const saved = { ...value, created_at };
-              setProfiles([saved, ...profiles]);
-              select(saved);
-              refresh();
-            }}
-          />
-        )}
-      </DialogPresence>
     </div>
   );
 }

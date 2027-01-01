@@ -5,7 +5,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { backupMountLabel, type BackupMount } from '@/lib/apps/instances';
 import { formatBytes } from '@/lib/format';
-import type { useDeploymentReview } from '@/components/apps/use-deployment-review';
+import type { useDeploymentReview } from '@/hooks/use-deployment-review';
 
 export interface ProjectStoragePlan {
   revision: string;

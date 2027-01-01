@@ -40,10 +40,8 @@ function ReviewBody({ editor }: { editor: Configuration }) {
   const changedSource = changedSettings.some(
     ([key]) => latest.tune_sources[key] !== profile.tune_sources[key],
   );
-  const recipeChanged = latest.recipe_revision !== profile.recipe_revision;
   const canKeep =
     !changedSource &&
-    !recipeChanged &&
     latest.editable &&
     latest.version === profile.version &&
     sameFiles &&
@@ -88,13 +86,7 @@ function ReviewBody({ editor }: { editor: Configuration }) {
         <div className="min-w-0 space-y-3">
           {!canKeep && (
             <p role="alert" className="text-sm text-destructive">
-              {t(
-                recipeChanged
-                  ? 'apps.native.recipeChanged'
-                  : changedSource
-                    ? 'apps.native.sourceChanged'
-                    : 'apps.runtimeChanged',
-              )}
+              {t(changedSource ? 'apps.workbench.sourceChanged' : 'apps.runtimeChanged')}
             </p>
           )}
           {comparisons.map(([label, server, draft]) => (

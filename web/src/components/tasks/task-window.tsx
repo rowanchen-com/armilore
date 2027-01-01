@@ -13,7 +13,7 @@ import { ProgressBar } from '@/components/ui/progress';
 import { useI18n } from '@/hooks/use-i18n';
 import { agentPath, type AgentTarget } from '@/lib/agent-target';
 import { apiRequest, errorMessage } from '@/lib/api';
-import { formatDuration } from '@/components/logs/log-utils';
+import { formatDuration } from '@/lib/log-utils';
 import { formatTimestamp } from '@/lib/format';
 
 function useTaskActivity(open: boolean) {

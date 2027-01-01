@@ -83,7 +83,7 @@ fn log_targets(state: &AppState) -> anyhow::Result<LogTargets> {
         });
         dirs.insert(id, directory);
     };
-    let providers = crate::catalog::web::providers(state, None)?;
+    let providers = crate::catalog::web::providers(state, None, None)?;
     for (id, domain, raw, provider) in sites {
         let Ok(spec) = serde_json::from_str::<Value>(&raw) else {
             continue;
@@ -174,7 +174,7 @@ async fn selected_log_path(state: &AppState, q: &WebsiteLogFile) -> Result<PathB
             .checked_neg()
             .ok_or_else(|| ApiError::bad_request("invalid log target"))?;
         let snapshot = state.clone();
-        tokio::task::spawn_blocking(move || crate::catalog::web::providers(&snapshot, None))
+        tokio::task::spawn_blocking(move || crate::catalog::web::providers(&snapshot, None, None))
             .await
             .map_err(|err| ApiError::internal(err.to_string()))??
             .into_iter()

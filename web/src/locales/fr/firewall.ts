@@ -1,0 +1,110 @@
+import type { Messages } from '../types';
+import type source from '../zh-CN/firewall';
+
+export default {
+  'fw.searchRules': 'Rechercher un port, une adresse ou une note',
+  'fw.searchAddress': 'Rechercher une adresse bannie',
+  'fw.noMatch': 'Aucune règle correspondante',
+  'fw.removeRule': 'Supprimer la règle pour {target} ?',
+  'fw.panelPort': 'Port du panneau',
+  'fw.managerUnavailable':
+    'Impossible de déterminer quel pare-feu gère les règles. Consultez le diagnostic de l’hôte.',
+  'fw.startFirewalld': 'Démarrez firewalld pour modifier les règles.',
+  'fw.forwardRequires':
+    'La redirection nécessite firewalld actif ou iptables gérant IPv4 de façon autonome.',
+  'fw.managementPort': 'Cette modification bloquerait votre accès au panneau ou à SSH.',
+  'fw.notInstalled': 'Non installé',
+  'fw.installFail2ban': 'Installez Fail2ban sur l’hôte pour gérer les jails.',
+  'fw.stopFail2ban': 'Arrêter la protection Fail2ban ?',
+  'fw.sshJail': 'Seuils SSH',
+  'fw.sshSaveHint':
+    'L’enregistrement active la jail sshd. Si le service est arrêté, les changements prendront effet au prochain démarrage.',
+  'fw.jail': 'Jail',
+  'fw.chooseJail': 'Sélectionner une jail active',
+  'fw.noJails': 'Aucune jail active.',
+  'fw.policyDisable':
+    'Supprime uniquement le filtre par défaut du panneau. Les ports sans restriction pourront être exposés. Confirmez sous 90 secondes ou le filtre sera rétabli.',
+  'fw.policyEnable':
+    'Bloque les nouvelles connexions entrantes TCP et UDP sans règle correspondante, sauf le panneau, les ports SSH détectés, TCP 22/80/443, UDP 443 et DHCP. Autorisez d’abord les autres services. Vérifiez SSH et confirmez sous 90 secondes pour conserver la modification.',
+  'fw.initialize': 'Initialiser et activer',
+  'fw.toggleTitle': 'Changer l’état du pare-feu {backend} ?',
+  'fw.toggleWarning':
+    'Autorisez d’abord les ports du panneau et de SSH, puis gardez un accès à la console. Sans confirmation sous 90 secondes, le panneau tentera de rétablir l’état précédent. Les règles temporaires de firewalld risquent d’être perdues.',
+  'fw.stageHint':
+    'UFW est inactif. Ajoutez maintenant des règles pour le panneau et SSH afin qu’elles prennent effet au démarrage d’UFW.',
+  'fw.keepPrompt': 'État temporaire de {backend} : {status}. Confirmez sous {seconds} s.',
+  'fw.keepHint':
+    'Vérifiez l’accès au panneau et à SSH avec de nouvelles connexions. À l’expiration du délai, le serveur tentera de rétablir l’état précédent.',
+  'fw.restoreFailed':
+    'Impossible de rétablir {backend}. Le panneau réessaiera automatiquement. Vérifiez le pare-feu depuis la console du serveur.',
+  'fw.expired': 'Délai de confirmation dépassé. Vérification du rétablissement du pare-feu.',
+  'fw.keep': 'Conserver la modification',
+  'fw.revert': 'Annuler maintenant',
+  'fw.reverted': 'État antérieur du pare-feu rétabli',
+  'fw.iptablesHint':
+    'Ce réglage commande uniquement le filtre entrant par défaut du panneau. Les règles existantes restent actives. Leur persistance après redémarrage dépend de l’hôte.',
+  'fw.nftHint': 'Un jeu de règles nftables distinct a été détecté. Diagnostic uniquement.',
+  'fw.restore': 'Réappliquer',
+  'fw.restoreTitle': 'Réappliquer la règle pour {port} ?',
+  'fw.restoreHint':
+    'Appliquer maintenant l’action « {action} » au trafic de {source}. Vérifiez que votre connexion restera disponible.',
+  'fw.unverified': 'Non vérifié',
+  'fw.forget': 'Oublier dans le panneau',
+  'fw.forgetHint':
+    'Seule l’entrée du panneau sera supprimée. Les règles de l’hôte resteront intactes.',
+  'fw.forgot': 'Entrée supprimée du panneau',
+  'fw.denyTitle': 'Refuser l’accès au port {port} ?',
+  'fw.denyWarning':
+    'Vérifiez le port, le protocole et la source pour éviter de couper l’accès d’administration.',
+  'fw.unsupported': 'Non pris en charge dans cet environnement',
+  'fw.inactive': 'Inactif',
+  'fw.active': 'Actif',
+  'fw.switchLabel': 'Pare-feu',
+  'fw.addRule': 'Ajouter une règle',
+  'fw.addRuleTitle': 'Ajouter une règle de port au pare-feu',
+  'fw.managedRules': 'Règles gérées',
+  'fw.hostRules': 'Règles de l’hôte et diagnostic',
+  'fw.emptyManaged':
+    'Aucune règle de port gérée. Ajoutez une règle pour autoriser ou refuser des ports précis.',
+  'fw.emptyReadOnly': 'Aucune règle de port gérée.',
+  'fw.allow': 'Autoriser',
+  'fw.deny': 'Refuser',
+  'fw.anySource': 'Toutes les IPv4 (0.0.0.0/0)',
+  'fw.presets': 'Ports prédéfinis',
+  'fw.portLabel': 'Port ou plage',
+  'fw.portPlaceholder': 'Ex. : 443 ou 8000:8080',
+  'fw.commentPlaceholder': 'Facultatif, p. ex. HTTPS entrant',
+  'fw.enabledToast': 'Pare-feu activé',
+  'fw.disabledToast': 'Pare-feu désactivé',
+  'fw.ruleCreated': 'Règle du pare-feu ajoutée',
+  'fw.ruleDeleted': 'Règle du pare-feu supprimée',
+  'fw.deleteRuleTitle': 'Supprimer la règle {port} ?',
+  'fw.deleteRuleDesc':
+    'La règle correspondante sera aussi supprimée du pare-feu de l’hôte. Vérifiez que les ports SSH et du panneau resteront accessibles.',
+  'fw.hint':
+    'Détection automatique de ufw, firewalld, iptables, ip6tables ou nft, avec gestion des règles de ports et diagnostic en direct.',
+  'fw.portProtocol': 'Port / protocole',
+  'fw.policy': 'Politique',
+  'fw.source': 'Source',
+  'fw.comment': 'Commentaire',
+  'fwx.tabPorts': 'Règles de ports',
+  'fwx.tabForwards': 'Redirections de ports (NAT)',
+  'fwx.tabIpRules': 'Accès par IP',
+  'fwx.tabFail2ban': 'Fail2ban',
+  'fwx.pingToggle': 'Ping ICMP',
+  'fwx.pingAllowed': 'Ping autorisé',
+  'fwx.pingBlocked': 'Ping bloqué',
+  'fwx.addForward': 'Ajouter une redirection de port',
+  'fwx.listenPort': 'Port d’écoute',
+  'fwx.targetHost': 'Adresse IP de l’hôte cible',
+  'fwx.targetPort': 'Port cible',
+  'fwx.addIpRule': 'Ajouter une règle IP',
+  'fwx.ipCidr': 'Adresse IP ou CIDR',
+  'fwx.f2bStatus': 'État du service Fail2ban',
+  'fwx.f2bBanned': 'IP actuellement bannies',
+  'fwx.f2bBanIp': 'Bannir une IP',
+  'fwx.f2bUnban': 'Lever le bannissement',
+  'fwx.f2bMaxRetry': 'Nombre maximal de tentatives (maxretry)',
+  'fwx.f2bFindTime': 'Fenêtre en secondes (findtime)',
+  'fwx.f2bBanTime': 'Durée du bannissement en secondes (bantime)',
+} satisfies Messages<typeof source>;

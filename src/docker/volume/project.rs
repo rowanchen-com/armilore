@@ -23,7 +23,12 @@ fn overlaps(a: &Path, b: &Path) -> bool {
     a.starts_with(b) || b.starts_with(a)
 }
 
-pub(crate) async fn mounts(instance: &str, id: &str, root: &Path) -> Result<Vec<Mount>> {
+pub(crate) async fn mounts(
+    instance: &str,
+    id: &str,
+    root: &Path,
+    shared: &[PathBuf],
+) -> Result<(Vec<Mount>, Vec<Mount>)> {
     let engine = Engine::connect().await?;
     let list = engine.containers().await?;
     let project = format!("armilore-{instance}");
@@ -38,8 +43,16 @@ pub(crate) async fn mounts(instance: &str, id: &str, root: &Path) -> Result<Vec<
     ensure!(details["Id"] == id, "managed container changed");
     let mut paths = vec![root.to_owned()];
     let out = mounted(&details, &mut paths)?;
-    exclusive(&list, &[id], &out, &paths)?;
-    Ok(out)
+    // Same-path shared runtime mounts are checked for drift, never archived
+    // or replaced as part of a single application's private state.
+    let (shared, private): (Vec<_>, Vec<_>) = out.into_iter().partition(|mount| {
+        !mount.volume
+            && mount.source == mount.target
+            && shared.iter().any(|path| path == Path::new(&mount.source))
+    });
+    paths.retain(|p| !shared.iter().any(|m| p == Path::new(&m.source)));
+    exclusive(&list, &[id], &private, &paths)?;
+    Ok((private, shared))
 }
 
 pub(in crate::docker) fn mounted(

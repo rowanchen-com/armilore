@@ -1,5 +1,5 @@
 //! Reserve package work and instance names before a worker starts.
-use crate::catalog::{AppPackage, version_subdirectory};
+use crate::catalog::AppPackage;
 use crate::db::Database;
 use anyhow::{Result, ensure};
 use jiff::Timestamp;
@@ -43,14 +43,8 @@ pub(in crate::catalog) fn insert(
     Ok(Some(tx.last_insert_rowid()))
 }
 
-/// Names are shared across all packages. Native instances also share a directory
-/// unless the install action assigns each version its own subdirectory.
-pub(crate) fn install(
-    db: &Database,
-    package: &AppPackage,
-    target: &str,
-    version: &str,
-) -> Result<Option<i64>> {
+/// Compose project names are shared across all packages.
+pub(crate) fn install(db: &Database, package: &AppPackage, target: &str) -> Result<Option<i64>> {
     db.with_conn(|c| {
         let tx = c.unchecked_transaction()?;
         let taken: bool = tx.query_row(
@@ -59,23 +53,13 @@ pub(crate) fn install(
             [target], |row| row.get(0),
         )?;
         ensure!(!taken, "instance '{target}' already exists or is being installed");
-        if !package.is_container() {
-            let segment = version_subdirectory(&package.actions, version);
-            let occupied: bool = tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM app_installs
-                 WHERE package=?1 AND deployment='standalone'
-                   AND (?2 IS NULL OR version=?2))",
-                params![package.id, segment], |row| row.get(0),
+        for conflict in &package.conflicts {
+            let blocked: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM app_installs WHERE package=?1)
+                 OR EXISTS(SELECT 1 FROM tasks WHERE package=?1 AND action='install' AND status='running')",
+                [conflict], |row| row.get(0),
             )?;
-            ensure!(!occupied, "the native installation directory is already in use");
-            for conflict in &package.conflicts {
-                let blocked: bool = tx.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM app_installs WHERE package=?1 AND deployment='standalone')
-                     OR EXISTS(SELECT 1 FROM tasks WHERE package=?1 AND action='install' AND status='running')",
-                    [conflict], |row| row.get(0),
-                )?;
-                ensure!(!blocked, "{} conflicts with {conflict}", package.name);
-            }
+            ensure!(!blocked, "{} conflicts with {conflict}", package.name);
         }
         let id = insert(&tx, &package.id, "install", target)?;
         tx.commit()?;

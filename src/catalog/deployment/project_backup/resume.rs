@@ -1,6 +1,6 @@
-//! The global backup lock admits one standalone copy at a time. Keep its
+//! The global backup lock admits one independent copy at a time. Keep its
 //! restart intent across panel crashes, never across panel snapshot restores.
-use super::{Plan, standalone};
+use super::{Plan, independent};
 use crate::ops::bounded_output;
 use crate::{ops, state::AppState};
 use anyhow::{Result, ensure};
@@ -111,7 +111,7 @@ impl Pending {
             );
             break;
         }
-        let mut plan = standalone(state, self.install).await?;
+        let mut plan = independent(state, self.install).await?;
         ensure!(
             plan.cfg.id == self.package
                 && plan.project_revision == self.revision

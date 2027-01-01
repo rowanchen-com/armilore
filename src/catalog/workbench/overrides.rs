@@ -1,4 +1,4 @@
-//! Additional INI files are ordered by the installed recipe. An existing
+//! Additional INI files are ordered by the installed manifest. An existing
 //! assignment wins over the base file. Never create or populate a missing file.
 use super::{codec::Codec, configuration::read};
 use crate::catalog::{WorkbenchSpec, types::TuneOverride};
@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub(super) fn paths<'a>(
+fn paths<'a>(
     primary: &Path,
     secondary: Option<&Path>,
     spec: &'a WorkbenchSpec,

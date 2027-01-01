@@ -31,7 +31,7 @@ import {
 import { useI18n } from '@/hooks/use-i18n';
 import { formatBytes } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { downloadLog } from './download-log';
+import { downloadLog } from '@/lib/download-log';
 
 const fontSizes = [12, 13, 14, 16, 18, 20, 22, 24];
 

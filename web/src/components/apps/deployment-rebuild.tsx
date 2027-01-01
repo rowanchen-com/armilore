@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
 import { AppDialog } from './app-dialog';
-import { useDeploymentReview } from './use-deployment-review';
+import { useDeploymentReview } from '@/hooks/use-deployment-review';
 
 interface RebuildPlan {
   revision: string;

@@ -1,47 +1,8 @@
+import type { Messages } from '../types';
+import type source from '../zh-CN/apps';
+
 export default {
-  'apps.runtimeOptions': 'Управление версиями',
   'apps.runtimeChanged': 'Не удалось однозначно определить установку. Обновите список установок.',
-  'apps.rebuildScope':
-    'Пересборка заменит текущую версию и прервёт работу службы. При переключении сайтов эта установка сохранится.',
-  'apps.chooseRuntime': 'Выберите целевую версию',
-  'apps.noRuntime': 'Других версий нет. Синхронизируйте магазин приложений.',
-  'apps.switchScope':
-    'Сайтов на текущей версии: {count}. Выберите другую версию, сравните расширения и отметьте сайты.',
-  'apps.runtimeStopped': 'Сокет FPM недоступен. Запустите выбранную версию и обновите список.',
-  'apps.moduleReportEmpty': 'Нет данных о загруженных расширениях.',
-  'apps.moduleReportFailed': 'Не удалось проверить расширения.',
-  'apps.missingModules': 'В целевой версии не загружены расширения: {modules}',
-  'apps.modulesMatch': 'Все загруженные расширения ({count}) есть в целевой версии.',
-  'apps.reviewModules':
-    'Я проверил зависимости и понимаю риск отказа сайтов при отсутствии расширений.',
-  'apps.parallelInstall':
-    'Версия установится отдельно. Поддерживаемые параметры сборки и расширения выбраны заранее. Файлы конфигурации не копируются. Вернитесь сюда для проверки и переключения сайтов.',
-  'apps.noBoundSites': 'Нет сайтов с этой версией.',
-  'apps.confirmSwitch':
-    'Переключение сайтов ({count}) с {from} на {to}. Конфигурация проверяется и перезагружается для каждого сайта отдельно. Обе версии останутся доступны.',
-  'apps.templates': 'Шаблоны',
-  'apps.templateScope':
-    'Шаблоны доступны для всех версий {app} на этом сервере. Применение меняет только выбор.',
-  'apps.saveChoices': 'Сохранить как новый шаблон',
-  'apps.chooseFirst': 'Сначала выберите нужные параметры.',
-  'apps.useCurrentChoices': 'Заменить содержимое текущим выбором',
-  'apps.templateConflict':
-    'Проверьте список. Шаблон изменён, имя занято или достигнут лимит в 64 шаблона.',
-  'apps.templateUnavailable': 'Некоторых параметров нет в текущем списке.',
-  'apps.applySelection': 'Применить',
-  'apps.deleteTemplateHint': 'Установленные приложения и модули останутся без изменений.',
-  'apps.allModules': 'Все расширения',
-  'apps.skippedExtensions': 'Уже загруженные расширения ({count}) сохранены в текущих версиях.',
-  'apps.addBuildModules': 'Будут добавлены модули: {items}',
-  'apps.removeBuildModules':
-    'Из сборки будут удалены модули {items}. Зависимые службы могут не запуститься.',
-  'apps.buildModulesChanged': 'Состав модулей изменён. Обновите экземпляр и проверьте выбор.',
-  'apps.checkExtension': 'Проверьте совместимость с версией {version} перед установкой.',
-  'apps.notPreselected':
-    'Эти расширения требуют ручной проверки и не выбраны автоматически: {items}',
-  'apps.installMissing': 'Установить недостающие расширения для {version}',
-  'apps.extensionScope':
-    'Изменится только версия {version}. После установки расширения будут проверены снова. Сайты останутся на текущей версии.',
   'apps.snap.title': 'История настроек',
   'apps.snap.create': 'Создать снимок',
   'apps.snap.scope':
@@ -155,26 +116,9 @@ export default {
   'apps.rebuildLocal': 'Использовать текущий образ по ID без загрузки.',
   'apps.selectionCount': 'Выбрано {count}',
   'apps.clearSelection': 'Очистить',
-  'apps.editPackages': 'Изменить пакеты и версии',
-  'apps.packageHelp': 'Разделяйте имена пакетов запятыми.',
-  'apps.fixedModules':
-    'При быстрой установке используются стандартные модули. Чтобы выбрать другие, соберите из исходников.',
   'apps.recommended': 'Рекомендуется',
-  'apps.versionInUse':
-    'Эта версия уже установлена. Выберите другую или пересоберите её в списке установленных приложений.',
-  'apps.trySource': 'Собрать из исходников при отсутствии пакета',
-  'apps.quickHelp': 'Скачать пакет для этой системы и версии.',
-  'apps.compileHelp': 'Собрать на сервере. Займёт больше времени.',
-  'apps.sourceRam':
-    'Для сборки из исходников нужно не менее {required} МиБ свободной оперативной памяти. Доступно только {available} МиБ.',
-  'apps.sourceDisk':
-    'Для сборки из исходников нужно не менее {required} МиБ свободного места в /var/tmp. Доступно только {available} МиБ.',
-  'apps.preferQuickInstall': 'Чтобы обойтись без сборки, выберите «{method}».',
-  'apps.deploy.prebuilt': 'Быстрая установка',
-  'apps.deploy.source': 'Сборка из исходников',
   'apps.all': 'Все приложения',
   'apps.installed': 'Установлено',
-  'apps.nativeTab': 'Нативные и среды выполнения',
   'apps.containerTab': 'Приложения Docker',
   'apps.settingsTab': 'Настройки магазина',
   'apps.sortMode': 'Изменить порядок',
@@ -197,13 +141,11 @@ export default {
   'apps.stop': 'Остановить',
   'apps.restart': 'Перезапустить',
   'apps.reload': 'Перечитать настройки',
-  'apps.refresh': 'Обновить',
   'apps.syncStore': 'Синхронизировать магазин',
   'apps.syncLocal': 'Повторить поиск на диске',
   'apps.syncTaskTitle': 'Синхронизация магазина',
   'apps.searchPlaceholder': 'Поиск приложений…',
   'apps.actionRun': 'Запустить',
-  'apps.actionRunning': 'Выполнение…',
   'apps.actionQueued': 'Задача в фоновой очереди',
   'apps.actionFailed': 'Ошибка действия. Проверьте журнал задачи',
   'apps.actionSuccess': 'Выполнено',
@@ -224,8 +166,6 @@ export default {
   'apps.uninstallModalTitle': 'Удаление · {app}',
   'apps.startInstall': 'Подтверждение установки',
   'apps.installing': 'Установка…',
-  'apps.deploy.standalone': 'Нативная установка',
-  'apps.deploy.container': 'Контейнер',
   'apps.instanceName': 'Имя',
   'apps.instanceNamePlaceholder': 'Идентификатор (буквы, цифры, дефисы)',
   'apps.multipleVersions': 'Несколько версий',
@@ -236,10 +176,8 @@ export default {
   'apps.requires': 'Требуется {items}',
   'apps.requiresMissing': 'Требуется {items}. Сначала установите и запустите зависимости.',
   'apps.goInstallDep': 'Установить сейчас',
-  'apps.conflicts': 'Конфликт с нативными пакетами {items}. Контейнеры Docker совместимы.',
-  'apps.conflictsInstalled':
-    'Пакет {items} уже использует те же пути или порты. Удалите его или запустите контейнер Docker на другом порту.',
-  'apps.switchToContainer': 'Использовать контейнер Docker',
+  'apps.conflicts': 'Конфликт с {items}',
+  'apps.conflictsInstalled': 'Сначала удалите конфликтующие приложения: {items}.',
   'apps.serviceControl': 'Управление службой',
   'apps.output': 'Журнал задачи',
   'apps.back': 'Назад',
@@ -284,8 +222,7 @@ export default {
   'apps.manualUpdate': 'Обновить отдельно',
   'apps.updateOptions': 'Параметры обновления',
   'apps.updateSubmitted': 'Отправлено задач ({count})',
-  'apps.batchUpdateHint':
-    'Параметры сборки сохраняются. Контейнеры загрузят новый образ и сохранят старый. Снимки конфигурации не содержат данных приложения. Для резервного копирования с остановкой обновляйте по отдельности.',
+  'apps.batchUpdateHint': 'Новый образ будет загружен, а старый сохранён. Снимки конфигурации не содержат данные приложения. Для резервного копирования с остановкой обновляйте по отдельности.',
   'apps.templateChanged':
     'Шаблон Compose изменился. Сравните изменения и сохраните черновик или вернитесь к новому шаблону.',
   'apps.keepComposeDraft': 'Оставить черновик',
@@ -317,43 +254,13 @@ export default {
   'apps.homepage': 'Главная страница',
   'apps.requirements': 'Требования',
   'apps.panelMismatch': 'Этому приложению нужна другая версия панели.',
-  'apps.platformMismatch': 'Для этой версии системы и архитектуры нет подходящего пакета.',
+  'apps.platformMismatch': 'Для этой архитектуры нет образа контейнера.',
   'apps.architectures': 'Архитектуры',
   'apps.readme': 'Документация',
   'apps.noReadme': 'Документация отсутствует.',
   'apps.tab.status': 'Статус',
   'apps.tab.tune': 'Оптимизация',
   'apps.tab.config': 'Файл конфигурации',
-  'apps.tab.extensions': 'Расширения',
-  'apps.recipe': 'Сценарии управления',
-  'apps.recipeCheck': 'Проверить локальный каталог',
-  'apps.recipeOriginal': 'Вернуть исходные сценарии',
-  'apps.recipeUpdate': 'Обновить сценарии',
-  'apps.recipeHint':
-    'Дальнейшие действия могут запускать сценарии из каталога с правами администратора. Убедитесь, что доверяете источнику. Версия программы и работа служб не изменятся.',
-  'apps.recipeRevertHint':
-    'Дальнейшие действия будут использовать сценарии последней установки или обновления. Программа и данные не изменятся.',
-  'apps.recipeSaved': 'Сценарии управления изменены',
-  'apps.recipeUnavailable': 'Нет совместимого рецепта для этой версии',
-  'apps.recipeCurrent': 'Совпадает с каталогом',
-  'apps.recipeAvailable': 'Доступно совместимое обновление',
-  'apps.recipeStoreOriginal': 'В локальном магазине исходные скрипты',
-  'apps.recipeMissing': 'Этого пакета нет в локальном магазине',
-  'apps.recipeUnreadable':
-    'Не удалось прочитать локальный рецепт. Синхронизируйте магазин и повторите проверку.',
-  'apps.recipeDamaged':
-    'Активные скрипты не прошли проверку, сравнение файлов недоступно. Исходные скрипты проверены и готовы к восстановлению.',
-  'apps.recipeLost':
-    'Исходный рецепт недоступен. Восстановите резервную копию, соответствующую записи об установке.',
-  'apps.recipeRepairable': 'Исходный рецепт отсутствует. Найдена идентичная локальная копия.',
-  'apps.recipeRepair': 'Вернуть исходный рецепт',
-  'apps.recipeRepairHint':
-    'Будет восстановлена только отсутствующая копия. SHA-256 должен совпадать с записью об установке. Выбранные скрипты и работа службы не изменятся.',
-  'apps.recipeRepaired': 'Исходный рецепт восстановлен',
-  'apps.recipeFiles': 'Изменения файлов',
-  'apps.recipeAdded': 'Добавлено',
-  'apps.recipeModified': 'Изменено',
-  'apps.recipeRemoved': 'Удалено',
   'apps.tab.tools': 'Операции',
   'apps.tab.logs': 'Журналы',
   'apps.tab.readme': 'Документация',
@@ -374,51 +281,38 @@ export default {
   'apps.pauseBackupHint':
     'Автоматическое резервное копирование остановится даже при отмене удаления. Возобновить его можно в планировщике.',
   'apps.backupPaused': 'Расписание резервного копирования «{name}» приостановлено',
-  'apps.uninstallConfirmLabel': 'Введите «{name}» для подтверждения удаления',
-  'apps.autoFill': 'Автозаполнение',
   'apps.confirmUninstall': 'Подтверждение удаления',
   'apps.taskLogTitle': 'Журнал выполнения',
   'apps.runInBackground': 'Выполнить в фоне',
-  'apps.taskRunning': 'Задача выполняется…',
-  'apps.emptyInstalled': 'Приложений пока нет. Откройте раздел нативных приложений или Docker.',
-  'apps.native.readOnlyConfig':
+  'apps.emptyInstalled': 'Нет установленных приложений. Выберите приложение в магазине.',
+  'apps.workbench.readOnlyConfig':
     'Только чтение. Проверьте наличие экземпляра и его конфигурации на сервере Linux.',
-  'apps.native.configWarning':
+  'apps.workbench.configWarning':
     'Основной файл конфигурации. Проверьте синтаксис перед сохранением и при необходимости перезагрузите настройки или перезапустите службу.',
-  'apps.native.configChecked':
-    'При сохранении конфигурация проверяется. При ошибке исходные файлы восстанавливаются.',
-  'apps.native.reloadConfig': 'Перечитать настройки',
-  'apps.native.saveBoth': 'Сохранить оба файла',
-  'apps.native.savedStopped':
-    'Конфигурация проверена и сохранена. Служба остановлена. Изменения вступят в силу при следующем запуске.',
-  'apps.native.settingSource': 'Файл',
-  'apps.native.recipeChanged':
-    'Во время редактирования изменился рецепт управления. Загрузите актуальную конфигурацию и проверьте настройки ещё раз.',
-  'apps.native.overrides':
+  'apps.workbench.configChecked': 'При сохранении работающий контейнер проверит настройки. При ошибке исходные файлы будут восстановлены. Иногда нужен перезапуск.',
+  'apps.workbench.reloadConfig': 'Перечитать настройки',
+  'apps.workbench.saveBoth': 'Сохранить оба файла',
+  'apps.workbench.savedStopped': 'Сохранено. Контейнер остановлен, проверка отложена до следующего запуска.',
+  'apps.workbench.settingSource': 'Файл',
+  'apps.workbench.overrides':
     'Часть параметров переопределена в следующих файлах. Измените их на вкладке настройки.',
-  'apps.native.sourceChanged':
+  'apps.workbench.sourceChanged':
     'Источник параметра изменился. Загрузите актуальную конфигурацию и внесите изменения заново.',
-  'apps.native.saveConfig': 'Сохранить конфигурацию',
-  'apps.native.saveTune': 'Сохранить настройки',
-  'apps.native.generatePreset': 'Подобрать параметры',
-  'apps.native.presetApplied':
+  'apps.workbench.saveConfig': 'Сохранить конфигурацию',
+  'apps.workbench.saveTune': 'Сохранить настройки',
+  'apps.workbench.generatePreset': 'Подобрать параметры',
+  'apps.workbench.presetApplied':
     'Настройки для {cpu} ядер и {mem} МБ памяти готовы. Проверьте и сохраните.',
-  'apps.native.scenario': 'Профиль нагрузки',
-  'apps.native.extSearch': 'Поиск по названию или описанию расширения…',
-  'apps.native.extCore': 'Встроено',
-  'apps.native.extInstalled': 'Установлено',
-  'apps.native.extNotInstalled': 'Доступно',
-  'apps.native.extInstall': 'Установить',
-  'apps.native.extRemove': 'Удалить',
-  'apps.native.fileLog': 'Файл журнала приложения',
+  'apps.workbench.scenario': 'Профиль нагрузки',
+  'apps.workbench.fileLog': 'Файл журнала приложения',
   'apps.composeNameHint':
     'Начните со строчной латинской буквы или цифры. Допустимы строчные буквы, цифры, дефис и подчёркивание.',
-  'apps.native.runtimeLog': 'Журнал работы',
+  'apps.workbench.runtimeLog': 'Журнал работы',
   'apps.storeSettings.repoTitle': 'Репозиторий и синхронизация',
   'apps.storeSettings.repoDescription':
     'Настройте источник, ветку и периодичность синхронизации каталога приложений.',
   'apps.storeSettings.repoUrl': 'URL репозитория Git',
-  'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/rowanchen-com/armilore-appstore.git',
+  'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/armilore/appstore.git',
   'apps.storeSettings.repoBranch': 'Ветка',
   'apps.storeSettings.catalogPath': 'Активный каталог',
   'apps.storeSettings.saveRepo': 'Сохранить репозиторий',
@@ -460,4 +354,4 @@ export default {
     'По умолчанию удалять образ Docker вместе с приложением',
   'apps.storeSettings.uninstallDeleteImageDesc':
     'Удалять неиспользуемые образы при удалении приложения.',
-} as const;
+} satisfies Messages<typeof source>;

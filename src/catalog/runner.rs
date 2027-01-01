@@ -133,17 +133,6 @@ pub fn spawn(state: AppState, run: Run) {
             ip,
         } = run;
         prepared.env.extend(extra_env);
-        let native_sql = package.deployment != "container"
-            && package.capabilities.iter().any(|c| c == "database.sql");
-        let dropping = native_sql && action.id == "drop";
-        let account = native_sql && prepared.env.contains_key("ARG_USER");
-        // Pin an archive through restore, including the recipe's checksum read.
-        // Retention, local release and DROP take the same lock before the app.
-        let _backup = if dropping || (native_sql && prepared.archive_revision.is_some()) {
-            Some(crate::ops::lock_resource("backup").await)
-        } else {
-            None
-        };
         // A provider cannot disappear between validating a dependency and
         // recording its new consumer. Acquire packages in a consistent order.
         let mut packages = vec![package.id.as_str()];
@@ -166,13 +155,8 @@ pub fn spawn(state: AppState, run: Run) {
             _locks.push(crate::ops::lock_resource(&format!("app:{id}")).await);
         }
         let checkout = super::checkout_lock().read().await;
-        let _deployment = super::instances::deployment_locks(Some(&package), dropping).await;
-        let _database = if account || dropping {
-            Some(crate::ops::lock_resource("database").await)
-        } else {
-            None
-        };
-        let _schedules = if dropping || matches!(&post_state, PostRunState::Uninstall { .. }) {
+        let _deployment = super::instances::deployment_locks(Some(&package), false).await;
+        let _schedules = if matches!(&post_state, PostRunState::Uninstall { .. }) {
             Some(crate::ops::lock_resource("schedules").await)
         } else {
             None
@@ -207,7 +191,7 @@ pub fn spawn(state: AppState, run: Run) {
             // Install checked the runtime before reserving the task. Recheck
             // installed dependencies under the deployment locks in both paths.
             if matches!(&post_state, PostRunState::Upgrade { .. }) {
-                check_runtime(&package).await?;
+                check_runtime().await?;
             }
             if matches!(&post_state, PostRunState::Install(_) | PostRunState::Upgrade { .. }) {
                 validate_dependencies(&state, &package)?;
@@ -220,30 +204,6 @@ pub fn spawn(state: AppState, run: Run) {
                 instance,
                 operator_id,
             )?;
-            if action.id == "pool-remove"
-                && package.capabilities.iter().any(|cap| cap == "runtime.fastcgi")
-                && let (Some(install_id), Some(pool)) = (instance, prepared.env.get("ARG_POOL"))
-            {
-                crate::catalog::fastcgi::ensure_pool_unused(&state, install_id, pool)?;
-            }
-            if (account || dropping) && let Some(id) = instance {
-                let linked = crate::databases::bindings::Bindings::for_instance(&state.db, id)?;
-                if let Some(user) = prepared.env.get("ARG_USER") {
-                    anyhow::ensure!(!linked.accounts.contains(user), "account used by a saved database connection");
-                }
-                if dropping {
-                    let name = prepared.env.get("ARG_DATABASE").ok_or_else(|| anyhow::anyhow!("missing database name"))?;
-                    anyhow::ensure!(!linked.databases.iter().any(|n|n.eq_ignore_ascii_case(name)), "database is linked to a website or scheduled backup");
-                }
-            }
-            if let Some(revision) = prepared.archive_revision.as_deref() {
-                let name = prepared
-                    .env
-                    .get("ARG_ARCHIVE")
-                    .ok_or_else(|| anyhow::anyhow!("missing restore archive"))?;
-                let id = instance.ok_or_else(|| anyhow::anyhow!("missing restore instance"))?;
-                super::archives::verify(&package, &state.layout.backup_dir, id, name, revision)?;
-            }
             if let PostRunState::Uninstall {
                 install_id,
                 purge_snapshot_revision,
@@ -270,24 +230,14 @@ pub fn spawn(state: AppState, run: Run) {
                 }
             }
             if super::web::is_server(&package.capabilities)
+                && let Some(id) = instance
                 && matches!(
                     action.id.as_str(),
-                    "reload" | "restart" | "start" | "upgrade" | "test"
+                    "reload" | "restart" | "upgrade" | "test"
                 )
             {
-                crate::sites::apply::check_provider_sites(&state, &package.id, &package.deployment)
+                crate::sites::apply::check_provider_sites(&state, &package.id, id)
                     .await?;
-            }
-            if !package.is_container() {
-                super::workbench::verify_extensions(
-                    &state,
-                    &package.id,
-                    source_instance,
-                    &action.id,
-                    &prepared,
-                    super::workbench::ExtensionCheck::Before,
-                )
-                .await?;
             }
             let mut resolved = resolve_execution(&state, &package, source_instance).await?;
             use super::instances::snapshots::{self, Origin};
@@ -317,7 +267,7 @@ pub fn spawn(state: AppState, run: Run) {
                         "application or recipe changed; review the upgrade backup again");
                     upgrade_backup = Some(plan);
                 }
-                PostRunState::Upgrade { install_id, .. } if package.is_container() => {
+                PostRunState::Upgrade { install_id, .. } => {
                     let copy = state.clone();
                     let id = *install_id;
                     tokio::task::spawn_blocking(move || {
@@ -378,7 +328,6 @@ pub fn spawn(state: AppState, run: Run) {
                 execute_action(
                     &state,
                     task_id,
-                    &package,
                     &action,
                     &prepared,
                     compose_override.as_deref(),
@@ -407,21 +356,6 @@ pub fn spawn(state: AppState, run: Run) {
             }
         }
         if status == "success"
-            && !package.is_container()
-            && let Err(err) = super::workbench::verify_extensions(
-                &state,
-                &package.id,
-                source_instance,
-                &action.id,
-                &prepared,
-                super::workbench::ExtensionCheck::After,
-            )
-            .await
-        {
-            status = "failed".into();
-            output.push_str(&format!("\n[armilore] {err}\n"));
-        }
-        if status == "success"
             && let Ok((dir, bundle)) = paths
         {
             let expected = match &post_state {
@@ -436,26 +370,15 @@ pub fn spawn(state: AppState, run: Run) {
                 PostRunState::Uninstall { .. } => "absent",
                 PostRunState::NoChange { .. } => "",
             };
-            let verify_release = package.deployment == "standalone"
-                && matches!(
-                    &post_state,
-                    PostRunState::Install(_) | PostRunState::Upgrade { .. }
-                );
-            let wanted = if verify_release {
-                Some(prepared.selected_version.as_str())
-            } else if package.is_container() {
-                match &post_state {
-                    PostRunState::Rebuild { .. } => prepared.env.get("ARMILORE_REBUILD_TAG"),
-                    PostRunState::Rollback { .. } => prepared.env.get("ARMILORE_ROLLBACK_TAG"),
-                    PostRunState::Install(_)
-                    | PostRunState::Upgrade { .. }
-                    | PostRunState::Reconfigure { .. } => prepared.env.get("ARG_TAG"),
-                    _ => None,
-                }
-                .map(String::as_str)
-            } else {
-                None
-            };
+            let wanted = match &post_state {
+                PostRunState::Rebuild { .. } => prepared.env.get("ARMILORE_REBUILD_TAG"),
+                PostRunState::Rollback { .. } => prepared.env.get("ARMILORE_ROLLBACK_TAG"),
+                PostRunState::Install(_)
+                | PostRunState::Upgrade { .. }
+                | PostRunState::Reconfigure { .. } => prepared.env.get("ARG_TAG"),
+                _ => None,
+            }
+            .map(String::as_str);
             let mut observed = "unknown".to_owned();
             let mut actual_version = String::new();
             if !expected.is_empty() {
@@ -539,8 +462,7 @@ pub fn spawn(state: AppState, run: Run) {
                 }
             }
             let mut archive_revision = None;
-            if package.is_container()
-                && status == "success"
+            if status == "success"
                 && (replaced_image
                     || matches!(
                         &post_state,
@@ -571,8 +493,6 @@ pub fn spawn(state: AppState, run: Run) {
                     state: &observed,
                     verified: status == "success",
                     tag: prepared.env.get("ARG_TAG").map(String::as_str),
-                    build_method: prepared.env.get("ARG_BUILD").map(String::as_str),
-                    build_profile: prepared.env.get("ARG_PROFILE").map(String::as_str),
                     bundle: bundle.as_deref(),
                 },
             );
@@ -636,19 +556,16 @@ pub fn spawn(state: AppState, run: Run) {
     });
 }
 
-pub(crate) async fn check_runtime(package: &AppPackage) -> Result<()> {
-    if package.needs_docker() {
-        let compose = package.is_container();
-        let requirements = crate::docker::daemon::requirements(compose, false).await;
-        anyhow::ensure!(
-            requirements.engine.is_some(),
-            "Docker Engine is unavailable"
-        );
-        anyhow::ensure!(
-            !compose || requirements.compose.is_some(),
-            "Docker Compose plugin is unavailable"
-        );
-    }
+pub(crate) async fn check_runtime() -> Result<()> {
+    let requirements = crate::docker::daemon::requirements(true, false).await;
+    anyhow::ensure!(
+        requirements.engine.is_some(),
+        "Docker Engine is unavailable"
+    );
+    anyhow::ensure!(
+        requirements.compose.is_some(),
+        "Docker Compose plugin is unavailable"
+    );
     Ok(())
 }
 

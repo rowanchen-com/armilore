@@ -24,7 +24,7 @@ import {
   storageKinds,
   targetAddress,
   type StorageTarget,
-} from '@/lib/backups/storage';
+} from '@/lib/backup-storage';
 import { StorageTargetDialog } from './storage-target-dialog';
 
 export function CloudStorageTab() {

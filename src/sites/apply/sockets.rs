@@ -1,13 +1,12 @@
 //! A successful reload command only confirms delivery of the signal. Check
 //! socket ownership before provisioning and again before committing a site.
-use super::{NginxPaths, SiteOptions};
+use super::{SiteOptions, runtime::NginxRuntime};
 use crate::sites::nginx::listeners::Plan;
 use anyhow::{Context, Result, ensure};
 use std::{
     collections::{BTreeSet, HashSet},
     fs,
     io::{BufRead, BufReader},
-    os::unix::fs::MetadataExt,
     path::PathBuf,
     time::Duration,
 };
@@ -34,9 +33,6 @@ impl Listeners {
                 ipv6: opts.stream_ipv6,
             }));
         }
-        if opts.bindings.is_empty() && !opts.ssl_policy.http3 {
-            return Ok(None);
-        }
         let plan = Plan::from_options(opts)?;
         Ok(Some(Self {
             tcp: plan.ports().collect(),
@@ -45,12 +41,37 @@ impl Listeners {
         }))
     }
 
-    pub(super) async fn check(&self, paths: &NginxPaths, after_reload: bool) -> Result<(), String> {
+    pub(super) async fn check(
+        &self,
+        runtime: &NginxRuntime,
+        after_reload: bool,
+    ) -> Result<(), String> {
+        #[cfg(test)]
+        if super::TEST_DOCKER.try_with(|_| ()).is_ok() {
+            return Ok(());
+        }
+        // A pidfile inside a container uses its own PID namespace.
+        let mut command = tokio::process::Command::new("docker");
+        command.args([
+            "container",
+            "inspect",
+            "--format",
+            "{{.State.Pid}}|{{.HostConfig.NetworkMode}}",
+            &runtime.container_id,
+        ]);
+        let info = crate::ops::bounded_output(&mut command, 4)
+            .await
+            .map_err(|e| e.to_string())?;
+        let pid = info
+            .trim()
+            .strip_suffix("|host")
+            .and_then(|v| v.parse::<u32>().ok())
+            .filter(|v| *v > 1)
+            .ok_or("missing web container process or invalid network mode")?;
         let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
         loop {
             let ports = self.clone();
-            let paths = paths.clone();
-            let missing = tokio::task::spawn_blocking(move || ports.probe(&paths))
+            let missing = tokio::task::spawn_blocking(move || ports.probe(pid))
                 .await
                 .map_err(|e| e.to_string())?
                 .map_err(|e| format!("cannot verify web listeners: {e:#}"))?;
@@ -69,18 +90,8 @@ impl Listeners {
         }
     }
 
-    fn probe(&self, paths: &NginxPaths) -> Result<Option<(&'static str, &'static str, u16)>> {
-        let pid = fs::read_to_string(paths.home.join("run/nginx.pid"))
-            .context("cannot read the managed Nginx PID")?
-            .trim()
-            .parse::<u32>()?;
+    fn probe(&self, pid: u32) -> Result<Option<(&'static str, &'static str, u16)>> {
         let proc = PathBuf::from(format!("/proc/{pid}"));
-        let exe = fs::metadata(proc.join("exe"))?;
-        let expected = fs::metadata(&paths.bin)?;
-        ensure!(
-            (exe.dev(), exe.ino()) == (expected.dev(), expected.ino()),
-            "web server PID does not match the selected installation"
-        );
         // A reload can open new sockets while we read /proc. Collect the
         // listeners first so the FD snapshot includes those new sockets.
         let mut listeners = Vec::new();

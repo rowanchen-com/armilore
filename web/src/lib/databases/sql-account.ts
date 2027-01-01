@@ -1,3 +1,4 @@
+import { canonicalIp } from '@/lib/network';
 import type { Connection } from './profiles';
 
 export type AccountDraft = {
@@ -23,11 +24,17 @@ export function validSqlPassword(password: string) {
   const bytes = new TextEncoder().encode(password).length;
   return bytes >= 8 && bytes <= 128 && !/['\\\p{Cc}]/u.test(password);
 }
-export function accountValues(profile: Connection, draft: AccountDraft, suggested = '') {
+export function accountValues(
+  profile: Pick<Connection, 'engine'>,
+  draft: AccountDraft,
+  suggested = '',
+  ipOnly = false,
+) {
   const { username = suggested, password, source, address, privilege } = draft;
   const mysql = profile.engine === 'mysql';
   const max = mysql ? 32 : 63;
-  const host = source === 'address' ? address.trim() : source;
+  const host =
+    source === 'address' ? (ipOnly ? (canonicalIp(address.trim()) ?? '') : address.trim()) : source;
   const validPassword = validSqlPassword(password);
   const reserved = (mysql ? /^(root|mysql|mariadb|rdsadmin)$/i : /^(postgres$|public$|pg_)/i).test(
     username.trim(),

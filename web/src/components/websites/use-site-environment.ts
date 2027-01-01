@@ -8,13 +8,15 @@ import type { Website } from './types';
 
 export type EngineBinding = { package: string; install_id: number };
 type Engine = EngineBinding & {
+  instance_name: string;
+  container_name: string;
   name: string;
   version: string;
   fastcgi_ready: boolean;
   status: 'incomplete' | 'unknown' | 'running' | 'stopped';
 };
 
-type Engines = {
+export type Engines = {
   sites_dir: string;
   providers: Engine[];
 };

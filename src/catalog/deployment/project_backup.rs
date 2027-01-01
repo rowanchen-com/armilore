@@ -21,8 +21,21 @@ use tokio::process::Command;
 
 async fn coverage(state: &AppState, instance: &str, id: &str, root: &Path) -> Result<Storage> {
     let root = root.canonicalize()?;
-    let mounts = project_storage::mounts(instance, id, &root).await?;
-    Storage::collect(state, root, mounts).await
+    let layout = &state.layout;
+    let shared = [
+        layout.sites_dir.clone(),
+        layout.site_cert_dir.clone(),
+        crate::config::acme_webroot(&layout.root),
+        layout.docker_dir.join("sites-runtime/auth"),
+        layout.docker_dir.join("sites-runtime/cache"),
+        layout.docker_dir.join("run/php"),
+        layout.docker_dir.join("run/php").join(instance),
+    ];
+    let (private, shared) = project_storage::mounts(instance, id, &root, &shared).await?;
+    let mut storage = Storage::collect(state, root, private).await?;
+    storage.mounts.extend(shared);
+    storage.mounts.sort_by(|a, b| a.target.cmp(&b.target));
+    Ok(storage)
 }
 
 #[derive(Serialize)]
@@ -50,6 +63,7 @@ pub(crate) struct Plan {
     pub(crate) cfg: InstalledAppConfig,
     pub(in crate::catalog) recipe: String,
     original: Live,
+    image_tag: String,
     files: String,
     stopping: bool,
 }
@@ -58,13 +72,13 @@ pub(crate) async fn review(state: &AppState, id: i64) -> Result<Plan> {
     inspect_project(state, id, true).await
 }
 
-pub(crate) async fn standalone(state: &AppState, id: i64) -> Result<Plan> {
+pub(crate) async fn independent(state: &AppState, id: i64) -> Result<Plan> {
     inspect_project(state, id, false).await
 }
 
 async fn inspect_project(state: &AppState, id: i64, upgrade: bool) -> Result<Plan> {
     let copy = state.clone();
-    let (cfg, directory, files, recipe) = tokio::task::spawn_blocking(move || {
+    let (cfg, directory, files, recipe, image_tag) = tokio::task::spawn_blocking(move || {
         let cfg = snapshots::config(&copy, id)?;
         ensure!(
             cfg.deployment == "container",
@@ -77,7 +91,7 @@ async fn inspect_project(state: &AppState, id: i64, upgrade: bool) -> Result<Pla
                 |row| row.get(0),
             )?)
         })?;
-        copy.catalog.verified_dir(&cfg.id, &key)?;
+        let dir = copy.catalog.verified_dir(&cfg.id, &key)?;
         let recipe = if upgrade {
             let package = copy.catalog.package_for_upgrade(&cfg)?;
             ensure!(
@@ -100,7 +114,9 @@ async fn inspect_project(state: &AppState, id: i64, upgrade: bool) -> Result<Pla
         );
         let directory = snapshots::compose_dir(&copy, &cfg)?;
         crate::backups::check_project_source(&copy, &cfg)?;
-        Ok::<_, anyhow::Error>((cfg, directory, view.revision, recipe))
+        let image_tag = crate::catalog::releases::Release::read(&dir, &cfg.version)?
+            .deployment_tag(&cfg.params["tag"])?;
+        Ok::<_, anyhow::Error>((cfg, directory, view.revision, recipe, image_tag))
     })
     .await??;
     let container = super::container::name(&cfg.instance_name, &cfg.advanced);
@@ -115,7 +131,7 @@ async fn inspect_project(state: &AppState, id: i64, upgrade: bool) -> Result<Pla
         original
             .image
             .rsplit_once(':')
-            .is_some_and(|(_, tag)| cfg.params["tag"] == tag),
+            .is_some_and(|(_, tag)| image_tag == tag),
         "container image differs from the installed tag"
     );
     let digest = original
@@ -125,7 +141,7 @@ async fn inspect_project(state: &AppState, id: i64, upgrade: bool) -> Result<Pla
     Receipt::pinned_override(
         &directory,
         &container,
-        &format!("armilore-restore/{digest}:{}", cfg.params["tag"]),
+        &format!("armilore-restore/{digest}:{image_tag}"),
     )?;
     let storage = coverage(
         state,
@@ -161,6 +177,7 @@ async fn inspect_project(state: &AppState, id: i64, upgrade: bool) -> Result<Pla
         storage,
         cfg,
         original,
+        image_tag,
         files,
         recipe,
         stopping: false,
@@ -181,7 +198,7 @@ impl Plan {
         let (bytes, space) = self.storage.estimate(state, &self.directory, false).await?;
         Ok(Preview {
             image_id: self.original.image_id,
-            tag: self.cfg.params["tag"].clone(),
+            tag: self.image_tag,
             space,
             revision: self.revision,
             project_revision: self.project_revision,
@@ -236,7 +253,7 @@ impl Plan {
         self.pause(state, task, true).await
     }
 
-    async fn pause(&mut self, state: &AppState, task: i64, standalone: bool) -> Result<Receipt> {
+    async fn pause(&mut self, state: &AppState, task: i64, independent: bool) -> Result<Receipt> {
         crate::backups::jobs::append_stage(state, task, "checking", "")?;
         self.check_space(state).await?;
         let receipt = Receipt::from(&*self);
@@ -252,7 +269,7 @@ impl Plan {
         let id = &self.original.container_id;
         if self.running {
             crate::backups::jobs::append_stage(state, task, "stopping", "")?;
-            if standalone {
+            if independent {
                 resume::arm(state, self, task)?;
             }
             self.stopping = true;

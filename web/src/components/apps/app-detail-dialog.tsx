@@ -15,13 +15,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { AppLogo } from '@/components/apps/app-logo';
 import { seriesLabel } from '@/lib/distro';
-import {
-  compatibilityMessage,
-  installationLabel,
-  isMultiInstallApp,
-  packageVersionLabel,
-  resolveMountPath,
-} from '@/lib/apps/instances';
+import { compatibilityMessage, packageVersionLabel, resolveMountPath } from '@/lib/apps/instances';
 import { pickLocalized } from '@/lib/apps/fields';
 import type { AppPackage, HostLimits } from '@/lib/apps/types';
 
@@ -36,9 +30,7 @@ interface AppDetailDialogProps {
 export function AppDetailDialog(props: AppDetailDialogProps) {
   return (
     <DialogPresence>
-      {props.app && (
-        <AppDetailDialogBody key={props.app.id} {...props} app={props.app} />
-      )}
+      {props.app && <AppDetailDialogBody key={props.app.id} {...props} app={props.app} />}
     </DialogPresence>
   );
 }
@@ -53,7 +45,6 @@ function AppDetailDialogBody({
   const { locale, t } = useI18n();
   const { isAdmin } = useAuth();
   const desc = pickLocalized(app.description, locale, app.id);
-  const deployLabel = installationLabel(app, t);
   const distro = hostLimits?.distro;
   const targets = app.compatibility?.platforms ?? [];
   const requirements = targets.flatMap((target) => {
@@ -97,7 +88,6 @@ function AppDetailDialogBody({
               <Badge variant="secondary" className="font-mono">
                 {packageVersionLabel(app, t)}
               </Badge>
-              <Badge variant="secondary">{deployLabel}</Badge>
               {app.installed && <Badge variant="success">{t('apps.installed')}</Badge>}
             </div>
             <p className="text-sm leading-relaxed text-subtle-foreground">{desc}</p>
@@ -142,7 +132,6 @@ function AppDetailDialogBody({
           {!!requirements.length && (
             <div className="space-y-1 sm:col-span-2">
               <div className="text-sm text-muted-foreground">{t('sysx.matrixLabel')}</div>
-              {app.unavailable === 'host' && <div className="text-sm">systemd · AMD64 / ARM64</div>}
               <div className="flex flex-wrap gap-1.5">
                 {requirements.map((target) => (
                   <Badge key={target} variant="secondary">
@@ -186,7 +175,9 @@ function AppDetailDialogBody({
             <h3 className="text-sm font-semibold text-muted-foreground">{t('apps.mounts')}</h3>
             <div className="divide-y divide-border overflow-hidden rounded-[8px] border border-border bg-card">
               {app.mounts.map((m) => {
-                const resolved = resolveMountPath(m.host, hostLimits?.root_dir);
+                const resolved = resolveMountPath(m.host, hostLimits?.root_dir, app.id);
+                const target =
+                  m.container && resolveMountPath(m.container, hostLimits?.root_dir, app.id);
                 return (
                   <div key={m.host} className="space-y-0.5 px-3.5 py-2.5 text-sm">
                     <div
@@ -195,8 +186,8 @@ function AppDetailDialogBody({
                     >
                       <Folder className="size-3.5 shrink-0 text-muted-foreground" />
                       <span className="truncate">{resolved}</span>
-                      {m.container && (
-                        <span className="shrink-0 text-muted-foreground">→ {m.container}</span>
+                      {target && target !== resolved && (
+                        <span className="shrink-0 truncate text-muted-foreground">→ {target}</span>
                       )}
                     </div>
                     {m.description && (
@@ -222,36 +213,34 @@ function AppDetailDialogBody({
         <Button variant="outline" onClick={onClose}>
           {t('common.close')}
         </Button>
-        {app.installed && !isMultiInstallApp(app)
-          ? onManage && (
-              <Button
-                onClick={() => {
-                  onClose();
-                  onManage(app.id);
-                }}
-              >
-                {t('apps.manage')}
-              </Button>
-            )
-          : !app.unavailable &&
-            onInstall && (
-              <Button
-                disabled={!isAdmin}
-                onClick={() => {
-                  onClose();
-                  onInstall(app);
-                }}
-              >
-                {app.installed ? (
-                  <>
-                    <Plus weight="bold" className="size-3.5" />
-                    {t('apps.installNew')}
-                  </>
-                ) : (
-                  t('apps.install')
-                )}
-              </Button>
+        {app.installed && onManage && (
+          <Button
+            onClick={() => {
+              onClose();
+              onManage(app.id);
+            }}
+          >
+            {t('apps.manage')}
+          </Button>
+        )}
+        {!app.unavailable && onInstall && (
+          <Button
+            disabled={!isAdmin}
+            onClick={() => {
+              onClose();
+              onInstall(app);
+            }}
+          >
+            {app.installed ? (
+              <>
+                <Plus weight="bold" className="size-3.5" />
+                {t('apps.installNew')}
+              </>
+            ) : (
+              t('apps.install')
             )}
+          </Button>
+        )}
       </footer>
     </AppDialog>
   );

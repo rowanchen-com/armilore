@@ -14,9 +14,9 @@ import type { InstalledAppInstance } from '@/lib/apps/types';
 import type { Website } from '@/components/websites/types';
 import { useI18n } from '@/hooks/use-i18n';
 import { dbAddress, profileTarget, type DbProfile } from '@/lib/databases/profiles';
-import { nativeSource } from '@/lib/databases/native';
+import { instanceSource } from '@/lib/databases/instance';
 import { api } from '@/lib/api';
-import type { StorageTarget } from '@/lib/backups/storage';
+import type { StorageTarget } from '@/lib/backup-storage';
 
 export interface WebsiteSelection {
   sites: Website[];
@@ -49,7 +49,7 @@ export function ManualBackupDialog(props: Props) {
   const [storage, setStorage] = useState(0);
   const [busy, setBusy] = useState(false);
   const target = targets.find((item) => item.id === storage);
-  const native = 'instance' in props;
+  const local = 'instance' in props;
   const sql = 'names' in props;
   const count = sql ? props.names.length : props.sites.length;
 
@@ -59,8 +59,8 @@ export function ManualBackupDialog(props: Props) {
       const selection = sql
         ? {
             mode: 'databases',
-            source: native
-              ? nativeSource(props.instance, props.engine)
+            source: local
+              ? instanceSource(props.instance, props.engine)
               : {
                   kind: 'profile',
                   ...profileTarget(props.profile),
@@ -97,7 +97,7 @@ export function ManualBackupDialog(props: Props) {
             {t('jobs.backUpNow')} · {count}
           </DialogTitle>
           <DialogDescription>
-            {t(native ? 'jobs.onceNativePolicy' : sql ? 'jobs.onceSqlPolicy' : 'jobs.oncePolicy')}
+            {t(local ? 'jobs.onceInstancePolicy' : sql ? 'jobs.onceSqlPolicy' : 'jobs.oncePolicy')}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-sm">
@@ -105,10 +105,10 @@ export function ManualBackupDialog(props: Props) {
             <>
               <div className="wrap-anywhere">
                 <span className="font-medium">
-                  {native ? props.instance.name : props.profile.name}
+                  {local ? props.instance.name : props.profile.name}
                 </span>
                 <span className="ml-2 text-xs text-muted-foreground">
-                  {native
+                  {local
                     ? props.instance.app_name + ' · ' + props.instance.version
                     : dbAddress(props.profile)}
                 </span>

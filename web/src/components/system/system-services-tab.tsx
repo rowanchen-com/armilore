@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { ArrowsClockwise, Pause, Play, Power, Recycle } from '@phosphor-icons/react';
 
 import { AsyncButton } from '@/components/common/async-button';
-import { hostLogLink } from '@/components/logs/log-utils';
+import { hostLogLink } from '@/lib/log-utils';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { SearchField } from '@/components/common/search-field';
 import { TablePagination } from '@/components/common/table-pagination';

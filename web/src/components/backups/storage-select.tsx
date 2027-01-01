@@ -1,6 +1,6 @@
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/hooks/use-i18n';
-import { storageKinds, type StorageTarget } from '@/lib/backups/storage';
+import { storageKinds, type StorageTarget } from '@/lib/backup-storage';
 
 export function StorageSelect({
   targets,

@@ -136,7 +136,7 @@ pub(super) async fn execute_batch(
     let out = timeout(limit, async {
         let mut child = cmd
             .spawn()
-            .with_context(|| format!("cannot start {tool} on this host"))?;
+            .with_context(|| format!("cannot start {tool}"))?;
         // Drain stdout and stderr while sending the batch. Neither pipe can block
         // the other on schemas with thousands of statements. Drop stdin at EOF.
         let pipe = child.stdin.take();
@@ -196,11 +196,12 @@ pub(super) async fn mysql_with_timeout(
     sql: &str,
     limit: Duration,
 ) -> Result<String> {
-    let mut cmd = Command::from(p.sql_command("mysql"));
+    let mut cmd = Command::from(p.sql_command("mysql").await?);
     cmd.args([
         "--batch",
         "--skip-column-names",
         "--binary-mode",
+        "--local-infile=0",
         "--default-character-set=utf8mb4",
         "--skip-reconnect",
     ]);
@@ -228,7 +229,7 @@ pub(super) async fn postgres_with_timeout(
     limit: Duration,
 ) -> Result<String> {
     execute(
-        postgres_command(p, database, atomic),
+        postgres_command(p, database, atomic).await?,
         "psql",
         Some(sql),
         limit,
@@ -236,8 +237,12 @@ pub(super) async fn postgres_with_timeout(
     .await
 }
 
-pub(super) fn postgres_command(p: &ProfileCreds, database: &str, atomic: bool) -> Command {
-    let mut cmd = Command::from(p.sql_command("psql"));
+pub(super) async fn postgres_command(
+    p: &ProfileCreds,
+    database: &str,
+    atomic: bool,
+) -> Result<Command> {
+    let mut cmd = Command::from(p.sql_command("psql").await?);
     cmd.args([
         "-d",
         database,
@@ -248,13 +253,12 @@ pub(super) fn postgres_command(p: &ProfileCreds, database: &str, atomic: bool) -
         "\t",
         "-v",
         "ON_ERROR_STOP=1",
-    ])
-    .env("PGCLIENTENCODING", "UTF8");
+    ]);
     if atomic {
         cmd.arg("--single-transaction");
     }
     cmd.args(["-f", "-"]);
-    cmd
+    Ok(cmd)
 }
 
 impl ProfileCreds {

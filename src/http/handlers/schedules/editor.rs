@@ -55,7 +55,7 @@ pub(super) struct SaveScheduleRequest {
     website_group_ids: Vec<i64>,
     #[serde(default)]
     database_targets: Vec<database_targets::Selection>,
-    native_database: Option<Box<database_targets::NativeSelection>>,
+    instance_database: Option<Box<database_targets::InstanceSelection>>,
     http_requests: Option<Vec<http_requests::Call>>,
     script: Option<String>,
     notice: Option<crate::notifications::Rule>,
@@ -367,9 +367,9 @@ pub(super) async fn create_schedule(
             }
         } else { 0 };
         anyhow::ensure!(req.website_database.is_none() || scope=="website","select a website to include its database");
-        let is_native=scope=="databases" && target=="instance";
-        anyhow::ensure!(is_native==req.native_database.is_some(), "select a native database instance");
-        let native=req.native_database.as_deref().map(|s|s.encode(c,req.id,enabled)).transpose()?;
+        let is_instance=scope=="databases" && target=="instance";
+        anyhow::ensure!(is_instance==req.instance_database.is_some(), "select a database container");
+        let instance=req.instance_database.as_deref().map(|s|s.encode(c,req.id,enabled)).transpose()?;
         let include_site_databases=req.include_site_databases;
         anyhow::ensure!(!include_site_databases || scope=="websites","select a website set to include linked databases");
         let linked=req.website_database.as_deref().map(serde_json::to_string).transpose()?;
@@ -394,7 +394,7 @@ pub(super) async fn create_schedule(
         }
         let install_id = if scope == "app" {
             let exists: bool = c.query_row(
-                "SELECT EXISTS(SELECT 1 FROM app_installs WHERE id=?1 AND name=?2)",
+                "SELECT EXISTS(SELECT 1 FROM app_installs WHERE id=?1 AND name=?2 AND deployment='container')",
                 params![req.install_id,target], |r| r.get(0)
             )?;
             if !exists {
@@ -414,23 +414,23 @@ pub(super) async fn create_schedule(
                    active_from=?6,target=?7,backup_scope=?8,storage_id=?9,database_name=?10,
                    website_id=?11,install_id=?12,directory_excludes=?13,directory_identity=?14,
                    timezone=?15,project_revision=?16,local_retain=?17,website_database=?18,
-                   include_site_databases=?19,native_database=?20 WHERE id=?21 AND revision=?22",
+                   include_site_databases=?19,instance_database=?20 WHERE id=?21 AND revision=?22",
                 params![name, expr, req.action, enabled, retain, now / 60 + 1, target, scope,
                     storage, database, site_id, install_id, rules, identity, timezone,
-                    project_revision, local_retain, linked, include_site_databases, native, id, req.revision],
+                    project_revision, local_retain, linked, include_site_databases, instance, id, req.revision],
             )?;
             anyhow::ensure!(changed == 1, "schedule changed or was removed, reload before saving");
             id
         } else {
             c.execute(
-                "INSERT INTO schedules(name,expression,action,enabled,retain,active_from,created_at,target,backup_scope,storage_id,database_name,website_id,install_id,directory_excludes,directory_identity,timezone,project_revision,local_retain,website_database,include_site_databases,native_database) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21)",
-                params![name, expr, req.action, enabled, retain, now / 60 + 1, now,target,scope,storage,database,site_id,install_id,rules,identity,timezone,project_revision,local_retain,linked,include_site_databases,native],
+                "INSERT INTO schedules(name,expression,action,enabled,retain,active_from,created_at,target,backup_scope,storage_id,database_name,website_id,install_id,directory_excludes,directory_identity,timezone,project_revision,local_retain,website_database,include_site_databases,instance_database) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21)",
+                params![name, expr, req.action, enabled, retain, now / 60 + 1, now,target,scope,storage,database,site_id,install_id,rules,identity,timezone,project_revision,local_retain,linked,include_site_databases,instance],
             )?;
             c.last_insert_rowid()
         };
         let mode = if scope == "websites" { target.as_str() } else { "" };
         site_targets::save(c, id, mode, &req.website_ids, &req.website_group_ids)?;
-        database_targets::save(c,id,scope=="databases" && !is_native,&req.database_targets)?;
+        database_targets::save(c,id,scope=="databases" && !is_instance,&req.database_targets)?;
         http_requests::save(c,&state.layout,id,calls.as_deref())?;
         maintenance::save(c,&state.layout,id,body.as_deref())?;
         if let Some(rule) = &req.notice {

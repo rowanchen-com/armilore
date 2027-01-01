@@ -3,7 +3,7 @@
 use super::{
     BackupSource, BackupTask,
     archive::{self, Parts, PreparedDirectory, member},
-    database::{Profile, Reservation, validate_dump},
+    database::{Profile, Reservation, VerifiedDump, validate_dump},
     jobs::append_stage,
     snapshots,
     source::Source,
@@ -127,13 +127,11 @@ impl Bundle {
         state.db.with_conn(|c| link.check(c, source.website_id))?;
         let server = Profile::load(state, &link.profile, &link.name)?.reserve()?;
         let mut apps = Vec::new();
-        if bindings::loopback(&link.expected.host) {
-            for package in bindings::local_packages(&state.db, link.expected.port)? {
-                apps.push(
-                    ops::try_lock_resource(&format!("app:{package}"))
-                        .context("database application is busy")?,
-                );
-            }
+        for package in bindings::local_packages(&state.db, &link.expected)? {
+            apps.push(
+                ops::try_lock_resource(&format!("app:{package}"))
+                    .context("database application is busy")?,
+            );
         }
         Ok(Self {
             source,
@@ -222,7 +220,7 @@ impl Bundle {
 struct Prepared {
     parts: PreparedDirectory,
     files: PreparedDirectory,
-    sql: PathBuf,
+    sql: VerifiedDump,
 }
 impl Prepared {
     fn unpack(path: &Path, target: &Path, link: &Link, defaults: &str) -> Result<Self> {
@@ -241,21 +239,23 @@ impl Prepared {
                 && manifest.engine == link.expected.engine
                 && manifest.database == link.name
                 && manifest.defaults == serde_json::from_str::<serde_json::Value>(defaults)?
-                && snapshots::digest(&file)? == manifest.files_sha256
-                && snapshots::digest(&sql)? == manifest.sql_sha256,
+                && snapshots::digest(&file)? == manifest.files_sha256,
             "website archive components do not match the backup record"
         );
-        validate_dump(&sql)?;
+        let sql = VerifiedDump::open(&sql, &manifest.sql_sha256)?;
         let files = archive::unpack_directory(&file, target)?;
         Ok(Self { parts, files, sql })
     }
 
-    fn install(self, pair: Bundle, before: Option<fs::Metadata>) -> Result<()> {
+    fn install(
+        self,
+        pair: Bundle,
+        before: Option<fs::Metadata>,
+        command: std::process::Command,
+    ) -> Result<()> {
         let Self { parts, files, sql } = self;
         let result = files.install(&pair.source.path, before.as_ref(), || {
-            pair.server
-                .profile
-                .restore(&sql)
+            sql.restore(command)
                 .context("linked database import failed, inspect the safety copy")
         });
         drop(parts);
@@ -320,6 +320,7 @@ impl Recovery<'_> {
             0
         };
         self.verify(state).await?;
+        let command = pair.server.profile.restore_command().await?;
         start(safety)?;
         let db = &pair.server.profile;
         if recreate {
@@ -332,6 +333,6 @@ impl Recovery<'_> {
             report("recreated", &self.reviewed.database);
         }
         report("site_apply", &self.reviewed.database);
-        spawn_blocking(move || prepared.install(pair, before)).await?
+        spawn_blocking(move || prepared.install(pair, before, command)).await?
     }
 }

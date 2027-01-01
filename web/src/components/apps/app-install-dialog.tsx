@@ -10,7 +10,6 @@ import { ContainerAdvancedSection } from '@/components/apps/container-options';
 import { ManifestFields } from '@/components/apps/manifest-fields';
 import { FormSection } from '@/components/common/form-section';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DialogPresence,
@@ -41,7 +40,6 @@ import {
   portError,
   suggestPorts,
 } from '@/lib/apps/fields';
-import { containerBaseName, installationLabel, isContainerApp } from '@/lib/apps/instances';
 import {
   type AppAction,
   type AppPackage,
@@ -89,7 +87,7 @@ function InstallSession(props: AppInstallDialogProps & { app: AppPackage }) {
 }
 
 function suggestInstanceName(app: AppPackage, installedInstances?: InstalledAppInstance[]): string {
-  const base = containerBaseName(app.id);
+  const base = app.id;
   const existing = new Set((installedInstances ?? []).map((i) => i.name));
   let candidate = base;
   for (let n = 2; existing.has(candidate); n++) candidate = `${base}-${n}`;
@@ -111,50 +109,29 @@ function AppInstallDialogBody({
   const { isAdmin } = useAuth();
   const formId = useId();
 
-  const containerMode = isContainerApp(app);
-  const needsDocker = containerMode || !!app.requires?.includes('docker');
   const [docker, setDocker] = useState<DockerRequirements>();
   const checkDocker = useCallback(
     async (read: PollFetcher) => {
-      if (needsDocker && isAdmin)
-        setDocker(
-          await read<DockerRequirements>(`/containers/requirements?compose=${containerMode}`),
-        );
+      if (isAdmin)
+        setDocker(await read<DockerRequirements>('/containers/requirements?compose=true', null));
     },
-    [needsDocker, containerMode, isAdmin],
+    [isAdmin],
   );
   const {
     loading: checkingDocker,
     loadError: dockerError,
     refresh: recheckDocker,
   } = usePolling(checkDocker, { pollMs: 0, delayMs: 0 });
-  const dockerReady = !!docker?.engine && (!containerMode || !!docker.compose);
-  const defaultAllowPort = storeSettings?.install_allow_port ?? false;
-  const deployment = app.deployment;
+  const dockerReady = !!docker?.engine && !!docker.compose;
   const suggestedName = useMemo(
-    () => (containerMode ? suggestInstanceName(app, installedInstances) : ''),
-    [app, containerMode, installedInstances],
+    () => suggestInstanceName(app, installedInstances),
+    [app, installedInstances],
   );
   const [editedName, setEditedName] = useState<string>();
   const fields = installAction.fields ?? [];
+  const hasBind = fields.some((field) => field.key === 'bind');
   const selector = fields.find(releaseField);
-  const installedVersions = useMemo(
-    () =>
-      new Set(
-        installAction.resource === 'version'
-          ? (installedInstances ?? [])
-              .filter(
-                (instance) => instance.package === app.id && instance.deployment === deployment,
-              )
-              .map((instance) => instance.version)
-          : [],
-      ),
-    [app.id, deployment, installAction.resource, installedInstances],
-  );
-  const [templateVersion, setTemplateVersion] = useState(() => {
-    if (!installedVersions.has(app.version)) return app.version;
-    return app.versions.find((version) => !installedVersions.has(version)) ?? app.version;
-  });
+  const [templateVersion, setTemplateVersion] = useState(app.version);
   const { review } = useRequestReview<HostLimits>('/apps/host-limits', true, { timeout: 10000 });
   const hostLimits = review ?? cachedLimits;
   const [defaults] = useState(() => buildInitialFieldValues(app, installAction, templateVersion));
@@ -172,9 +149,9 @@ function AppInstallDialogBody({
   );
   const selectedVersion = selector ? formValues[selector.key] : templateVersion;
   const [advanced, setAdvanced] = useState<ContainerAdvancedConfig>(() =>
-    defaultContainerAdvanced(defaultAllowPort),
+    defaultContainerAdvanced(hasBind && storeSettings?.install_allow_port),
   );
-  const editCompose = containerMode && advanced.edit_compose;
+  const editCompose = advanced.edit_compose;
   const template = useComposeDraft(app.id, selectedVersion, editCompose);
   const { raw: rawCompose, yaml: composeYaml } = template;
   const composeError =
@@ -198,25 +175,8 @@ function AppInstallDialogBody({
   }, [app.requires, allApps, installedInstances]);
   const installableDep = missingDeps.find((dep) => dep.app && !dep.app.unavailable)?.app;
 
-  const activeConflicts = useMemo(() => {
-    // Conflicts only apply between mutually exclusive NATIVE system packages; Docker containers coexist freely.
-    if (containerMode) return [];
-    return (app.conflicts ?? [])
-      .map((cid) => allApps.find((a) => a.id === cid))
-      .filter((c): c is AppPackage => {
-        if (!c || !c.installed) return false;
-        if (installedInstances && installedInstances.length > 0) {
-          return installedInstances.some(
-            (inst) => inst.package === c.id && inst.deployment !== 'container',
-          );
-        }
-        return c.deployment !== 'container';
-      });
-  }, [app.conflicts, allApps, containerMode, installedInstances]);
-
-  const dockerAlternative = useMemo(
-    () => allApps.find((a) => a.id === `${app.id}-docker` && isContainerApp(a)) ?? null,
-    [allApps, app.id],
+  const activeConflicts = allApps.filter(
+    (other) => other.installed && app.conflicts?.includes(other.id),
   );
 
   function handleVersionChange(nextVer: string) {
@@ -236,28 +196,25 @@ function AppInstallDialogBody({
     setFormError('');
   }
 
-  const primaryFields = fields
-    .filter((f) => !containerMode || f.key !== 'bind')
-    .sort((a, b) => Number(b.key === 'version') - Number(a.key === 'version'));
-
-  const versionInUse = installedVersions.has(selectedVersion);
+  const primaryFields = fields.filter((f) => f.key !== 'bind');
   const portIssue = portError(formValues, t);
   const installBlocked =
     !isAdmin ||
     template.loading ||
     template.changed ||
     !!composeError ||
-    (needsDocker && (!dockerReady || !!dockerError || checkingDocker)) ||
+    !dockerReady ||
+    !!dockerError ||
+    checkingDocker ||
     submitting ||
     !!portIssue ||
     activeConflicts.length > 0 ||
-    missingDeps.length > 0 ||
-    versionInUse;
+    missingDeps.length > 0;
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (installBlocked) return;
 
-    const params = buildActionParams(fields, formValues, containerMode ? advanced : undefined);
+    const params = buildActionParams(fields, formValues, advanced);
     const missing = fields.filter((f) => f.required && !params[f.key].trim());
     if (missing.length > 0) {
       const names = missing.map((f) => pickLocalized(f.label, locale, f.key));
@@ -276,7 +233,7 @@ function AppInstallDialogBody({
       const res = await api.post<{ id: number; status: string }>(`/apps/${app.id}/install`, {
         name: editedName?.trim() || suggestedName,
         ...releasePayload(selectedVersion, selector, params),
-        advanced: containerMode ? advanced : defaultContainerAdvanced(),
+        advanced,
         docker_compose: editCompose ? composeYaml : '',
         compose_revision: editCompose ? template.revision : undefined,
         pin_home: pinHome,
@@ -293,13 +250,13 @@ function AppInstallDialogBody({
         err.message === 'Compose template changed, reload the application'
       ) {
         template.retry();
-      } else if (needsDocker) recheckDocker();
+      } else recheckDocker();
     } finally {
       setSubmitting(false);
     }
   }
 
-  const modalWidthClass = editCompose ? 'max-w-3xl' : containerMode ? 'max-w-2xl' : 'max-w-xl';
+  const modalWidthClass = editCompose ? 'max-w-3xl' : 'max-w-2xl';
 
   return (
     <>
@@ -334,13 +291,11 @@ function AppInstallDialogBody({
               <span className="wrap-anywhere">
                 {t('apps.installModalTitle', { app: app.name })}
               </span>
-              <Badge variant="secondary">{installationLabel(app, t)}</Badge>
             </DialogTitle>
           </div>
 
           <DialogBody className="[overflow-wrap:anywhere]">
-            {needsDocker &&
-              isAdmin &&
+            {isAdmin &&
               (dockerError ? (
                 <Alert variant="warning" className="mb-4">
                   <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
@@ -381,7 +336,6 @@ function AppInstallDialogBody({
                 <Suspense fallback={<Spinner />}>
                   <ContainerRequirements
                     requirements={docker}
-                    needsCompose={containerMode}
                     retry={recheckDocker}
                     checking={checkingDocker}
                   />
@@ -426,46 +380,32 @@ function AppInstallDialogBody({
                         items: activeConflicts.map((c) => c.name).join(', '),
                       })}
                     </span>
-                    {dockerAlternative && onSwitchApp && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="shrink-0 bg-card text-foreground"
-                        onClick={() => onSwitchApp(dockerAlternative)}
-                      >
-                        {t('apps.switchToContainer')}
-                        {dockerAlternative.name !== app.name && ` (${dockerAlternative.name})`}
-                      </Button>
-                    )}
                   </AlertDescription>
                 </Alert>
               )}
 
               <FormSection>
-                {containerMode && (
-                  <div className="space-y-1.5">
-                    <Label htmlFor={`${formId}-name`}>
-                      <span className="text-destructive" aria-hidden="true">
-                        *
-                      </span>
-                      {t('apps.instanceName')}
-                    </Label>
-                    <Input
-                      id={`${formId}-name`}
-                      autoFocus
-                      value={editedName ?? suggestedName}
-                      maxLength={64}
-                      pattern="[a-z0-9][a-z0-9_\-]*"
-                      title={t('apps.composeNameHint')}
-                      required
-                      disabled={submitting}
-                      placeholder={t('apps.instanceNamePlaceholder')}
-                      onChange={(e) => setEditedName(e.target.value)}
-                    />
-                    <p className="text-xs text-muted-foreground">{t('apps.composeNameHint')}</p>
-                  </div>
-                )}
+                <div className="space-y-1.5">
+                  <Label htmlFor={`${formId}-name`}>
+                    <span className="text-destructive" aria-hidden="true">
+                      *
+                    </span>
+                    {t('apps.instanceName')}
+                  </Label>
+                  <Input
+                    id={`${formId}-name`}
+                    autoFocus
+                    value={editedName ?? suggestedName}
+                    maxLength={64}
+                    pattern="[a-z0-9][a-z0-9_\-]*"
+                    title={t('apps.composeNameHint')}
+                    required
+                    disabled={submitting}
+                    placeholder={t('apps.instanceNamePlaceholder')}
+                    onChange={(e) => setEditedName(e.target.value)}
+                  />
+                  <p className="text-xs text-muted-foreground">{t('apps.composeNameHint')}</p>
+                </div>
 
                 {!selector && app.versions.length > 1 && (
                   <div className="space-y-1.5">
@@ -492,79 +432,67 @@ function AppInstallDialogBody({
 
                 <ManifestFields
                   app={app}
-                  hostLimits={hostLimits}
-                  refreshSourceLimits={Object.hasOwn(edits, 'build')}
                   portWarnings={portWarnings}
                   fields={primaryFields}
-                  installedVersions={installedVersions}
                   values={formValues}
                   onChange={handleFieldChange}
                   disabled={submitting}
                 />
               </FormSection>
-              {containerMode && (
-                <ContainerAdvancedSection
-                  hasBind={fields.some((field) => field.key === 'bind')}
-                  appId={app.id}
-                  config={advanced}
-                  onChange={handleAdvancedChange}
-                  composeYaml={composeYaml}
-                  onComposeChange={(yaml) => {
-                    template.edit(yaml);
-                    setFormError('');
-                  }}
-                  rawComposeTemplate={rawCompose}
-                  composeNotice={
-                    template.changed && (
-                      <Alert variant="warning">
-                        <AlertDescription className="space-y-2">
-                          <p>{t('apps.templateChanged')}</p>
-                          <Button
-                            size="sm"
-                            type="button"
-                            variant="outline"
-                            onClick={() => {
-                              template.accept();
-                              setFormError('');
-                            }}
-                          >
-                            {t('apps.keepComposeDraft')}
-                          </Button>
-                        </AlertDescription>
-                      </Alert>
-                    )
-                  }
-                  composeStatus={
-                    template.loading ? (
-                      <p
-                        role="status"
-                        className="flex items-center gap-2 py-3 text-sm text-muted-foreground"
-                      >
-                        <Spinner /> {t('common.loading')}
-                      </p>
-                    ) : composeError ? (
-                      <div role="alert" className="flex flex-wrap items-center gap-3">
-                        <span className="text-sm text-destructive wrap-anywhere">
-                          {composeError}
-                        </span>
-                        <Button type="button" size="sm" variant="outline" onClick={template.retry}>
-                          {t('common.refresh')}
-                        </Button>
-                      </div>
-                    ) : null
-                  }
-                  onShowDiff={rawCompose ? () => setDiffOpen(true) : undefined}
-                  hostLimits={hostLimits}
-                  showPullImage
-                  disabled={submitting}
-                />
-              )}
 
-              {versionInUse && (
-                <Alert variant="warning">
-                  <AlertDescription>{t('apps.versionInUse')}</AlertDescription>
-                </Alert>
-              )}
+              <ContainerAdvancedSection
+                hasBind={hasBind}
+                appId={editedName?.trim() || suggestedName}
+                config={advanced}
+                onChange={handleAdvancedChange}
+                composeYaml={composeYaml}
+                onComposeChange={(yaml) => {
+                  template.edit(yaml);
+                  setFormError('');
+                }}
+                rawComposeTemplate={rawCompose}
+                composeNotice={
+                  template.changed && (
+                    <Alert variant="warning">
+                      <AlertDescription className="space-y-2">
+                        <p>{t('apps.templateChanged')}</p>
+                        <Button
+                          size="sm"
+                          type="button"
+                          variant="outline"
+                          onClick={() => {
+                            template.accept();
+                            setFormError('');
+                          }}
+                        >
+                          {t('apps.keepComposeDraft')}
+                        </Button>
+                      </AlertDescription>
+                    </Alert>
+                  )
+                }
+                composeStatus={
+                  template.loading ? (
+                    <p
+                      role="status"
+                      className="flex items-center gap-2 py-3 text-sm text-muted-foreground"
+                    >
+                      <Spinner /> {t('common.loading')}
+                    </p>
+                  ) : composeError ? (
+                    <div role="alert" className="flex flex-wrap items-center gap-3">
+                      <span className="text-sm text-destructive wrap-anywhere">{composeError}</span>
+                      <Button type="button" size="sm" variant="outline" onClick={template.retry}>
+                        {t('common.refresh')}
+                      </Button>
+                    </div>
+                  ) : null
+                }
+                onShowDiff={rawCompose ? () => setDiffOpen(true) : undefined}
+                hostLimits={hostLimits}
+                showPullImage
+                disabled={submitting}
+              />
             </form>
           </DialogBody>
 

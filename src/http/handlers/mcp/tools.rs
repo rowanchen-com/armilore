@@ -7,6 +7,7 @@ use rusqlite::params;
 use serde_json::{Value, json};
 
 pub(super) const MCP_PROTOCOL_VERSION: &str = "2025-03-26";
+const APP_ACTIONS: &[&str] = &["start", "stop", "restart", "reload"];
 
 pub(super) struct McpToolDef {
     pub(super) name: &'static str,
@@ -49,7 +50,7 @@ fn app_operate_schema() -> Value {
         "type": "object",
         "properties": {
             "install_id": { "type": "integer", "description": "Installed instance ID from armilore.apps.installed" },
-            "action": { "type": "string", "enum": ["start", "stop", "restart", "reload"], "description": "Lifecycle operation to execute" }
+            "action": { "type": "string", "enum": APP_ACTIONS, "description": "Lifecycle operation to execute" }
         },
         "required": ["install_id", "action"],
         "additionalProperties": false
@@ -88,7 +89,7 @@ pub(super) const MCP_TOOLS: &[McpToolDef] = &[
     McpToolDef {
         name: "armilore.apps.installed",
         scope: "read",
-        description: "List installed application instances, ports, directories and real liveness status",
+        description: "List Compose application instances, capabilities, lifecycle operations, ports, directories and container status",
         input_schema: empty_schema,
     },
     McpToolDef {
@@ -130,7 +131,7 @@ pub(super) const MCP_TOOLS: &[McpToolDef] = &[
     McpToolDef {
         name: "armilore.apps.operate",
         scope: "write",
-        description: "Start, stop, restart or reload an installed application instance",
+        description: "Start, stop, restart or reload an installed Compose application when the instance supports the action",
         input_schema: app_operate_schema,
     },
     McpToolDef {
@@ -196,6 +197,7 @@ pub(super) async fn execute_mcp_tool(
                         "group": p.group,
                         "kind": p.kind,
                         "deployment": p.deployment,
+                        "capabilities": p.capabilities,
                         "installed": p.installed,
                         "installed_count": p.installed_count
                     })
@@ -212,13 +214,24 @@ pub(super) async fn execute_mcp_tool(
                     .await??
                     .into_iter()
                     .map(|i| {
+                        let actions = i
+                            .actions
+                            .iter()
+                            .map(|action| action.id.as_str())
+                            .filter(|id| APP_ACTIONS.contains(id))
+                            .collect::<Vec<_>>();
                         json!({
                             "install_id": i.install_id,
+                            "installed_at": i.installed_at,
                             "package": i.package,
                             "name": i.name,
                             "app_name": i.app_name,
                             "version": i.version,
+                            "image_tag": i.image_tag,
                             "deployment": i.deployment,
+                            "capabilities": i.capabilities,
+                            "actions": actions,
+                            "runner_available": i.runner_available,
                             "service_status": i.service_status,
                             "port": i.port,
                             "install_dir": i.install_dir,
@@ -279,7 +292,7 @@ pub(super) async fn execute_mcp_tool(
             Ok(json!({ "count": certs.len(), "certificates": certs }))
         }
         "armilore.containers.list" => {
-            let base = state.layout.root.join("docker/compose");
+            let base = state.layout.docker_dir.join("compose");
             match crate::docker::list("containers", &base).await {
                 Ok(items) => Ok(json!({
                     "available": true,
@@ -383,7 +396,7 @@ pub(super) async fn execute_mcp_tool(
                 .unwrap_or_default()
                 .trim();
             anyhow::ensure!(
-                matches!(action_id, "start" | "stop" | "restart" | "reload"),
+                APP_ACTIONS.contains(&action_id),
                 "action must be one of start, stop, restart, reload"
             );
             let (task_id, instance) = apps::enqueue_instance(

@@ -17,7 +17,7 @@ use flate2::read::MultiGzDecoder;
 use flate2::write::GzEncoder;
 pub(crate) use removal::{Removal, RemovalTarget};
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io::{self, Seek, Write};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -42,44 +42,7 @@ impl Reservation {
         task: Option<i64>,
     ) -> Result<()> {
         let db = &self.profile;
-        let (bin, command) = match db.engine() {
-            "mysql" => {
-                let mut command = if db.database.is_empty() {
-                    let mut cmd = db.credentials.sql_command("mysqldump");
-                    cmd.args(["--single-transaction", "--quick"]);
-                    cmd
-                } else {
-                    dump::mysql(&db.credentials).await?
-                };
-                command.args(["--routines", "--events", "--triggers"]);
-                if db.database.is_empty() {
-                    command.arg("--all-databases");
-                } else {
-                    command.arg(&db.database);
-                }
-                ("mysqldump", command)
-            }
-            "postgres" => {
-                let bin = if db.database.is_empty() {
-                    "pg_dumpall"
-                } else {
-                    "pg_dump"
-                };
-                let mut command = db.credentials.sql_command(bin);
-                command.arg("--no-password");
-                if !db.database.is_empty() {
-                    command.args([
-                        "--clean",
-                        "--if-exists",
-                        "--format=plain",
-                        "-d",
-                        &db.database,
-                    ]);
-                }
-                (bin, command)
-            }
-            _ => bail!("only mysql and postgres profiles support SQL backup"),
-        };
+        let (bin, command) = dump::backup(&db.credentials, &db.database, false).await?;
         tokio::task::spawn_blocking(move || {
             let _server = self;
             stream_sql_dump_gzip(command, bin, &path, task)
@@ -117,45 +80,57 @@ impl Profile {
         &self.credentials.connection.engine
     }
 
-    pub(super) fn restore(&self, path: &Path) -> Result<()> {
-        let mut args: Vec<String> = Vec::new();
-        let bin = match self.engine() {
-            "mysql" => {
-                args.extend([
-                    "--binary-mode".into(),
-                    "--local-infile=0".into(),
-                    "--skip-reconnect".into(),
-                    "--max-allowed-packet=1G".into(),
-                ]);
-                if !self.database.is_empty() {
-                    args.push(self.database.clone());
-                }
-                "mysql"
+    pub(super) async fn restore_command(&self) -> Result<Command> {
+        restore_command(&self.credentials, &self.database, false).await
+    }
+}
+
+/// All imports use the selected endpoint's client, with SQL or custom data on stdin.
+pub(super) async fn restore_command(
+    profile: &ProfileCreds,
+    database: &str,
+    custom: bool,
+) -> Result<Command> {
+    match profile.connection.engine.as_str() {
+        "mysql" if !custom => {
+            let mut command = profile.sql_command("mysql").await?;
+            command.args([
+                "--batch",
+                "--binary-mode",
+                "--local-infile=0",
+                "--skip-reconnect",
+                "--max-allowed-packet=1G",
+                "--default-character-set=utf8mb4",
+            ]);
+            if !database.is_empty() {
+                command.arg(format!("--database={database}"));
             }
-            "postgres" => {
-                args.extend([
-                    "-X".into(),
-                    "-w".into(),
-                    "-v".into(),
-                    "ON_ERROR_STOP=1".into(),
-                    "-d".into(),
-                ]);
-                if self.database.is_empty() {
-                    args.push("postgres".into());
-                } else {
-                    // No CREATE DATABASE or cross-database reconnects in this format.
-                    args.extend([
-                        self.database.clone(),
-                        "--single-transaction".into(),
-                        "-f".into(),
-                        "-".into(),
-                    ]);
-                }
-                "psql"
+            Ok(command)
+        }
+        "postgres" if custom && !database.is_empty() => {
+            let mut command = profile.sql_command("pg_restore").await?;
+            command.args([
+                "-w",
+                "--exit-on-error",
+                "--single-transaction",
+                "--no-owner",
+                "--no-acl",
+                "-d",
+                database,
+            ]);
+            Ok(command)
+        }
+        "postgres" if !custom => {
+            let mut command = profile.sql_command("psql").await?;
+            command.args(["-X", "-w", "-q", "-v", "ON_ERROR_STOP=1", "-d"]);
+            if database.is_empty() {
+                command.arg("postgres");
+            } else {
+                command.args([database, "--single-transaction", "-f", "-"]);
             }
-            _ => bail!("only mysql and postgres profiles support SQL restore"),
-        };
-        stream_sql_restore(&self.credentials, bin, &args, path)
+            Ok(command)
+        }
+        _ => bail!("unsupported SQL client or archive format"),
     }
 }
 
@@ -175,7 +150,7 @@ fn stream_sql_dump_gzip(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .with_context(|| format!("{bin} CLI not installed on host"))?;
+        .with_context(|| format!("cannot start {bin} for this SQL connection"))?;
 
     let mut stdout = child.stdout.take().context("missing dump stdout")?;
     let err_handle = drain_errors(child.stderr.take().context("missing dump stderr")?);
@@ -218,7 +193,7 @@ fn stream_sql_dump_gzip(
         copy_res?;
         bail!("{bin} failed ({exit})");
     }
-    if let Err(error) = fs::rename(&tmp, dst_gz) {
+    if let Err(error) = crate::ops::rename_exclusive(&tmp, dst_gz) {
         let _ = fs::remove_file(&tmp);
         return Err(error.into());
     }
@@ -226,10 +201,16 @@ fn stream_sql_dump_gzip(
 }
 
 pub(super) fn validate_dump(path: &Path) -> Result<()> {
-    let src = File::open(path)?;
+    validate_sql_file(
+        &mut File::open(path)?,
+        path.extension().is_some_and(|e| e == "gz"),
+    )
+}
+
+fn validate_sql_file(src: &mut File, gzip: bool) -> Result<()> {
     ensure!(src.metadata()?.len() > 0, "empty SQL backup");
-    if path.extension().is_some_and(|e| e == "gz") {
-        let mut data = flate2::read::MultiGzDecoder::new(src);
+    if gzip {
+        let mut data = MultiGzDecoder::new(src);
         ensure!(
             io::copy(&mut data, &mut io::sink())? > 0,
             "empty SQL backup"
@@ -238,18 +219,49 @@ pub(super) fn validate_dump(path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Streams a `.sql.gz` or `.sql` backup file directly into `mysql` / `psql` stdin.
-fn stream_sql_restore(
-    credentials: &ProfileCreds,
-    bin: &str,
-    args: &[String],
-    src_file: &Path,
-) -> Result<()> {
-    let mut src = File::open(src_file)?;
-    let mut command = credentials.sql_command(bin);
-    command.args(args);
-    restore_client(command, bin, 0, move |stdin| {
-        if src_file.extension().is_some_and(|e| e == "gz") {
+/// Keep the same descriptor between checksum verification and the first SQL write.
+pub(super) struct VerifiedDump {
+    file: File,
+    before: fs::Metadata,
+    gzip: bool,
+}
+
+impl VerifiedDump {
+    pub(super) fn open(path: &Path, digest: &str) -> Result<Self> {
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut file = File::options()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path)?;
+        let before = file.metadata()?;
+        ensure!(before.is_file(), "not a regular SQL archive");
+        ensure!(
+            super::snapshots::digest_reader(&mut file)? == digest,
+            "archive checksum differs from the backup record"
+        );
+        let gzip = path.extension().is_some_and(|e| e == "gz");
+        file.rewind()?;
+        validate_sql_file(&mut file, gzip)?;
+        file.rewind()?;
+        ensure!(
+            crate::ops::metadata_unchanged(&before, &file.metadata()?)?,
+            "SQL archive changed during verification"
+        );
+        Ok(Self { file, before, gzip })
+    }
+
+    pub(super) fn restore(self, command: Command) -> Result<()> {
+        ensure!(
+            crate::ops::metadata_unchanged(&self.before, &self.file.metadata()?)?,
+            "SQL archive changed before import"
+        );
+        restore_file(command, self.file, self.gzip)
+    }
+}
+
+fn restore_file(command: Command, mut src: File, gzip: bool) -> Result<()> {
+    restore_client(command, "SQL", 0, move |stdin| {
+        if gzip {
             io::copy(&mut MultiGzDecoder::new(src), stdin)?;
         } else {
             io::copy(&mut src, stdin)?;
@@ -294,7 +306,7 @@ fn restore_client(
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .with_context(|| format!("cannot start {bin} on this host"))?;
+        .with_context(|| format!("cannot start {bin} for this SQL connection"))?;
     let mut stdin = child.stdin.take().context("missing restore stdin")?;
     let errors = drain_errors(child.stderr.take().context("missing restore stderr")?);
     let feed_res = feed(&mut stdin);

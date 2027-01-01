@@ -1,4 +1,4 @@
-//! Standalone access errors. Neither page includes request or panel configuration data.
+//! Self-contained access errors. Neither page includes request or panel configuration data.
 
 use axum::body::Body;
 use axum::extract::Request;

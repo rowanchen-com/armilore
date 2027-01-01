@@ -39,7 +39,7 @@ async fn discard(state: &AppState, task: i64, raw: &str) -> Result<()> {
     let checkpoint: Checkpoint = serde_json::from_str(raw)?;
     sandbox::retire(&checkpoint.git_worker).await?;
     if let Some((name, identity)) = checkpoint.stage {
-        let parent = state.layout.server_dir.join("projects");
+        let parent = state.layout.docker_dir.join("projects");
         tokio::task::spawn_blocking(move || {
             Staging::discard_interrupted(&parent, &name, &identity)
         })

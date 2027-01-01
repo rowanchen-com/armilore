@@ -25,7 +25,6 @@ export default {
   'set.releaseNotes': 'Notes de version',
   'set.checkedAt': 'Dernière vérification',
   'set.publishedAt': 'Publication',
-  'set.releaseFiles': 'Fichiers de la version',
   'set.checkHelp':
     'Recherchez la dernière version stable sur GitHub. Aucune installation automatique.',
   'set.localHelp': 'Les versions compilées localement ne sont pas reliées au canal stable.',
@@ -41,12 +40,6 @@ export default {
   'set.logoDefault': 'Rétablir le logo',
   'set.changeLogo': 'Changer le logo',
   'set.panelName': 'Nom du panneau',
-  'factor.code': 'Saisissez le code à 6 chiffres',
-  'factor.hint':
-    'Scannez le code QR avec votre application d’authentification ou ajoutez la clé secrète manuellement. Saisissez ensuite le code à 6 chiffres pour terminer.',
-  'factor.setup': 'Configurer l’authentification à deux facteurs',
-  'factor.enable': 'Vérifier et activer',
-  'factor.off': 'Désactiver l’authentification à deux facteurs',
   'set.general': 'Général et thème',
   'set.access': 'Sécurité et HTTPS',
   'set.members': 'Membres',
@@ -127,8 +120,6 @@ export default {
     'Le mot de passe doit compter au moins {min} caractères, ne pas dépasser {max} octets et ne pas contenir uniquement des espaces.',
   'set.usernameTaken': 'Ce nom d’utilisateur est déjà utilisé.',
   'set.passwordIncorrect': 'Le mot de passe actuel est incorrect.',
-  'factor.expired':
-    'Le code QR a expiré. Recommencez la configuration de l’authentification à deux facteurs.',
   'set.username': 'Nom d’utilisateur',
   'set.role': 'Rôle',
   'set.memberMfa': '2FA',
@@ -182,7 +173,6 @@ export default {
     'Crée un certificat autosigné valable 20 ans. Le navigateur peut afficher un avertissement de confiance.',
   'set.regenCertConfirm': 'Renouveler',
   'set.updateAvailable': 'Mise à jour disponible',
-  'set.latestVersion': 'Dernière version',
   'set.installUpdate': 'Installer la mise à jour',
   'set.updateSpace':
     'Il faut environ {required} sur la partition contenant {path}. Il reste {available}.',
@@ -218,4 +208,11 @@ export default {
   'set.updateRefreshPage': 'Recharger la page',
   'set.updateTarget': 'Build cible',
   'set.updateFinishedAt': 'Fin',
+  'tkx.cancel': 'Annuler',
+  'tkx.retry': 'Réessayer',
+  'tkx.stopping': 'Arrêt en cours',
+  'tkx.stopWarning':
+    'Arrêter le script peut laisser des modifications déjà effectuées sur cet hôte. Vérifiez l’hôte avant de réessayer.',
+  'tkx.cancelled': 'Arrêt demandé. Attente de la fin du processus.',
+  'tkx.retried': 'Nouvelle tentative enregistrée',
 } satisfies Messages<typeof source>;

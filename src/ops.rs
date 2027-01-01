@@ -1,5 +1,5 @@
 //! Unified operation pipeline: per-resource async locking, atomic file backup/rollback,
-//! and guaranteed audit logging across apps, native configs, websites, firewall, and MCP.
+//! and guaranteed audit logging across apps, mounted configs, websites, firewall, and MCP.
 
 use crate::db::Database;
 use anyhow::Result;
@@ -24,7 +24,7 @@ use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
 static RESOURCE_LOCKS: OnceLock<StdMutex<HashMap<String, Arc<AsyncMutex<()>>>>> = OnceLock::new();
 
 /// Acquires an exclusive async lock for a logical resource key (e.g. `"app:nginx"`,
-/// `"website"`, `"firewall"`, `"native:redis"`). Concurrent operations on distinct keys
+/// `"website"`, `"firewall"`, `"app:example"`). Concurrent operations on distinct keys
 /// proceed in parallel while mutations on the same resource serialize cleanly.
 pub async fn lock_resource(key: &str) -> OwnedMutexGuard<()> {
     resource_mutex(key).lock_owned().await

@@ -51,48 +51,37 @@ pub async fn install_app(
         .cloned()
         .ok_or_else(|| ApiError::bad_request("package has no install action"))?;
 
-    let is_container = package.is_container();
-    let is_multi_version = install_action.resource == "version";
-
     let mut params = req.params;
     let version = req.version.as_str();
-    let default_inst = if is_multi_version {
-        format!("{}-{version}", package.id)
-    } else {
-        package.id.clone()
-    };
-    let instance_name = sanitize_instance_name(&req.name, &default_inst)?;
-
-    if is_container && !crate::docker::project_name(&instance_name) {
+    let name = req.name.trim();
+    let instance_name = if name.is_empty() { &package.id } else { name }.to_owned();
+    if instance_name.len() > 64 || !crate::docker::project_name(&instance_name) {
         return Err(ApiError::bad_request(
-            "use a lowercase Compose instance name starting with a letter or number",
+            "use up to 64 lowercase letters, digits, hyphens or underscores, starting with a letter or digit",
         ));
     }
-    let mut extra_env = BTreeMap::new();
     let mut compose_override = None;
     let mut saved_compose = String::new();
 
-    if is_container {
-        extra_env = super::config::container_env(
-            &state,
-            &install_action,
-            &req.advanced,
-            &mut params,
-            &instance_name,
-        )?;
+    let extra_env = super::config::container_env(
+        &state,
+        &install_action,
+        &req.advanced,
+        &mut params,
+        &instance_name,
+    )?;
 
-        if req.advanced.edit_compose {
-            validate_compose_yaml(&req.docker_compose)
-                .map_err(|e| ApiError::bad_request(e.to_string()))?;
-            saved_compose = req.docker_compose.clone();
-            compose_override = Some(req.docker_compose);
-        }
+    if req.advanced.edit_compose {
+        validate_compose_yaml(&req.docker_compose)
+            .map_err(|e| ApiError::bad_request(e.to_string()))?;
+        saved_compose = req.docker_compose.clone();
+        compose_override = Some(req.docker_compose);
     }
 
     let mut prepared = prepare_action(&package, &install_action, version, &params)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
     let (dir, _) = runner::app_paths(&state, &package, None).map_err(ApiError::bad_request)?;
-    runner::check_runtime(&package)
+    runner::check_runtime()
         .await
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
     package
@@ -106,13 +95,8 @@ pub async fn install_app(
         ));
     }
 
-    let Some(task_id) = runner::queue::install(
-        &state.db,
-        &package,
-        &instance_name,
-        &prepared.selected_version,
-    )
-    .map_err(|e| ApiError::bad_request(e.to_string()))?
+    let Some(task_id) = runner::queue::install(&state.db, &package, &instance_name)
+        .map_err(|e| ApiError::bad_request(e.to_string()))?
     else {
         return Err(ApiError::bad_request(
             "another task for this application is already running",
@@ -167,22 +151,4 @@ pub async fn install_app(
     );
 
     ok_value(json!({ "id": task_id, "status": "running" }))
-}
-
-fn sanitize_instance_name(raw: &str, fallback: &str) -> Result<String, ApiError> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Ok(fallback.to_string());
-    }
-    if trimmed.starts_with('.')
-        || trimmed.len() > 64
-        || !trimmed
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-    {
-        return Err(ApiError::bad_request(
-            "use up to 64 letters, digits, hyphens, underscores or dots, without a leading dot",
-        ));
-    }
-    Ok(trimmed.to_string())
 }

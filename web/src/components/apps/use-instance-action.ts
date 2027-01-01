@@ -11,15 +11,9 @@ function running(id: number): TaskSnapshot {
   return { id, status: 'running', output: '' };
 }
 
-export function queueInstanceAction(
-  installId: number,
-  action: string,
-  params?: Record<string, string>,
-  revision?: string,
-) {
+function queueInstanceAction(installId: number, action: string, params?: Record<string, string>) {
   return api.post<{ id: number }>('/apps/installed/' + installId + '/operate', {
     action,
-    archive_revision: revision,
     params: params && Object.keys(params).length ? params : undefined,
   });
 }
@@ -28,7 +22,6 @@ export function useInstanceAction(
   instance: InstalledAppInstance,
   onUpdated: () => Promise<void> | void,
   onSuccess: (action: string) => void,
-  onQueued?: () => void,
 ) {
   const { t } = useI18n();
   const { isAdmin } = useAuth();
@@ -66,19 +59,18 @@ export function useInstanceAction(
   // initiating form's success handlers or submit the operation a second time.
   useRunningTask(resumeId, refresh, setTask);
 
-  async function run(act: AppAction, params?: Record<string, string>, revision?: string) {
+  async function run(act: AppAction, params?: Record<string, string>) {
     if (!isAdmin || pending.current || busy) return;
     pending.current = true;
     setRunningActionId(act.id);
     setTask(undefined);
     let queued = false;
     try {
-      const { id } = await queueInstanceAction(instance.install_id, act.id, params, revision);
+      const { id } = await queueInstanceAction(instance.install_id, act.id, params);
       queued = true;
       if (!active.current) return;
       setTask(running(id));
-      if (onQueued) onQueued();
-      else void refresh();
+      void refresh();
       const done = await waitForTaskWithOutput(id, () => !active.current, setTask);
       if (!done || !active.current) return;
       if (done.status === 'success') {
@@ -96,7 +88,7 @@ export function useInstanceAction(
     } finally {
       pending.current = false;
       if (active.current) setRunningActionId(null);
-      if (queued && (active.current || onQueued)) await refresh();
+      if (queued && active.current) await refresh();
     }
   }
   return {
@@ -110,7 +102,7 @@ export function useInstanceAction(
 }
 
 // Watch a task that was already in progress when the current view opened.
-export function useRunningTask(
+function useRunningTask(
   id: number | null | undefined,
   onSettled: () => void | Promise<void>,
   onSnapshot?: (snapshot: TaskSnapshot) => void,

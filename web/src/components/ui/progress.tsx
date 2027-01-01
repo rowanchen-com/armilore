@@ -10,7 +10,7 @@ const toneClasses: Record<ProgressTone, string> = {
   destructive: 'bg-destructive',
 };
 
-export interface ProgressBarProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
+interface ProgressBarProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
   value?: number | null;
   max?: number;
   tone?: ProgressTone;

@@ -357,7 +357,7 @@ export function ImageCheckDialog({ rows, node, close, submit, pending, compose, 
                             ? t('containers.protected')
                             : row.ComposeProject
                               ? t('containers.compose') + ' · ' + row.ComposeProject
-                              : t('containers.notStandalone')}
+                              : t('containers.managedOrUnavailable')}
                         </span>
                       )}
                     </span>

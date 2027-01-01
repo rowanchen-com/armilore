@@ -7,7 +7,7 @@ import { CursorPagination } from '@/components/common/table-pagination';
 import { usePageSize } from '@/hooks/use-table-page';
 import { TaskActions, type TaskSummary } from '@/components/tasks/task-actions';
 import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
-import { formatDuration } from '@/components/logs/log-utils';
+import { formatDuration } from '@/lib/log-utils';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Button } from '@/components/ui/button';

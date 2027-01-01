@@ -1,3 +1,6 @@
+import type { Messages } from '../types';
+import type source from '../zh-CN/mcp';
+
 export default {
   'mcp.keyUnavailable':
     'Khóa đã bị xóa, hết hạn hoặc chủ sở hữu không hoạt động. Hãy làm mới danh sách.',
@@ -45,4 +48,4 @@ export default {
   'mcp.deleteKeyDesc': 'Máy khách MCP dùng khóa này sẽ mất quyền truy cập ngay.',
   'mcp.keyEnabled': 'Đã bật khóa MCP',
   'mcp.keyDisabled': 'Đã tạm dừng khóa MCP',
-} as const;
+} satisfies Messages<typeof source>;

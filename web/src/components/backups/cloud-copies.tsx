@@ -7,7 +7,7 @@ import { CopyButton } from '@/components/common/copy-button';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/hooks/use-i18n';
 import { formatBytes, formatTimestamp } from '@/lib/format';
-import type { BackupRecord } from './backup-records';
+import type { BackupRecord } from './backup-record';
 
 type Action = 'verify-remote' | 'release-local';
 

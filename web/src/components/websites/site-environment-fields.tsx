@@ -52,13 +52,16 @@ export function SiteEngineField({ environment }: { environment: Environment }) {
             )}
             {engineOptions.map((option) => (
               <NativeSelectOption key={option.install_id} value={String(option.install_id)}>
-                {option.name} {option.version}
+                {option.name} {option.version} · {option.instance_name}
               </NativeSelectOption>
             ))}
           </NativeSelect>
         ) : engineName ? (
-          <span className="min-w-0 wrap-anywhere">
+          <span className="min-w-0 wrap-anywhere" title={selectedEngine?.container_name}>
             {engineName} {selectedEngine?.version}
+            {selectedEngine &&
+              selectedEngine.instance_name !== selectedEngine.package &&
+              ' · ' + selectedEngine.instance_name}
           </span>
         ) : !engines && !engineError ? (
           <span className="text-muted-foreground">{t('common.loading')}</span>
@@ -135,7 +138,8 @@ export function SiteRuntimeField({
   const loading = environment.runtimeLoading;
   const usable = (item: (typeof runtimeOptions)[number]) =>
     item.ready ||
-    item.pools.some((p) => p.ready && (p.owner_id === null || p.owner_id === editing?.id));
+    (!multiple &&
+      item.pools.some((p) => p.ready && (p.owner_id === null || p.owner_id === editing?.id)));
   const unavailable = !loading && !environment.runtimeError && !runtimeOptions.some(usable);
   const showPool = !multiple && selectedRuntime && (poolOptions.length > 0 || pool);
   return (
@@ -160,13 +164,9 @@ export function SiteRuntimeField({
               </NativeSelectOption>
             )}
             {runtimeOptions.map((item) => (
-              <NativeSelectOption
-                key={item.binding}
-                value={item.binding}
-                disabled={multiple ? !item.ready : !usable(item)}
-              >
+              <NativeSelectOption key={item.binding} value={item.binding} disabled={!usable(item)}>
                 {item.name} {item.version}
-                {(multiple ? !item.ready : !usable(item)) && ' · ' + t('web.runtimeOffline')}
+                {!usable(item) && ' · ' + t('web.runtimeOffline')}
               </NativeSelectOption>
             ))}
           </NativeSelect>

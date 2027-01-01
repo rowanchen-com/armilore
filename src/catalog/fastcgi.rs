@@ -1,5 +1,6 @@
-//! A binding points to an installed version, never a checkout or an unowned
-//! directory. A reinstall gets a new identifier, even at the same version.
+//! Bind sites to installed Compose instances. Upgrades keep the same socket
+//! and binding, while a reinstall gets a new installation ID.
+use super::deployment::container;
 use crate::state::AppState;
 use anyhow::{Context, Result, ensure};
 use futures_util::{StreamExt, stream};
@@ -10,15 +11,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
+const SOCKET_TEMPLATE: &str =
+    "${ARMILORE_ROOT}/docker/run/php/${ARMILORE_INSTANCE_NAME}/php-fpm.sock";
+
 pub(super) fn valid_socket(path: &str) -> bool {
-    path.len() <= 96
-        && path.ends_with(".sock")
-        && path.split('/').all(|s| {
-            !s.is_empty()
-                && !s.starts_with('.')
-                && s.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-        })
+    path == SOCKET_TEMPLATE
 }
 
 pub(crate) fn valid_pool_name(name: &str) -> bool {
@@ -41,7 +38,7 @@ pub(crate) struct Runtime {
     pub ready: bool,
     pub pools: Vec<Pool>,
     #[serde(skip)]
-    relative_socket: String,
+    owner: Owner,
 }
 
 #[derive(Serialize, Clone)]
@@ -51,24 +48,51 @@ pub(crate) struct Pool {
     pub ready: bool,
 }
 
-impl Runtime {
-    fn socket(&self, root: &Path, pool: Option<&str>) -> Result<PathBuf> {
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Owner {
+    instance: String,
+    container_name: String,
+}
+
+impl Owner {
+    async fn check(&self) -> Result<()> {
         ensure!(
-            super::valid_app_id(&self.package)
-                && super::valid_release_version(&self.version)
-                && valid_socket(&self.relative_socket),
-            "invalid FastCGI instance path"
+            container::inspect(&self.container_name, &self.instance)
+                .await?
+                .is_some_and(|live| live.status == "running"),
+            "FastCGI container {} is not running",
+            self.container_name
         );
-        let path = root
-            .join("server")
-            .join(&self.package)
-            .join(&self.version)
-            .join(&self.relative_socket);
-        let Some(pool) = pool.filter(|p| !p.is_empty()) else {
-            return Ok(path);
+        Ok(())
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct Endpoint {
+    owner: Owner,
+    pub path: PathBuf,
+}
+
+impl Endpoint {
+    pub async fn check(&self) -> Result<()> {
+        self.owner.check().await?;
+        check_listener(&self.path).await
+    }
+}
+
+impl Runtime {
+    fn socket(&self, root: &Path, pool: Option<&str>) -> Result<Endpoint> {
+        let dir = root.join("docker/run/php").join(&self.owner.instance);
+        let path = if let Some(pool) = pool.filter(|p| !p.is_empty()) {
+            ensure!(valid_pool_name(pool), "invalid FastCGI pool name");
+            dir.join(format!("pool-{pool}.sock"))
+        } else {
+            dir.join("php-fpm.sock")
         };
-        ensure!(valid_pool_name(pool), "invalid FastCGI pool name");
-        Ok(path.with_file_name(format!("pool-{pool}.sock")))
+        Ok(Endpoint {
+            owner: self.owner.clone(),
+            path,
+        })
     }
 }
 
@@ -77,20 +101,41 @@ pub(crate) struct Registry(HashMap<String, Runtime>);
 
 impl Registry {
     pub fn load(c: &Connection) -> rusqlite::Result<Self> {
+        // Only manifests declaring runtime.fastcgi can persist this template.
+        // Query the installed contract even when the store is unavailable.
         let mut stmt = c.prepare(
-            "SELECT id, package, version, fastcgi_binding, fastcgi_socket, app_name
-             FROM app_installs WHERE deployment='standalone' AND fastcgi_binding IS NOT NULL",
+            "SELECT id, package, version, fastcgi_binding, name, app_name, advanced_json
+             FROM app_installs WHERE deployment='container' AND fastcgi_socket=?1
+               AND fastcgi_binding IS NOT NULL",
         )?;
-        let mut rows = stmt.query([])?;
+        let mut rows = stmt.query([SOCKET_TEMPLATE])?;
         let mut items = HashMap::new();
         while let Some(row) = rows.next()? {
+            let instance: String = row.get(4)?;
+            let Ok(advanced) = serde_json::from_str(&row.get::<_, String>(6)?) else {
+                continue;
+            };
+            let container_name = container::name(&instance, &advanced);
+            if !crate::docker::project_name(&instance)
+                || !crate::docker::valid_name(&container_name)
+            {
+                continue;
+            }
+            let package: String = row.get(1)?;
+            let mut name: String = row.get(5)?;
+            if instance != package {
+                name.push_str(&format!(" ({instance})"));
+            }
             let item = Runtime {
                 install_id: row.get(0)?,
-                package: row.get(1)?,
+                package,
                 version: row.get(2)?,
                 binding: row.get(3)?,
-                relative_socket: row.get(4)?,
-                name: row.get(5)?,
+                owner: Owner {
+                    instance,
+                    container_name,
+                },
+                name,
                 ready: false,
                 pools: Vec::new(),
             };
@@ -103,17 +148,27 @@ impl Registry {
         self.0.get(binding)
     }
 
-    pub fn endpoint(&self, root: &Path, binding: &str, pool: Option<&str>) -> Result<PathBuf> {
+    pub fn endpoint(&self, root: &Path, binding: &str, pool: Option<&str>) -> Result<Endpoint> {
         self.get(binding)
             .context("FastCGI installation changed or missing, select the runtime again")?
             .socket(root, pool)
     }
 }
 
-/// Check each distinct socket outside SQLite. A named pool can be down even
-/// when the default listener on the same PHP installation is healthy.
-pub(crate) async fn listening(paths: HashSet<PathBuf>) -> HashSet<PathBuf> {
-    stream::iter(paths)
+/// Inspect each instance once outside SQLite. Its pools can fail independently.
+pub(crate) async fn listening(endpoints: Vec<Endpoint>) -> HashSet<PathBuf> {
+    let mut groups = HashMap::<Owner, HashSet<PathBuf>>::new();
+    for endpoint in endpoints {
+        groups
+            .entry(endpoint.owner)
+            .or_default()
+            .insert(endpoint.path);
+    }
+    stream::iter(groups)
+        .map(|(owner, paths)| async move { owner.check().await.ok().map(|()| paths) })
+        .buffer_unordered(8)
+        .filter_map(std::future::ready)
+        .flat_map(stream::iter)
         .map(|path| async move { check_listener(&path).await.ok().map(|()| path) })
         .buffer_unordered(8)
         .filter_map(std::future::ready)
@@ -121,7 +176,7 @@ pub(crate) async fn listening(paths: HashSet<PathBuf>) -> HashSet<PathBuf> {
         .await
 }
 
-pub(crate) fn socket_for(state: &AppState, binding: &str, pool: Option<&str>) -> Result<PathBuf> {
+pub(crate) fn socket_for(state: &AppState, binding: &str, pool: Option<&str>) -> Result<Endpoint> {
     state
         .db
         .with_conn(|c| Registry::load(c)?.endpoint(&state.layout.root, binding, pool))
@@ -160,35 +215,7 @@ pub(crate) async fn check_assignment_for(
     binding: &str,
     pool: Option<&str>,
 ) -> Result<()> {
-    let path = socket_for(state, binding, pool)?;
-    check_listener(&path).await
-}
-
-/// A pool is a site-facing resource. Removing it while a saved site still
-/// points at its socket would make the next reload fail, so the app action is
-/// rejected while the site lock is held.
-pub(crate) fn ensure_pool_unused(state: &AppState, install_id: i64, pool: &str) -> Result<()> {
-    ensure!(valid_pool_name(pool), "invalid FastCGI pool name");
-    state.db.with_conn(|c| {
-        let binding: String = c.query_row(
-            "SELECT fastcgi_binding FROM app_installs WHERE id=?1 AND fastcgi_binding IS NOT NULL",
-            [install_id],
-            |r| r.get(0),
-        )?;
-        let count: i64 = c.query_row(
-            "SELECT COUNT(*) FROM websites
-             WHERE site_type='php'
-               AND json_extract(spec_json,'$.php')=?1
-               AND COALESCE(json_extract(spec_json,'$.fastcgi_pool'),'')=?2",
-            rusqlite::params![binding, pool],
-            |r| r.get(0),
-        )?;
-        anyhow::ensure!(
-            count == 0,
-            "FastCGI pool {pool} is still used by {count} website(s)"
-        );
-        Ok(())
-    })
+    socket_for(state, binding, pool)?.check().await
 }
 
 pub(crate) async fn options(state: &AppState) -> Result<Vec<Runtime>> {
@@ -208,20 +235,23 @@ pub(crate) async fn options(state: &AppState) -> Result<Vec<Runtime>> {
         Ok((Registry::load(c)?, owners))
     })?;
     let mut items: Vec<_> = registered.0.into_values().collect();
-    let mut sockets = HashSet::new();
+    let mut sockets = Vec::new();
     for item in &mut items {
-        let default = item.socket(&state.layout.root, None)?;
-        if let Some(parent) = default.parent() {
-            item.pools = list_pools(parent, owners.get(&item.binding)).await;
-            for pool in &item.pools {
-                sockets.insert(item.socket(&state.layout.root, Some(&pool.name))?);
-            }
+        let config = state
+            .layout
+            .docker_dir
+            .join("apps")
+            .join(&item.owner.instance)
+            .join("conf/php-fpm.d");
+        item.pools = list_pools(&config, owners.get(&item.binding)).await;
+        for pool in &item.pools {
+            sockets.push(item.socket(&state.layout.root, Some(&pool.name))?);
         }
-        sockets.insert(default);
+        sockets.push(item.socket(&state.layout.root, None)?);
     }
     let ready = listening(sockets).await;
     for item in &mut items {
-        let default = item.socket(&state.layout.root, None)?;
+        let default = item.socket(&state.layout.root, None)?.path;
         item.ready = ready.contains(&default);
         for pool in &mut item.pools {
             pool.ready =
@@ -236,21 +266,12 @@ pub(crate) async fn options(state: &AppState) -> Result<Vec<Runtime>> {
     Ok(items)
 }
 
-fn socket_exists(path: &Path) -> bool {
-    {
-        use std::os::unix::fs::FileTypeExt;
-        path.symlink_metadata()
-            .is_ok_and(|m| m.file_type().is_socket())
-    }
-}
-
-async fn list_pools(dir: &Path, owners: Option<&HashMap<String, i64>>) -> Vec<Pool> {
+async fn list_pools(config_dir: &Path, owners: Option<&HashMap<String, i64>>) -> Vec<Pool> {
     let mut names = Vec::new();
-    let Some(version_dir) = dir.parent() else {
+    if config_dir.is_symlink() {
         return names;
-    };
-    let config_dir = version_dir.join("etc/php-fpm.d");
-    let Ok(mut entries) = tokio::fs::read_dir(&config_dir).await else {
+    }
+    let Ok(mut entries) = tokio::fs::read_dir(config_dir).await else {
         return names;
     };
     while let Ok(Some(entry)) = entries.next_entry().await {
@@ -279,9 +300,13 @@ async fn list_pools(dir: &Path, owners: Option<&HashMap<String, i64>>) -> Vec<Po
 }
 
 // A stale socket may outlive its FastCGI worker.
-pub(crate) async fn check_listener(path: &Path) -> Result<()> {
+async fn check_listener(path: &Path) -> Result<()> {
+    use std::os::unix::fs::FileTypeExt;
     ensure!(
-        socket_exists(path),
+        path.parent().is_some_and(|dir| !dir.is_symlink())
+            && tokio::fs::symlink_metadata(path)
+                .await
+                .is_ok_and(|m| m.file_type().is_socket()),
         "start FastCGI first: {}",
         path.display()
     );

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
-import { ArrowsClockwise, Pause, Play, Recycle, SlidersHorizontal } from '@phosphor-icons/react';
+import { ArrowsClockwise, Pause, Play, Recycle } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 
 import { DialogPresence } from '@/components/ui/dialog';
@@ -13,29 +13,21 @@ import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { getCachedResponse } from '@/lib/query-cache';
 import { api } from '@/lib/api';
 import type { EngineView } from './web-engine-workbench';
+import type { Engines } from './use-site-environment';
 import { toast } from 'sonner';
 
 const loadWorkbench = () => import('./web-engine-workbench');
 const preloadWorkbench = () => void loadWorkbench().catch(() => undefined);
 const EngineWorkbench = lazy(loadWorkbench);
 
-type Engine = {
-  package: string;
-  install_id: number;
-  name: string;
-  version: string;
-  unit?: string;
-  status: 'incomplete' | 'unknown' | 'running' | 'stopped';
-  fastcgi_ready: boolean;
-};
+type Engine = Engines['providers'][number];
 
 type ServiceAction = 'start' | 'stop' | 'restart' | 'reload';
 
 function statusVariant(status: Engine['status']) {
   if (status === 'running') return 'success' as const;
   if (status === 'stopped') return 'warning' as const;
-  if (status === 'unknown' || status === 'incomplete') return 'destructive' as const;
-  return 'secondary' as const;
+  return 'destructive' as const;
 }
 
 export function WebEngineControl() {
@@ -44,12 +36,12 @@ export function WebEngineControl() {
   const [working, setWorking] = useState(false);
   const { t } = useI18n();
   const [engines, setEngines] = useState<Engine[]>(
-    () => getCachedResponse<{ providers: Engine[] }>('/websites/engines')?.providers ?? [],
+    () => getCachedResponse<Engines>('/websites/engines')?.providers ?? [],
   );
   const [selectedId, setSelectedId] = useState<number>();
 
   const readEngines = useCallback(async (read: PollFetcher) => {
-    const result = await read<{ sites_dir: string; providers: Engine[] }>('/websites/engines');
+    const result = await read<Engines>('/websites/engines');
     setEngines(result.providers);
     setSelectedId((previous) =>
       result.providers.some((engine) => engine.install_id === previous)
@@ -70,19 +62,19 @@ export function WebEngineControl() {
   );
 
   async function control(action: ServiceAction) {
-    if (!engine?.unit) throw new Error(t('web.engineUnavailable'));
+    if (!engine?.container_name) throw new Error(t('web.engineUnavailable'));
     setWorking(true);
     try {
-      await api.post(`/toolbox/system-services/${encodeURIComponent(engine.unit)}/${action}`, {});
+      await api.post(`/websites/engines/${engine.install_id}/${action}`, {});
       const outcome = {
         start: 'status.started',
         stop: 'common.stopped',
         restart: 'common.restarted',
         reload: 'common.reloaded',
       } as const;
-      toast.success(engine.name + ' · ' + t(outcome[action]));
-      await refreshSilent();
+      toast.success(engine.container_name + ' · ' + t(outcome[action]));
     } finally {
+      await refreshSilent();
       setWorking(false);
     }
   }
@@ -94,14 +86,13 @@ export function WebEngineControl() {
           { action: 'restart', label: t('sysx.serviceRestart'), icon: Recycle },
           { action: 'reload', label: t('sysx.serviceReload'), icon: ArrowsClockwise },
         ]
-      : [{ action: 'start', label: t('sysx.serviceStart'), icon: Play }];
+      : engine?.status === 'stopped'
+        ? [{ action: 'start', label: t('sysx.serviceStart'), icon: Play }]
+        : [];
 
   return (
     <div className="flex flex-wrap items-center gap-3 border-b border-border-strong bg-muted/35 px-card py-3">
-      <div className="flex min-w-0 items-center gap-2">
-        <SlidersHorizontal className="size-4 shrink-0 text-primary" />
-        <span className="font-medium">{t('web.engineControl')}</span>
-      </div>
+      <span className="font-medium">{t('web.engineControl')}</span>
       {loading && !engine ? (
         <Spinner className="size-4 text-muted-foreground" />
       ) : engine ? (
@@ -117,7 +108,7 @@ export function WebEngineControl() {
             >
               {engines.map((item) => (
                 <NativeSelectOption key={item.install_id} value={item.install_id}>
-                  {item.name}
+                  {item.name} · {item.instance_name}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
@@ -127,12 +118,20 @@ export function WebEngineControl() {
             </span>
           )}
           <span className="text-sm text-muted-foreground">{engine.version || '—'}</span>
-          <Badge variant={statusVariant(engine.status)} dot>
-            {engine.status === 'running'
-              ? t('web.engineStatusRunning')
-              : engine.status === 'stopped'
-                ? t('web.engineStatusStopped')
-                : t('web.engineStatusUnavailable')}
+          <code
+            className="max-w-60 truncate text-xs text-muted-foreground"
+            title={t('apps.containerName') + ' · ' + engine.container_name}
+          >
+            {engine.container_name}
+          </code>
+          <Badge variant={loadError ? 'destructive' : statusVariant(engine.status)} dot>
+            {loadError
+              ? t('web.engineStatusUnavailable')
+              : engine.status === 'running'
+                ? t('web.engineStatusRunning')
+                : engine.status === 'stopped'
+                  ? t('web.engineStatusStopped')
+                  : t('web.engineStatusUnavailable')}
           </Badge>
           <div className="ml-auto flex flex-wrap items-center gap-1.5">
             {actions.map(({ action, label, icon: Icon }) => (
@@ -140,12 +139,12 @@ export function WebEngineControl() {
                 key={action}
                 size="sm"
                 variant="outline"
-                disabled={working || !engine.unit || loading}
+                disabled={working || !!loadError || !engine.container_name || loading}
                 title={label}
                 confirm={
                   action === 'stop'
                     ? {
-                        title: label + ' · ' + engine.name,
+                        title: label + ' · ' + engine.container_name,
                         description: t('web.engineStopHint'),
                         destructive: true,
                       }
@@ -153,7 +152,7 @@ export function WebEngineControl() {
                 }
                 onClick={() => control(action)}
               >
-                <Icon className="size-3.5" />
+                <Icon />
                 {label}
               </AsyncButton>
             ))}
@@ -162,7 +161,7 @@ export function WebEngineControl() {
               variant="outline"
               title={t('common.refresh')}
               aria-label={t('common.refresh')}
-              disabled={loading}
+              disabled={loading || working}
               onClick={refresh}
             >
               <ArrowsClockwise />
@@ -170,7 +169,7 @@ export function WebEngineControl() {
             <Button
               size="sm"
               variant="outline"
-              disabled={working || !!config}
+              disabled={working || loading || !!config}
               onPointerEnter={preloadWorkbench}
               onFocus={preloadWorkbench}
               onClick={() =>
@@ -178,7 +177,9 @@ export function WebEngineControl() {
               }
               className="relative"
             >
-              <span className={preparing ? 'opacity-0' : undefined}>{t('web.engineConfigure')}</span>
+              <span className={preparing ? 'opacity-0' : undefined}>
+                {t('web.engineConfigure')}
+              </span>
               {preparing && <Spinner className="absolute size-4" />}
             </Button>
           </div>
@@ -187,7 +188,7 @@ export function WebEngineControl() {
         <>
           <span className="text-sm text-muted-foreground">{loadError || t('web.noEngine')}</span>
           <Button variant="link" size="sm" asChild>
-            <Link to="/apps">{t('nav.apps')}</Link>
+            <Link to="/apps?group=web">{t('nav.apps')}</Link>
           </Button>
           <Button
             variant="outline"
@@ -198,6 +199,11 @@ export function WebEngineControl() {
             <ArrowsClockwise />
           </Button>
         </>
+      )}
+      {engine && loadError && (
+        <p role="alert" className="w-full text-sm text-destructive wrap-anywhere">
+          {loadError}
+        </p>
       )}
       <DialogPresence>
         {config && (

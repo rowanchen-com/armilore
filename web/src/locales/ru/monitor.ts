@@ -1,3 +1,6 @@
+import type { Messages } from '../types';
+import type source from '../zh-CN/monitor';
+
 export default {
   'mon.allMetrics': 'Все показатели',
   'mon.ruleChanged':
@@ -55,7 +58,6 @@ export default {
   'mon.siteExpiry': 'Срок действия сайта',
   'mon.siteTarget': 'Сайт',
   'mon.setDeadline': 'Задать срок действия сайта',
-  'mon.siteDeadline': 'Истекает {date}',
   'mon.endDate': 'Время истечения',
   'mon.clearExpiry': 'Очистить дату',
   'mon.siteChanged': 'Сайт изменён. Проверьте обновлённый список и повторите.',
@@ -172,4 +174,4 @@ export default {
   'mon.killTitle': 'Завершить процесс {name} (PID {pid})?',
   'mon.killDesc': 'Нужен доступ к хосту Linux. PID 1 и процесс панели Armilore всегда защищены.',
   'mon.killed': 'Процесс PID {pid} завершён',
-} as const;
+} satisfies Messages<typeof source>;

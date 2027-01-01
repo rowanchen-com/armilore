@@ -1,7 +1,6 @@
 //! The SQL endpoint recorded with a backup selection never contains credentials.
 use super::inventory::Inventory;
 use crate::{
-    catalog::archives,
     databases::{
         self, Connection,
         diagnostics::Source as Client,
@@ -12,7 +11,7 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::{path::PathBuf, sync::Arc};
 
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -32,8 +31,7 @@ pub(crate) enum Source {
     },
 }
 
-pub(in crate::backups) struct NativeExport {
-    pub archive: Archive,
+pub(in crate::backups) struct Export {
     pub defaults: String,
     pub inventory: String,
 }
@@ -78,7 +76,7 @@ impl Source {
                 ..
             } => c.query_row(
                 "SELECT EXISTS(SELECT 1 FROM app_installs WHERE id=?1 AND package=?2 AND name=?3
-                   AND installed_at=?4 AND version=?5 AND deployment='standalone')",
+                   AND installed_at=?4 AND version=?5 AND deployment='container')",
                 params![instance, package, name, installed_at, version],
                 |r| r.get(0),
             )?,
@@ -93,9 +91,6 @@ impl Source {
             databases::application_database(self.engine(), name),
             "select a user database"
         );
-        if matches!(self, Self::Instance { .. }) {
-            validate_native_name(name)?;
-        }
         Ok(())
     }
 
@@ -104,11 +99,11 @@ impl Source {
             instance, engine, ..
         } = self
         else {
-            anyhow::bail!("expected a native SQL instance")
+            anyhow::bail!("expected a SQL container")
         };
         let pin = Target::Instance(*instance).pin(state).await?;
         // Recheck after taking the instance and endpoint locks. A reinstall
-        // or recipe update may have happened while the previous item ran.
+        // or container update may have happened while the previous item ran.
         state.db.with_conn(|c| self.verify(c))?;
         ensure!(
             pin.source.engine() == engine.as_str(),
@@ -122,7 +117,7 @@ impl Source {
                     ..
                 }
             ),
-            "update the installed recipe to support restorable database exports"
+            "the SQL container does not support restorable database exports"
         );
         Ok(pin)
     }
@@ -131,21 +126,8 @@ impl Source {
         &self,
         state: &AppState,
     ) -> Result<std::collections::BTreeSet<String>> {
-        let Self::Instance {
-            instance, package, ..
-        } = self
-        else {
-            anyhow::bail!("expected a native SQL instance")
-        };
         let pin = self.pin(state).await?;
-        let Client::Installed {
-            dir, script, root, ..
-        } = &pin.source
-        else {
-            anyhow::bail!("expected a native SQL instance")
-        };
-        let pkg = target::native_package(state, package, *instance)?;
-        let names = databases::inventory::database_rows(&pkg, dir, script, root)
+        let names = databases::inventory::database_rows(&pin.source)
             .await?
             .into_iter()
             .filter_map(|row| row.into_iter().next())
@@ -155,92 +137,99 @@ impl Source {
         Ok(names)
     }
 
-    pub(in crate::backups) async fn export_native(
+    pub(in crate::backups) async fn export(
         &self,
-        state: &AppState,
+        pin: Arc<target::Pinned>,
         database: &str,
-    ) -> Result<NativeExport> {
-        let Self::Instance { instance, .. } = self else {
-            anyhow::bail!("expected a native SQL instance")
-        };
+        path: PathBuf,
+        task: Option<i64>,
+    ) -> Result<Export> {
         self.database(database)?;
-        let pin = self.pin(state).await?;
         let settings = pin
             .source
             .database_settings(database)
             .await?
             .context("database not found")?;
         let inventory = Inventory::capture(&pin.source, database).await?;
-        let archive = publish(state, *instance, &pin.source, database).await?;
-        ensure!(
-            pin.source.database_settings(database).await?.as_ref() == Some(&settings),
-            "database settings changed during backup"
-        );
-        ensure!(
-            Inventory::capture(&pin.source, database).await? == inventory,
-            "database object counts or server version changed during backup, retry after schema changes finish"
-        );
-        Ok(NativeExport {
-            archive,
-            defaults: serde_json::to_string(&settings.defaults)?,
-            inventory: serde_json::to_string(&inventory)?,
+        let (bin, command) = super::dump::backup(pin.source.profile(), database, true).await?;
+        let worker = pin.clone();
+        let dst = path.clone();
+        tokio::task::spawn_blocking(move || {
+            let _reservation = worker;
+            super::stream_sql_dump_gzip(command, bin, &dst, task)
         })
+        .await??;
+        let result: Result<Export> = async {
+            ensure!(
+                pin.source.database_settings(database).await?.as_ref() == Some(&settings),
+                "database settings changed during backup"
+            );
+            ensure!(
+                Inventory::capture(&pin.source, database).await? == inventory,
+                "database object counts or server version changed during backup"
+            );
+            Ok(Export {
+                defaults: serde_json::to_string(&settings.defaults)?,
+                inventory: serde_json::to_string(&inventory)?,
+            })
+        }
+        .await;
+        if result.is_err() {
+            std::fs::remove_file(path).context("could not discard an inconsistent dump")?;
+        }
+        result
     }
 }
 
-pub(crate) fn validate_native_name(name: &str) -> Result<()> {
-    ensure!(
-        (1..=48).contains(&name.len())
-            && name.as_bytes()[0].is_ascii_lowercase()
-            && name
-                .bytes()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'),
-        "native recipe does not support this database name"
-    );
-    Ok(())
-}
-
-#[derive(Serialize)]
-pub(crate) struct Archive {
-    pub instance: i64,
-    pub name: String,
-    pub revision: String,
-    #[serde(skip)]
-    pub sha256: String,
-}
-
-/// Imports and explicit exports must produce the same selectable, checksummed archive.
-pub(super) async fn publish(
+/// A destructive operation already owns the backup and endpoint locks. Register
+/// its safety copy as a normal instance backup without reacquiring either lock.
+pub(crate) async fn safety_copy(
     state: &AppState,
     instance: i64,
-    source: &Client,
+    pin: Arc<target::Pinned>,
     database: &str,
-) -> Result<Archive> {
-    let response = source.native_dump(database).await?;
-    let file = Path::new(response.trim());
-    let name = file
-        .file_name()
-        .and_then(|s| s.to_str())
-        .context("missing native archive")?;
+    task: Option<i64>,
+) -> Result<i64> {
+    use crate::backups::{BackupSource, BackupTask, create_locked, restore::verify_safety};
+    let Client::Installed {
+        profile,
+        dir,
+        sql_import: true,
+        ..
+    } = &pin.source
+    else {
+        anyhow::bail!("expected a restorable SQL container")
+    };
+    let source = state.db.with_conn(|c| {
+        Ok(c.query_row(
+            "SELECT package,name,installed_at,version FROM app_installs
+             WHERE id=?1 AND deployment='container' AND installed_at=?2",
+            params![instance, profile.created_at],
+            |r| {
+                Ok(Source::Instance {
+                    instance,
+                    package: r.get(0)?,
+                    name: r.get(1)?,
+                    installed_at: r.get(2)?,
+                    version: r.get(3)?,
+                    engine: profile.connection.engine.clone(),
+                })
+            },
+        )?)
+    })?;
     ensure!(
-        file.parent() == Some(state.layout.backup_dir.as_path())
-            && name.contains(&format!("-db-{database}-")),
-        "unexpected native archive"
+        dir == &state.layout.docker_dir.join("apps").join(source.label()),
+        "database container changed before safety backup"
     );
-    let name = name.to_owned();
-    let state = state.clone();
-    tokio::task::spawn_blocking(move || -> Result<Archive> {
-        let package =
-            target::native_name(&state.db, instance)?.context("missing native instance")?;
-        let pkg = target::native_package(&state, &package, instance)?;
-        let (revision, sha256) =
-            archives::published_identity(&pkg, &state.layout.backup_dir, instance, &name)?;
-        Ok(Archive {
-            instance,
-            name,
-            revision,
-            sha256,
-        })
-    })
-    .await?
+    let copy = create_locked(
+        state,
+        "instance_database",
+        source.label(),
+        0,
+        database,
+        task.map(BackupTask::Single),
+        Some(BackupSource::Instance(&source, pin)),
+    )
+    .await?;
+    verify_safety(state, "instance_database", &copy).await
 }

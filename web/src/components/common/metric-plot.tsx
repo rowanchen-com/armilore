@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { observeSize } from '@/lib/viewport/resize';
+import { observeSize } from '@/lib/viewport';
 
 import { useI18n } from '@/hooks/use-i18n';
 import { echarts, type ChartOption, type LineSeriesOption } from '@/lib/monitor/echarts';

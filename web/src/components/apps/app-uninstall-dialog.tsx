@@ -1,4 +1,4 @@
-import { isContainerApp, packageForInstance } from '@/lib/apps/instances';
+import { packageForInstance } from '@/lib/apps/instances';
 import { useEffect, useMemo, useState, type SubmitEvent } from 'react';
 import { toast } from 'sonner';
 
@@ -81,7 +81,6 @@ function AppUninstallDialogBody({
   const { locale, t } = useI18n();
   const { isAdmin } = useAuth();
 
-  const containerMode = isContainerApp(instance);
   const displayName =
     instance.name && instance.name !== instance.package
       ? `${instance.app_name} (${instance.name})`
@@ -158,9 +157,9 @@ function AppUninstallDialogBody({
         `/apps/installed/${instance.install_id}/operate`,
         {
           action: 'uninstall',
-          force_delete: containerMode ? forceDelete : false,
-          delete_image: containerMode ? deleteImage : false,
-          delete_data: containerMode ? deleteData : false,
+          force_delete: forceDelete,
+          delete_image: deleteImage,
+          delete_data: deleteData,
           purge_snapshot_revision:
             purgeHistory && history?.count && !history.unavailable ? history.revision : undefined,
           params: Object.keys(params).length > 0 ? params : undefined,
@@ -206,65 +205,61 @@ function AppUninstallDialogBody({
               disabled={submitting}
             />
 
-            {containerMode && (
-              <div className="space-y-3 rounded-[8px] border border-border bg-muted/35 p-3.5">
-                <div className="space-y-0.5">
-                  <label className="inline-flex cursor-pointer items-center gap-2 select-none">
-                    <input
-                      type="checkbox"
-                      checked={forceDelete}
-                      disabled={submitting}
-                      onChange={(e) => setForceDelete(e.target.checked)}
-                      className="size-4 rounded border-border accent-primary"
-                    />
-                    <span className="text-xs font-medium text-foreground">
-                      {t('apps.uninstallForce')}
-                    </span>
-                  </label>
-                  <p className="pl-6 text-xs text-muted-foreground">
-                    {t('apps.uninstallForceHint')}
-                  </p>
-                </div>
-
-                <div className="space-y-0.5">
-                  <label className="inline-flex cursor-pointer items-center gap-2 select-none">
-                    <input
-                      type="checkbox"
-                      checked={deleteImage}
-                      disabled={submitting}
-                      onChange={(e) => setDeleteImage(e.target.checked)}
-                      className="size-4 rounded border-border accent-primary"
-                    />
-                    <span className="text-xs font-medium text-foreground">
-                      {t('apps.uninstallDeleteImage')}
-                    </span>
-                  </label>
-                  <p className="pl-6 text-xs text-muted-foreground">
-                    {t('apps.uninstallDeleteImageHint')}
-                  </p>
-                </div>
-
-                <div className="space-y-0.5">
-                  <label className="inline-flex cursor-pointer items-center gap-2 select-none">
-                    <input
-                      type="checkbox"
-                      checked={deleteData}
-                      disabled={submitting}
-                      onChange={(e) => setDeleteData(e.target.checked)}
-                      className="size-4 rounded border-border accent-destructive"
-                    />
-                    <span className="text-xs font-medium text-destructive">
-                      {t('apps.uninstallDeleteData')}
-                    </span>
-                  </label>
-                  <p className="pl-6 text-xs text-muted-foreground">
-                    {t('apps.uninstallDeleteDataHint', {
-                      dir: instance.install_dir || `/opt/armilore/docker/apps/${instance.name}`,
-                    })}
-                  </p>
-                </div>
+            <div className="space-y-3 rounded-[8px] border border-border bg-muted/35 p-3.5">
+              <div className="space-y-0.5">
+                <label className="inline-flex cursor-pointer items-center gap-2 select-none">
+                  <input
+                    type="checkbox"
+                    checked={forceDelete}
+                    disabled={submitting}
+                    onChange={(e) => setForceDelete(e.target.checked)}
+                    className="size-4 rounded border-border accent-primary"
+                  />
+                  <span className="text-xs font-medium text-foreground">
+                    {t('apps.uninstallForce')}
+                  </span>
+                </label>
+                <p className="pl-6 text-xs text-muted-foreground">{t('apps.uninstallForceHint')}</p>
               </div>
-            )}
+
+              <div className="space-y-0.5">
+                <label className="inline-flex cursor-pointer items-center gap-2 select-none">
+                  <input
+                    type="checkbox"
+                    checked={deleteImage}
+                    disabled={submitting}
+                    onChange={(e) => setDeleteImage(e.target.checked)}
+                    className="size-4 rounded border-border accent-primary"
+                  />
+                  <span className="text-xs font-medium text-foreground">
+                    {t('apps.uninstallDeleteImage')}
+                  </span>
+                </label>
+                <p className="pl-6 text-xs text-muted-foreground">
+                  {t('apps.uninstallDeleteImageHint')}
+                </p>
+              </div>
+
+              <div className="space-y-0.5">
+                <label className="inline-flex cursor-pointer items-center gap-2 select-none">
+                  <input
+                    type="checkbox"
+                    checked={deleteData}
+                    disabled={submitting}
+                    onChange={(e) => setDeleteData(e.target.checked)}
+                    className="size-4 rounded border-border accent-destructive"
+                  />
+                  <span className="text-xs font-medium text-destructive">
+                    {t('apps.uninstallDeleteData')}
+                  </span>
+                </label>
+                <p className="pl-6 text-xs text-muted-foreground">
+                  {t('apps.uninstallDeleteDataHint', {
+                    dir: instance.install_dir || `/opt/armilore/docker/apps/${instance.name}`,
+                  })}
+                </p>
+              </div>
+            </div>
 
             {!!history?.count && !history.unavailable && (
               <div className="space-y-1 rounded-lg border p-3">

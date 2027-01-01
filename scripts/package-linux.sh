@@ -5,12 +5,19 @@
 #   - install.sh
 #   - armilore-linux-<arch>
 #   - SHA256SUMS.txt
-#   - armilore-appstore.tar.gz
+#   - appstore.tar.gz
 set -Eeuo pipefail
 export LC_ALL=C
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-APPSTORE_DIR="${ARMILORE_APPSTORE_DIR:-${ROOT_DIR}/../armilore-appstore}"
+# Set ARMILORE_APPSTORE_DIR to an explicit checkout when using a nonstandard directory.
+APPSTORE_DIR="${ARMILORE_APPSTORE_DIR:-}"
+if [[ -z "$APPSTORE_DIR" ]]; then
+  case "$(git -C "$ROOT_DIR/../appstore" remote get-url origin 2>/dev/null || true)" in
+    https://github.com/armilore/appstore|https://github.com/armilore/appstore.git|git@github.com:armilore/appstore.git)
+      APPSTORE_DIR="$ROOT_DIR/../appstore" ;;
+  esac
+fi
 VERSION="${ARMILORE_VERSION:-0.0.1}"
 
 case "$(uname -m)" in
@@ -50,10 +57,10 @@ echo "[3/4] Assembling offline bundle..."
 install -m 0755 "${BIN_PATH}" "${BUNDLE_DIR}/armilore-linux-${ARCH}"
 install -m 0755 "${ROOT_DIR}/install.sh" "${BUNDLE_DIR}/install.sh"
 
-if [[ -d "${APPSTORE_DIR}/apps" ]]; then
-  tar -czf "${BUNDLE_DIR}/armilore-appstore.tar.gz" -C "${APPSTORE_DIR}" apps
+if [[ -n "$APPSTORE_DIR" && -d "${APPSTORE_DIR}/apps" ]]; then
+  tar -czf "${BUNDLE_DIR}/appstore.tar.gz" -C "${APPSTORE_DIR}" apps
 else
-  echo "Warning: ${APPSTORE_DIR}/apps not found; bundle will not include offline appstore." >&2
+  echo "Warning: set ARMILORE_APPSTORE_DIR to a checkout of https://github.com/armilore/appstore; bundle will not include offline appstore." >&2
 fi
 
 (cd "${BUNDLE_DIR}" && sha256sum "armilore-linux-${ARCH}" > SHA256SUMS.txt)

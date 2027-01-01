@@ -262,14 +262,9 @@ pub async fn create_user(
 pub async fn slow_queries(
     State(state): State<AppState>,
     _: AdminUser,
-    Json(req): Json<ProfileTargetRequest>,
+    Json(req): Json<super::keys::RedisTarget>,
 ) -> ApiResult {
-    let p = req
-        .load(&state)
-        .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    if p.connection.engine != "redis" {
-        return Err(ApiError::bad_request("select a Redis connection"));
-    }
+    let (_, p) = req.load(&state, None).map_err(super::failure)?;
     let output = redis::slow_log(&p)
         .await
         .map_err(|e| ApiError::bad_request(e.to_string()))?;

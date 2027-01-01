@@ -5,12 +5,10 @@ import type { DockerRequirements } from '@/lib/docker/api';
 
 export default function ContainerRequirements({
   requirements,
-  needsCompose,
   retry,
   checking,
 }: {
   requirements: DockerRequirements;
-  needsCompose: boolean;
   retry: () => void;
   checking: boolean;
 }) {
@@ -22,7 +20,7 @@ export default function ContainerRequirements({
       )}
       <DockerSetup
         compact
-        needsCompose={needsCompose}
+        needsCompose
         requirements={requirements}
         pending={checking || pending}
         retry={retry}

@@ -12,7 +12,7 @@ use crate::{db::Database, state::AppState};
 use anyhow::{Result, ensure};
 use rusqlite::params;
 
-pub const DEFAULT_REPO_URL: &str = "https://github.com/rowanchen-com/armilore-appstore.git";
+pub const DEFAULT_REPO_URL: &str = "https://github.com/armilore/appstore.git";
 pub const DEFAULT_BRANCH: &str = "main";
 pub const AUTO_SYNC_MAX_FAILURES: u32 = 3;
 
@@ -133,7 +133,7 @@ async fn execute_sync(state: &AppState, job: &SyncJob) -> Result<(String, String
 
     let catalog = state.catalog.clone();
     let mut checkout = super::checkout_lock().write().await;
-    let (total, container_count, commit) = tokio::task::spawn_blocking(move || -> Result<_> {
+    let (total, commit) = tokio::task::spawn_blocking(move || -> Result<_> {
         // A local edit may replace scripts without changing Git HEAD. Advance
         // the checkout generation so queued work observes the new catalog.
         if local {
@@ -147,19 +147,15 @@ async fn execute_sync(state: &AppState, job: &SyncJob) -> Result<(String, String
             packages.len() == verified,
             "catalog changed while refreshing"
         );
-        let container_count = packages.iter().filter(|p| p.is_container()).count();
         let commit = detect_git_commit(catalog.catalog_dir()).unwrap_or_default();
-        Ok((packages.len(), container_count, commit))
+        Ok((packages.len(), commit))
     })
     .await??;
-    let native_count = total.saturating_sub(container_count);
 
     append_log(
         &state.db,
         job.task_id,
-        &format!(
-            "[armilore] 清单校验完成：共扫描到 {total} 个有效应用（原生与运行环境 {native_count} 个，容器应用 {container_count} 个）"
-        ),
+        &format!("[armilore] 清单校验完成：共 {total} 个容器应用"),
     );
 
     let msg = if local {
@@ -183,10 +179,8 @@ mod tests {
 
     #[test]
     fn validates_repo_urls() {
-        assert!(
-            validate_repo_url("https://github.com/rowanchen-com/armilore-appstore.git").is_ok()
-        );
-        assert!(validate_repo_url("git@github.com:rowanchen-com/armilore-appstore.git").is_ok());
+        assert!(validate_repo_url("https://github.com/armilore/appstore.git").is_ok());
+        assert!(validate_repo_url("git@github.com:armilore/appstore.git").is_ok());
         assert!(validate_repo_url("").is_ok());
         assert!(validate_repo_url("--upload-pack=sh").is_err());
         assert!(validate_repo_url("file:///etc/passwd").is_err());

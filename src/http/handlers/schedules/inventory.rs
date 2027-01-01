@@ -13,7 +13,7 @@ pub(super) async fn list_schedules(State(state): State<AppState>, _: AdminUser) 
     let items = state.db.with_conn(|c| {
         let selections = site_targets::selections(c)?;
         let databases = database_targets::selections(c)?;
-        let native = database_targets::native_selections(c)?;
+        let instance = database_targets::instance_selections(c)?;
         let mut stmt = c.prepare(
             "SELECT s.id,s.name,s.expression,s.action,s.target,s.enabled,s.retain,s.created_at,
                     t.id,t.status,t.created_at,s.revision,s.backup_scope,s.storage_id,
@@ -26,14 +26,13 @@ pub(super) async fn list_schedules(State(state): State<AppState>, _: AdminUser) 
                       json_extract(w.spec_json,'$.database.profile') IS NOT json_extract(s.website_database,'$.profile')
                       OR json_extract(w.spec_json,'$.database.name') IS NOT json_extract(s.website_database,'$.name')
                     ) AS website_database_changed,
-                    COALESCE(app.deployment='container',0) AS app_container,
                     n.mode AS notice_mode,n.threshold,n.streak,n.channel_id,nc.name AS channel_name,nc.revision AS channel_revision,
                     (SELECT count(*) FROM notification_deliveries d WHERE d.schedule_id=s.id AND d.state='failed') AS notice_errors,s.local_retain
              FROM schedules s
              LEFT JOIN schedule_notices n ON n.schedule_id=s.id
              LEFT JOIN notification_channels nc ON nc.id=n.channel_id
              LEFT JOIN app_installs app ON s.backup_scope='app' AND s.target=app.name
-               AND s.install_id=app.id
+               AND s.install_id=app.id AND app.deployment='container'
              LEFT JOIN database_profiles p ON s.backup_scope='database' AND s.target=p.name
              LEFT JOIN websites w ON s.action='object_backup' AND s.backup_scope='website'
                 AND s.website_id=w.id AND w.primary_domain=s.target AND w.site_type IN ('static','php')
@@ -87,8 +86,8 @@ pub(super) async fn list_schedules(State(state): State<AppState>, _: AdminUser) 
                 "expected": expected,
                 "selection": selections.get(&id),
                 "database_targets": databases.get(&id),
-                "native_database": native.get(&id).map(|(selection,_)|selection),
-                "native_changed":native.get(&id).is_some_and(|(_,changed)|*changed),
+                "instance_database": instance.get(&id).map(|(selection,_)|selection),
+                "instance_changed":instance.get(&id).is_some_and(|(_,changed)|*changed),
                 "name": r.get::<_, String>(1)?,
                 "expression": expr,
                 "timezone": timezone,
@@ -102,7 +101,6 @@ pub(super) async fn list_schedules(State(state): State<AppState>, _: AdminUser) 
                 "website_database_changed":r.get::<_,bool>("website_database_changed")?,
                 "app_missing":app_missing,
                 "project_revision":r.get::<_,String>("project_revision")?,
-                "app_container":r.get::<_,bool>("app_container")?,
                 "directory_excludes":r.get::<_,String>("directory_excludes")?,
                 "directory_identity":r.get::<_,String>("directory_identity")?,
                 "install_id":r.get::<_,i64>("selected_install_id")?,

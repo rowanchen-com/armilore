@@ -28,7 +28,7 @@ import {
   storageKinds,
   type StorageKind,
   type StorageTarget,
-} from '@/lib/backups/storage';
+} from '@/lib/backup-storage';
 
 const examples: Record<StorageKind, string> = {
   s3: 'https://s3.example.com',

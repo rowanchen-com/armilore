@@ -69,7 +69,7 @@ fn safe_slug(raw: &str) -> String {
     }
 }
 
-/// Creates a verified local backup artifact for `scope` (`panel` | `website` | `database` | `app` | `compose` | `directory`)
+/// Creates a verified local backup artifact for the selected scope
 /// and optionally uploads it to `storage_id` (S3/OSS/COS/R2/WebDAV/SFTP), logging in `backup_records`.
 pub(crate) async fn create_backup(
     state: &AppState,
@@ -108,7 +108,7 @@ impl BackupTask {
     }
 }
 
-/// Review against the installed recipe, independent of catalog updates.
+/// Review against the installed manifest, independent of catalog updates.
 pub(crate) async fn project_plan(
     state: &AppState,
     id: i64,
@@ -119,7 +119,7 @@ pub(crate) async fn project_plan(
         id > 0 && source.install_id() == id,
         "select the original application"
     );
-    crate::catalog::project_backup::standalone(state, id).await
+    crate::catalog::project_backup::independent(state, id).await
 }
 
 pub(crate) async fn backup_app(
@@ -143,7 +143,7 @@ pub(crate) async fn backup_app(
     let input = if revision.is_empty() {
         BackupSource::Managed(source)
     } else {
-        let plan = crate::catalog::project_backup::standalone(state, install_id).await?;
+        let plan = crate::catalog::project_backup::independent(state, install_id).await?;
         let reviewed = if expected.is_some() {
             &plan.revision
         } else {
@@ -281,12 +281,15 @@ pub(crate) async fn backup_database_item(
         ensure!(source.label() == target, "database instance changed");
         create_locked(
             state,
-            "native_database",
+            "instance_database",
             target,
             storage_id,
             database,
             owner,
-            Some(BackupSource::Native(source)),
+            Some(BackupSource::Instance(
+                source,
+                std::sync::Arc::new(source.pin(state).await?),
+            )),
         )
         .await
     } else {
@@ -295,7 +298,10 @@ pub(crate) async fn backup_database_item(
 }
 
 enum BackupSource<'a> {
-    Native(&'a sql_batch::Source),
+    Instance(
+        &'a sql_batch::Source,
+        std::sync::Arc<crate::databases::target::Pinned>,
+    ),
     Website(website::Bundle),
     Database(std::sync::Arc<database::Reservation>),
     Managed(std::sync::Arc<source::Source>),
@@ -320,11 +326,11 @@ async fn create_locked(
     input: Option<BackupSource<'_>>,
 ) -> Result<Value> {
     ensure!(
-        matches!(scope, "database" | "native_database") || database.is_empty(),
+        matches!(scope, "database" | "instance_database") || database.is_empty(),
         "database name on non-SQL backup"
     );
     ensure!(
-        !matches!(scope, "database" | "native_database")
+        !matches!(scope, "database" | "instance_database")
             || !matches!(owner, Some(BackupTask::Batch { .. }))
             || !database.is_empty(),
         "a database set cannot trigger a whole-instance dump"
@@ -343,13 +349,15 @@ async fn create_locked(
     };
     let mut compose_review = None;
     let mut reserved = None;
-    let mut native = None;
-    let mut native_archive = None;
+    let mut instance_source = None;
     let mut bundle = None;
     let (locked, selection, plan) = match input {
-        Some(BackupSource::Native(source)) => {
-            ensure!(scope == "native_database", "unexpected native SQL source");
-            native = Some(source);
+        Some(BackupSource::Instance(source, pin)) => {
+            ensure!(
+                scope == "instance_database",
+                "unexpected SQL container source"
+            );
+            instance_source = Some((source, pin));
             (None, None, None)
         }
         Some(BackupSource::Database(server)) => {
@@ -384,7 +392,7 @@ async fn create_locked(
     let mut directory_identity = String::new();
     let mut source_ref = String::new();
     let mut database_defaults = None;
-    let mut native_inventory = None;
+    let mut instance_inventory = None;
     let mut website_id = 0;
     let mut website_database = None;
     let mut install_id = 0;
@@ -402,21 +410,31 @@ async fn create_locked(
     }
 
     let (local_path, filename, label): (PathBuf, String, String) = match scope {
-        "native_database" => {
-            let source = native.context("missing installed database instance")?;
-            let exported = source.export_native(state, database).await?;
-            let archive = exported.archive;
-            database_defaults = Some(exported.defaults);
-            native_inventory = Some(exported.inventory);
-            install_id = archive.instance;
-            if let sql_batch::Source::Instance { version, .. } = source {
-                app_version.clone_from(version);
-            }
+        "instance_database" => {
+            let (source, pin) = instance_source.context("missing installed database instance")?;
+            let sql_batch::Source::Instance {
+                instance,
+                version,
+                name,
+                ..
+            } = source
+            else {
+                bail!("expected a SQL container");
+            };
+            install_id = *instance;
+            app_version.clone_from(version);
             source_ref = serde_json::to_string(source)?;
-            let path = resolve_record_file(state, scope, &archive.name)?;
-            let name = archive.name.clone();
-            native_archive = Some(archive);
-            (path, name, target_name.to_owned())
+            let filename = format!(
+                "instance-db-{}-{}-{}-{ts}.sql.gz",
+                source.engine(),
+                safe_slug(name),
+                safe_slug(database)
+            );
+            let path = out_dir.join(&filename);
+            let exported = source.export(pin, database, path.clone(), task).await?;
+            database_defaults = Some(exported.defaults);
+            instance_inventory = Some(exported.inventory);
+            (path, filename, name.clone())
         }
         "panel" => {
             let snap = snapshots::backup(state.clone(), 0, 0).await?;
@@ -512,13 +530,6 @@ async fn create_locked(
     let sha = tokio::task::spawn_blocking(move || snapshots::digest(&file)).await??;
 
     let now = Timestamp::now().as_second();
-    if let Some(archive) = &native_archive {
-        ensure!(archive.sha256 == sha, "native backup checksum mismatch");
-    }
-    let receipt = native_archive
-        .as_ref()
-        .map(serde_json::to_string)
-        .transpose()?;
     let initial = if remote.is_some() {
         "uploading"
     } else {
@@ -527,9 +538,9 @@ async fn create_locked(
     let id=state.db.with_conn(|c|{
         let tx = c.unchecked_transaction()?;
         tx.execute(
-            "INSERT INTO backup_records(scope,target_name,storage_id,filename,remote_path,size,sha256,status,error,created_at,source_ref,database_name,website_id,database_defaults,install_id,app_version,app_settings,directory_excludes,directory_identity,project_revision,resume_failed,website_database,native_inventory)
+            "INSERT INTO backup_records(scope,target_name,storage_id,filename,remote_path,size,sha256,status,error,created_at,source_ref,database_name,website_id,database_defaults,install_id,app_version,app_settings,directory_excludes,directory_identity,project_revision,resume_failed,website_database,instance_inventory)
              VALUES(?1,?2,?3,?4,'',?5,?6,?7,'',?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21)",
-            params![scope,label,storage_id,filename,size,sha,initial,now,source_ref,database,website_id,database_defaults,install_id,app_version,app_settings,directory_excludes,directory_identity,project_revision,resume_error.is_some(),website_database,native_inventory],
+            params![scope,label,storage_id,filename,size,sha,initial,now,source_ref,database,website_id,database_defaults,install_id,app_version,app_settings,directory_excludes,directory_identity,project_revision,resume_error.is_some(),website_database,instance_inventory],
         )?;
         let id=tx.last_insert_rowid();
         if let Some(task_id) = owner.map(BackupTask::id) {
@@ -550,10 +561,10 @@ async fn create_locked(
         }
         // A restart during upload must not turn a retained local archive into a retry candidate.
         if let Some(BackupTask::Batch{task_id,item_id,..}) = owner {
-            ensure!(tx.execute("UPDATE schedule_backup_results SET record_id=?1,native_archive=?8
+            ensure!(tx.execute("UPDATE schedule_backup_results SET record_id=?1
                 WHERE task_id=?2 AND id=?3 AND website_id=?4 AND target=?5 AND database_name=?6 AND website_database IS ?7
                   AND status='running' AND record_id IS NULL",
-                params![id,task_id,item_id,website_id,label,database,website_database,receipt])?==1, "backup run changed");
+                params![id,task_id,item_id,website_id,label,database,website_database])?==1, "backup run changed");
         }
         tx.commit()?;
         Ok(id)
@@ -597,16 +608,14 @@ pub(crate) fn record_path(state: &AppState, scope: &str, filename: &str) -> Resu
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
             && (scope != "panel" || snapshots::valid_name(filename))
-            && (scope != "native_database"
-                || (filename.contains("-db-")
-                    && filename.contains("-sha256.")
-                    && !filename.ends_with(".sha256")))
+            && (scope != "instance_database"
+                || (filename.starts_with("instance-db-") && filename.ends_with(".sql.gz")))
             && !filename.contains('/')
             && !filename.contains('\\')
             && !filename.contains(".."),
         "invalid backup filename"
     );
-    let path = if matches!(scope, "panel" | "native_database") {
+    let path = if scope == "panel" {
         state.layout.backup_dir.join(filename)
     } else {
         object_dir(state).join(filename)

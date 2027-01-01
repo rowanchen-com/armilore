@@ -1,14 +1,7 @@
 import { pickLocalized } from '@/lib/apps/fields';
 import { type WorkbenchProfile } from '@/lib/apps/types';
 
-export type WorkbenchTab =
-  | 'status'
-  | 'tune'
-  | 'config'
-  | 'extensions'
-  | 'tools'
-  | 'logs'
-  | 'backups';
+export type WorkbenchTab = 'status' | 'tune' | 'config' | 'readme' | 'tools' | 'logs' | 'backups';
 
 interface TuneFieldDef {
   key: string;
@@ -24,7 +17,14 @@ export interface TuneGroupDef {
   fields: TuneFieldDef[];
 }
 
-export const SERVICE_ACTION_IDS = ['start', 'reload', 'restart', 'stop'] as const;
+export const SERVICE_ACTION_IDS = [
+  'start',
+  'test',
+  'reload',
+  'restart',
+  'stop',
+  'rebuild',
+] as const;
 
 export function getTuneSchema(
   profile: WorkbenchProfile | null,

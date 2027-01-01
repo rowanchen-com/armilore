@@ -1,7 +1,6 @@
 //! Remote Node Agent (`armilore agent`): serves an mTLS-authenticated HTTPS RPC endpoint
 //! (`POST /agent/v1/rpc`) verified by BOTH client X.509 certificate AND SHA-256 bearer token.
 
-use crate::auth::sha256_hex;
 use crate::config::Layout;
 use crate::host::distro;
 use anyhow::{Context, Result, ensure};
@@ -11,6 +10,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::post;
 use axum::{Json, Router};
+use hmac::digest::CtOutput;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use hyper_util::server::conn::auto::Builder as HyperBuilder;
 use hyper_util::service::TowerToHyperService;
@@ -21,6 +21,7 @@ use rustls::server::WebPkiClientVerifier;
 use rustls::{RootCertStore, ServerConfig};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -30,11 +31,17 @@ use tokio_rustls::TlsAcceptor;
 
 #[derive(Clone)]
 pub struct AgentState {
-    pub token_hash: String,
+    token_hash: CtOutput<Sha256>,
     layout: Arc<Layout>,
     transfer: Arc<docker::LiveTransfer>,
     listen_port: u16,
     allow_terminal: bool,
+}
+
+impl AgentState {
+    fn accepts_token(&self, token: &str) -> bool {
+        !token.is_empty() && self.token_hash == CtOutput::new(Sha256::digest(token))
+    }
 }
 
 #[derive(Deserialize)]
@@ -264,7 +271,7 @@ async fn handle_rpc(
         .or_else(|| raw_auth.strip_prefix("bearer "))
         .map(str::trim)
         .unwrap_or_default();
-    if token.is_empty() || sha256_hex(token) != state.token_hash {
+    if !state.accepts_token(token) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(json!({ "ok": false, "error": "invalid agent bearer token" })),
@@ -485,11 +492,7 @@ async fn terminal(
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
         .unwrap_or_default();
-    if !state.allow_terminal
-        || token.is_empty()
-        || sha256_hex(token) != state.token_hash
-        || headers.contains_key("origin")
-    {
+    if !state.allow_terminal || !state.accepts_token(token) || headers.contains_key("origin") {
         return Err(StatusCode::FORBIDDEN);
     }
     q.validate().map_err(|_| StatusCode::BAD_REQUEST)?;
@@ -518,10 +521,12 @@ pub async fn serve_on_listener(
     acceptor: TlsAcceptor,
     token_hash: String,
 ) -> Result<()> {
+    let mut digest = [0u8; 32];
+    hex::decode_to_slice(token_hash, &mut digest)?;
     serve(
         listener,
         acceptor,
-        token_hash,
+        CtOutput::new(digest.into()),
         Layout::new("/opt/armilore"),
         false,
     )
@@ -531,7 +536,7 @@ pub async fn serve_on_listener(
 async fn serve(
     listener: TcpListener,
     acceptor: TlsAcceptor,
-    token_hash: String,
+    token_hash: CtOutput<Sha256>,
     layout: Layout,
     allow_terminal: bool,
 ) -> Result<()> {
@@ -604,7 +609,7 @@ pub async fn run_agent_cli(
     serve(
         listener,
         acceptor,
-        sha256_hex(token.trim()),
+        CtOutput::new(Sha256::digest(token.trim())),
         layout,
         allow_terminal,
     )

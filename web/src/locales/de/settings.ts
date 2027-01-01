@@ -23,7 +23,6 @@ export default {
   'set.releaseNotes': 'Versionshinweise',
   'set.checkedAt': 'Zuletzt geprüft',
   'set.publishedAt': 'Veröffentlicht',
-  'set.releaseFiles': 'Dateien dieser Version',
   'set.checkHelp':
     'Neueste stabile Version auf GitHub suchen. Es wird nichts automatisch installiert.',
   'set.localHelp': 'Lokale Builds sind mit keinem stabilen Update-Kanal verbunden.',
@@ -39,12 +38,6 @@ export default {
   'set.logoDefault': 'Logo zurücksetzen',
   'set.changeLogo': 'Logo ändern',
   'set.panelName': 'Panelname',
-  'factor.code': '6-stelligen Code eingeben',
-  'factor.hint':
-    'Scannen Sie den QR-Code mit Ihrer Authenticator-App oder geben Sie den Schlüssel manuell ein. Geben Sie anschließend den 6-stelligen Code ein, um die Einrichtung abzuschließen.',
-  'factor.setup': 'Zwei-Faktor-Authentifizierung einrichten',
-  'factor.enable': 'Prüfen und aktivieren',
-  'factor.off': 'Zwei-Faktor-Authentifizierung deaktivieren',
   'set.general': 'Allgemein & Design',
   'set.access': 'Sicherheit & HTTPS',
   'set.members': 'Mitglieder',
@@ -126,8 +119,6 @@ export default {
     'Das Passwort muss mindestens {min} Zeichen und höchstens {max} Byte lang sein. Es darf nicht nur aus Leerzeichen bestehen.',
   'set.usernameTaken': 'Dieser Benutzername ist bereits vergeben.',
   'set.passwordIncorrect': 'Das aktuelle Passwort ist falsch.',
-  'factor.expired':
-    'Der QR-Code ist abgelaufen. Richten Sie die Zwei-Faktor-Authentifizierung erneut ein.',
   'set.username': 'Benutzername',
   'set.role': 'Rolle',
   'set.memberMfa': '2FA',
@@ -179,7 +170,6 @@ export default {
     'Ein selbstsigniertes Zertifikat mit 20 Jahren Laufzeit wird erstellt. Browser können eine Warnung anzeigen.',
   'set.regenCertConfirm': 'Neu ausstellen',
   'set.updateAvailable': 'Update verfügbar',
-  'set.latestVersion': 'Neueste Version',
   'set.installUpdate': 'Update installieren',
   'set.updateSpace':
     'Für das Dateisystem von {path} werden ca. {required} benötigt. Verfügbar sind {available}.',
@@ -215,4 +205,11 @@ export default {
   'set.updateRefreshPage': 'Seite neu laden',
   'set.updateTarget': 'Ziel-Build',
   'set.updateFinishedAt': 'Beendet',
+  'tkx.cancel': 'Abbrechen',
+  'tkx.retry': 'Erneut versuchen',
+  'tkx.stopping': 'Wird gestoppt',
+  'tkx.stopWarning':
+    'Beim Stoppen des Skripts können bereits vorgenommene Änderungen auf diesem Host bestehen bleiben. Prüfen Sie den Host vor einem erneuten Versuch.',
+  'tkx.cancelled': 'Stopp angefordert. Warten auf das Prozessende.',
+  'tkx.retried': 'Aufgabe für erneuten Versuch erfasst',
 } satisfies Messages<typeof source>;

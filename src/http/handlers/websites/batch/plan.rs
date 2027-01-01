@@ -37,8 +37,6 @@ pub(super) enum Operation {
         php: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fastcgi_pool: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        binding: Option<RuntimeBinding>,
     },
     Https {
         enabled: bool,
@@ -120,52 +118,6 @@ pub(super) struct Plan {
     pub rows: Vec<Row>,
 }
 
-/// A migration started from an installed runtime must still reference the
-/// reviewed installations when it runs, including a retry after a reinstall.
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct RuntimeBinding {
-    source_id: i64,
-    source: String,
-    target_id: i64,
-    #[serde(default)]
-    reviewed_missing: Vec<String>,
-}
-
-impl RuntimeBinding {
-    fn verify_identity(&self, c: &rusqlite::Connection, php: &str) -> Result<()> {
-        let runtimes = fastcgi::Registry::load(c)?;
-        ensure!(
-            runtimes
-                .get(&self.source)
-                .is_some_and(|r| r.install_id == self.source_id)
-                && runtimes
-                    .get(php)
-                    .is_some_and(|r| r.install_id == self.target_id),
-            "runtime installation changed, refresh the selection"
-        );
-        Ok(())
-    }
-
-    fn idle_package(&self, state: &AppState, php: &str) -> Result<String> {
-        ensure!(
-            self.source != php && self.source_id != self.target_id,
-            "choose two distinct managed runtimes"
-        );
-        state.db.with_conn(|c| {
-            self.verify_identity(c, php)?;
-            let package = c.query_row(
-                "SELECT CASE WHEN COUNT(*)=2 AND COUNT(DISTINCT i.package)=1 THEN MIN(i.package) END
-                 FROM app_installs i WHERE i.id IN (?1,?2)
-                 AND i.deployment='standalone'
-                 AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.status='running' AND t.package=i.package)",
-                [self.source_id, self.target_id], |r| r.get::<_,Option<String>>(0)
-            )?;
-            package.context("runtime installation changed or busy, refresh the selection")
-        })
-    }
-}
-
 impl Target {
     fn current(&self, state: &AppState) -> Result<Site> {
         let site = apply::fetch_site(state, self.id)?.context("website no longer exists")?;
@@ -231,25 +183,11 @@ impl Request {
                 Operation::Group { group_id } => {
                     groups::resolve(state, Some(*group_id))?;
                 }
-                Operation::Php {
-                    php,
-                    fastcgi_pool,
-                    binding,
-                } => {
+                Operation::Php { fastcgi_pool, .. } => {
                     ensure!(
-                        fastcgi_pool.is_none() || self.sites.len() == 1 && binding.is_none(),
+                        fastcgi_pool.is_none() || self.sites.len() == 1,
                         "select a pool when editing a single site"
                     );
-                    if let Some(binding) = binding {
-                        ensure!(
-                            binding.reviewed_missing.len() <= 512
-                                && binding.reviewed_missing.iter().all(|item| !item.is_empty()
-                                    && item.len() <= 128
-                                    && !item.chars().any(char::is_control)),
-                            "invalid extension review"
-                        );
-                        binding.idle_package(state, php)?;
-                    }
                 }
                 Operation::Certificate {
                     certificate_id,
@@ -289,19 +227,14 @@ impl Request {
             operation: self.operation,
             rows,
         };
-        plan.operation.check_switch(state, &plan.rows).await?;
+        plan.operation.check_php_targets(state, &plan.rows).await?;
         Ok(plan)
     }
 }
 
 impl Operation {
-    async fn check_switch(&self, state: &AppState, rows: &[Row]) -> Result<()> {
-        let Self::Php {
-            php,
-            fastcgi_pool,
-            binding,
-        } = self
-        else {
+    async fn check_php_targets(&self, state: &AppState, rows: &[Row]) -> Result<()> {
+        let Self::Php { php, fastcgi_pool } = self else {
             return Ok(());
         };
         let registry = state.db.with_conn(|c| Ok(fastcgi::Registry::load(c)?))?;
@@ -316,13 +249,6 @@ impl Operation {
                 "{}: review custom configuration first",
                 row.domain
             );
-            if let Some(from) = binding {
-                ensure!(
-                    site.spec["php"].as_str() == Some(from.source.as_str()),
-                    "{}: website runtime changed",
-                    row.domain
-                );
-            }
             let pool = selected_pool(&site, fastcgi_pool.as_deref());
             if !pool.is_empty() {
                 if let Some(first) = pools.insert(pool.to_owned(), &row.domain) {
@@ -333,16 +259,16 @@ impl Operation {
                 }
                 fastcgi::check_pool_owner(state, php, pool, Some(site.id))?;
             }
-            let path = registry.endpoint(&state.layout.root, php, Some(pool))?;
-            sockets.push((&row.domain, path));
+            let endpoint = registry.endpoint(&state.layout.root, php, Some(pool))?;
+            sockets.push((&row.domain, endpoint));
         }
-        let ready =
-            fastcgi::listening(sockets.iter().map(|(_, path)| path.clone()).collect()).await;
-        for (domain, path) in sockets {
+        let endpoints = sockets.iter().map(|(_, socket)| socket.clone()).collect();
+        let ready = fastcgi::listening(endpoints).await;
+        for (domain, endpoint) in sockets {
             ensure!(
-                ready.contains(&path),
-                "{domain}: FastCGI is not accepting connections at {}",
-                path.display()
+                ready.contains(&endpoint.path),
+                "{domain}: FastCGI container or listener unavailable at {}",
+                endpoint.path.display()
             );
         }
         Ok(())
@@ -376,25 +302,8 @@ impl Operation {
         {
             fastcgi::check_assignment_for(state, php, fastcgi_pool.as_deref()).await?;
         }
-        self.check_switch(state, rows).await?;
-        let Self::Php {
-            php,
-            binding: Some(binding),
-            ..
-        } = self
-        else {
-            return Ok(server);
-        };
-        let package = binding.idle_package(state, php)?;
-        crate::catalog::workbench::guard_extension_set(
-            state,
-            &package,
-            binding.source_id,
-            binding.target_id,
-            &binding.reviewed_missing,
-        )
-        .await
-        .map(Some)
+        self.check_php_targets(state, rows).await?;
+        Ok(server)
     }
 
     pub fn label(&self) -> &'static str {
@@ -504,17 +413,7 @@ impl Operation {
             Self::Php {
                 php,
                 fastcgi_pool: requested_pool,
-                binding,
             } => {
-                if let Some(binding) = binding {
-                    ensure!(
-                        site.spec["php"].as_str() == Some(binding.source.as_str()),
-                        "website runtime changed; refresh the selection"
-                    );
-                    // The batch already holds the app lock. A new job queued
-                    // behind it cannot change the runtime between websites.
-                    state.db.with_conn(|c| binding.verify_identity(c, php))?;
-                }
                 ensure!(site.site_type == "php", "not a PHP site");
                 let pool = selected_pool(&site, requested_pool.as_deref()).to_owned();
                 fastcgi::check_pool_owner(state, php, &pool, Some(site.id))?;

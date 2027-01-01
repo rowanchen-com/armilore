@@ -134,7 +134,7 @@ pub async fn list(kind: &str, base: &Path) -> Result<Vec<Value>> {
 
 #[derive(Deserialize)]
 pub struct StatsRequest {
-    ids: Vec<String>,
+    pub(crate) ids: Vec<String>,
 }
 
 /// A single non-streaming invocation for the running containers on the current page.

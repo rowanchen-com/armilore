@@ -2,7 +2,7 @@ import { formatBytes } from '@/lib/format';
 import type { Translate } from '@/lib/i18n';
 
 type Manifest = { bytes: number };
-export type ArchiveReport = Manifest &
+type ArchiveReport = Manifest &
   (
     | { kind: 'export'; path: string; revision: string; sha256: string }
     | {

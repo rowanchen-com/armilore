@@ -59,7 +59,6 @@ export default {
   'mon.siteExpiry': '웹사이트 만료까지 남은 기간',
   'mon.siteTarget': '웹사이트',
   'mon.setDeadline': '웹사이트 만료일 설정',
-  'mon.siteDeadline': '{date} 만료',
   'mon.endDate': '만료 일시',
   'mon.clearExpiry': '날짜 지우기',
   'mon.siteChanged': '웹사이트 정보가 변경되었습니다. 새로 고친 목록을 확인한 후 다시 설정하세요.',

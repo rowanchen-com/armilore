@@ -56,8 +56,7 @@ pub async fn report(
         let counts = totals(c, task)?;
         let mut stmt = c.prepare(
             "SELECT x.id,x.website_id,x.target,x.database_name,x.status,x.record_id,x.detail,t.id AS retried_by,
-                    json_extract(x.native_archive,'$.instance') AS native_id,
-                    json_extract(x.native_archive,'$.revision') AS native_revision,
+                    b.scope AS record_scope,
                     json_extract(x.website_database,'$.profile') AS linked_profile,
                     json_extract(x.website_database,'$.name') AS linked_database,
                     b.id IS NOT NULL AS retained,w.id IS NOT NULL AS active_site,
@@ -67,7 +66,8 @@ pub async fn report(
              LEFT JOIN tasks t ON t.id=x.retried_by
              LEFT JOIN backup_records b ON b.id=x.record_id AND b.website_id=x.website_id
                  AND b.database_name=x.database_name AND b.target_name=x.target AND b.website_database IS x.website_database
-                 AND b.scope=CASE WHEN x.website_id>0 THEN 'website' WHEN x.native_archive IS NOT NULL THEN 'native_database' ELSE 'database' END
+                 AND ((x.website_id>0 AND b.scope='website') OR
+                      (x.website_id=0 AND b.scope IN ('database','instance_database')))
              LEFT JOIN websites w ON w.id=x.website_id AND w.site_type IN ('static','php')
              LEFT JOIN backup_targets storage ON storage.id=b.storage_id
              WHERE x.task_id=?1 AND (?2='' OR x.status=?2) AND (?3='' OR instr(lower(x.target||' '||x.database_name||' '||
@@ -112,17 +112,6 @@ fn totals(c: &Connection, task: i64) -> rusqlite::Result<Value> {
 fn object_result(state: &AppState, row: &Row<'_>, retry: &[i64]) -> rusqlite::Result<Value> {
     let id: i64 = row.get("id")?;
     let website_id: i64 = row.get("website_id")?;
-    let scope = if website_id > 0 {
-        "website"
-    } else if row.get::<_, Option<i64>>("native_id")?.is_some() {
-        "native_database"
-    } else {
-        "database"
-    };
-    let native = row
-        .get::<_, Option<i64>>("native_id")?
-        .zip(row.get::<_, Option<String>>("native_revision")?)
-        .map(|(instance, revision)| json!({"instance":instance,"revision":revision}));
     let record_id: Option<i64> = row.get("record_id")?;
     let status: Option<String> = row.get("copy_status")?;
     let remote: bool = row.get("remote")?;
@@ -130,10 +119,11 @@ fn object_result(state: &AppState, row: &Row<'_>, retry: &[i64]) -> rusqlite::Re
         && !remote
         && row.get::<_, String>("restore_state")? != "applying"
     {
+        let scope: String = row.get("record_scope")?;
         let filename: String = row.get("filename")?;
         let destination: Option<String> = row.get("storage_name")?;
         if destination.is_some()
-            && crate::backups::resolve_record_file(state, scope, &filename).is_ok()
+            && crate::backups::resolve_record_file(state, &scope, &filename).is_ok()
         {
             Some(json!({
                 "id": record_id,
@@ -158,7 +148,6 @@ fn object_result(state: &AppState, row: &Row<'_>, retry: &[i64]) -> rusqlite::Re
         "linked_database":row.get::<_,Option<String>>("linked_database")?,
         "status":row.get::<_,String>("status")?,
         "detail":row.get::<_,String>("detail")?,
-        "native_archive":native,
         "record_id":record_id,
         "filename":row.get::<_,Option<String>>("filename")?,
         "retried_by":row.get::<_,Option<i64>>("retried_by")?,

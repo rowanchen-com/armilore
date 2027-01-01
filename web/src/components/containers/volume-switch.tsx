@@ -121,7 +121,7 @@ function ChooseMount({ data, ...props }: Props & { data: Inventory }) {
   const [name, setName] = useState(choice.restored?.name ?? '');
   const container = eligible.find((c) => c.id === id);
   const target = data.targets.find((v) => v.name === name);
-  if (!eligible.length) return <p>{t('containers.standaloneOnly')}</p>;
+  if (!eligible.length) return <p>{t('containers.unmanagedOnly')}</p>;
   if (!data.targets.length) return <p>{t('containers.noFreeVolume')}</p>;
   return (
     <>
@@ -138,7 +138,7 @@ function ChooseMount({ data, ...props }: Props & { data: Inventory }) {
           ))}
         </NativeSelect>
         {eligible.length !== data.consumers.length && (
-          <span className="text-xs text-muted-foreground">{t('containers.standaloneOnly')}</span>
+          <span className="text-xs text-muted-foreground">{t('containers.unmanagedOnly')}</span>
         )}
       </label>
       <label className="grid gap-1.5">

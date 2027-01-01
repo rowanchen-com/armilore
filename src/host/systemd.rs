@@ -1,7 +1,7 @@
 //! System-wide service inventory, including loaded instances of templates and
 //! transient services which have no entry in list-unit-files.
 use super::{daemons, projects::Project, run_host};
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -14,6 +14,33 @@ pub(crate) fn valid_unit(value: &str) -> bool {
         && value
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._-@".contains(&b))
+}
+
+pub(crate) async fn unit_state(unit: &str) -> Result<Option<String>> {
+    ensure!(valid_unit(unit), "invalid service unit");
+    let mut cmd = Command::new("systemctl");
+    cmd.args([
+        "show",
+        "--no-pager",
+        "-p",
+        "LoadState",
+        "-p",
+        "ActiveState",
+        "--",
+        unit,
+    ]);
+    let result = crate::ops::bounded_output(&mut cmd, 3)
+        .await
+        .with_context(|| format!("cannot inspect {unit}"))?;
+    if result.lines().any(|s| s == "LoadState=not-found") {
+        return Ok(None);
+    }
+    let state = result
+        .lines()
+        .find_map(|s| s.strip_prefix("ActiveState="))
+        .filter(|s| !s.is_empty())
+        .context("missing service state")?;
+    Ok(Some(state.to_owned()))
 }
 
 async fn verify_service_unit(unit: &str) -> Result<String> {

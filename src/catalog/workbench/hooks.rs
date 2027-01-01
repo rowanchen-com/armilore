@@ -9,16 +9,14 @@ use tokio::{io::AsyncReadExt, process::Command};
 pub(super) enum Action {
     Test,
     Reload,
-    Modules,
 }
 
 impl Target {
-    pub(super) async fn run(&self, state: &AppState, action: Action) -> Result<String> {
+    pub(super) async fn run(&self, state: &AppState, action: Action) -> Result<()> {
         let dir = &self.archive;
         let command = match action {
             Action::Test => "test",
             Action::Reload => "reload",
-            Action::Modules => "modules",
         };
         let mut cmd = Command::new("bash");
         cmd.current_dir(dir)
@@ -34,6 +32,7 @@ impl Target {
             .env("LC_ALL", "C.UTF-8")
             .env("ARMILORE_ROOT", &state.layout.root)
             .env("ARMILORE_INSTANCE_NAME", &self.name)
+            .env("ARMILORE_CONTAINER_NAME", &self.container_name)
             .env("ARMILORE_APP_VERSION", &self.version)
             .env("ARMILORE_WORKBENCH", "1")
             .stdin(Stdio::null())
@@ -63,7 +62,7 @@ impl Target {
                 .take(2000)
                 .collect::<String>()
         );
-        Ok(String::from_utf8_lossy(&stdout).into_owned())
+        Ok(())
     }
 }
 

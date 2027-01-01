@@ -24,7 +24,6 @@ export default {
   'set.releaseNotes': 'リリースノート',
   'set.checkedAt': '最終確認日時',
   'set.publishedAt': '公開日時',
-  'set.releaseFiles': '配布ファイル',
   'set.checkHelp': 'GitHub で最新の安定版を確認します。自動でインストールされることはありません。',
   'set.localHelp': 'ローカルビルドでは安定版の更新チャネルを利用できません。',
   'set.localBuild': 'ローカルビルド',
@@ -39,12 +38,6 @@ export default {
   'set.logoDefault': '既定のロゴに戻す',
   'set.changeLogo': 'ロゴを変更',
   'set.panelName': 'パネル名',
-  'factor.code': '6 桁の認証コードを入力',
-  'factor.hint':
-    '認証アプリで QR コードをスキャンするか、手動で秘密鍵を登録し、6 桁の認証コードを入力して設定を完了してください。',
-  'factor.setup': '2 要素認証を設定',
-  'factor.enable': '確認して有効化',
-  'factor.off': '2 要素認証を無効化',
   'set.general': '一般・外観',
   'set.access': 'セキュリティと HTTPS',
   'set.members': 'メンバー権限',
@@ -119,7 +112,6 @@ export default {
     'パスワードは {min} 文字以上、{max} バイト以内で入力してください。空白だけのパスワードは使用できません。',
   'set.usernameTaken': 'このユーザー名はすでに使用されています。',
   'set.passwordIncorrect': '現在のパスワードが違います。',
-  'factor.expired': 'QR コードの有効期限が切れました。2 要素認証をもう一度設定してください。',
   'set.username': 'ユーザー名',
   'set.role': 'ロール',
   'set.memberMfa': '2 要素認証',
@@ -168,7 +160,6 @@ export default {
     '有効期間が 20 年の自己署名証明書を生成します。ブラウザーに警告が表示される場合があります。',
   'set.regenCertConfirm': '再発行',
   'set.updateAvailable': '更新があります',
-  'set.latestVersion': '最新バージョン',
   'set.installUpdate': '更新をインストール',
   'set.updateSpace':
     '{path} のファイルシステムでは約 {required} が必要です。空き容量は {available} です。',
@@ -203,4 +194,11 @@ export default {
   'set.updateRefreshPage': '再読み込み',
   'set.updateTarget': '更新先ビルド',
   'set.updateFinishedAt': '終了時刻',
+  'tkx.cancel': 'キャンセル',
+  'tkx.retry': '再試行',
+  'tkx.stopping': '停止処理中',
+  'tkx.stopWarning':
+    'スクリプトを停止しても、このホストに適用済みの変更は残る場合があります。再試行する前にホストの状態を確認してください。',
+  'tkx.cancelled': '停止を要求しました。プロセスの終了を待っています。',
+  'tkx.retried': '再試行タスクを記録しました',
 } satisfies Messages<typeof source>;

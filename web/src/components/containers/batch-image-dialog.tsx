@@ -61,7 +61,7 @@ export function BatchImageDialog(props: Props) {
             row.ComposeProject ||
             !['running', 'created', 'exited'].includes(row.State ?? '')
           ) {
-            outcomes[i] = { name, reason: t('containers.notStandalone') };
+            outcomes[i] = { name, reason: t('containers.managedOrUnavailable') };
           } else {
             const plan = await dockerDetail<ReplacementPlan>('replacement', id, node, signal);
             if (signal.aborted) return;

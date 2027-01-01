@@ -1,7 +1,8 @@
-//! Project only compatible, installed native recipes into the website renderer.
+//! Project installed Compose web servers into the website renderer.
 //! Never infer the configuration dialect from an application name or category.
+use super::deployment::container;
 use super::{ConfigCheck, RawManifest, valid_app_id, valid_release_version, workbench};
-use crate::{host::systemd::valid_unit, state::AppState};
+use crate::state::AppState;
 use anyhow::{Context, Result, ensure};
 use std::path::PathBuf;
 
@@ -21,23 +22,16 @@ pub(super) fn validate_capabilities(raw: &RawManifest) -> Result<()> {
     let wb = raw
         .workbench
         .as_ref()
-        .context("web server capability requires a standalone workbench")?;
-    let prefix = format!("${{ARMILORE_ROOT}}/server/{}/", raw.id);
-    let local = |path: &str| {
-        path.strip_prefix(&prefix).is_some_and(|tail| {
-            !tail.contains(['\0', '\n', '\r', '\\'])
-                && tail.split('/').all(|p| !matches!(p, "" | "." | ".."))
-                && !tail.replace("${VERSION}", "1").contains('$')
-        })
-    };
+        .context("missing web container workbench")?;
     ensure!(
-        raw.deployment == "standalone"
-            && matches!(wb.service_units.as_slice(), [unit] if valid_unit(&unit.replace("${VERSION}", "1")))
+        raw.deployment == "container"
             && wb.config_check == Some(ConfigCheck::TestReload)
-            && local(&wb.config_path)
-            && wb.config_path[prefix.len()..].contains('/')
-            && local(&wb.log_path),
-        "web server capability requires one service unit, test-reload and package-local config and log paths"
+            && wb.config_path
+                == "${ARMILORE_ROOT}/docker/apps/${ARMILORE_INSTANCE_NAME}/conf/nginx.conf"
+            && wb
+                .log_path
+                .starts_with("${ARMILORE_ROOT}/docker/apps/${ARMILORE_INSTANCE_NAME}/logs/"),
+        "web servers require test-reload and instance-local configuration and logs"
     );
     Ok(())
 }
@@ -49,13 +43,17 @@ pub(crate) struct Provider {
     pub version: String,
     pub config: PathBuf,
     pub logs: PathBuf,
-    pub unit: Option<String>,
+    pub container_name: String,
+    pub instance_name: String,
+    pub capabilities: Vec<String>,
 }
 
 struct Installed {
     id: i64,
     package: String,
     version: String,
+    instance: String,
+    advanced: String,
 }
 
 impl Installed {
@@ -71,7 +69,10 @@ impl Installed {
         if !is_server(&raw.capabilities) {
             return Ok(None);
         }
-        ensure!(raw.deployment == "standalone", "wrong server deployment");
+        ensure!(
+            raw.deployment == "container" && crate::docker::project_name(&self.instance),
+            "invalid web container"
+        );
         let wb = raw
             .workbench
             .as_ref()
@@ -80,27 +81,17 @@ impl Installed {
             self.version.is_empty() || valid_release_version(&self.version),
             "invalid server version"
         );
-        let (config, _, log) = workbench::resolve_paths(state, &self.version, wb);
-        let base = state.layout.server_dir.join(package);
+        let (config, _, log) = workbench::resolve_paths(state, &self.instance, &self.version, wb)?;
         let logs = log
             .parent()
             .context("missing web log directory")?
             .to_owned();
-        for path in [&config, &logs] {
-            ensure!(
-                path.starts_with(&base)
-                    && !path
-                        .components()
-                        .any(|c| c == std::path::Component::ParentDir),
-                "web server path outside the installation"
-            );
-        }
-        let unit = match wb.service_units.as_slice() {
-            [unit] if !self.version.is_empty() || !unit.contains("${VERSION}") => {
-                Some(unit.replace("${VERSION}", &self.version)).filter(|s| valid_unit(s))
-            }
-            _ => None,
-        };
+        let container_name =
+            container::name(&self.instance, &serde_json::from_str(&self.advanced)?);
+        ensure!(
+            crate::docker::valid_name(&container_name),
+            "invalid web container"
+        );
         Ok(Some(Provider {
             id: self.id,
             package: package.clone(),
@@ -108,24 +99,32 @@ impl Installed {
             version: self.version.clone(),
             config,
             logs,
-            unit,
+            container_name,
+            instance_name: self.instance.clone(),
+            capabilities: raw.capabilities.clone(),
         }))
     }
 }
 
-pub(crate) fn providers(state: &AppState, package: Option<&str>) -> Result<Vec<Provider>> {
+pub(crate) fn providers(
+    state: &AppState,
+    package: Option<&str>,
+    install: Option<i64>,
+) -> Result<Vec<Provider>> {
     // Release SQLite before opening retained manifests, which use the same connection.
     let rows = state.db.with_conn(|c| {
         let mut stmt = c.prepare(
-            "SELECT id, package, version FROM app_installs
-             WHERE deployment='standalone' AND (?1 IS NULL OR package=?1)
+            "SELECT id, package, version, name, advanced_json FROM app_installs
+             WHERE deployment='container' AND (?1 IS NULL OR package=?1) AND (?2 IS NULL OR id=?2)
              ORDER BY id",
         )?;
-        let rows = stmt.query_map([package], |row| {
+        let rows = stmt.query_map(rusqlite::params![package, install], |row| {
             Ok(Installed {
                 id: row.get(0)?,
                 package: row.get(1)?,
                 version: row.get(2)?,
+                instance: row.get(3)?,
+                advanced: row.get(4)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -136,7 +135,7 @@ pub(crate) fn providers(state: &AppState, package: Option<&str>) -> Result<Vec<P
             Ok(Some(provider)) => result.push(provider),
             Ok(None) => {}
             Err(error) if package.is_some() => return Err(error),
-            Err(error) => tracing::debug!("ignoring unavailable recipe {}: {error}", row.package),
+            Err(error) => tracing::debug!("ignoring unavailable manifest {}: {error}", row.package),
         }
     }
     Ok(result)

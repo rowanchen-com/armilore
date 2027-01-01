@@ -13,7 +13,7 @@ import { CopyButton } from '@/components/common/copy-button';
 import { StatusBadge } from '@/components/common/status-badge';
 
 import { LogTerminalViewer } from '@/components/logs/log-terminal-viewer';
-import { formatDuration, hostLogLink } from '@/components/logs/log-utils';
+import { formatDuration, hostLogLink } from '@/lib/log-utils';
 import { CancelTask } from './task-actions';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -49,7 +49,6 @@ interface TaskDetail {
   website_batch?: boolean;
   release?: { unit: string; project_id: string | null } | null;
   backup_record?: number | null;
-  native_archive?: { instance: number; revision: string } | null;
   backup_set?: 'website' | 'database' | null;
   progress?: number | null;
   recovery?: 'restoring' | 'restored' | 'stopped' | 'unconfirmed' | null;
@@ -357,22 +356,6 @@ function TaskLogBody({
                 onClick={onNavigate ?? onClose}
               >
                 {t('runtime.projectHosting')} · {task?.target}
-              </Link>
-            </Button>
-          )}
-          {task?.native_archive && (
-            <Button size="xs" variant="link" asChild>
-              <Link
-                to={
-                  '/databases?' +
-                  new URLSearchParams({
-                    instance: String(task.native_archive.instance),
-                    archive: task.native_archive.revision,
-                  })
-                }
-                onClick={onNavigate ?? onClose}
-              >
-                {t('sqlImport.open')}
               </Link>
             </Button>
           )}

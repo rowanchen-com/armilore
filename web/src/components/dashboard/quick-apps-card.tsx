@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { AppLogo } from '@/components/apps/app-logo';
-import { installationLabel, instanceLink, instanceVersionLabel } from '@/lib/apps/instances';
+import { instanceLink, instanceVersionLabel } from '@/lib/apps/instances';
 import { cn } from '@/lib/utils';
 import { MAX_QUICK_APPS, QuickAppsDialog } from './quick-apps-dialog';
 import type { QuickAppItem } from './types';
@@ -86,16 +86,11 @@ export function QuickAppsCard({
           ) : (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {visibleApps.map((app) => {
-                const showSlug = Boolean(
-                  app.instance_name &&
-                  app.instance_name !== app.id &&
-                  app.instance_name !== `${app.id}-${app.version}`,
-                );
+                const showSlug = Boolean(app.instance_name && app.instance_name !== app.id);
                 const notRunning = app.service_status !== 'running';
                 const version =
                   app.version || app.image_tag || !showSlug ? instanceVersionLabel(app, t) : '';
                 const subtitle = [showSlug && app.instance_name, version].filter(Boolean).join(' ');
-                const deployment = installationLabel(app, t);
                 const isError = app.service_status === 'error';
                 const opening = quickAppLoading && activeQuickAppId === app.install_id;
                 return (
@@ -143,11 +138,6 @@ export function QuickAppsCard({
                           >
                             {app.name}
                           </span>
-                          {deployment && (
-                            <span className="shrink-0 rounded border border-border/80 bg-card px-1.5 py-0.5 text-xs leading-none text-muted-foreground">
-                              {deployment}
-                            </span>
-                          )}
                         </span>
                         <span
                           className="mt-0.5 block truncate text-xs text-muted-foreground tabular-nums"

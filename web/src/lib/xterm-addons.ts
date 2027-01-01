@@ -3,7 +3,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import type { Terminal } from '@xterm/xterm';
-import { observeSize } from '@/lib/viewport/resize';
+import { observeSize } from '@/lib/viewport';
 
 /**
  * Attaches the lightweight interactive xterm.js addon stack (fit, clipboard OSC-52,

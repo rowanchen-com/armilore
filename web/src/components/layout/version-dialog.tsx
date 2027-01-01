@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
+import { PROJECT_URL } from '@/config/navigation';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { formatBytes } from '@/lib/format';
@@ -118,8 +119,12 @@ function VersionDetails({
   changed,
 }: ReturnType<typeof usePanelUpdate>) {
   const { locale, t } = useI18n();
-  const { isAdmin } = useAuth();
-  const repo = 'https://github.com/rowanchen-com/armilore';
+  const { isAdmin, session } = useAuth();
+  // After an in-place upgrade the session can still describe the previous build.
+  const sourceUrl =
+    changed && info?.commit && session?.source_url
+      ? `${PROJECT_URL}/tree/${info.commit}`
+      : session?.source_url || PROJECT_URL;
   const link = 'inline-flex items-center gap-1 text-primary hover:underline';
   const cleanNotes = update?.notes ? cleanReleaseNotes(update.notes) : '';
   const canUpgradeNow = Boolean(
@@ -338,7 +343,7 @@ function VersionDetails({
                   <dd className="font-mono">
                     <a
                       className={link}
-                      href={`${repo}/actions/runs/${info.build_id}`}
+                      href={`${PROJECT_URL}/actions/runs/${info.build_id}`}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
@@ -354,7 +359,7 @@ function VersionDetails({
                   <dd className="font-mono">
                     <a
                       className={link}
-                      href={`${repo}/commit/${info.commit}`}
+                      href={sourceUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
@@ -370,7 +375,12 @@ function VersionDetails({
 
         {/* Subtle Footer */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/80 pt-3 text-xs text-muted-foreground">
-          <a href={repo + '/releases'} className={link} target="_blank" rel="noopener noreferrer">
+          <a
+            href={PROJECT_URL + '/releases'}
+            className={link}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             {t('set.releasePage')}
             <ArrowSquareOut className="size-3.5" />
           </a>

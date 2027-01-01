@@ -23,8 +23,6 @@ pub(crate) async fn deployment_locks(
     {
         guards.push(crate::sites::apply::lock().await);
     }
-    if package.is_none_or(super::AppPackage::needs_docker) {
-        guards.push(crate::ops::lock_resource("docker").await);
-    }
+    guards.push(crate::ops::lock_resource("docker").await);
     guards
 }

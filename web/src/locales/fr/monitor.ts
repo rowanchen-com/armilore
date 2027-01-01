@@ -59,7 +59,6 @@ export default {
   'mon.siteExpiry': 'Délai avant expiration du site',
   'mon.siteTarget': 'Site web',
   'mon.setDeadline': 'Définir l’expiration du site',
-  'mon.siteDeadline': 'Expire le {date}',
   'mon.endDate': 'Date d’expiration',
   'mon.clearExpiry': 'Effacer la date',
   'mon.siteChanged': 'Le site a été modifié. Vérifiez la liste actualisée et réessayez.',

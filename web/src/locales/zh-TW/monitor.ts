@@ -55,7 +55,6 @@ export default {
   'mon.siteExpiry': '網站剩餘有效期',
   'mon.siteTarget': '網站',
   'mon.setDeadline': '設定網站到期時間',
-  'mon.siteDeadline': '到期 {date}',
   'mon.endDate': '到期時間',
   'mon.clearExpiry': '清除日期',
   'mon.siteChanged': '網站已變更，清單已重新整理。請重新設定。',

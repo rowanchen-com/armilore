@@ -47,6 +47,7 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
         .route("/websites/batches/{id}", get(batch::report))
         .route("/websites/batches/{id}/retry", post(batch::retry))
         .route("/websites/engines", get(engines))
+        .route("/websites/engines/{id}/{action}", post(engine_action))
         .route("/websites/php-runtimes", get(php_runtimes))
         .route("/websites/{id}/directories", get(targets::directories))
         .route("/websites/{id}/clone", post(clone_website))
@@ -356,4 +357,26 @@ fn apply_outcome(id: i64, enabled: Option<bool>, report: Result<ApplyReport, Str
         body["enabled"] = json!(enabled);
     }
     body
+}
+
+async fn engine_action(
+    State(state): State<AppState>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Path((_, id, action)): Path<(String, i64, String)>,
+) -> ApiResult {
+    if !matches!(action.as_str(), "start" | "stop" | "restart" | "reload") {
+        return Err(ApiError::bad_request("unsupported engine operation"));
+    }
+    let result = crate::sites::engine::control(&state, id, &action).await;
+    state.db.log_operation(
+        "website",
+        &action,
+        &format!("engine#{id}"),
+        &user.username,
+        &client_ip(&headers),
+        if result.is_ok() { "success" } else { "failed" },
+    );
+    result?;
+    ok_value(json!({"id":id,"action":action}))
 }

@@ -1,10 +1,7 @@
 //! Keep the installed package's runner, version templates and shared library independent
 //! of the mutable store checkout. The digest identifies local bytes, not publisher trust.
-mod changes;
-mod recipe;
 use super::{CachedManifest, CatalogService, valid_app_id};
 use anyhow::{Context, Result, ensure};
-pub(crate) use recipe::{RecipePlan, RecipeSelection};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -48,17 +45,6 @@ fn collect(base: &Path, relative: &Path, files: &mut Vec<PathBuf>, depth: usize)
 }
 
 pub(super) fn digest_tree(base: &Path, id: &str, dest: Option<&Path>) -> Result<String> {
-    visit_tree(base, id, dest, |_, _| {})
-}
-
-// Keep a single byte ordering for archiving, verification and manual previews.
-// Ordinary operations do not build a file index or hash each file separately.
-fn visit_tree(
-    base: &Path,
-    id: &str,
-    dest: Option<&Path>,
-    mut visit: impl FnMut(&str, &[u8]),
-) -> Result<String> {
     let mut files = Vec::new();
     collect(base, Path::new(id), &mut files, 0)?;
     if base.join("shared").try_exists()? {
@@ -88,7 +74,6 @@ fn visit_tree(
         hash.update(name.as_bytes());
         hash.update(meta.len().to_be_bytes());
         hash.update(&data);
-        visit(&name, &data);
         if let Some(dir) = dest {
             let new = dir.join(&file);
             fs::create_dir_all(new.parent().context("missing package directory")?)?;
@@ -115,7 +100,7 @@ impl CatalogService {
     pub(super) fn management_key(&self, package: &str, install_id: i64) -> Result<String> {
         self.db.with_conn(|c| {
             let mut stmt = c.prepare_cached(
-                "SELECT COALESCE(management_digest,bundle_digest)
+                "SELECT bundle_digest
                  FROM app_installs WHERE id=?1 AND package=?2",
             )?;
             Ok(stmt.query_row(rusqlite::params![install_id, package], |row| row.get(0))?)
@@ -123,10 +108,6 @@ impl CatalogService {
     }
 
     pub(super) fn verified_dir(&self, id: &str, key: &str) -> Result<PathBuf> {
-        self.verify_with(id, key, |_, _| {})
-    }
-
-    fn verify_with(&self, id: &str, key: &str, visit: impl FnMut(&str, &[u8])) -> Result<PathBuf> {
         ensure!(
             valid_app_id(id) && id != "shared",
             "invalid application identifier"
@@ -135,13 +116,13 @@ impl CatalogService {
         let dir = self.bundle_base().join(key);
         ensure!(dir.symlink_metadata()?.is_dir(), "missing package archive");
         ensure!(
-            visit_tree(&dir, id, None, visit)? == key,
+            digest_tree(&dir, id, None)? == key,
             "installed package archive changed: {id}"
         );
         Ok(dir.join(id))
     }
 
-    /// Installed actions keep using the locally verified package until an explicit recipe or software update.
+    /// Installed actions always use the local bundle captured at installation or upgrade.
     pub(crate) fn management_dir(&self, id: &str, install_id: i64) -> Result<PathBuf> {
         let key = self.management_key(id, install_id)?;
         self.verified_dir(id, &key)
@@ -149,14 +130,6 @@ impl CatalogService {
 
     /// Publish by rename. A failed refresh leaves the old archive referenced.
     pub(crate) fn capture_bundle(&self, id: &str) -> Result<(PathBuf, String)> {
-        self.capture_validated_bundle(id, |_, _| Ok(()))
-    }
-
-    fn capture_validated_bundle(
-        &self,
-        id: &str,
-        validate: impl FnOnce(&Path, &str) -> Result<()>,
-    ) -> Result<(PathBuf, String)> {
         ensure!(
             valid_app_id(id) && id != "shared",
             "invalid package identifier"
@@ -172,7 +145,6 @@ impl CatalogService {
         let key = digest_tree(self.catalog_dir(), id, Some(&staging.0))?;
         let copy = staging.0.join(id);
         Self::checked_manifest(id, &copy)?;
-        validate(&copy, &key)?;
         let target = base.join(&key);
         // Concurrent installation and sync may publish the same digest.
         // A failed rename is safe to reuse only after verifying the winner.
@@ -183,39 +155,6 @@ impl CatalogService {
             self.verified_dir(id, &key)?;
         }
         Ok((target.join(id), key))
-    }
-
-    pub(crate) fn service_units(
-        &self,
-        id: &str,
-        install_id: i64,
-        deployment: &str,
-        version: &str,
-    ) -> Result<Vec<String>> {
-        let digest = self.management_key(id, install_id)?;
-        let manifest = self.archived_metadata(id, &digest)?;
-        ensure!(
-            manifest.raw.deployment == deployment,
-            "unknown installation mode"
-        );
-        let Some(wb) = &manifest.raw.workbench else {
-            return Ok(Vec::new());
-        };
-        wb.service_units
-            .iter()
-            .map(|unit| {
-                ensure!(
-                    !version.is_empty() || !unit.contains("${VERSION}"),
-                    "missing service version"
-                );
-                let resolved = unit.replace("${VERSION}", version);
-                ensure!(
-                    crate::host::systemd::valid_unit(&resolved),
-                    "invalid service unit"
-                );
-                Ok(resolved)
-            })
-            .collect()
     }
 
     pub(super) fn checked_manifest(id: &str, dir: &Path) -> Result<CachedManifest> {
@@ -259,7 +198,7 @@ mod tests {
         crate::catalog::fixture_release(&app_dir, "1.0.0");
         fs::write(
             app_dir.join("data.yml"),
-            "schema_version: 1\nid: demo\nname: Demo\nversion: '1.0.0'\ngroup: system\nkind: native\ndeployment: standalone\ncompatibility: { min_panel: '0.0.1', architectures: [amd64, arm64] }\nlifecycle:\n  verify: installed\nactions:\n  - id: install\n    fields: []\n",
+            "schema_version: 1\nid: demo\nname: Demo\nversion: '1.0.0'\ngroup: system\nkind: container\ndeployment: container\ncapabilities: [container]\ncompatibility: { min_panel: '0.0.1', architectures: [amd64, arm64] }\nlifecycle:\n  verify: installed\nactions:\n  - id: install\n    fields: []\n",
         )
         .unwrap();
         fs::write(app_dir.join("run.sh"), "#!/usr/bin/env bash\necho ok\n").unwrap();

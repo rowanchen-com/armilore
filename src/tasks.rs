@@ -194,7 +194,7 @@ mod tests {
             package: "nginx".into(),
             name: "nginx".into(),
             version: ver.into(),
-            deployment: "standalone".into(),
+            deployment: "container".into(),
             action: "upgrade".into(),
             request: serde_json::json!({ "version": ver }),
             release: "sha256:abc".into(),

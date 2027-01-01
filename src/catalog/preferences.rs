@@ -17,7 +17,6 @@ pub(crate) struct QuickApp {
     instance_name: String,
     version: String,
     image_tag: Option<String>,
-    build_method: Option<String>,
     deployment: String,
     service_status: String,
     web_ui: String,
@@ -47,15 +46,9 @@ impl CatalogService {
             let changed = c.execute(
                 "UPDATE app_installs SET ignored_update=?1,updated_at=unixepoch()
                  WHERE id=?2 AND package=?3 AND version=?4
-                   AND (?5=0 OR COALESCE(json_extract(params_json,'$.tag'),version)=version)
+                   AND COALESCE(json_extract(params_json,'$.tag'),version)=version
                    AND NOT EXISTS(SELECT 1 FROM tasks WHERE package=?3 AND status='running')",
-                params![
-                    if ignored { target } else { "" },
-                    id,
-                    cfg.id,
-                    current,
-                    package.is_container()
-                ],
+                params![if ignored { target } else { "" }, id, cfg.id, current,],
             )?;
             Ok(changed == 1)
         })
@@ -141,10 +134,8 @@ impl CatalogService {
                 "SELECT package, app_name, name, version, deployment, service_status,
                         last_probed_at, web_ui, CASE WHEN json_valid(params_json)
                         THEN CAST(json_extract(params_json, '$.port') AS TEXT) END,
-                        CASE WHEN deployment='container' AND json_valid(params_json)
-                        THEN CAST(json_extract(params_json, '$.tag') AS TEXT) END,
-                        CASE WHEN deployment='standalone' AND json_valid(params_json)
-                        THEN CAST(json_extract(params_json, '$.build') AS TEXT) END
+                        CASE WHEN json_valid(params_json)
+                        THEN CAST(json_extract(params_json, '$.tag') AS TEXT) END
                  FROM app_installs WHERE id=?1",
             )?;
             let ids = Self::quick_ids(c)?;
@@ -162,9 +153,6 @@ impl CatalogService {
                         web_ui: r.get(7)?,
                         port: r.get::<_, Option<String>>(8)?.unwrap_or_default(),
                         image_tag: r.get(9)?,
-                        build_method: r
-                            .get::<_, Option<String>>(10)?
-                            .filter(|method| matches!(method.as_str(), "source" | "prebuilt")),
                         has_logo: false,
                     })
                 })?;

@@ -10,7 +10,8 @@ import type { Connection } from '@/lib/databases/profiles';
 import { validSqlPassword, accountValues, type AccountDraft } from '@/lib/databases/sql-account';
 
 interface Props {
-  profile: Connection;
+  profile: Pick<Connection, 'engine'> & { username?: string };
+  ipOnly?: boolean;
   draft: AccountDraft;
   onChange: (value: AccountDraft) => void;
   suggested?: string;
@@ -20,6 +21,7 @@ interface Props {
 
 export function AccountFields({
   profile,
+  ipOnly = false,
   draft,
   onChange,
   suggested = '',
@@ -29,7 +31,7 @@ export function AccountFields({
   const { t } = useI18n();
   const id = useId();
   const { username = suggested, password, source, address, privilege } = draft;
-  const { max, reserved, validUser, validHost } = accountValues(profile, draft, suggested);
+  const { max, reserved, validUser, validHost } = accountValues(profile, draft, suggested, ipOnly);
   const mysql = profile.engine === 'mysql';
   return (
     <>
@@ -63,12 +65,14 @@ export function AccountFields({
               onChange={(e) => onChange({ ...draft, source: e.target.value })}
             >
               <NativeSelectOption value="localhost">{t('sql.localHost')}</NativeSelectOption>
-              <NativeSelectOption value="address">{t('dbops.source')}</NativeSelectOption>
+              <NativeSelectOption value="address">
+                {t(ipOnly ? 'sql.sourceIp' : 'dbops.source')}
+              </NativeSelectOption>
               <NativeSelectOption value="%">{t('dbops.anyHost')}</NativeSelectOption>
             </NativeSelect>
             {source === 'address' && (
               <Input
-                aria-label={t('dbops.source')}
+                aria-label={t(ipOnly ? 'sql.sourceIp' : 'dbops.source')}
                 value={address}
                 className="min-w-40 flex-1"
                 maxLength={255}
@@ -98,7 +102,8 @@ export function AccountFields({
       )}
       {!mysql && (
         <p className="rounded-md bg-muted px-3 py-2 text-sm leading-relaxed text-muted-foreground sm:col-span-2">
-          {database && t('dbops.pgScope', { user: profile.username })} {t('dbops.pgPublic')}
+          {database && profile.username && t('dbops.pgScope', { user: profile.username })}{' '}
+          {t('dbops.pgPublic')}
         </p>
       )}
     </>
@@ -108,16 +113,14 @@ export function AccountFields({
 export function AccountPassword({
   password,
   onChange,
-  field,
 }: {
   password: string;
   onChange: (value: string) => void;
-  field?: { name: string; required?: boolean; pattern?: string; hint: string };
 }) {
   const { t } = useI18n();
   const id = useId();
   const [visible, setVisible] = useState(false);
-  const validPassword = field ? undefined : validSqlPassword(password);
+  const validPassword = validSqlPassword(password);
   return (
     <div className="min-w-0 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
@@ -135,9 +138,7 @@ export function AccountPassword({
       <div className="flex items-center gap-1">
         <Input
           id={id + '-pass'}
-          name={field?.name}
-          required={field?.required}
-          pattern={field?.pattern?.replaceAll('-]', '\\-]')}
+          required
           value={password}
           autoComplete="new-password"
           onDoubleClick={(event) => event.currentTarget.select()}
@@ -163,7 +164,7 @@ export function AccountPassword({
           disabled={!password}
         />
       </div>
-      <p className="text-xs text-muted-foreground">{field?.hint ?? t('dbops.passwordRule')}</p>
+      <p className="text-xs text-muted-foreground">{t('dbops.passwordRule')}</p>
     </div>
   );
 }

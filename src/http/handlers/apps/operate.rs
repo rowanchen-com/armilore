@@ -46,7 +46,6 @@ pub struct OperateAppRequest {
     #[serde(skip)]
     operator_id: Option<i64>,
     action: String,
-    archive_revision: Option<String>,
     #[serde(default)]
     params: BTreeMap<String, String>,
     #[serde(default)]
@@ -55,8 +54,6 @@ pub struct OperateAppRequest {
     expected_version: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     recommended: Option<bool>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    remove_modules: Vec<String>,
     #[serde(default)]
     pull_image: Option<bool>,
     #[serde(default)]
@@ -248,10 +245,8 @@ fn prepare_instance(
             .check_instance_removal(&cfg)
             .map_err(|e| ApiError::bad_request(e.to_string()))?;
     }
-    let is_container = package.is_container();
     if let Some(revision) = req.upgrade_backup_revision.as_deref()
-        && (!is_container
-            || action_id != "upgrade"
+        && (action_id != "upgrade"
             || !req.backup
             || req.delete_image
             || !package
@@ -265,7 +260,7 @@ fn prepare_instance(
             "review the offline application backup and retain the current image",
         ));
     }
-    if req.keep_stopped && (action_id != "rollback" || !is_container) {
+    if req.keep_stopped && action_id != "rollback" {
         return Err(ApiError::bad_request(
             "a stopped deployment requires a container rollback",
         ));
@@ -282,7 +277,7 @@ fn prepare_instance(
             ))
         })?;
 
-    if cfg.version.is_empty() && action.needs_installed_version(is_container) {
+    if cfg.version.is_empty() && action.needs_installed_version() {
         return Err(ApiError::bad_request(
             "installed version is unknown; cannot select a target version safely",
         ));
@@ -292,26 +287,16 @@ fn prepare_instance(
             .version
             .as_deref()
             .ok_or_else(|| ApiError::bad_request("upgrade version is required"))?;
-        if action.resource == "version" && target != cfg.version {
-            return Err(ApiError::bad_request(
-                "upgrade the selected runtime series only",
-            ));
-        }
-        let current = if is_container {
-            cfg.params.get("tag").unwrap_or(&cfg.version)
-        } else {
-            &cfg.version
-        };
+        let current = cfg.params.get("tag").unwrap_or(&cfg.version);
         if req.expected_version.as_ref() != Some(current) {
             return Err(ApiError::conflict("update selection changed"));
         }
         if req.recommended == Some(true)
             && (package.recommended_upgrade(&cfg) != Some(target)
                 || !req.params.is_empty()
-                || !req.remove_modules.is_empty()
                 || req.delete_image
-                || (is_container && req.pull_image != Some(true))
-                || !action.can_reuse_upgrade(&cfg.params, cfg.advanced.edit_compose))
+                || req.pull_image != Some(true)
+                || !action.can_reuse_upgrade(cfg.advanced.edit_compose))
         {
             return Err(ApiError::conflict("update selection changed"));
         }
@@ -329,7 +314,6 @@ fn prepare_instance(
         "start" | "stop" | "restart" | "reload" | "upgrade" | "backup"
     ) && req.params.keys().all(|k| k == "tag")
         && req.upgrade_backup_revision.is_none()
-        && req.remove_modules.is_empty()
         && !req.force_delete
         && !req.delete_data
         && !req.delete_image
@@ -338,70 +322,8 @@ fn prepare_instance(
     } else {
         None
     };
-    let mut params = req.params;
-    if action_id == "upgrade" {
-        let previous = action.saved_build_profile(&cfg.params);
-        if !params.contains_key("build")
-            && let Some(method) = cfg.params.get("build")
-            && action
-                .fields
-                .iter()
-                .any(|f| f.key == "build" && f.options.contains(method))
-        {
-            params.insert("build".into(), method.clone());
-        }
-        // An omitted selection retains the instance settings. An explicit
-        // empty selection rebuilds with the standard modules only.
-        if !params.contains_key("profile")
-            && params.get("build").is_none_or(|method| method == "source")
-            && let Some(profile) = &previous
-        {
-            params.insert("profile".into(), profile.clone());
-        }
-        // Never drop a newly enabled module based on a different tab's old
-        // upgrade form. A prebuilt package contains no optional source modules.
-        if action
-            .fields
-            .iter()
-            .any(|f| f.key == "profile" && f.kind == "multiple")
-            || !req.remove_modules.is_empty()
-        {
-            let next = params
-                .get("profile")
-                .map(String::as_str)
-                .unwrap_or_default();
-            let removed = previous
-                .as_deref()
-                .unwrap_or_default()
-                .split(',')
-                .filter(|module| !module.is_empty() && !next.split(',').any(|key| key == *module));
-            if !removed.eq(req.remove_modules.iter().map(String::as_str)) {
-                return Err(ApiError {
-                    status: StatusCode::CONFLICT,
-                    message: "build module selection changed, review the modules to remove".into(),
-                });
-            }
-        }
-    }
-    let mut prepared: PreparedAction = prepare_action(&package, &action, version, &params)
+    let mut prepared: PreparedAction = prepare_action(&package, &action, version, &req.params)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    if action_id == "restore" && action.fields.iter().any(|field| field.key == "archive") {
-        let name = params
-            .get("archive")
-            .ok_or_else(|| ApiError::bad_request("select an archive"))?;
-        let revision = req
-            .archive_revision
-            .ok_or_else(|| ApiError::bad_request("refresh and select a backup"))?;
-        crate::catalog::archives::verify(
-            &package,
-            &state.layout.backup_dir,
-            install_id,
-            name,
-            &revision,
-        )
-        .map_err(|e| ApiError::bad_request(e.to_string()))?;
-        prepared.archive_revision = Some(revision);
-    }
     let (dir, _) = runner::app_paths(
         &state,
         &package,
@@ -412,11 +334,7 @@ fn prepare_instance(
         package
             .resolve_image_tag(&dir, &mut prepared)
             .map_err(|e| ApiError::bad_request(e.to_string()))?;
-        let installed = if is_container {
-            cfg.params.get("tag").unwrap_or(&cfg.version)
-        } else {
-            &cfg.version
-        };
+        let installed = cfg.params.get("tag").unwrap_or(&cfg.version);
         if !package
             .lifecycle
             .permits_upgrade(installed, &prepared.selected_version)
@@ -437,11 +355,11 @@ fn prepare_instance(
     if req.backup && action_id == "upgrade" {
         extra_env.insert("ARMILORE_BACKUP".into(), "1".into());
     }
-    if req.delete_image && action_id == "upgrade" && is_container {
+    if req.delete_image && action_id == "upgrade" {
         extra_env.insert("ARMILORE_DELETE_IMAGE".into(), "1".into());
     }
     if action_id == "uninstall" {
-        if is_container && req.force_delete {
+        if req.force_delete {
             extra_env.insert("ARMILORE_FORCE_DELETE".into(), "1".into());
         }
         if req.delete_image {
@@ -452,34 +370,31 @@ fn prepare_instance(
         }
     }
 
-    if is_container {
-        if action_id == "upgrade" && !cfg.advanced.edit_compose {
-            extra_env.insert("ARMILORE_REFRESH_TEMPLATE".into(), "1".into());
-        }
-        if !cfg.instance_name.trim().is_empty() {
-            extra_env.insert(
-                "ARMILORE_INSTANCE_NAME".into(),
-                cfg.instance_name.trim().to_string(),
-            );
-        }
-        if !cfg.advanced.container_name.trim().is_empty() {
-            extra_env.insert(
-                "ARMILORE_CONTAINER_NAME".into(),
-                cfg.advanced.container_name.trim().to_string(),
-            );
-        }
+    if action_id == "upgrade" && !cfg.advanced.edit_compose {
+        extra_env.insert("ARMILORE_REFRESH_TEMPLATE".into(), "1".into());
+    }
+    if !cfg.instance_name.trim().is_empty() {
+        extra_env.insert(
+            "ARMILORE_INSTANCE_NAME".into(),
+            cfg.instance_name.trim().to_string(),
+        );
+    }
+    if !cfg.advanced.container_name.trim().is_empty() {
+        extra_env.insert(
+            "ARMILORE_CONTAINER_NAME".into(),
+            cfg.advanced.container_name.trim().to_string(),
+        );
     }
 
     let post_state = match action_id.as_str() {
-        "rollback" if is_container => PostRunState::Rollback {
+        "rollback" => PostRunState::Rollback {
             install_id,
             keep_stopped: req.keep_stopped,
             revision: req
                 .rollback_revision
                 .ok_or_else(|| ApiError::bad_request("review the previous deployment first"))?,
         },
-        "rollback" => return Err(ApiError::bad_request("expected a container application")),
-        "rebuild" if is_container => PostRunState::Rebuild {
+        "rebuild" => PostRunState::Rebuild {
             install_id,
             revision: req
                 .rebuild_revision

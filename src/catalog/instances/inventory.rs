@@ -2,7 +2,6 @@
 //! consulted only after releasing the database connection.
 use crate::catalog::{
     CachedManifest, CatalogService, InstalledAppInstance, probe, resolve_install_dir,
-    version_subdirectory,
 };
 use crate::host::distro::DistroProfile;
 use anyhow::Result;
@@ -49,10 +48,6 @@ impl Record {
             kind: row.get("app_kind")?,
             install_dir: row.get("install_dir")?,
             running_task_id: row.get("task_id")?,
-            build_method: params
-                .get("build")
-                .filter(|v| matches!(v.as_str(), "source" | "prebuilt"))
-                .cloned(),
             port: params.get("port").cloned().unwrap_or_default(),
             service_status,
             last_probed_at,
@@ -77,7 +72,6 @@ impl Record {
     ) {
         let item = &mut self.view;
         let raw = &entry.raw;
-        let deployment = &item.deployment;
         item.app_name.clone_from(&raw.name);
         item.kind.clone_from(&raw.kind);
         item.group.clone_from(&raw.group);
@@ -98,28 +92,15 @@ impl Record {
             item.sql_backup_engine = inventory.sql_import.then(|| inventory.diagnostics.clone());
             item.sql_copy_engine = inventory.sql_copy.then(|| inventory.diagnostics.clone());
         }
-        item.install_dir = resolve_install_dir(
-            root,
-            &item.package,
-            deployment,
-            &item.name,
-            version_subdirectory(&item.actions, &item.version),
-        );
+        item.install_dir = resolve_install_dir(root, &item.name);
         self.resolve_updates(entry, live, host);
     }
 
     fn finish(mut self) -> InstalledAppInstance {
         let item = &mut self.view;
-        let container = item.deployment == "container";
-        if container {
-            item.image_tag = self.params.remove("tag");
-        }
+        item.image_tag = self.params.remove("tag");
         if item.version.is_empty() {
-            if version_subdirectory(&item.actions, &item.version).is_some() {
-                item.deep_manage = false;
-            }
-            item.actions
-                .retain(|a| !a.needs_installed_version(container));
+            item.actions.retain(|a| !a.needs_installed_version());
         }
         self.view
     }
@@ -140,9 +121,10 @@ impl CatalogService {
                         CASE WHEN json_valid(i.advanced_json)
                             THEN COALESCE(json_extract(i.advanced_json,'$.edit_compose'),0)
                             ELSE 0 END AS edit_compose,
-                        COALESCE(i.management_digest,i.bundle_digest) AS bundle
+                        i.bundle_digest AS bundle
                  FROM app_installs i
                  LEFT JOIN active ON active.package=i.package AND active.target=i.name
+                 WHERE i.deployment='container'
                  ORDER BY CASE WHEN i.sort_order>0 THEN 0 ELSE 1 END,i.sort_order,i.id",
             )?;
             let rows = stmt.query_map([], Record::read)?;
@@ -162,18 +144,18 @@ impl CatalogService {
             let id = row.view.package.as_str();
             let live = manifest_map.get(id).copied();
             row.view.catalog_missing = live.is_none();
-            // Keep the repair action reachable when one instance loses its archive.
+            // Keep the instance visible even if its installation bundle is missing.
             // Do not substitute scripts from a different checkout.
             match self.archived_metadata(id, &row.bundle) {
                 Ok(entry) if entry.raw.deployment == row.view.deployment => {
                     row.installed(&entry, live, &host, &root);
                 }
                 Ok(_) => tracing::warn!(
-                    "recipe deployment mismatch for instance {}",
+                    "bundle deployment mismatch for instance {}",
                     row.view.install_id
                 ),
                 Err(err) => tracing::warn!(
-                    "recipe unavailable for instance {}: {err:#}",
+                    "installation bundle unavailable for instance {}: {err:#}",
                     row.view.install_id
                 ),
             }

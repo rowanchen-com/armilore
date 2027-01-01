@@ -1,3 +1,6 @@
+import type { Messages } from '../types';
+import type source from '../zh-CN/terminal';
+
 export default {
   'term.sessionClosed': '[сеанс завершён]',
   'term.newTab': 'Новая вкладка',
@@ -13,4 +16,4 @@ export default {
   'term.runSnippet': 'Выполнить',
   'term.insertSnippet': 'Вставить',
   'term.openHere': 'Открыть терминал здесь',
-} as const;
+} satisfies Messages<typeof source>;

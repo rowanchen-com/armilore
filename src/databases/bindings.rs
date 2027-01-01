@@ -1,9 +1,9 @@
 //! Resolve dependencies by SQL endpoint. Several saved profiles can name
 //! the same server, including one installed by the local application store.
 use super::Connection;
-use crate::db::Database;
+use crate::{catalog::ContainerAdvancedConfig, db::Database};
 use anyhow::{Result, ensure};
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, net::IpAddr};
 
 fn canonical_host(host: &str) -> String {
     let host = host.trim_end_matches('.');
@@ -31,24 +31,44 @@ pub(crate) fn exclusive(host: &str, port: i64) -> Result<tokio::sync::OwnedMutex
     })
 }
 
-fn native_port(db: &Database, id: i64) -> Result<Option<i64>> {
-    db.with_conn(|c| {
-        let sql = "SELECT CASE WHEN json_valid(params_json) THEN CAST(json_extract(params_json, '$.port') AS INTEGER) END
-            FROM app_installs WHERE id=?1";
-        Ok(c.query_row(sql, [id], |row| row.get(0))?)
+// Match the effective Docker bind, including an explicit IPv6 interface.
+pub(super) fn instance_bind(advanced: &ContainerAdvancedConfig) -> Result<IpAddr> {
+    let address = advanced.specify_ip.trim();
+    if !advanced.allow_port {
+        return Ok(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
+    }
+    if address.is_empty() {
+        return Ok(IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED));
+    }
+    Ok(address.parse()?)
+}
+
+// A host client needs a concrete address even when the bind is a wildcard.
+pub(super) fn instance_host(advanced: &ContainerAdvancedConfig) -> Result<String> {
+    Ok(match instance_bind(advanced)? {
+        IpAddr::V4(ip) if ip.is_unspecified() => "127.0.0.1".to_owned(),
+        IpAddr::V6(ip) if ip.is_unspecified() => "::1".to_owned(),
+        ip => ip.to_string(),
     })
 }
 
-pub(crate) fn local_packages(db: &Database, port: i64) -> Result<Vec<String>> {
+pub(crate) fn local_packages(db: &Database, conn: &Connection) -> Result<BTreeSet<String>> {
     db.with_conn(|c| {
         let mut stmt = c.prepare(
-            "SELECT DISTINCT package FROM app_installs
-              WHERE deployment='standalone'
+            "SELECT package, advanced_json FROM app_installs
+              WHERE deployment='container'
               AND CASE WHEN json_valid(params_json)
                   THEN CAST(json_extract(params_json,'$.port') AS INTEGER) END = ?1",
         )?;
-        let names = stmt.query_map([port], |row| row.get::<_, String>(0))?;
-        Ok(names.collect::<rusqlite::Result<Vec<_>>>()?)
+        let mut rows = stmt.query([conn.port])?;
+        let mut names = BTreeSet::new();
+        while let Some(row) = rows.next()? {
+            let advanced = serde_json::from_str(&row.get::<_, String>(1)?)?;
+            if same_server(&instance_host(&advanced)?, &conn.host) {
+                names.insert(row.get(0)?);
+            }
+        }
+        Ok(names)
     })
 }
 
@@ -61,39 +81,21 @@ pub(crate) struct Bindings {
 }
 
 impl Bindings {
-    pub fn for_instance(db: &Database, id: i64) -> Result<Self> {
-        let port = native_port(db, id)?;
-        ensure!(port.is_some(), "native database has no saved port");
-        Self::load(db, port, None, Some(id))
+    pub fn for_instance(db: &Database, conn: &Connection, id: i64) -> Result<Self> {
+        Self::load(db, conn, None, Some(id))
     }
 
     pub fn for_database(db: &Database, conn: &Connection, name: &str) -> Result<Self> {
-        Self::for_endpoint(db, &conn.engine, &conn.host, conn.port, name)
+        Self::load(db, conn, Some(name), None)
     }
 
-    pub(crate) fn for_endpoint(
+    pub(crate) fn for_instance_database(
         db: &Database,
-        engine: &str,
-        host: &str,
-        port: i64,
-        name: &str,
-    ) -> Result<Self> {
-        Self::load(db, Some(port), Some((engine, host, name)), None)
-    }
-
-    pub(crate) fn for_native_database(
-        db: &Database,
-        engine: &str,
-        port: i64,
+        conn: &Connection,
         instance: i64,
         name: &str,
     ) -> Result<Self> {
-        Self::load(
-            db,
-            Some(port),
-            Some((engine, "localhost", name)),
-            Some(instance),
-        )
+        Self::load(db, conn, Some(name), Some(instance))
     }
 
     pub fn ensure_unused(&self) -> Result<()> {
@@ -106,8 +108,8 @@ impl Bindings {
 
     fn load(
         db: &Database,
-        port: Option<i64>,
-        target: Option<(&str, &str, &str)>,
+        conn: &Connection,
+        target: Option<&str>,
         instance: Option<i64>,
     ) -> Result<Self> {
         const SQL: &str = "WITH refs(profile, db_name, kind, label) AS (
@@ -124,35 +126,34 @@ impl Bindings {
     SELECT d.profile,coalesce(nullif(d.database_name,''),?3),'schedule',s.name FROM schedule_database_targets d
         JOIN schedules s ON s.id=d.schedule_id
  )
- SELECT p.engine,p.host,p.username,r.db_name,r.kind,r.label
+ SELECT p.engine,p.host,p.username,r.db_name,r.kind,r.label,NULL
  FROM database_profiles p LEFT JOIN refs r ON r.profile=p.name AND r.db_name<>''
- WHERE p.engine IN ('mysql','postgres') AND (?1 IS NULL OR p.port=?1)
+ WHERE p.engine IN ('mysql','postgres') AND p.port=?1
  UNION ALL
- SELECT json_extract(s.native_database,'$.source.engine'),'localhost',NULL,
-        CASE WHEN json_extract(s.native_database,'$.all') THEN ?3 ELSE db.value END,'schedule',s.name
- FROM schedules s JOIN app_installs a ON a.id=json_extract(s.native_database,'$.source.instance')
- LEFT JOIN json_each(s.native_database,'$.names') db ON true
+ SELECT json_extract(s.instance_database,'$.source.engine'),NULL,NULL,
+        CASE WHEN json_extract(s.instance_database,'$.all') THEN ?3 ELSE db.value END,'schedule',s.name,a.advanced_json
+ FROM schedules s JOIN app_installs a ON a.id=json_extract(s.instance_database,'$.source.instance')
+ LEFT JOIN json_each(s.instance_database,'$.names') db ON true
  WHERE s.action='object_backup' AND s.backup_scope='databases' AND s.target='instance'
-   AND a.package=json_extract(s.native_database,'$.source.package')
-   AND a.installed_at=json_extract(s.native_database,'$.source.installed_at')
+   AND a.deployment='container' AND a.package=json_extract(s.instance_database,'$.source.package')
+   AND a.installed_at=json_extract(s.instance_database,'$.source.installed_at')
    AND (a.id=?2 OR (?2 IS NULL AND CASE WHEN json_valid(a.params_json)
         THEN CAST(json_extract(a.params_json,'$.port') AS INTEGER) END=?1))";
         db.with_conn(|c| {
             let mut stmt = c.prepare(SQL)?;
-            // Include dynamic "all databases" schedules when previewing a native
+            // Include dynamic "all databases" schedules when previewing a container
             // restore. They are not named dependencies that prevent database removal.
-            let dynamic = instance.and(target).map(|(_, _, name)| name);
-            let mut rows = stmt.query(rusqlite::params![port, instance, dynamic])?;
+            let dynamic = instance.and(target);
+            let mut rows = stmt.query(rusqlite::params![conn.port, instance, dynamic])?;
             let mut linked = Self::default();
             while let Some(row) = rows.next()? {
                 let engine: String = row.get(0)?;
-                let host: String = row.get(1)?;
-                match target {
-                    Some((kind, addr, _)) if kind != engine || !same_server(&host, addr) => {
-                        continue;
-                    }
-                    None if !loopback(&host) => continue,
-                    _ => {}
+                let host = match row.get::<_, Option<String>>(1)? {
+                    Some(host) => host,
+                    None => instance_host(&serde_json::from_str(&row.get::<_, String>(6)?)?)?,
+                };
+                if conn.engine != engine || !same_server(&host, &conn.host) {
+                    continue;
                 }
                 if let Some(account) = row.get::<_, Option<String>>(2)? {
                     linked.accounts.insert(account);
@@ -160,7 +161,7 @@ impl Bindings {
                 let Some(name) = row.get::<_, Option<String>>(3)? else {
                     continue;
                 };
-                if let Some((_, _, wanted)) = target
+                if let Some(wanted) = target
                     && name != wanted
                     && !(engine == "mysql" && name.eq_ignore_ascii_case(wanted))
                 {

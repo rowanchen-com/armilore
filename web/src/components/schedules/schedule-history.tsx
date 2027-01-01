@@ -19,7 +19,7 @@ import {
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { taskAction, taskStatusLabels } from '@/lib/tasks/actions';
 import { TaskLogView } from '@/components/tasks/task-log-dialog';
-import { formatDuration } from '@/components/logs/log-utils';
+import { formatDuration } from '@/lib/log-utils';
 import { useI18n } from '@/hooks/use-i18n';
 import { CursorPagination } from '@/components/common/table-pagination';
 import { usePageSize } from '@/hooks/use-table-page';

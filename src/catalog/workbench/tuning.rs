@@ -109,7 +109,6 @@ pub(super) fn apply_tune_changes(
 mod tests {
     use super::*;
     use crate::catalog::CatalogService;
-    use crate::db::Database;
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -135,7 +134,7 @@ mod tests {
 
     #[test]
     fn declarative_workbench_app_works_without_rust_changes() {
-        let dir = TempTestDir::new("native");
+        let dir = TempTestDir::new("container");
         let layout = crate::config::Layout::new(dir.path());
         let catalog_dir = layout.appstore_dir().join("apps");
         let valkey_dir = catalog_dir.join("valkey");
@@ -151,12 +150,12 @@ id: valkey
 name: Valkey
 version: "8.0"
 group: database
-kind: native
-deployment: standalone
+kind: container
+deployment: container
+capabilities: [container]
 workbench:
-  service_units: [valkey-server]
-  config_path: ${ARMILORE_ROOT}/server/valkey/valkey.conf
-  log_path: ${ARMILORE_ROOT}/server/valkey/valkey.log
+  config_path: ${ARMILORE_ROOT}/docker/apps/${ARMILORE_INSTANCE_NAME}/conf/valkey.conf
+  log_path: ${ARMILORE_ROOT}/docker/apps/${ARMILORE_INSTANCE_NAME}/logs/valkey.log
   tune_fields:
     - key: maxmemory
       directive: maxmemory
@@ -168,13 +167,8 @@ workbench:
         )
         .unwrap();
 
-        let db = Database::open(&dir.path().join("test.sqlite")).unwrap();
-        let catalog = CatalogService::new(&layout, db);
-
-        assert!(catalog.workbench_spec("unknown").unwrap().is_none());
-        assert!(catalog.workbench_spec("valkey").unwrap().is_some());
-
-        let spec = catalog.workbench_spec("valkey").unwrap().unwrap();
+        let manifest = CatalogService::checked_manifest("valkey", &valkey_dir).unwrap();
+        let spec = manifest.raw.workbench.unwrap();
         let conf = "port 6379\nmaxmemory 256mb\ntcp-keepalive 300\n";
         let extracted = extract_tune(conf, "", &spec);
         assert_eq!(

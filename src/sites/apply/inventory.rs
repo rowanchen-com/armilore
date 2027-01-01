@@ -49,37 +49,32 @@ fn published(state: &AppState, provider: &str) -> Result<Vec<PublishedSite>> {
 pub(crate) async fn check_provider_sites(
     state: &AppState,
     provider: &str,
-    deployment: &str,
+    install_id: i64,
 ) -> Result<()> {
-    if deployment != "standalone" {
-        return Ok(());
-    }
-    verify(state, provider, None).await
+    verify_selected(state, provider, install_id, false).await
 }
 
-pub(super) async fn verify(
+pub(super) async fn verify(state: &AppState, binding: &engine::Binding) -> Result<()> {
+    verify_selected(state, &binding.package, binding.install_id, true).await
+}
+
+async fn verify_selected(
     state: &AppState,
     provider: &str,
-    provisioning: Option<&crate::sites::engine::Binding>,
+    id: i64,
+    provisioning: bool,
 ) -> Result<()> {
-    let sites = published(state, provider)?;
-    // A test-and-reload workbench may belong to a runtime, not a web server.
-    if provisioning.is_none() && sites.is_empty() {
+    let sites: Vec<_> = published(state, provider)?
+        .into_iter()
+        .filter(|s| s.install_id == id)
+        .collect();
+    if !provisioning && sites.is_empty() {
         return Ok(());
     }
-    let mut install_id = provisioning.map(|binding| binding.install_id);
-    for id in sites.iter().map(|site| site.install_id) {
-        ensure!(
-            *install_id.get_or_insert(id) == id,
-            "websites refer to different installations of {provider}"
-        );
-    }
-    let paths = engine::managed_paths(
-        state,
-        provider,
-        install_id.context("missing web server installation")?,
-    )?;
-    let runtime = runtime::nginx_runtime(&paths).map_err(anyhow::Error::msg)?;
+    let paths = engine::managed_paths(state, provider, id)?;
+    let runtime = runtime::nginx_runtime(&paths)
+        .await
+        .map_err(anyhow::Error::msg)?;
     let worker = sites.iter().any(|s| s.uses_auth);
     let dump = runtime::effective_config(&runtime, worker)
         .await

@@ -1,4 +1,4 @@
-//! Resolve the Nginx binary, check the effective include and reload with a deadline.
+//! Pin the Compose container before testing, reading or reloading a configuration.
 use super::{PreparedSite, truncate_text};
 use crate::sites::nginx::NginxPaths;
 use std::collections::HashSet;
@@ -11,44 +11,59 @@ const NGINX_CMD_TIMEOUT: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone)]
 pub(super) struct NginxRuntime {
-    home: PathBuf,
+    pub(super) container_id: String,
     conf: PathBuf,
-    bin: PathBuf,
+    #[cfg(test)]
+    docker: Option<PathBuf>,
 }
 
-pub(super) fn nginx_runtime(paths: &NginxPaths) -> Result<NginxRuntime, String> {
-    if !paths.present() {
+pub(super) async fn nginx_runtime(paths: &NginxPaths) -> Result<NginxRuntime, String> {
+    if !paths.present() || !paths.conf.is_absolute() {
         return Err(format!(
-            "web server binary or configuration missing: {}, {}",
-            paths.bin.display(),
+            "invalid web configuration: {}",
             paths.conf.display()
         ));
     }
+    #[cfg(test)]
+    if let Ok(docker) = super::TEST_DOCKER.try_with(Clone::clone) {
+        return Ok(NginxRuntime {
+            container_id: "a".repeat(64),
+            conf: paths.conf.clone(),
+            docker: Some(docker),
+        });
+    }
+    let live =
+        crate::catalog::deployment::container::inspect(&paths.container_name, &paths.instance_name)
+            .await
+            .map_err(|e| e.to_string())?
+            .ok_or("missing web container")?;
+    if live.status != "running" {
+        return Err("web container is not running".into());
+    }
     Ok(NginxRuntime {
-        home: paths.home.clone(),
+        container_id: live.container_id,
         conf: paths.conf.clone(),
-        bin: paths.bin.clone(),
+        #[cfg(test)]
+        docker: None,
     })
 }
 
 impl NginxRuntime {
-    fn command(&self) -> Command {
-        let mut command = Command::new(&self.bin);
+    pub(super) fn exec(&self) -> Command {
+        #[cfg(test)]
+        let mut command = Command::new(self.docker.as_deref().unwrap_or(Path::new("docker")));
+        #[cfg(not(test))]
+        let mut command = Command::new("docker");
         command
-            .env_clear()
-            .env(
-                "PATH",
-                "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-            )
-            .env("HOME", "/root")
-            .env("LANG", "C.UTF-8")
-            .env("LC_ALL", "C")
-            .arg("-p")
-            .arg(&self.home)
-            .arg("-c")
-            .arg(&self.conf)
+            .args(["exec", &self.container_id])
             .stdin(std::process::Stdio::null())
             .kill_on_drop(true);
+        command
+    }
+
+    fn command(&self) -> Command {
+        let mut command = self.exec();
+        command.args(["nginx", "-c"]).arg(&self.conf);
         command
     }
 }
@@ -82,7 +97,7 @@ pub(super) async fn run_nginx(runtime: &NginxRuntime, test: bool) -> Result<(), 
     Err(truncate_text(&text, 4000))
 }
 
-/// The appstore Nginx package enables stream at compile time. Return the
+/// Both web images provide stream support. Return the
 /// updated main configuration lazily so the caller can publish it in the same
 /// atomic file set as the website and roll it back together on failure.
 pub(super) fn stream_context_update(paths: &NginxPaths) -> Result<Option<Vec<u8>>, String> {
@@ -194,7 +209,7 @@ pub(super) async fn effective_config(
             return Err("cannot verify Nginx includes".to_owned());
         }
         let group = if need_worker {
-            Some(worker.resolve(&runtime.bin).await?)
+            Some(worker.resolve(runtime).await?)
         } else {
             None
         };

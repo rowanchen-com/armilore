@@ -4,7 +4,7 @@ use crate::catalog::instances::snapshots::{self, Files, Origin};
 use crate::state::AppState;
 use anyhow::{Context, Result, bail, ensure};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, fmt, fs, path::Path};
+use std::{collections::BTreeMap, fmt, path::Path};
 
 const MAX_FILE: usize = 2 * 1024 * 1024;
 
@@ -55,27 +55,28 @@ impl Snapshot {
 pub(in crate::catalog) fn recovery_source(
     state: &AppState,
     cfg: &crate::catalog::InstalledAppConfig,
-) -> Result<(Files, String, bool)> {
-    let selected =
-        paths::resolve(state, &cfg.id, cfg.install_id)?.context("unsupported workbench")?;
-    ensure!(selected.version == cfg.version, RevisionConflict);
-    let (primary, secondary, _) = selected.paths(state);
+) -> Result<Option<(Files, String, bool)>> {
+    let Some(selected) = paths::resolve(state, &cfg.id, cfg.install_id)? else {
+        return Ok(None);
+    };
+    ensure!(
+        selected.version == cfg.version && selected.name == cfg.instance_name,
+        RevisionConflict
+    );
+    let (primary, secondary, _) = selected.paths(state)?;
     let current = snapshot(&selected, &primary, secondary.as_deref())?;
-    Ok((
+    Ok(Some((
         current.files(&primary, secondary.as_deref()),
         current.revision,
         selected.spec.config_check.is_some(),
-    ))
+    )))
 }
 
 pub(super) fn read(path: &Path) -> Result<String> {
-    let meta = path.symlink_metadata()?;
-    ensure!(meta.is_file(), "expected a regular configuration file");
-    ensure!(
-        meta.len() <= MAX_FILE as u64,
-        "configuration file is too large"
-    );
-    Ok(fs::read_to_string(path)?)
+    Ok(String::from_utf8(snapshots::read_file(
+        path,
+        MAX_FILE as u64,
+    )?)?)
 }
 
 pub(super) fn snapshot(
@@ -96,6 +97,7 @@ pub(super) fn snapshot(
     for bytes in [
         schema.as_slice(),
         selected.version.as_bytes(),
+        selected.container_name.as_bytes(),
         selected.archive.as_os_str().as_encoded_bytes(),
         primary.as_os_str().as_encoded_bytes(),
         main.as_bytes(),
@@ -131,7 +133,7 @@ struct Edit {
     selected: Target,
     _app: tokio::sync::OwnedMutexGuard<()>,
     _checkout: crate::catalog::CheckoutRead,
-    _sites: Option<tokio::sync::OwnedMutexGuard<()>>,
+    _deployment: Vec<tokio::sync::OwnedMutexGuard<()>>,
 }
 
 async fn begin_edit(
@@ -144,35 +146,26 @@ async fn begin_edit(
     let checkout = crate::catalog::checkout_lock().read().await;
     let selected = paths::resolve(state, app_id, install_id)?.context("unsupported workbench")?;
     ensure!(selected.version == version, RevisionConflict);
-    let sites = if selected.spec.config_check == Some(ConfigCheck::TestReload) {
-        Some(crate::sites::apply::lock().await)
-    } else {
-        None
-    };
+    let deployment = crate::catalog::instances::deployment_locks(None, true).await;
     Ok(Edit {
         selected,
         _app: app,
         _checkout: checkout,
-        _sites: sites,
+        _deployment: deployment,
     })
 }
 
-/// An inactive or failed unit can be repaired without starting it. A unit
-/// changing state must settle before we can decide whether a reload is needed.
+/// A stopped container can be repaired, but cannot execute a check until it starts.
 async fn defer_reload(selected: &Target) -> Result<bool> {
-    if selected.spec.config_check != Some(ConfigCheck::TestReload) {
-        return Ok(false);
+    let live =
+        crate::catalog::deployment::container::inspect(&selected.container_name, &selected.name)
+            .await?
+            .context("missing workbench container")?;
+    match live.status.as_str() {
+        "running" => Ok(false),
+        "exited" | "created" => Ok(true),
+        _ => bail!("container state does not allow configuration edits"),
     }
-    for unit in &selected.spec.service_units {
-        let name = unit.replace("${VERSION}", &selected.version);
-        match crate::catalog::probe::unit_state(&name).await?.as_deref() {
-            Some("active") => return Ok(false),
-            Some("failed" | "inactive") => return Ok(true),
-            None => continue,
-            _ => bail!("{name} is changing state, retry once it settles"),
-        }
-    }
-    bail!("cannot identify a service to reload")
 }
 
 pub(crate) async fn save_configuration(
@@ -182,12 +175,12 @@ pub(crate) async fn save_configuration(
     revision: &str,
     change: Change,
 ) -> Result<bool> {
-    let package = super::native_package(state, install_id)?;
+    let package = super::instance_package(state, install_id)?;
     let app_id = package.as_str();
     let edit = begin_edit(state, app_id, version, install_id).await?;
     let selected = &edit.selected;
     let reload_pending = defer_reload(selected).await?;
-    let (primary, secondary, _) = selected.paths(state);
+    let (primary, secondary, _) = selected.paths(state)?;
     let mut before = snapshot(selected, &primary, secondary.as_deref())?;
     ensure!(revision == before.revision, RevisionConflict);
     let live = before.files(&primary, secondary.as_deref());
@@ -224,7 +217,7 @@ pub(crate) async fn save_configuration(
                 &name,
                 &archive_revision,
                 &live,
-                selected.spec.config_check.is_some(),
+                !reload_pending && selected.spec.config_check.is_some(),
             )?;
             for file in &mut before.overrides.files {
                 file.after = saved.remove(&file.path).context("missing override file")?;
@@ -295,6 +288,7 @@ pub(crate) async fn save_configuration(
         .await??;
     // Snapshot writes and pruning can span a concurrent manual edit or an added
     // override. Re-read the complete configuration just before the first write.
+    selected.paths(state)?;
     ensure!(
         snapshot(selected, &primary, secondary.as_deref())?.revision == revision,
         RevisionConflict
@@ -302,14 +296,12 @@ pub(crate) async fn save_configuration(
     let mut reload_attempted = false;
     let result = async {
         pending.backup.apply_writes(&writes)?;
-        if let Some(policy) = selected.spec.config_check {
+        if !reload_pending && let Some(policy) = selected.spec.config_check {
             selected.run(state, hooks::Action::Test).await?;
             if policy == ConfigCheck::TestReload {
-                crate::sites::apply::check_provider_sites(state, app_id, "standalone").await?;
-                if !reload_pending {
-                    reload_attempted = true;
-                    selected.run(state, hooks::Action::Reload).await?;
-                }
+                crate::sites::apply::check_provider_sites(state, app_id, install_id).await?;
+                reload_attempted = true;
+                selected.run(state, hooks::Action::Reload).await?;
             }
         }
         Ok::<(), anyhow::Error>(())
@@ -323,7 +315,7 @@ pub(crate) async fn save_configuration(
         if reload_attempted {
             let restore = async {
                 selected.run(state, hooks::Action::Test).await?;
-                crate::sites::apply::check_provider_sites(state, app_id, "standalone").await?;
+                crate::sites::apply::check_provider_sites(state, app_id, install_id).await?;
                 selected.run(state, hooks::Action::Reload).await
             }
             .await;

@@ -1,3 +1,6 @@
+import type { Messages } from '../types';
+import type source from '../zh-CN/dashboard';
+
 export default {
   'dash.installedApps': 'Установленные приложения',
   'dash.websites': 'Сайты',
@@ -66,4 +69,4 @@ export default {
   'dash.detail.device': 'Устройство',
   'dash.detail.fs': 'Файловая система',
   'dash.detail.mount': 'Точка монтирования',
-} as const;
+} satisfies Messages<typeof source>;

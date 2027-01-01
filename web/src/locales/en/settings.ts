@@ -22,7 +22,6 @@ export default {
   'set.releaseNotes': 'Release notes',
   'set.checkedAt': 'Last checked',
   'set.publishedAt': 'Published',
-  'set.releaseFiles': 'Release files',
   'set.checkHelp':
     'Check GitHub for the latest stable release. Nothing is installed automatically.',
   'set.localHelp': 'Local builds are not connected to the stable channel.',
@@ -38,12 +37,6 @@ export default {
   'set.logoDefault': 'Reset logo',
   'set.changeLogo': 'Change logo',
   'set.panelName': 'Panel name',
-  'factor.code': 'Enter 6-digit code',
-  'factor.hint':
-    'Scan the QR code with your authenticator app, or add the secret manually, then enter the 6-digit code to finish setup.',
-  'factor.setup': 'Set Up Two-Factor Auth',
-  'factor.enable': 'Verify & Enable',
-  'factor.off': 'Disable Two-Factor Auth',
   'set.general': 'General & Theme',
   'set.access': 'Security & HTTPS',
   'set.members': 'Members',
@@ -121,7 +114,6 @@ export default {
     'Use at least {min} characters and at most {max} bytes. The password cannot be all whitespace.',
   'set.usernameTaken': 'This username is already in use.',
   'set.passwordIncorrect': 'The current password is incorrect.',
-  'factor.expired': 'The QR code has expired. Set up two-factor authentication again.',
   'set.username': 'Username',
   'set.role': 'Role',
   'set.memberMfa': '2FA',
@@ -173,7 +165,6 @@ export default {
     'Generate a self-signed certificate valid for 20 years. Browsers may display a trust warning.',
   'set.regenCertConfirm': 'Regenerate',
   'set.updateAvailable': 'Update available',
-  'set.latestVersion': 'Latest Version',
   'set.installUpdate': 'Install update',
   'set.updateSpace':
     'The filesystem containing {path} needs about {required}. Available space is {available}.',
@@ -208,4 +199,11 @@ export default {
   'set.updateRefreshPage': 'Reload page',
   'set.updateTarget': 'Target build',
   'set.updateFinishedAt': 'Finished',
+  'tkx.cancel': 'Cancel',
+  'tkx.retry': 'Retry',
+  'tkx.stopping': 'Stopping',
+  'tkx.stopWarning':
+    'Stopping the script may leave changes already made to this host. Check the host before retrying.',
+  'tkx.cancelled': 'Stop requested. Waiting for the process to exit.',
+  'tkx.retried': 'Retry task recorded',
 } satisfies Messages<typeof source>;

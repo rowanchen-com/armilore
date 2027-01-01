@@ -12,7 +12,6 @@ import {
   FolderOpen,
   Play,
   SlidersHorizontal,
-  SlidersHorizontal as Settings2,
   Stop as Square,
   Storefront as Store,
   TerminalWindow as Terminal,
@@ -36,11 +35,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useI18n } from '@/hooks/use-i18n';
 import { AppLogo } from '@/components/apps/app-logo';
 import {
-  canManageRecipe,
-  installationLabel,
   instanceAccessUrl,
   instanceVersionLabel,
-  isContainerApp,
   instanceVersionAction,
 } from '@/lib/apps/instances';
 import { type HostLimits, type InstalledAppInstance } from '@/lib/apps/types';
@@ -93,7 +89,6 @@ export function InstalledAppCard({
   const { t } = useI18n();
   const navigate = useNavigate();
 
-  const containerMode = isContainerApp(instance);
   const installing = Boolean(instance.running_task_id);
   const running = instance.service_status === 'running' && !installing;
 
@@ -103,34 +98,15 @@ export function InstalledAppCard({
   const hasStop = hasAction('stop');
   const hasRestart = hasAction('restart');
   const hasReload = hasAction('reload');
-  const hasRebuild = containerMode && hasAction('rebuild');
+  const hasRebuild = hasAction('rebuild');
   const versionAction = instanceVersionAction(instance);
   const hasUninstall = hasAction('uninstall');
   const hasLogs = hasAction('logs') || instance.deep_manage;
-  const hasParams =
-    containerMode ||
-    (!instance.deep_manage &&
-      (instance.actions.find((a) => a.id === 'install')?.fields?.length ?? 0) > 0);
-
   const accessUrl = instanceAccessUrl(instance, hostLimits?.host_ip);
-  const deployLabel = installationLabel(instance, t);
-  const showInstanceSlug = Boolean(
-    instance.name &&
-      instance.name !== instance.package &&
-      instance.name !== `${instance.package}-${instance.version}`,
-  );
+  const showInstanceSlug = instance.name && instance.name !== instance.package;
 
   const disabledAll = !isAdmin || installing || busy;
-  const serviceDisabled = installing || busy || !instance.can_operate;
-
-  // Decide concise primary CTA & contextual quick service CTA
-  const primaryMode: 'settings' | 'params' | 'manage' | null = !isAdmin
-    ? null
-    : instance.deep_manage
-      ? 'settings'
-      : containerMode && instance.runner_available && hasParams
-        ? 'params'
-        : 'manage';
+  const serviceDisabled = installing || busy || (!isAdmin && !instance.can_operate);
 
   const quickService: 'restart' | 'start' | null =
     running && hasRestart
@@ -146,26 +122,20 @@ export function InstalledAppCard({
   );
 
   // Secondary items tucked cleanly into the overflow menu
-  const showOverflowManage =
-    isAdmin && primaryMode === 'params' && (!containerMode || instance.runner_available);
-  const showOverflowParams = isAdmin && hasParams && primaryMode !== 'params';
   const showOverflowStart = hasStart && quickService !== 'start';
   const showOverflowRestart = hasRestart && quickService !== 'restart';
-  const showOverflowReload = !containerMode && hasReload;
   const showOverflowStop = hasStop;
   const showOverflowRebuild = isAdmin && hasRebuild;
-  const showOverflowVersion = isAdmin && Boolean(versionAction) && !showUpgradePill;
+  const showOverflowVersion = isAdmin && !!versionAction && !showUpgradePill;
   const showOverflowUninstall = isAdmin && hasUninstall;
 
-  const hasConfigGroup = showOverflowManage || showOverflowParams;
   const hasLifecycleGroup =
     showOverflowStart ||
     showOverflowRestart ||
-    showOverflowReload ||
+    hasReload ||
     showOverflowStop ||
     showOverflowRebuild;
-  const hasAnyOverflow =
-    hasConfigGroup || hasLifecycleGroup || showOverflowVersion || showOverflowUninstall;
+  const hasAnyOverflow = isAdmin || hasLifecycleGroup;
 
   return (
     <Card
@@ -340,11 +310,6 @@ export function InstalledAppCard({
           <span className="inline-flex items-center rounded-md border border-border/80 bg-muted/45 px-2 py-0.5 font-medium text-foreground tabular-nums">
             {instanceVersionLabel(instance, t)}
           </span>
-          {deployLabel && (
-            <span className="inline-flex items-center rounded-md border border-border/80 bg-muted/45 px-2 py-0.5 text-subtle-foreground">
-              {deployLabel}
-            </span>
-          )}
           {instance.port && (
             <span className="inline-flex items-center rounded-md border border-border/80 bg-muted/45 px-2 py-0.5 font-mono text-foreground tabular-nums">
               :{instance.port}
@@ -369,48 +334,18 @@ export function InstalledAppCard({
         </div>
       </div>
 
-      {!sortMode && (primaryMode || quickService || showUpgradePill || hasAnyOverflow) && (
+      {!sortMode && (quickService || showUpgradePill || hasAnyOverflow) && (
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border/80 pt-3.5">
-          {primaryMode === 'settings' && (
+          {isAdmin && (
             <Button
               type="button"
               variant="outline"
               size="sm"
               disabled={disabledAll}
               onClick={() => onOpenInstance('status')}
-            >
-              <Settings2 className="size-3.5" />
-              {t('apps.settings')}
-            </Button>
-          )}
-
-          {primaryMode === 'params' && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={disabledAll}
-              onClick={onOpenParams}
             >
               <SlidersHorizontal className="size-3.5" />
-              {t('apps.params')}
-            </Button>
-          )}
-
-          {primaryMode === 'manage' && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={disabledAll}
-              onClick={() => onOpenInstance('status')}
-            >
-              <Settings2 className="size-3.5" />
-              {t(
-                canManageRecipe(instance) && !instance.runner_available
-                  ? 'apps.recipe'
-                  : 'apps.manage',
-              )}
+              {t('apps.settings')}
             </Button>
           )}
 
@@ -470,24 +405,13 @@ export function InstalledAppCard({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-40">
-                {showOverflowManage && (
-                  <DropdownMenuItem
-                    disabled={disabledAll}
-                    onSelect={() => onOpenInstance('status')}
-                  >
-                    <Settings2 className="size-4" />
-                    {t('apps.manage')}
-                  </DropdownMenuItem>
-                )}
-                {showOverflowParams && (
+                {isAdmin && (
                   <DropdownMenuItem disabled={disabledAll} onSelect={onOpenParams}>
                     <SlidersHorizontal className="size-4" />
                     {t('apps.params')}
                   </DropdownMenuItem>
                 )}
-                {hasConfigGroup && (hasLifecycleGroup || showOverflowVersion) && (
-                  <DropdownMenuSeparator />
-                )}
+                {isAdmin && (hasLifecycleGroup || showOverflowVersion) && <DropdownMenuSeparator />}
                 {showOverflowStart && (
                   <DropdownMenuItem
                     disabled={serviceDisabled || running}
@@ -506,7 +430,7 @@ export function InstalledAppCard({
                     {t('apps.restart')}
                   </DropdownMenuItem>
                 )}
-                {showOverflowReload && (
+                {hasReload && (
                   <DropdownMenuItem
                     disabled={serviceDisabled || !running}
                     onSelect={() => onQuickOperate('reload')}
@@ -544,9 +468,7 @@ export function InstalledAppCard({
                 )}
                 {showOverflowUninstall && (
                   <>
-                    {(hasConfigGroup || hasLifecycleGroup || showOverflowVersion) && (
-                      <DropdownMenuSeparator />
-                    )}
+                    <DropdownMenuSeparator />
                     <DropdownMenuItem
                       variant="destructive"
                       disabled={disabledAll}

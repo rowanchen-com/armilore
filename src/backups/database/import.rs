@@ -67,11 +67,7 @@ fn check_database(name: &str, source: &Source) -> Result<()> {
         "select a single application database"
     );
     if let Source::Installed { sql_import, .. } = source {
-        ensure!(
-            *sql_import,
-            "update the installed database recipe before importing SQL"
-        );
-        super::batch::validate_native_name(name)?;
+        ensure!(*sql_import, "this SQL container does not support imports");
     }
     Ok(())
 }
@@ -79,7 +75,9 @@ fn check_database(name: &str, source: &Source) -> Result<()> {
 fn server_identity(pin: &Pinned) -> serde_json::Value {
     match &pin.source {
         Source::Saved(profile) => json!([profile.connection, profile.created_at]),
-        Source::Installed { dir, .. } => json!([dir]),
+        Source::Installed { dir, profile, .. } => {
+            json!([dir, profile.connection, profile.created_at])
+        }
     }
 }
 fn target_label(target: &Target) -> Result<String> {
@@ -230,7 +228,12 @@ impl Import {
         append_stage(state, task, "sql_backup", "")?;
         // Retain the source and application guards through the import. Safety
         // copies use the same archive format and restoration UI as manual dumps.
-        let command = client::command(&pin.source, &database, format)?;
+        let command = super::restore_command(
+            pin.source.profile(),
+            &database,
+            matches!(format, stream::Format::Custom),
+        )
+        .await?;
         let db = state.db.clone();
         let run = move || client::run(command, file, format, postgres, db, task);
         match pin.source {
@@ -260,13 +263,19 @@ impl Import {
                 })
                 .await??;
             }
-            ref source @ Source::Installed { .. } => {
+            Source::Installed { .. } => {
                 let Target::Instance(instance) = selection.target else {
-                    anyhow::bail!("missing native instance")
+                    anyhow::bail!("missing SQL container")
                 };
-                client::native_backup(state, task, instance, source, &database).await?;
+                let pin = Arc::new(pin);
+                let id =
+                    super::batch::safety_copy(state, instance, pin.clone(), &database, Some(task))
+                        .await?;
+                append_stage(state, task, "safety", &id.to_string())?;
                 ensure!(
-                    review::inspect(state, source, &database).await?.identity()
+                    review::inspect(state, &pin.source, &database)
+                        .await?
+                        .identity()
                         == review.impact.identity(),
                     "database changed during the safety backup, import cancelled"
                 );

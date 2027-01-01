@@ -18,16 +18,16 @@ pub(crate) struct Selection {
     names: Vec<String>,
 }
 
-/// A native target never resolves via a saved profile, even when their names match.
+/// A container target never resolves via a saved profile, even when their names match.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct NativeSelection {
+pub(crate) struct InstanceSelection {
     pub source: Source,
     all: bool,
     names: Vec<String>,
 }
 
-impl NativeSelection {
+impl InstanceSelection {
     pub(crate) fn encode(
         &self,
         c: &Connection,
@@ -36,7 +36,7 @@ impl NativeSelection {
     ) -> Result<String> {
         ensure!(
             matches!(&self.source, Source::Instance { .. }),
-            "select a native instance"
+            "select a SQL container"
         );
         ensure!(
             self.all == self.names.is_empty(),
@@ -50,7 +50,7 @@ impl NativeSelection {
         let raw = serde_json::to_string(self)?;
         if self.source.verify(c).is_err() {
             let same: bool = c.query_row(
-                "SELECT EXISTS(SELECT 1 FROM schedules WHERE id=?1 AND native_database=?2)",
+                "SELECT EXISTS(SELECT 1 FROM schedules WHERE id=?1 AND instance_database=?2)",
                 params![previous, raw],
                 |row| row.get(0),
             )?;
@@ -64,14 +64,14 @@ impl NativeSelection {
 
     pub(super) fn load(c: &Connection, id: i64) -> Result<Option<Box<Self>>> {
         let raw = c.query_row(
-            "SELECT native_database FROM schedules WHERE id=?1 AND backup_scope='databases' AND target='instance'",
+            "SELECT instance_database FROM schedules WHERE id=?1 AND backup_scope='databases' AND target='instance'",
             [id], |r| r.get::<_, String>(0)).optional()?;
         raw.map(|raw| {
             let policy = serde_json::from_str::<Box<Self>>(&raw)?;
             ensure!(
                 matches!(&policy.source, Source::Instance { .. })
                     && policy.all == policy.names.is_empty(),
-                "invalid native SQL selection"
+                "invalid container SQL selection"
             );
             Ok(policy)
         })
@@ -94,13 +94,16 @@ impl NativeSelection {
     }
 }
 
-pub(crate) fn native_selections(c: &Connection) -> Result<HashMap<i64, (NativeSelection, bool)>> {
-    let mut query =
-        c.prepare("SELECT id,native_database FROM schedules WHERE native_database IS NOT NULL")?;
+pub(crate) fn instance_selections(
+    c: &Connection,
+) -> Result<HashMap<i64, (InstanceSelection, bool)>> {
+    let mut query = c.prepare(
+        "SELECT id,instance_database FROM schedules WHERE instance_database IS NOT NULL",
+    )?;
     let mut rows = query.query([])?;
     let mut entries = HashMap::new();
     while let Some(row) = rows.next()? {
-        let selection = serde_json::from_str::<NativeSelection>(&row.get::<_, String>(1)?)?;
+        let selection = serde_json::from_str::<InstanceSelection>(&row.get::<_, String>(1)?)?;
         let changed = selection.source.verify(c).is_err();
         entries.insert(row.get(0)?, (selection, changed));
     }
@@ -217,9 +220,9 @@ pub(super) fn snapshot(c: &Connection, schedule: i64, task: i64) -> Result<()> {
 async fn inventory(
     state: &AppState,
     profile: &str,
-    native: Option<&NativeSelection>,
+    instance: Option<&InstanceSelection>,
 ) -> Result<BTreeSet<String>> {
-    if let Some(selection) = native {
+    if let Some(selection) = instance {
         ensure!(
             selection.all && selection.source.label() == profile,
             "database selection changed"
@@ -243,7 +246,7 @@ pub(super) async fn expand(
     state: &AppState,
     task: i64,
     control: &mut crate::tasks::Control,
-    native: Option<&NativeSelection>,
+    instance: Option<&InstanceSelection>,
 ) -> Result<bool> {
     let targets = state.db.with_conn(|c| {
         let mut query = c.prepare(
@@ -260,7 +263,7 @@ pub(super) async fn expand(
         let names: Result<BTreeSet<String>> = tokio::select! {
             biased;
             _ = control.requested() => return Ok(false),
-            result = inventory(state, &profile, native) => result,
+            result = inventory(state, &profile, instance) => result,
         };
         state.db.with_conn(|c| {
             let tx = c.unchecked_transaction()?;

@@ -1,6 +1,6 @@
 //! Commit the runtime observation, template version, installation settings and rollback
 //! metadata together. Profile and dashboard edits are independent of service upgrades.
-mod container;
+pub(crate) mod container;
 pub(crate) mod project_backup;
 pub(crate) mod rebuild;
 pub(crate) mod rollback;
@@ -27,20 +27,6 @@ struct Configuration {
 }
 
 impl Configuration {
-    fn update_native(&mut self, observed: &Observation<'_>) -> Result<()> {
-        let mut fields: BTreeMap<String, String> = serde_json::from_str(&self.params_json)?;
-        if let Some(method) = observed.build_method {
-            fields.insert("build".into(), method.into());
-            if let Some(profile) = observed.build_profile {
-                fields.insert("profile".into(), profile.into());
-            } else {
-                fields.remove("profile");
-            }
-        }
-        self.params_json = serde_json::to_string(&fields)?;
-        Ok(())
-    }
-
     fn set_tag(&mut self, tag: &str) -> Result<()> {
         if tag.is_empty() {
             return Ok(());
@@ -59,8 +45,6 @@ pub(super) struct Observation<'a> {
     pub state: &'a str,
     pub verified: bool,
     pub tag: Option<&'a str>,
-    pub build_method: Option<&'a str>,
-    pub build_profile: Option<&'a str>,
     pub bundle: Option<&'a str>,
 }
 
@@ -74,12 +58,11 @@ impl CatalogService {
         observed: Observation<'_>,
     ) -> Result<bool> {
         let now = jiff::Timestamp::now().as_second();
-        let container = package.is_container();
         let mut next = None;
         let mut web_ui = None;
         let id = match change {
             PostRunState::Install(mut install) => {
-                if container && let Some(tag) = observed.tag {
+                if let Some(tag) = observed.tag {
                     install.params.insert("tag".into(), tag.into());
                 }
                 let (_, pinned) = self.insert_installed_instance(
@@ -148,7 +131,7 @@ impl CatalogService {
                     backup_record: None,
                 }),
             )?;
-            if container && (matches!(action, "upgrade" | "reconfigure" | "rollback") || (action == "rebuild" && observed.archive_revision.is_some())) {
+            if matches!(action, "upgrade" | "reconfigure" | "rollback") || (action == "rebuild" && observed.archive_revision.is_some()) {
                 if !observed.verified {
                     tx.execute(
                         "UPDATE app_installs SET service_status=?2,last_probed_at=?3,updated_at=?3 WHERE id=?1",
@@ -180,11 +163,8 @@ impl CatalogService {
             }
             if action == "upgrade" && observed.verified {
                 observed.version.clone_into(&mut current.version);
-                if !container {
-                    current.update_native(&observed)?;
-                }
             }
-            if container && matches!(action, "upgrade" | "reconfigure") {
+            if matches!(action, "upgrade" | "reconfigure") {
                 current.set_tag(observed.tag.unwrap_or_default())?;
             }
             let changed = tx.execute(
@@ -197,7 +177,7 @@ impl CatalogService {
             ensure!(changed == 1, "target instance changed");
             if observed.verified && let Some(hash) = restored_bundle.as_deref().or(observed.bundle) {
                 tx.execute(
-                    "UPDATE app_installs SET bundle_digest=?2,management_digest=NULL WHERE id=?1",
+                    "UPDATE app_installs SET bundle_digest=?2 WHERE id=?1",
                     params![id, hash],
                 )?;
             }

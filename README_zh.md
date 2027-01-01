@@ -11,9 +11,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/rowanchen-com/armilore/releases/latest">版本下载</a> ·
-  <a href="https://github.com/rowanchen-com/armilore-appstore">应用商店</a> ·
-  <a href="https://github.com/rowanchen-com/armilore/issues">问题反馈</a>
+  <a href="https://armilore.com">armilore.com</a> ·
+  <a href="https://github.com/armilore/armilore/releases/latest">版本下载</a> ·
+  <a href="https://github.com/armilore/appstore">应用商店</a> ·
+  <a href="https://github.com/armilore/containers">容器镜像</a> ·
+  <a href="https://github.com/armilore/armilore/issues">问题反馈</a>
 </p>
 
 ## 快速安装
@@ -25,10 +27,10 @@
 - OpenCloudOS 9
 
 ```bash
-curl -fsSLo armilore-install.sh https://github.com/rowanchen-com/armilore/releases/latest/download/install.sh && bash armilore-install.sh --channel stable
+curl -fsSLo armilore-install.sh https://github.com/armilore/armilore/releases/latest/download/install.sh && bash armilore-install.sh --channel stable
 ```
 
-按提示设置安装目录、端口和安全入口。Docker 和 Compose 插件可以现在安装，也可以在以后安装容器应用时补装。
+按提示设置安装目录、端口和安全入口。应用商店依赖 Docker Engine 和 Compose 插件，可按提示安装或使用 `--docker`。如果选择跳过，请在安装应用前运行 `bash armilore-install.sh --docker-only`。
 
 在命令末尾加上 `--locale zh-CN` 可指定安装界面语言，浏览器没有匹配语言时新面板也会使用它。支持 `zh-CN`、`zh-TW`、`en`、`ja`、`ko`、`de`、`fr`、`ru` 和 `vi`。在「面板设置 → 通用与外观」中可切换语言或选择跟随浏览器，更改后页面会自动刷新。
 
@@ -40,18 +42,20 @@ curl -fsSLo armilore-install.sh https://github.com/rowanchen-com/armilore/releas
 
 ## 升级面板
 
+> 本次纯 Compose 架构需要全新的面板数据库。安装器不会迁移旧测试数据库或自动转换已有应用。请先导出数据，在单独的新环境中验证恢复结果后再停用旧环境。
+
 请先备份重要数据。在面板中点击「检查更新」或运行下方命令。升级时面板会短暂重启，若新版未通过健康检查，安装器会尝试恢复旧版主程序、数据库和配置。
 
 ```bash
-curl -fsSLo armilore-install.sh https://github.com/rowanchen-com/armilore/releases/latest/download/install.sh && bash armilore-install.sh --upgrade --channel stable
+curl -fsSLo armilore-install.sh https://github.com/armilore/armilore/releases/latest/download/install.sh && bash armilore-install.sh --upgrade --channel stable
 ```
 
 升级后运行 `armilore version` 查看版本和构建编号，运行 `armilore status` 查看端口和安全入口。
 
 ## 主要功能
 
-- **网站与证书**　管理 Nginx、PHP、反向代理和 HTTPS 证书。
-- **应用与数据库**　安装应用，管理数据库、账号和备份。
+- **网站与证书**　管理 OpenResty 或 Nginx、PHP-FPM 套接字、反向代理和 HTTPS 证书。
+- **应用与数据库**　每个实例在 `docker/apps/<实例名>` 下使用独立 Compose 项目。支持编辑挂载配置、查看日志和通过数据库容器流式备份 SQL 数据。
 - **容器**　管理 Docker 容器、镜像和 Compose 项目，查看日志和使用终端。
 - **服务器**　查看资源占用与告警，管理文件、防火墙、计划任务和远程节点。
 
@@ -62,8 +66,6 @@ curl -fsSLo armilore-install.sh https://github.com/rowanchen-com/armilore/releas
 ```text
 https://<主机>:<端口>/<安全入口>/api/v1/metrics
 ```
-
-[软件包](https://github.com/rowanchen-com/armilore-packages)
 
 ## 许可证
 

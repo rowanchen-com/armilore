@@ -30,7 +30,6 @@ interface Report {
     linked_profile: string | null;
     linked_database: string | null;
     status: Exclude<Filter, 'total'>;
-    native_archive: { instance: number; revision: string } | null;
     record_id: number | null;
     detail: string;
     active_site: boolean;
@@ -158,11 +157,6 @@ export function BackupSetReport({ sql, taskId, running, onOpen, onNavigate }: Pr
                       {t('bk.pair')} · {row.linked_profile} / {row.linked_database}
                     </p>
                   )}
-                  {row.native_archive && !row.record_id && (
-                    <p className="mt-1 text-xs wrap-anywhere font-mono text-muted-foreground">
-                      {row.detail}
-                    </p>
-                  )}
                   {row.status === 'success' && row.filename ? (
                     <p className="mt-1 text-xs wrap-anywhere font-mono text-muted-foreground">
                       {row.filename}
@@ -190,25 +184,6 @@ export function BackupSetReport({ sql, taskId, running, onOpen, onNavigate }: Pr
                     <span className="text-xs text-muted-foreground">{t('jobs.uploadReady')}</span>
                   )
                 )}
-                {row.native_archive &&
-                  !row.record_id &&
-                  report.manual &&
-                  !report.manual.source_changed && (
-                    <Button size="xs" variant="link" asChild>
-                      <Link
-                        to={
-                          '/databases?' +
-                          new URLSearchParams({
-                            instance: String(row.native_archive.instance),
-                            archive: row.native_archive.revision,
-                          })
-                        }
-                        onClick={onNavigate}
-                      >
-                        {t('sql.archives')}
-                      </Link>
-                    </Button>
-                  )}
                 {row.record_id &&
                   (row.retained ? (
                     <Button size="xs" variant="link" asChild>

@@ -17,7 +17,8 @@ pub(crate) mod listeners;
 /// Every operation on a website uses one set of paths from the same deployment.
 #[derive(Debug, Clone)]
 pub struct NginxPaths {
-    pub home: PathBuf,
+    pub instance_name: String,
+    pub container_name: String,
     pub certificates: PathBuf,
     pub acme_webroot: PathBuf,
     pub auth_dir: PathBuf,
@@ -26,7 +27,6 @@ pub struct NginxPaths {
     pub available: PathBuf,
     pub enabled: PathBuf,
     pub logs: PathBuf,
-    pub bin: PathBuf,
     pub conf: PathBuf,
 }
 
@@ -40,36 +40,45 @@ impl NginxPaths {
             .parent()
             .ok_or_else(|| anyhow::anyhow!("missing web server prefix"))?;
         ensure!(
-            home.starts_with(root.join("server").join(&provider.package)),
+            home == root.join("docker/apps").join(&provider.instance_name)
+                && provider.config == home.join("conf/nginx.conf")
+                && provider.logs == home.join("logs")
+                && !home.is_symlink()
+                && !conf_root.is_symlink()
+                && !provider.logs.is_symlink(),
             "invalid web server prefix"
         );
         Ok(Self::under(
             root,
-            home,
+            &provider.instance_name,
+            &provider.container_name,
             provider.config.clone(),
             provider.logs.clone(),
         ))
     }
 
-    fn under(root: &Path, home: &Path, conf: PathBuf, logs: PathBuf) -> Self {
+    fn under(root: &Path, instance: &str, container: &str, conf: PathBuf, logs: PathBuf) -> Self {
         let conf_root = conf.parent().expect("configuration file has a parent");
         Self {
             certificates: root.join("panel/cert/sites"),
             acme_webroot: crate::config::acme_webroot(root),
-            auth_dir: root.join("server/site-auth"),
-            cache_dir: root.join("server/site-cache"),
+            auth_dir: root.join("docker/sites-runtime/auth"),
+            cache_dir: root.join("docker/sites-runtime/cache"),
             fastcgi_params: conf_root.join("fastcgi_params"),
             available: conf_root.join("sites-available"),
             enabled: conf_root.join("sites-enabled"),
             logs,
-            bin: home.join("sbin").join("nginx"),
+            instance_name: instance.to_owned(),
+            container_name: container.to_owned(),
             conf,
-            home: home.to_path_buf(),
         }
     }
 
     pub fn present(&self) -> bool {
-        self.bin.is_file() && self.conf.is_file()
+        self.conf.symlink_metadata().is_ok_and(|m| m.is_file())
+            && [&self.enabled, &self.available]
+                .iter()
+                .all(|dir| dir.symlink_metadata().is_ok_and(|m| m.is_dir()))
     }
 }
 
@@ -1085,8 +1094,14 @@ mod tests {
 
     fn paths() -> NginxPaths {
         let root = Path::new("/srv/armilore");
-        let home = root.join("server/nginx");
-        NginxPaths::under(root, &home, home.join("conf/nginx.conf"), home.join("logs"))
+        let home = root.join("docker/apps/nginx");
+        NginxPaths::under(
+            root,
+            "nginx",
+            "armilore-nginx",
+            home.join("conf/nginx.conf"),
+            home.join("logs"),
+        )
     }
 
     #[test]
@@ -1374,7 +1389,7 @@ mod tests {
     #[test]
     fn php_site_supports_path_info_and_subpath_basic_auth_cannot_be_bypassed() {
         let paths = paths();
-        let socket = PathBuf::from("/run/php/php8.4-fpm.sock");
+        let socket = PathBuf::from("/srv/armilore/docker/run/php/php84/php-fpm.sock");
         let auth = presets::validate_basic_auth(&presets::BasicAuthConfig {
             enabled: true,
             realm: "Admin".into(),
@@ -1402,6 +1417,8 @@ mod tests {
         )
         .unwrap();
 
+        assert!(cfg.contains("fastcgi_pass unix:/srv/armilore/docker/run/php/php84/php-fpm.sock;"));
+        assert!(cfg.contains("/srv/armilore/docker/apps/nginx/conf/fastcgi_params"));
         // PATH_INFO support for Typecho / ThinkPHP / PHP routing
         assert!(cfg.contains("location ~ \\.php(/|$) {"));
         assert!(cfg.contains("fastcgi_split_path_info ^(.+?\\.php)(/.*)$;"));

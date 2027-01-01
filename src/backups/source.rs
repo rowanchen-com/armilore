@@ -28,7 +28,6 @@ pub(super) struct AppActivity {
 struct Instance {
     id: i64,
     package: String,
-    deployment: String,
     version: String,
     installed_at: i64,
 }
@@ -36,16 +35,15 @@ struct Instance {
 fn lookup(state: &AppState, name: &str) -> Result<Instance> {
     state.db.with_conn(|c| {
         c.query_row(
-            "SELECT id,package,deployment,version,installed_at
-             FROM app_installs WHERE name=?1",
+            "SELECT id,package,version,installed_at
+             FROM app_installs WHERE name=?1 AND deployment='container'",
             [name],
             |row| {
                 Ok(Instance {
                     id: row.get(0)?,
                     package: row.get(1)?,
-                    deployment: row.get(2)?,
-                    version: row.get(3)?,
-                    installed_at: row.get(4)?,
+                    version: row.get(2)?,
+                    installed_at: row.get(3)?,
                 })
             },
         )
@@ -105,8 +103,7 @@ pub(super) fn locked_container(
         instance.id == cfg.install_id
             && instance.package == cfg.id
             && instance.version == cfg.version
-            && instance.installed_at == cfg.installed_at
-            && instance.deployment == "container",
+            && instance.installed_at == cfg.installed_at,
         "installation changed before backup"
     );
     let base = state.layout.docker_dir.join("apps");
@@ -192,7 +189,7 @@ impl Source {
                 .await;
         }
         if self.application.is_some() {
-            let app = self.app_activity(state, name).await?;
+            let app = self.app_activity(name).await?;
             ensure!(
                 app.active.is_empty(),
                 "stop the application before copying or replacing its directory: {}",
@@ -202,31 +199,9 @@ impl Source {
         Ok(())
     }
 
-    pub(super) async fn app_activity(&self, state: &AppState, name: &str) -> Result<AppActivity> {
+    pub(super) async fn app_activity(&self, name: &str) -> Result<AppActivity> {
         let app = self.application.as_ref().context("application missing")?;
-        let active = if app.deployment == "container" {
-            crate::docker::active_app_members(name).await?
-        } else {
-            let units =
-                state
-                    .catalog
-                    .service_units(&app.package, app.id, &app.deployment, &app.version)?;
-            let mut found = false;
-            let mut busy = Vec::new();
-            for unit in &units {
-                if let Some(status) = catalog::probe::unit_state(unit).await? {
-                    found = true;
-                    if status != "inactive" {
-                        busy.push(unit.clone());
-                    }
-                }
-            }
-            ensure!(
-                units.is_empty() || found,
-                "cannot confirm application service state"
-            );
-            busy
-        };
+        let active = crate::docker::active_app_members(name).await?;
         Ok(AppActivity {
             install_id: app.id,
             package: app.package.clone(),
@@ -289,7 +264,7 @@ async fn application_path(
     let _catalog = catalog::checkout_lock().read().await;
     let manifest = state
         .catalog
-        .installed_package(package, &original.deployment, original.id)?;
+        .installed_package(package, "container", original.id)?;
     guards.extend(catalog::instances::deployment_locks(Some(&manifest), false).await);
     ensure!(
         lookup(state, name)? == original,
@@ -304,33 +279,7 @@ async fn application_path(
             .any(|cap| cap.starts_with("database."))
             || matches!(manifest.group.as_str(), "database" | "cache")
     };
-    let (base, path) = if original.deployment == "container" {
-        let base = state.layout.docker_dir.join("apps");
-        let path = base.join(name);
-        (base, path)
-    } else {
-        native_path(state.layout.server_dir.clone(), &original, &manifest)?
-    };
+    let base = state.layout.docker_dir.join("apps");
+    let path = base.join(name);
     Ok((base, path, original, cold_copy))
-}
-
-fn native_path(
-    server: PathBuf,
-    instance: &Instance,
-    manifest: &catalog::AppPackage,
-) -> Result<(PathBuf, PathBuf)> {
-    let actions = &manifest.actions;
-    ensure!(
-        actions.iter().any(|a| a.id == "install"),
-        "missing installation metadata"
-    );
-    let mut path = server.join(&instance.package);
-    if let Some(segment) = catalog::version_subdirectory(actions, &instance.version) {
-        ensure!(
-            catalog::valid_release_version(segment),
-            "invalid installed version"
-        );
-        path.push(segment);
-    }
-    Ok((server, path))
 }

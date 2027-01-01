@@ -1,6 +1,9 @@
+import { useCallback, useState } from 'react';
 import {
   FolderOpen,
   House as Home,
+  FileMagnifyingGlass,
+  Wrench,
   Play,
   ArrowsClockwise as RefreshCw,
   ArrowClockwise as RotateCw,
@@ -14,8 +17,12 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/hooks/use-i18n';
+import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { AppLogo } from '@/components/apps/app-logo';
-import { installationLabel, isLocalSql, resolveMountPath } from '@/lib/apps/instances';
+import { RefreshButton } from '@/components/common/refresh-button';
+import { ContainerUsageCell } from '@/components/containers/container-usage';
+import type { ContainerUsage } from '@/lib/docker/api';
+import { isLocalSql, resolveMountPath } from '@/lib/apps/instances';
 import { pickLocalized } from '@/lib/apps/fields';
 import { type AppAction, type HostLimits, type InstalledAppInstance } from '@/lib/apps/types';
 import { formatTimestamp } from '@/lib/format';
@@ -28,15 +35,64 @@ interface WorkbenchStatusTabProps {
   busy: boolean;
   isAdmin: boolean;
   onActionClick: (act: AppAction) => void;
-  onToggleHome?: (inst: InstalledAppInstance, nextHome: boolean) => Promise<void>;
+  onToggleHome: (nextHome: boolean) => void;
   onClose: () => void;
 }
 
 function serviceIcon(id: string) {
+  if (id === 'test') return <FileMagnifyingGlass className="size-3.5 text-primary" />;
+  if (id === 'rebuild') return <Wrench className="size-3.5 text-warning" />;
   if (id === 'start') return <Play className="size-3.5 text-success" />;
   if (id === 'reload') return <RefreshCw weight="regular" className="size-3.5 text-primary" />;
   if (id === 'restart') return <RotateCw weight="regular" className="size-3.5 text-warning" />;
   return <Square className="size-3 text-destructive" />;
+}
+
+interface InstanceUsage {
+  container_name: string;
+  container_id: string;
+  sample: ContainerUsage | null;
+}
+
+function ContainerSummary({ installId, busy }: { installId: number; busy: boolean }) {
+  const { t } = useI18n();
+  const [usage, setUsage] = useState<InstanceUsage>();
+  const readUsage = useCallback(
+    async (read: PollFetcher) => {
+      if (!busy) setUsage(await read<InstanceUsage>(`/apps/installed/${installId}/usage`, null));
+    },
+    [installId, busy],
+  );
+  const { loading, loadError, refresh } = usePolling(readUsage, { pollMs: 15000, paused: busy });
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3">
+      {loadError ? (
+        <p role="status" className="min-w-0 flex-1 text-sm text-muted-foreground wrap-anywhere">
+          {loadError}
+        </p>
+      ) : (
+        <>
+          <div className="min-w-0 flex-1 basis-44 space-y-1">
+            <div className="text-sm text-muted-foreground">{t('apps.containerName')}</div>
+            <div className="truncate font-mono text-sm" title={usage?.container_name}>
+              {usage?.container_name ?? '—'}
+              {usage && (
+                <span className="ml-2 text-xs text-muted-foreground" title={usage.container_id}>
+                  {usage.container_id.slice(0, 12)}
+                </span>
+              )}
+            </div>
+          </div>
+          {usage?.sample && (
+            <div className="w-44">
+              <ContainerUsageCell sample={usage.sample} loading={loading} />
+            </div>
+          )}
+        </>
+      )}
+      <RefreshButton compact disabled={busy} loading={loading} onClick={refresh} />
+    </div>
+  );
 }
 
 export function WorkbenchStatusTab({
@@ -74,8 +130,10 @@ export function WorkbenchStatusTab({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-foreground">{instance.app_name}</span>
-            {instance.deployment && (
-              <Badge variant="secondary">{installationLabel(instance, t)}</Badge>
+            {instance.port && (
+              <Badge variant="secondary" className="font-mono">
+                {t('apps.port')} {instance.port}
+              </Badge>
             )}
           </div>
           <p className="text-sm text-muted-foreground">
@@ -89,6 +147,8 @@ export function WorkbenchStatusTab({
         </div>
       </div>
 
+      {isAdmin && <ContainerSummary installId={instance.install_id} busy={busy} />}
+
       {/* Service Control Bar */}
       {serviceActions.length > 0 && (
         <div className="space-y-2">
@@ -101,7 +161,7 @@ export function WorkbenchStatusTab({
                 key={act.id}
                 variant="outline"
                 size="default"
-                disabled={!isAdmin || busy}
+                disabled={!isAdmin || busy || !instance.runner_available}
                 onClick={() => onActionClick(act)}
               >
                 {runningActionId === act.id ? <Spinner /> : serviceIcon(act.id)}
@@ -112,7 +172,7 @@ export function WorkbenchStatusTab({
         </div>
       )}
 
-      {isLocalSql(instance) && isAdmin && (
+      {isAdmin && (isLocalSql(instance) || instance.capabilities.includes('database.redis')) && (
         <Button
           variant="outline"
           onClick={() => {
@@ -125,17 +185,13 @@ export function WorkbenchStatusTab({
       )}
 
       {/* Pin on Home Toggle */}
-      {onToggleHome && (
+      {isAdmin && (
         <div className="flex items-center justify-between rounded-[8px] border border-border bg-card px-4 py-3">
           <span className="inline-flex items-center gap-2 text-sm text-foreground">
             <Home className="size-4 text-muted-foreground" />
             {t('apps.pinHome')}
           </span>
-          <Switch
-            checked={instance.home}
-            disabled={!isAdmin}
-            onCheckedChange={(v) => void onToggleHome(instance, v)}
-          />
+          <Switch checked={instance.home} disabled={busy} onCheckedChange={onToggleHome} />
         </div>
       )}
 
@@ -145,7 +201,7 @@ export function WorkbenchStatusTab({
           <div className="text-sm font-medium text-muted-foreground">{t('apps.mounts')}</div>
           <div className="divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-card">
             {instance.mounts.map((m) => {
-              const resolved = resolveMountPath(m.host, hostLimits?.root_dir, instance);
+              const resolved = resolveMountPath(m.host, hostLimits?.root_dir, instance.name);
               return (
                 <div
                   key={m.host}

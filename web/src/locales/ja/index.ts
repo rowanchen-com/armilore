@@ -1,35 +1,41 @@
 import common from './common';
-import nav from './nav';
-import login from './login';
+import auth from './auth';
 import dashboard from './dashboard';
 import monitor from './monitor';
 import apps from './apps';
 import websites from './websites';
-import runtimes from './runtimes';
+import certificates from './certificates';
+import databases from './databases';
+import containers from './containers';
 import files from './files';
 import terminal from './terminal';
-import operations from './operations';
+import schedules from './schedules';
+import firewall from './firewall';
+import backups from './backups';
+import system from './system';
+import nodes from './nodes';
+import logs from './logs';
 import mcp from './mcp';
 import settings from './settings';
-import status from './status';
-import enterprise from './enterprise';
-import tuning from './tuning';
 
 export default {
   ...common,
-  ...nav,
-  ...login,
+  ...auth,
   ...dashboard,
   ...monitor,
   ...apps,
   ...websites,
-  ...runtimes,
+  ...certificates,
+  ...databases,
+  ...containers,
   ...files,
   ...terminal,
-  ...operations,
+  ...schedules,
+  ...firewall,
+  ...backups,
+  ...system,
+  ...nodes,
+  ...logs,
   ...mcp,
   ...settings,
-  ...status,
-  ...enterprise,
-  ...tuning,
 };

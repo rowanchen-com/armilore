@@ -31,17 +31,7 @@ export type Operation =
       engine?: EngineBinding;
     }
   | { action: 'group'; group_id: number }
-  | {
-      action: 'php';
-      php: string;
-      fastcgi_pool?: string;
-      binding?: {
-        source: string;
-        source_id: number;
-        target_id: number;
-        reviewed_missing: string[];
-      };
-    }
+  | { action: 'php'; php: string; fastcgi_pool?: string }
   | { action: 'https'; enabled: boolean }
   | { action: 'certificate'; certificate_id: number; fingerprint: string; force_https: boolean }
   | { action: 'maintenance'; maintenance: Maintenance }

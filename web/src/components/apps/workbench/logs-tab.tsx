@@ -13,10 +13,11 @@ interface Props {
   installId: number;
   errorPath?: string;
   isAdmin: boolean;
-  onClearErrorLog?: () => Promise<boolean | undefined>;
+  busy: boolean;
+  onClearErrorLog: () => Promise<boolean | undefined>;
 }
 
-export function WorkbenchLogsTab({ installId, errorPath, isAdmin, onClearErrorLog }: Props) {
+export function WorkbenchLogsTab({ installId, errorPath, isAdmin, busy, onClearErrorLog }: Props) {
   const { t } = useI18n();
   const [mode, setMode] = useState('runtime');
   const [log, setLog] = useState<{ text: string; source: string }>();
@@ -24,7 +25,7 @@ export function WorkbenchLogsTab({ installId, errorPath, isAdmin, onClearErrorLo
   const [loading, setLoading] = useState(false);
   const [live, setLive] = usePanelCacheState('refresh', 'apps.logs', false);
   const [revision, refresh] = useState(0);
-  const runtime = mode === 'runtime';
+  const runtime = mode === 'runtime' || !errorPath;
   useEffect(() => {
     if (!isAdmin) return;
     let active = true;
@@ -71,8 +72,8 @@ export function WorkbenchLogsTab({ installId, errorPath, isAdmin, onClearErrorLo
             }}
           >
             <TabsList>
-              <TabsTrigger value="runtime">{t('apps.native.runtimeLog')}</TabsTrigger>
-              <TabsTrigger value="error">{t('apps.native.fileLog')}</TabsTrigger>
+              <TabsTrigger value="runtime">{t('apps.workbench.runtimeLog')}</TabsTrigger>
+              <TabsTrigger value="error">{t('apps.workbench.fileLog')}</TabsTrigger>
             </TabsList>
           </Tabs>
         )}
@@ -91,12 +92,12 @@ export function WorkbenchLogsTab({ installId, errorPath, isAdmin, onClearErrorLo
             {loading ? <Spinner /> : <ArrowsClockwise />}
             {t('apps.refreshLogs')}
           </Button>
-          {!runtime && onClearErrorLog && (
+          {!runtime && (
             <Button
               type="button"
               variant="outline"
               size="default"
-              disabled={!isAdmin || !text}
+              disabled={busy || loading || !text || !!error}
               onClick={async () => {
                 if (await onClearErrorLog()) refresh((v) => v + 1);
               }}

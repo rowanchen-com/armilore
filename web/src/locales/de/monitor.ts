@@ -60,7 +60,6 @@ export default {
   'mon.siteExpiry': 'Restlaufzeit der Website',
   'mon.siteTarget': 'Website',
   'mon.setDeadline': 'Ablaufdatum der Website festlegen',
-  'mon.siteDeadline': 'Läuft am {date} ab',
   'mon.endDate': 'Ablaufzeitpunkt',
   'mon.clearExpiry': 'Datum entfernen',
   'mon.siteChanged':

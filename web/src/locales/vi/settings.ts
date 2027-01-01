@@ -1,3 +1,6 @@
+import type { Messages } from '../types';
+import type source from '../zh-CN/settings';
+
 export default {
   'set.scopeMetrics': 'Chỉ số giám sát',
   'set.metricsHint': 'Chỉ dùng để Prometheus thu thập số liệu. Dùng mã này để xác thực Bearer.',
@@ -18,7 +21,6 @@ export default {
   'set.releaseNotes': 'Thay đổi',
   'set.checkedAt': 'Lần kiểm tra gần nhất',
   'set.publishedAt': 'Ngày phát hành',
-  'set.releaseFiles': 'Tệp phát hành',
   'set.checkHelp': 'Kiểm tra bản ổn định trên GitHub. Không tự động cài đặt.',
   'set.localHelp': 'Bản nội bộ không dùng kênh cập nhật ổn định.',
   'set.localBuild': 'Bản nội bộ',
@@ -33,12 +35,6 @@ export default {
   'set.logoDefault': 'Đặt lại logo',
   'set.changeLogo': 'Đổi logo',
   'set.panelName': 'Tên bảng điều khiển',
-  'factor.code': 'Nhập mã 6 chữ số',
-  'factor.hint':
-    'Quét mã QR bằng ứng dụng xác thực hoặc nhập khóa bí mật thủ công, rồi nhập mã 6 chữ số để hoàn tất.',
-  'factor.setup': 'Thiết lập xác thực hai yếu tố',
-  'factor.enable': 'Xác minh và bật',
-  'factor.off': 'Tắt xác thực hai yếu tố',
   'set.general': 'Chung và giao diện',
   'set.access': 'Bảo mật và HTTPS',
   'set.members': 'Thành viên',
@@ -114,7 +110,6 @@ export default {
     'Mật khẩu phải có ít nhất {min} ký tự, tối đa {max} byte và không được chỉ chứa khoảng trắng.',
   'set.usernameTaken': 'Tên người dùng này đã được sử dụng.',
   'set.passwordIncorrect': 'Mật khẩu hiện tại không đúng.',
-  'factor.expired': 'Mã QR đã hết hạn. Hãy thiết lập lại xác thực hai yếu tố.',
   'set.username': 'Tên người dùng',
   'set.role': 'Vai trò',
   'set.memberMfa': '2FA',
@@ -163,7 +158,6 @@ export default {
     'Tạo chứng chỉ tự ký có hiệu lực 20 năm. Trình duyệt có thể cảnh báo chứng chỉ không đáng tin cậy.',
   'set.regenCertConfirm': 'Tạo lại',
   'set.updateAvailable': 'Có bản cập nhật',
-  'set.latestVersion': 'Phiên bản mới nhất',
   'set.installUpdate': 'Cài đặt bản cập nhật',
   'set.updateSpace':
     'Hệ thống tệp chứa {path} cần khoảng {required}. Dung lượng trống là {available}.',
@@ -199,4 +193,11 @@ export default {
   'set.updateRefreshPage': 'Tải lại trang',
   'set.updateTarget': 'Bản dựng đích',
   'set.updateFinishedAt': 'Kết thúc',
-} as const;
+  'tkx.cancel': 'Hủy',
+  'tkx.retry': 'Thử lại',
+  'tkx.stopping': 'Đang dừng',
+  'tkx.stopWarning':
+    'Dừng tập lệnh có thể để lại thay đổi đã áp dụng. Kiểm tra máy chủ trước khi thử lại.',
+  'tkx.cancelled': 'Đã yêu cầu dừng. Đang đợi tiến trình kết thúc.',
+  'tkx.retried': 'Đã ghi tác vụ thử lại',
+} satisfies Messages<typeof source>;

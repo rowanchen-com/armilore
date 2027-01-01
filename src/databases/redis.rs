@@ -1,5 +1,5 @@
-//! Keyspace tools shared by standalone servers speaking the Redis protocol.
-//! The UI supplies typed operations on a saved profile, never raw commands.
+//! Keyspace tools shared by single-node servers speaking the Redis protocol.
+//! The UI supplies typed operations on a saved profile or a managed instance, never raw commands.
 mod values;
 mod wire;
 
@@ -130,8 +130,8 @@ fn key_ok(key: &str) -> bool {
 }
 
 // The selected endpoint can restart or fail over between preview and confirmation.
-// Without a standalone identity the browser stays usable, but cannot clear a DB.
-fn standalone_id(reply: Reply) -> Result<Option<String>> {
+// Without a single-server identity the browser stays usable, but cannot clear a DB.
+fn server_identity(reply: Reply) -> Result<Option<String>> {
     let Ok(info) = reply.text() else {
         return Ok(None);
     };
@@ -139,8 +139,8 @@ fn standalone_id(reply: Reply) -> Result<Option<String>> {
         .lines()
         .find_map(|line| line.strip_prefix("redis_mode:"));
     ensure!(
-        mode.is_none_or(|m| m == "standalone"),
-        "Select a standalone Redis server for key management"
+        !matches!(mode, Some("cluster" | "sentinel")),
+        "Select a non-clustered Redis server for key management"
     );
     if mode.is_none() {
         return Ok(None);
@@ -155,7 +155,7 @@ fn standalone_id(reply: Reply) -> Result<Option<String>> {
 async fn selected(p: &ProfileCreds, db: u16, expected: Option<&str>) -> Result<Wire> {
     let mut wire = Wire::open(p, db).await?;
     wire.queue(&["INFO", "server"])?;
-    let current = standalone_id(wire.reply().await?)?;
+    let current = server_identity(wire.reply().await?)?;
     ensure!(
         current.as_deref() == expected,
         "Redis server changed, refresh before continuing"
@@ -192,7 +192,7 @@ pub(crate) async fn scan(p: &ProfileCreds, db: u16, request: Scan) -> Result<Pag
         .and_then(|s| s.parse::<i64>().ok())
         .filter(|n| *n > 0);
     let total = wire.reply().await?.number().ok();
-    let server_id = standalone_id(wire.reply().await?)?;
+    let server_id = server_identity(wire.reply().await?)?;
     let mut names = Vec::new();
     let mut seen = HashSet::new();
     let mut skipped = 0;

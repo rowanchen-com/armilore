@@ -11,6 +11,8 @@ pub(crate) struct Plan {
     pub revision: String,
     pub container: String,
     pub tag: String,
+    #[serde(skip)]
+    expected_tag: String,
     pub image_id: Option<String>,
     pub container_id: Option<String>,
     pub state: String,
@@ -20,14 +22,14 @@ pub(crate) struct Plan {
 
 pub(crate) async fn review(state: &AppState, id: i64) -> Result<Plan> {
     let copy = state.clone();
-    let (instance, container, tag, view) = tokio::task::spawn_blocking(move || {
+    let (instance, container, tag, expected_tag, view) = tokio::task::spawn_blocking(move || {
         let cfg = snapshots::config(&copy, id)?;
         let recipe = copy
             .catalog
             .installed_package(&cfg.id, &cfg.deployment, id)?;
         recipe.check_compatibility()?;
         ensure!(
-            recipe.is_container() && recipe.actions.iter().any(|a| a.id == "rebuild"),
+            recipe.actions.iter().any(|a| a.id == "rebuild"),
             "rebuild is not supported by this installation"
         );
         let view = snapshots::compose_view(&copy, &cfg)?;
@@ -42,7 +44,10 @@ pub(crate) async fn review(state: &AppState, id: i64) -> Result<Plan> {
             view.image_tag.as_ref() == Some(&tag),
             "image tag differs from saved settings"
         );
-        Ok::<_, anyhow::Error>((cfg.instance_name, container, tag, view))
+        let dir = copy.catalog.management_dir(&cfg.id, id)?;
+        let expected_tag =
+            crate::catalog::releases::Release::read(&dir, &cfg.version)?.deployment_tag(&tag)?;
+        Ok::<_, anyhow::Error>((cfg.instance_name, container, tag, expected_tag, view))
     })
     .await??;
     let live = inspect(&container, &instance).await?;
@@ -51,7 +56,7 @@ pub(crate) async fn review(state: &AppState, id: i64) -> Result<Plan> {
             current
                 .image
                 .rsplit_once(':')
-                .is_some_and(|(_, v)| v == tag),
+                .is_some_and(|(_, v)| v == expected_tag),
             "container image differs from the installation"
         );
     }
@@ -63,6 +68,7 @@ pub(crate) async fn review(state: &AppState, id: i64) -> Result<Plan> {
         revision,
         container,
         tag,
+        expected_tag,
         pinned: view.pinned,
         external: view.external.is_some(),
         state: live
@@ -117,7 +123,7 @@ pub(in crate::catalog) async fn check_result(
             && after
                 .image
                 .rsplit_once(':')
-                .is_some_and(|(_, tag)| tag == plan.tag),
+                .is_some_and(|(_, tag)| tag == plan.expected_tag),
         "unexpected service after rebuild"
     );
     let changed = plan

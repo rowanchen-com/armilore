@@ -106,10 +106,6 @@ pub(in crate::catalog) fn receipt(state: &AppState, cfg: &InstalledAppConfig) ->
 
 fn plan(state: &AppState, id: i64) -> Result<Option<Plan>> {
     let cfg = snapshots::config(state, id)?;
-    ensure!(
-        snapshots::is_container(&cfg),
-        "rollback requires a container application"
-    );
     let Some(raw) = state.db.get_setting(&format!("previous_config:{id}"))? else {
         return Ok(None);
     };

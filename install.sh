@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (c) 2026 Rowan Chen
-# https://github.com/rowanchen-com/armilore/blob/main/LICENSE
+# https://github.com/armilore/armilore/blob/main/LICENSE
 # Armilore Pure-Linux Installer / Upgrader / Uninstaller — Rust Single-Binary Panel (v0.0.1)
 #
 set -Eeuo pipefail
@@ -11,8 +11,8 @@ export LC_ALL=C
 VERSION="0.0.1"
 # Only stable releases are downloaded automatically.
 CHANNEL="${ARMILORE_CHANNEL:-}"
-REPO="${ARMILORE_REPO:-rowanchen-com/armilore}"
-APPSTORE_REPO="${ARMILORE_APPSTORE_REPO:-rowanchen-com/armilore-appstore}"
+REPO="${ARMILORE_REPO:-armilore/armilore}"
+APPSTORE_REPO="${ARMILORE_APPSTORE_REPO:-armilore/appstore}"
 MIRROR_PREFIX="${ARMILORE_MIRROR:-}"
 DOCKER_MIRROR="${ARMILORE_DOCKER_MIRROR:-}"
 REGISTRY_MIRROR=""
@@ -507,7 +507,8 @@ show_login_addresses() {
 validate_install_root() {
   INSTALL_ROOT="${INSTALL_ROOT%/}"
   if [[ "$INSTALL_ROOT" != /* || "$INSTALL_ROOT" =~ ^/+$ || "$INSTALL_ROOT" =~ [[:cntrl:]] ||
-        "$INSTALL_ROOT" =~ (^|/)\.{1,2}(/|$) || "$INSTALL_ROOT" == *' ' || "$INSTALL_ROOT" == *'\' ]]; then
+        "$INSTALL_ROOT" =~ (^|/)\.{1,2}(/|$) || "$INSTALL_ROOT" == *' ' || "$INSTALL_ROOT" == *'\' ||
+        ( "$MODE" == install && ! "$INSTALL_ROOT" =~ ^/[a-zA-Z0-9._/-]+$ ) ]]; then
     err invalid_root
     exit 2
   fi
@@ -624,8 +625,8 @@ discover_local_assets() {
   if [[ -z "${APPSTORE_SOURCE}" ]]; then
     for cand in \
       "${SCRIPT_DIR}/store.tar.gz" \
-      "${SCRIPT_DIR}/armilore-appstore.tar.gz" \
-      "${SCRIPT_DIR}/armilore-appstore"; do
+      "${SCRIPT_DIR}/appstore.tar.gz" \
+      "${SCRIPT_DIR}/appstore"; do
       if [[ -e "${cand}" ]]; then
         APPSTORE_SOURCE="${cand}"
         break
@@ -712,7 +713,7 @@ collect_options() {
   collect_admin
 
   if [[ -z "${INSTALL_DOCKER}" ]]; then
-    if command -v docker >/dev/null 2>&1; then
+    if command -v docker >/dev/null 2>&1 && docker compose version --short >/dev/null 2>&1; then
       INSTALL_DOCKER="n"
     else
       prompt_read "${msg[ask_docker]} [y/N] " "n" INSTALL_DOCKER
@@ -981,8 +982,9 @@ ensure_layout() {
     "${INSTALL_ROOT}/panel/logs" \
     "${INSTALL_ROOT}/panel/recovery" \
     "${INSTALL_ROOT}/panel/tmp" \
-    "${INSTALL_ROOT}/server" \
-    "${INSTALL_ROOT}/docker" \
+    "${INSTALL_ROOT}/docker/apps" \
+    "${INSTALL_ROOT}/docker/run/php" \
+    "${INSTALL_ROOT}/docker/sites-runtime/"{acme,auth,cache} \
     "${INSTALL_ROOT}/sites" \
     "${INSTALL_ROOT}/backup"
   chmod 0700 \
@@ -1433,7 +1435,7 @@ load_messages() {
         [invalid_registry]='请输入 HTTPS 加速地址，例如 https://mirror.example.com，不含账号、路径或参数。'
         [registry_failed]='镜像加速配置失败，可稍后在容器的引擎配置中重试。'
         [registry_requires_panel]='完整面板安装后才能配置 Docker 镜像，请在容器引擎设置中完成配置。'
-        [invalid_root]='安装目录必须是绝对路径，不能指向根目录，也不能包含控制字符或 . 和 .. 路径段。'
+        [invalid_root]='请使用绝对路径，不能指向根目录或含 . 和 .. 路径段。安装路径仅支持字母、数字和 / . _ -。'
         [invalid_mirror]='请输入有效的 HTTPS 软件源地址。APT 请填写仓库目录，DNF 可填写 .repo 文件地址。'
         [ask_admin]='管理员用户名'
         [invalid_admin]='用户名至少 3 个字符，最多 100 字节，不能含控制字符。'
@@ -1491,7 +1493,7 @@ load_messages() {
         [port_check]='无法确定可用端口，请检查 ss 命令和 TCP 端口占用。'
         [entrance]='安全入口路径'
         [invalid_entrance]='入口仅允许 6–64 位英文字母、数字、横线和下划线。不能使用面板保留路径。'
-        [ask_docker]='未检测到 Docker，是否自动安装？'
+        [ask_docker]='应用商店需要 Docker 和 Compose 插件，是否现在补齐？'
         [review]='确认安装配置'
         [distribution]='操作系统'
         [architecture]='系统架构'
@@ -1579,7 +1581,7 @@ load_messages() {
         [invalid_registry]='請輸入 HTTPS 加速位址，例如 https://mirror.example.com，不含帳號、路徑或參數。'
         [registry_failed]='映像加速設定失敗，稍後可在容器引擎設定中重試。'
         [registry_requires_panel]='完整面板安裝後才能設定 Docker 映像，請在容器引擎設定中完成設定。'
-        [invalid_root]='安裝目錄必須是絕對路徑，不可指向根目錄，也不可包含控制字元或 . 和 .. 路徑段。'
+        [invalid_root]='請使用絕對路徑，不可指向根目錄或包含 . 和 .. 路徑段。安裝路徑僅支援字母、數字和 / . _ -。'
         [invalid_mirror]='請輸入有效的 HTTPS 套件庫位址。APT 請填寫套件庫目錄，DNF 可填寫 .repo 檔案位址。'
         [ask_admin]='管理員帳號'
         [invalid_admin]='帳號至少 3 個字元，最多 100 位元組，不可包含控制字元。'
@@ -1637,7 +1639,7 @@ load_messages() {
         [port_check]='無法判斷可用連接埠，請檢查 ss 指令與 TCP 連接埠使用情況。'
         [entrance]='安全入口路徑'
         [invalid_entrance]='入口僅允許 6–64 個英文字母、數字、連字號及底線。不能使用面板保留路徑。'
-        [ask_docker]='未偵測到 Docker，要自動安裝嗎？'
+        [ask_docker]='應用商店需要 Docker 和 Compose 外掛程式，現在要補齊嗎？'
         [review]='確認安裝設定'
         [distribution]='作業系統'
         [architecture]='系統架構'
@@ -1725,7 +1727,7 @@ load_messages() {
         [invalid_registry]='Use an HTTPS address such as https://mirror.example.com without credentials, a path or query parameters.'
         [registry_failed]='Could not configure the mirror. Retry in the Docker engine settings.'
         [registry_requires_panel]='The Docker mirror is configured after the full panel install in Docker engine settings.'
-        [invalid_root]='Use an absolute installation path other than /, without control characters or . and .. segments.'
+        [invalid_root]='Use an absolute path other than / with letters, digits and / . _ - only. Do not use . or .. segments.'
         [invalid_mirror]='Enter an HTTPS repository URL. Use a directory for APT or a .repo URL for DNF.'
         [ask_admin]='Administrator username'
         [invalid_admin]='Use at least 3 characters, at most 100 bytes and no control characters.'
@@ -1783,7 +1785,7 @@ load_messages() {
         [port_check]='Could not find a free TCP port. Check the ss command and listening ports.'
         [entrance]='Security path'
         [invalid_entrance]='Use 6–64 Latin letters, digits, hyphens or underscores in the path. Avoid reserved panel paths.'
-        [ask_docker]='Docker is missing. Install it now?'
+        [ask_docker]='The app store requires Docker and the Compose plugin. Install missing components now?'
         [review]='Review installation settings'
         [distribution]='Operating system'
         [architecture]='Architecture'
@@ -1871,7 +1873,7 @@ load_messages() {
         [invalid_registry]='認証情報、パス、パラメータを含まない HTTPS アドレスを入力してください。例 https://mirror.example.com'
         [registry_failed]='ミラーを設定できませんでした。Docker エンジン設定で再試行してください。'
         [registry_requires_panel]='Docker ミラーはパネル本体のインストール後、Docker エンジン設定で構成します。'
-        [invalid_root]='ルート以外の絶対パスを指定してください。制御文字と . または .. のパス要素は使用できません。'
+        [invalid_root]='ルート以外の絶対パスを指定してください。英数字と / . _ - のみ使用できます。. と .. のパス要素は使用できません。'
         [invalid_mirror]='HTTPS URL を指定してください。APT はディレクトリ、DNF は .repo ファイルを指定できます。'
         [ask_admin]='管理者ユーザー名'
         [invalid_admin]='制御文字を含まない 3 文字以上、100 バイト以内の名前を入力してください。'
@@ -1929,7 +1931,7 @@ load_messages() {
         [port_check]='空き TCP ポートを確認できません。ss コマンドと待ち受けポートを確認してください。'
         [entrance]='アクセスパス'
         [invalid_entrance]='パスには 6～64 文字の半角英数字、ハイフン、アンダースコアを使用してください。パネルの予約済みパスは使用できません。'
-        [ask_docker]='Docker が見つかりません。インストールしますか？'
+        [ask_docker]='アプリストアには Docker と Compose プラグインが必要です。不足分をインストールしますか？'
         [review]='インストール設定の確認'
         [distribution]='オペレーティングシステム'
         [architecture]='アーキテクチャ'
@@ -2017,7 +2019,7 @@ load_messages() {
         [invalid_registry]='인증 정보, 경로 또는 매개변수가 없는 HTTPS 주소를 입력하세요. 예시 https://mirror.example.com'
         [registry_failed]='미러를 설정하지 못했습니다. Docker 엔진 설정에서 다시 시도하세요.'
         [registry_requires_panel]='Docker 미러는 패널 설치 후 Docker 엔진 설정에서 구성합니다.'
-        [invalid_root]='루트가 아닌 절대 경로를 입력하세요. 제어 문자와 . 또는 .. 경로 요소는 허용되지 않습니다.'
+        [invalid_root]='루트가 아닌 절대 경로를 입력하세요. 영숫자와 / . _ - 만 허용하며 . 및 .. 경로 요소는 사용할 수 없습니다.'
         [invalid_mirror]='HTTPS 저장소 주소를 입력하세요. APT는 디렉터리, DNF는 .repo 파일 주소를 사용하세요.'
         [ask_admin]='관리자 사용자 이름'
         [invalid_admin]='제어 문자 없이 3자 이상, 100바이트 이하로 입력하세요.'
@@ -2075,7 +2077,7 @@ load_messages() {
         [port_check]='사용 가능한 TCP 포트를 찾지 못했습니다. ss 명령과 수신 대기 포트를 확인하세요.'
         [entrance]='보안 접속 경로'
         [invalid_entrance]='경로에는 영문자, 숫자, 하이픈 및 밑줄만 6~64자로 입력하세요. 패널의 예약 경로는 사용할 수 없습니다.'
-        [ask_docker]='Docker가 없습니다. 지금 설치할까요?'
+        [ask_docker]='앱 스토어에는 Docker와 Compose 플러그인이 필요합니다. 누락된 구성 요소를 설치할까요?'
         [review]='설치 설정 확인'
         [distribution]='운영 체제'
         [architecture]='아키텍처'
@@ -2163,7 +2165,7 @@ load_messages() {
         [invalid_registry]='Gib eine HTTPS-Adresse ohne Zugangsdaten, Pfad oder Parameter ein, z. B. https://mirror.example.com.'
         [registry_failed]='Mirror konnte nicht eingerichtet werden. Versuche es erneut in den Docker-Einstellungen.'
         [registry_requires_panel]='Der Docker-Spiegel wird nach der vollständigen Panel-Installation in den Docker-Einstellungen eingerichtet.'
-        [invalid_root]='Absoluten Installationspfad außer / angeben. Steuerzeichen und die Pfadsegmente . und .. sind unzulässig.'
+        [invalid_root]='Absoluten Pfad außer / mit Buchstaben, Ziffern und / . _ - angeben. Die Segmente . und .. sind unzulässig.'
         [invalid_mirror]='Eine HTTPS-Adresse verwenden. Für APT das Verzeichnis, für DNF die .repo-Datei angeben.'
         [ask_admin]='Benutzername des Administrators'
         [invalid_admin]='Mindestens 3 Zeichen, höchstens 100 Byte und keine Steuerzeichen verwenden.'
@@ -2221,7 +2223,7 @@ load_messages() {
         [port_check]='Kein freier TCP-Port ermittelt. Prüfen Sie den Befehl ss und die belegten Ports.'
         [entrance]='Zugangspfad'
         [invalid_entrance]='Der Pfad darf 6–64 lateinische Buchstaben, Ziffern, Binde- oder Unterstriche enthalten. Reservierte Panel-Pfade sind nicht zulässig.'
-        [ask_docker]='Docker fehlt. Jetzt installieren?'
+        [ask_docker]='Der App-Store benötigt Docker und das Compose-Plugin. Fehlende Komponenten jetzt installieren?'
         [review]='Installation prüfen'
         [distribution]='Betriebssystem'
         [architecture]='Architektur'
@@ -2309,7 +2311,7 @@ load_messages() {
         [invalid_registry]='Indiquez une adresse HTTPS sans identifiants, chemin ni paramètres, par exemple https://mirror.example.com.'
         [registry_failed]='Échec de la configuration du miroir. Réessayez dans les paramètres du moteur Docker.'
         [registry_requires_panel]='Le miroir Docker sera configuré dans les réglages du moteur après l’installation complète du panneau.'
-        [invalid_root]='Utilisez un chemin absolu autre que /, sans caractères de contrôle ni segments . ou ..'
+        [invalid_root]='Utilisez un chemin absolu autre que / avec des lettres, des chiffres et / . _ - uniquement, sans segments . ou ..'
         [invalid_mirror]='Saisissez une URL HTTPS du dépôt. Indiquez le dossier pour APT ou le fichier .repo pour DNF.'
         [ask_admin]='Identifiant administrateur'
         [invalid_admin]='Utilisez au moins 3 caractères, au plus 100 octets et aucun caractère de contrôle.'
@@ -2367,7 +2369,7 @@ load_messages() {
         [port_check]='Impossible de trouver un port TCP libre. Vérifiez la commande ss et les ports en écoute.'
         [entrance]='Chemin d’accès'
         [invalid_entrance]='Utilisez de 6 à 64 lettres latines, chiffres, tirets ou traits de soulignement. Évitez les chemins réservés du panneau.'
-        [ask_docker]='Docker est absent. L’installer maintenant ?'
+        [ask_docker]='La boutique nécessite Docker et le plugin Compose. Installer les composants manquants maintenant ?'
         [review]='Vérifier les paramètres d’installation'
         [distribution]='Système d’exploitation'
         [architecture]='Architecture'
@@ -2455,7 +2457,7 @@ load_messages() {
         [invalid_registry]='Укажите HTTPS-адрес без учётных данных, пути и параметров, например https://mirror.example.com.'
         [registry_failed]='Не удалось настроить зеркало. Повторите попытку в настройках Docker.'
         [registry_requires_panel]='Зеркало Docker настраивается в параметрах движка после полной установки панели.'
-        [invalid_root]='Укажите абсолютный путь, отличный от /, без управляющих символов и сегментов . и ..'
+        [invalid_root]='Укажите абсолютный путь кроме /, без сегментов . и .. Допустимы только буквы, цифры и / . _ -'
         [invalid_mirror]='Введите HTTPS-адрес репозитория. Для APT укажите каталог, для DNF — файл .repo.'
         [ask_admin]='Имя администратора'
         [invalid_admin]='Введите не менее 3 символов и не более 100 байт без управляющих символов.'
@@ -2513,7 +2515,7 @@ load_messages() {
         [port_check]='Не удалось найти свободный порт TCP. Проверьте команду ss и занятые порты.'
         [entrance]='Путь входа'
         [invalid_entrance]='Путь должен содержать 6–64 символа. Допустимы латинские буквы, цифры, дефисы и подчёркивания. Зарезервированные пути панели недоступны.'
-        [ask_docker]='Docker не найден. Установить его сейчас?'
+        [ask_docker]='Для магазина нужны Docker и плагин Compose. Установить недостающие компоненты?'
         [review]='Проверьте параметры установки'
         [distribution]='Операционная система'
         [architecture]='Архитектура'
@@ -2601,7 +2603,7 @@ load_messages() {
         [invalid_registry]='Nhập địa chỉ HTTPS không kèm thông tin đăng nhập, đường dẫn hoặc tham số, ví dụ https://mirror.example.com.'
         [registry_failed]='Không thể cấu hình máy chủ nhân bản. Hãy thử lại trong phần cài đặt Docker.'
         [registry_requires_panel]='Máy chủ nhân bản Docker sẽ được cấu hình trong phần cài đặt Docker sau khi cài đặt đầy đủ bảng điều khiển.'
-        [invalid_root]='Dùng đường dẫn tuyệt đối khác /, không chứa ký tự điều khiển hoặc thành phần . và ..'
+        [invalid_root]='Dùng đường dẫn tuyệt đối khác /, chỉ gồm chữ, số và / . _ - và không có thành phần . hoặc ..'
         [invalid_mirror]='Nhập URL HTTPS của kho. Với APT hãy nhập thư mục, với DNF hãy nhập URL tệp .repo.'
         [ask_admin]='Tên quản trị viên'
         [invalid_admin]='Dùng ít nhất 3 ký tự, tối đa 100 byte và không có ký tự điều khiển.'
@@ -2659,7 +2661,7 @@ load_messages() {
         [port_check]='Không tìm thấy cổng TCP trống. Hãy kiểm tra lệnh ss và các cổng đang lắng nghe.'
         [entrance]='Đường dẫn truy cập'
         [invalid_entrance]='Đường dẫn phải gồm 6–64 chữ cái Latinh, chữ số, dấu gạch nối hoặc gạch dưới. Không dùng đường dẫn dành riêng của bảng điều khiển.'
-        [ask_docker]='Chưa có Docker. Cài đặt ngay?'
+        [ask_docker]='Kho ứng dụng cần Docker và trình bổ trợ Compose. Cài các thành phần còn thiếu ngay?'
         [review]='Xác nhận cấu hình cài đặt'
         [distribution]='Hệ điều hành'
         [architecture]='Kiến trúc'

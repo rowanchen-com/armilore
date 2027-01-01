@@ -7,7 +7,7 @@ import {
   type DatabaseSelection,
   type InstanceSelection,
 } from '@/components/backups/manual-backup-dialog';
-import type { StorageTarget } from '@/lib/backups/storage';
+import type { StorageTarget } from '@/lib/backup-storage';
 import { ScheduleEditor } from '@/components/schedules/schedule-editor';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/hooks/use-i18n';
@@ -15,7 +15,7 @@ import { api } from '@/lib/api';
 import type { InstalledAppInstance } from '@/lib/apps/types';
 import { profileTarget, type DbProfile } from '@/lib/databases/profiles';
 import { newJob, type ScheduleItem } from '@/lib/schedules/jobs';
-import { nativeSource } from '@/lib/databases/native';
+import { instanceSource } from '@/lib/databases/instance';
 
 type Source =
   | { profile: DbProfile }
@@ -96,21 +96,25 @@ export function DatabaseBackupActions(props: Props) {
           disabled={busy || !picked.length}
           onClick={async () => {
             const targets = await api.get<StorageTarget[]>('/backup-targets');
-            const native = 'instance' in props;
+            const local = 'instance' in props;
             const initial: ScheduleItem = {
               ...newJob(),
               name: (
                 t('jobs.dbSet') +
                 ' · ' +
-                (native ? props.instance.name : props.profile.name)
+                (local ? props.instance.name : props.profile.name)
               ).slice(0, 100),
               action: 'object_backup',
               backup_scope: 'databases',
-              target: native ? 'instance' : 'selection',
-              native_database: native
-                ? { source: nativeSource(props.instance, props.engine), all: false, names: picked }
+              target: local ? 'instance' : 'selection',
+              instance_database: local
+                ? {
+                    source: instanceSource(props.instance, props.engine),
+                    all: false,
+                    names: picked,
+                  }
                 : null,
-              database_targets: native
+              database_targets: local
                 ? null
                 : [{ ...profileTarget(props.profile), all: false, names: picked }],
             };

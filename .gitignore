@@ -1,6 +1,7 @@
 # Rust
 /target/
 /dist/
+/artifacts/
 
 # Frontend
 /web/node_modules/

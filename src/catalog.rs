@@ -2,12 +2,10 @@
 //! preferences, saved installation configuration, and live task/service state.
 
 pub mod actions;
-pub(crate) mod archives;
 mod bundles;
-pub(crate) use bundles::{RecipePlan, RecipeSelection};
 mod cache;
 mod compatibility;
-mod deployment;
+pub(crate) mod deployment;
 mod detail;
 pub(crate) use deployment::{project_backup, rebuild, rollback};
 pub(crate) mod fastcgi;
@@ -34,9 +32,7 @@ pub use types::{
     InstalledAppInstance, StoreSettings, WorkbenchSpec, WorkbenchTuneField,
 };
 use types::{CachedManifest, ManifestCache, PersistedCatalogIndex, RawManifest, StoredAppState};
-pub(crate) use versions::{
-    compare_version, valid_app_id, valid_release_version, version_subdirectory,
-};
+pub(crate) use versions::{compare_version, valid_app_id, valid_release_version};
 use versions::{read_versions, resolve_install_dir};
 
 pub(crate) type CheckoutRead = tokio::sync::RwLockReadGuard<'static, u64>;
@@ -78,16 +74,6 @@ impl CachedManifest {
             .workbench
             .as_ref()
             .map_or("", |w| w.fastcgi_socket.as_str())
-    }
-
-    fn supports_version_rebuild(&self, version: &str) -> bool {
-        version_subdirectory(&self.raw.actions, version).is_some()
-            && self
-                .raw
-                .actions
-                .iter()
-                .any(|a| a.id == "upgrade" && a.resource == "version")
-            && self.versions.iter().any(|v| v == version)
     }
 }
 
@@ -167,14 +153,7 @@ impl CatalogService {
     }
 
     pub fn package_for_install(&self, id: &str) -> Result<AppPackage> {
-        let pkg = self.release_package(id)?;
-        anyhow::ensure!(
-            pkg.deployment != "standalone"
-                || !pkg.capabilities.iter().any(|cap| cap == "runtime.fastcgi")
-                || !pkg.fastcgi_socket.is_empty(),
-            "FastCGI socket not declared, sync the app store before installing"
-        );
-        Ok(pkg)
+        self.release_package(id)
     }
 
     /// Upgrades always use the current catalog recipe for the installed deployment.
@@ -231,8 +210,7 @@ impl CatalogService {
             let running_task_id = running_tasks.get(&raw.id).copied();
 
             let deep_manage = raw.workbench.is_some();
-            let install_dir =
-                resolve_install_dir(&root_str, &raw.id, &raw.deployment, &raw.id, None);
+            let install_dir = resolve_install_dir(&root_str, &raw.id);
             let instance_name = if stored.instance_name.is_empty() {
                 raw.id.clone()
             } else {
@@ -240,8 +218,6 @@ impl CatalogService {
             };
             let installed_count = stored.count;
             let is_installed = installed_count > 0;
-            let mut actions = raw.actions.clone();
-            compatibility::resolve_options(&mut actions, &host);
             items.push(AppPackage {
                 unavailable: raw.compatibility.unavailable(&host),
                 fastcgi_socket: entry.fastcgi_socket().to_owned(),
@@ -261,7 +237,7 @@ impl CatalogService {
                 requires: raw.requires.to_vec(),
                 conflicts: raw.conflicts.to_vec(),
                 mounts: raw.mounts.to_vec(),
-                actions,
+                actions: raw.actions.clone(),
                 installed: is_installed,
                 state: if is_installed {
                     "installed".to_string()
@@ -307,7 +283,25 @@ impl CatalogService {
 pub(crate) fn fixture_release(app: &std::path::Path, version: &str) {
     let dir = app.join("versions").join(version);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("data.yml"), format!("version: '{version}'\n")).unwrap();
+    std::fs::write(
+        dir.join("data.yml"),
+        format!(
+            "version: '{version}'
+image: 'fixture:{version}'
+files: [docker-compose.yml]
+"
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("docker-compose.yml"),
+        "services:
+  app:
+    image: fixture:${APP_IMAGE_TAG}
+    container_name: ${ARMILORE_CONTAINER_NAME}
+",
+    )
+    .unwrap();
 }
 
 #[cfg(test)]
@@ -348,7 +342,7 @@ mod tests {
         fs::write(redis_dir.join("run.sh"), "#!/bin/sh\n").unwrap();
         fs::write(
             redis_dir.join("data.yml"),
-            "schema_version: 1\ncompatibility: { min_panel: '0.0.1', architectures: [amd64, arm64] }\nlifecycle: {verify: installed}\nactions: [{id: install}]\nid: redis\nname: Redis\nversion: '7.4'\ngroup: database\nkind: native\ndeployment: standalone\ndescription:\n  zh-CN: 内存缓存\n",
+            "schema_version: 1\ncompatibility: { min_panel: '0.0.1', architectures: [amd64, arm64] }\nlifecycle: {verify: installed}\nactions: [{id: install}]\nid: redis\nname: Redis\nversion: '7.4'\ngroup: database\nkind: container\ndeployment: container\ncapabilities: [container]\ndescription:\n  zh-CN: 内存缓存\n",
         )
         .unwrap();
 
@@ -405,7 +399,7 @@ mod tests {
         fs::write(caddy_dir.join("run.sh"), "#!/bin/sh\n").unwrap();
         fs::write(
             caddy_dir.join("data.yml"),
-            "schema_version: 1\ncompatibility: { min_panel: '0.0.1', architectures: [amd64, arm64] }\nlifecycle: {verify: installed}\nactions: [{id: install}]\nid: caddy\nname: Caddy\nversion: '2.9'\ngroup: web\nkind: native\ndeployment: standalone\n",
+            "schema_version: 1\ncompatibility: { min_panel: '0.0.1', architectures: [amd64, arm64] }\nlifecycle: {verify: installed}\nactions: [{id: install}]\nid: caddy\nname: Caddy\nversion: '2.9'\ngroup: web\nkind: container\ndeployment: container\ncapabilities: [container]\n",
         )
         .unwrap();
 

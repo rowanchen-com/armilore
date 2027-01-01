@@ -1,7 +1,7 @@
 //! Process a frozen selection with a separately restorable archive for each site or database.
 pub(crate) mod manual;
 
-use super::database_targets::NativeSelection;
+use super::database_targets::InstanceSelection;
 use crate::{
     backups::{self, website::Link},
     state::AppState,
@@ -26,7 +26,7 @@ enum Origin {
     Scheduled {
         schedule: i64,
         retain: i64,
-        native: Option<Box<NativeSelection>>,
+        instance: Option<Box<InstanceSelection>>,
     },
     Manual {
         actor: String,
@@ -68,7 +68,7 @@ impl Job<'_> {
                     Some(plan.source.as_ref().context("missing SQL selection")?)
                 }
                 Origin::Scheduled {
-                    native: Some(selection),
+                    instance: Some(selection),
                     ..
                 } => {
                     ensure!(
@@ -77,7 +77,7 @@ impl Job<'_> {
                     );
                     Some(&selection.source)
                 }
-                Origin::Scheduled { native: None, .. } => None,
+                Origin::Scheduled { instance: None, .. } => None,
             };
             backups::backup_database_item(
                 self.state,
@@ -132,12 +132,12 @@ impl Job<'_> {
     async fn run(&self) -> Result<&'static str> {
         let mut control = Control::register(self.task)?;
         if self.sql
-            && let Origin::Scheduled { native, .. } = &self.origin
+            && let Origin::Scheduled { instance, .. } = &self.origin
             && !super::database_targets::expand(
                 self.state,
                 self.task,
                 &mut control,
-                native.as_deref(),
+                instance.as_deref(),
             )
             .await?
         {
@@ -283,14 +283,14 @@ pub(super) async fn execute(
     storage: i64,
     retain: i64,
     sql: bool,
-    native: Option<Box<NativeSelection>>,
+    instance: Option<Box<InstanceSelection>>,
 ) {
     Job {
         state,
         origin: Origin::Scheduled {
             schedule,
             retain,
-            native,
+            instance,
         },
         task,
         storage,
@@ -396,8 +396,8 @@ pub(crate) fn retry_candidates(
     } else {
         None
     };
-    let native = NativeSelection::load(c, schedule)?;
-    if let Some(selection) = &native
+    let instance = InstanceSelection::load(c, schedule)?;
+    if let Some(selection) = &instance
         && selection.source.verify(c).is_err()
     {
         return Ok(Vec::new());
@@ -415,11 +415,11 @@ pub(crate) fn retry_candidates(
                 (?1>0 AND s.id=?1 AND r.schedule_revision=?3 AND r.superseded=0)
              OR (?1=0 AND m.task_id IS NOT NULL AND m.retried_by IS NULL))
            AND t.status IN ('failed','partial','cancelled','interrupted')
-           AND x.status IN ('failed','pending') AND x.record_id IS NULL AND x.native_archive IS NULL AND x.retried_by IS NULL
+           AND x.status IN ('failed','pending') AND x.record_id IS NULL AND x.retried_by IS NULL
            AND ((t.action='website.backup' AND EXISTS(
                SELECT 1 FROM websites w WHERE w.id=x.website_id AND w.revision=x.revision
                    AND w.primary_domain=x.target AND w.site_type IN ('static','php')))
-            OR (t.action='database.backup' AND x.database_name<>'' AND (m.sql_profile IS NOT NULL OR s.native_database IS NOT NULL OR EXISTS(
+            OR (t.action='database.backup' AND x.database_name<>'' AND (m.sql_profile IS NOT NULL OR s.instance_database IS NOT NULL OR EXISTS(
                SELECT 1 FROM schedule_database_targets d WHERE d.schedule_id=s.id
                    AND d.profile=x.target AND d.database_name IN ('',x.database_name)))))
          ORDER BY x.id",
@@ -454,7 +454,7 @@ pub(crate) fn retry_candidates(
                 }
                 continue;
             }
-            if let Some(selection) = &native {
+            if let Some(selection) = &instance {
                 if selection.accepts(&row.get::<_, String>(6)?, &database) {
                     ids.push(row.get(0)?);
                 }

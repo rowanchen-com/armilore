@@ -29,13 +29,7 @@ impl CatalogService {
         // Persist the recipe that ran. A newer checkout must not relocate an
         // existing website or change the recorded instance's capabilities.
         let root = self.root_dir.to_string_lossy().replace('\\', "/");
-        let dir = resolve_install_dir(
-            &root,
-            package,
-            deployment,
-            inst_name,
-            crate::catalog::version_subdirectory(&recipe.actions, version),
-        );
+        let dir = resolve_install_dir(&root, inst_name);
 
         self.db.with_conn(|c| {
             let tx = c.unchecked_transaction()?;

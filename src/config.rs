@@ -27,9 +27,8 @@ pub fn source_url() -> String {
 
 /// Directories under the data root (`/opt/armilore` in production).
 ///
-/// Top-level layout is strictly capped to 5 cleanly separated domains:
+/// Top-level layout is strictly capped to 4 cleanly separated domains:
 /// - `panel/`  — panel-owned config, database, certs, logs, recovery snapshots, appstore cache & tmp
-/// - `server/` — managed native services & runtimes (nginx, php, mysql, redis, ...)
 /// - `docker/` — container compose stacks and container app data (`docker/apps/`, `docker/compose/`)
 /// - `sites/`  — website document roots
 /// - `backup/` — backups and restore archives (`0700` on Unix)
@@ -45,7 +44,6 @@ pub struct Layout {
     pub recovery_dir: PathBuf,
     pub appstore_dir: PathBuf,
     tmp_dir: PathBuf,
-    pub server_dir: PathBuf,
     pub docker_dir: PathBuf,
     pub sites_dir: PathBuf,
     pub backup_dir: PathBuf,
@@ -53,7 +51,7 @@ pub struct Layout {
 
 /// Shared public challenge files. Keep them outside the private panel certificate tree.
 pub(crate) fn acme_webroot(root: &Path) -> PathBuf {
-    root.join("server/acme")
+    root.join("docker/sites-runtime/acme")
 }
 
 impl Layout {
@@ -71,7 +69,6 @@ impl Layout {
             appstore_dir: panel_dir.join("appstore"),
             tmp_dir: panel_dir.join("tmp"),
             panel_dir,
-            server_dir: root.join("server"),
             docker_dir: root.join("docker"),
             sites_dir: root.join("sites"),
             backup_dir: root.join("backup"),
@@ -82,6 +79,8 @@ impl Layout {
     /// Creates core directories. On Unix every directory holding secrets, logs, database files,
     /// recovery snapshots, temp files, or backups is restricted to owner-only (`0700`).
     pub fn ensure_dirs(&self) -> Result<()> {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+
         for dir in [
             &self.panel_dir,
             &self.conf_dir,
@@ -91,7 +90,6 @@ impl Layout {
             &self.logs_dir,
             &self.recovery_dir,
             &self.tmp_dir,
-            &self.server_dir,
             &self.docker_dir,
             &self.sites_dir,
             &self.backup_dir,
@@ -106,13 +104,37 @@ impl Layout {
                 || dir == &self.backup_dir
                 || dir == &self.tmp_dir
             {
-                use std::os::unix::fs::PermissionsExt;
                 anyhow::ensure!(
                     fs::symlink_metadata(dir)?.is_dir(),
                     "expected private directory"
                 );
                 fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
             }
+        }
+        anyhow::ensure!(
+            self.docker_dir.symlink_metadata()?.is_dir(),
+            "invalid Docker data directory"
+        );
+        for (subdir, mode) in [
+            ("sites-runtime", 0o711),
+            ("sites-runtime/acme", 0o711),
+            ("sites-runtime/auth", 0o700),
+            ("sites-runtime/cache", 0o711),
+            ("run", 0o700),
+            ("run/php", 0o711),
+        ] {
+            let path = self.docker_dir.join(subdir);
+            fs::DirBuilder::new()
+                .recursive(true)
+                .mode(mode)
+                .create(&path)?;
+            let metadata = path.symlink_metadata()?;
+            anyhow::ensure!(metadata.is_dir(), "invalid shared runtime directory");
+            // Basic Auth grants Nginx workers traversal when publishing password files.
+            if subdir == "sites-runtime/auth" && metadata.permissions().mode() & 0o7777 == 0o711 {
+                continue;
+            }
+            fs::set_permissions(&path, fs::Permissions::from_mode(mode))?;
         }
         Ok(())
     }
@@ -341,7 +363,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ensure_dirs_creates_exact_five_top_level_domains() {
+    fn ensure_dirs_creates_four_domains_and_shared_mounts() {
+        use std::os::unix::fs::PermissionsExt;
+
         let base = std::env::temp_dir().join(format!("armilore-layout-{}", random_alnum(10)));
         let layout = Layout::new(&base);
         layout.ensure_dirs().expect("ensure_dirs");
@@ -352,7 +376,22 @@ mod tests {
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect();
         top.sort();
-        assert_eq!(top, vec!["backup", "docker", "panel", "server", "sites"]);
+        assert_eq!(top, vec!["backup", "docker", "panel", "sites"]);
+        assert!(acme_webroot(&base).is_dir());
+        for subdir in ["sites-runtime/auth", "sites-runtime/cache", "run/php"] {
+            assert!(layout.docker_dir.join(subdir).is_dir());
+        }
+
+        let auth = layout.docker_dir.join("sites-runtime/auth");
+        let auth_mode = || auth.symlink_metadata().unwrap().permissions().mode() & 0o7777;
+        assert_eq!(auth_mode(), 0o700);
+        for (initial, expected) in [(0o711, 0o711), (0o775, 0o700), (0o1711, 0o700)] {
+            fs::set_permissions(&auth, fs::Permissions::from_mode(initial)).unwrap();
+            layout
+                .ensure_dirs()
+                .expect("ensure_dirs on existing layout");
+            assert_eq!(auth_mode(), expected, "initial mode {initial:o}");
+        }
 
         assert!(layout.panel_dir.join("conf").is_dir());
         assert!(layout.panel_dir.join("data").is_dir());

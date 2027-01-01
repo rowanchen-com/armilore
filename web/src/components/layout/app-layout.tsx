@@ -9,7 +9,7 @@ import { AppSidebar } from '@/components/layout/app-sidebar';
 import { SuspenseProgress } from '@/components/layout/top-progress-bar';
 import { VersionDialog } from '@/components/layout/version-dialog';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { getVisibleNavGroups, isNavPathActive, NAV_GROUPS } from '@/config/navigation';
+import { getVisibleNavGroups, isNavPathActive, NAV_GROUPS, PROJECT_URL } from '@/config/navigation';
 import { UploadProvider } from '@/providers/upload-provider';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
@@ -40,7 +40,7 @@ export function AppLayout() {
 
 function PanelLayout() {
   const { t } = useI18n();
-  const { branding, isAdmin, session } = useAuth();
+  const { branding, isAdmin } = useAuth();
   const location = useLocation();
   const mobile = useIsMobile();
   const navigate = useNavigate();
@@ -229,7 +229,7 @@ function PanelLayout() {
                 <VersionDialog />
                 <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-border" />
                 <a
-                  href={session?.source_url}
+                  href={PROJECT_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="transition-colors hover:text-foreground"

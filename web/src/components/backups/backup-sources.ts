@@ -27,7 +27,7 @@ export const scopeLabels = {
   panel: 'bk.scopePanel',
   website: 'bk.scopeWebsite',
   database: 'bk.scopeDatabase',
-  native_database: 'sql.local',
+  instance_database: 'sql.local',
   app: 'bk.scopeApp',
   compose: 'bk.scopeCompose',
   directory: 'bk.scopeDirectory',

@@ -44,7 +44,7 @@ const DEFAULT_SNIPPETS: Snippet[] = [
     name: 'Docker Containers',
     command: 'docker ps --format "table {{.Names}}\\t{{.Status}}\\t{{.Ports}}"',
   },
-  { id: 'nginx', name: 'Nginx Test', command: 'nginx -t' },
+  { id: 'compose', name: 'Compose Projects', command: 'docker compose ls' },
 ];
 
 export function TerminalSnippetsPanel({

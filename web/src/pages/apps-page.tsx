@@ -16,7 +16,6 @@ import { SearchField } from '@/components/common/search-field';
 import { AppDetailDialog } from '@/components/apps/app-detail-dialog';
 import { AppInstallDialog } from '@/components/apps/app-install-dialog';
 import { AppLogo } from '@/components/apps/app-logo';
-import { AppManageDialog } from '@/components/apps/app-manage-dialog';
 import { DeploymentRebuild } from '@/components/apps/deployment-rebuild';
 import { AppParamsDialog } from '@/components/apps/app-params-dialog';
 import { AppStoreSettings } from '@/components/apps/app-store-settings';
@@ -36,12 +35,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import { appLogoGeneration, prefetchAppLogos } from '@/lib/apps/logo-cache';
-import {
-  installationLabel,
-  isContainerApp,
-  isMultiInstallApp,
-  packageVersionLabel,
-} from '@/lib/apps/instances';
+import { packageVersionLabel } from '@/lib/apps/instances';
 import { pickLocalized } from '@/lib/apps/fields';
 import { type InstalledAppInstance } from '@/lib/apps/types';
 import type { MessageKey } from '@/lib/i18n';
@@ -129,22 +123,17 @@ export function AppsPage() {
     if (focusedId) focusedCardRef.current?.scrollIntoView({ block: 'nearest' });
   }, [focusedId]);
 
-  const nativeApps = useMemo(() => apps.filter((a) => !isContainerApp(a)), [apps]);
-  const containerApps = useMemo(() => apps.filter((a) => isContainerApp(a)), [apps]);
-
   const groups = useMemo(() => {
-    const source =
-      tab === 'installed' ? installed : tab === 'container' ? containerApps : nativeApps;
+    const source = tab === 'installed' ? installed : apps;
     const set = new Set<string>();
     for (const item of source) if (item.group) set.add(item.group);
     return ['all', ...Array.from(set).sort()];
-  }, [tab, installed, containerApps, nativeApps]);
+  }, [tab, installed, apps]);
 
   const group = groups.includes(requestedGroup) ? requestedGroup : 'all';
   const filteredCatalog = useMemo(() => {
-    const source = tab === 'container' ? containerApps : nativeApps;
     const q = query.trim().toLowerCase();
-    return source.filter((a) => {
+    return apps.filter((a) => {
       if (group !== 'all' && a.group !== group) return false;
       if (!q) return true;
       const desc = pickLocalized(a.description, locale, '');
@@ -155,10 +144,10 @@ export function AppsPage() {
         desc.toLowerCase().includes(q)
       );
     });
-  }, [tab, containerApps, nativeApps, group, query, locale]);
+  }, [apps, group, query, locale]);
 
   useEffect(() => {
-    if (tab === 'native' || tab === 'container') {
+    if (tab === 'container') {
       prefetchAppLogos(filteredCatalog.filter((app) => app.has_logo).map((app) => app.id));
     }
   }, [tab, filteredCatalog]);
@@ -242,8 +231,7 @@ export function AppsPage() {
   }
 
   const activeParamsInst = instById(paramsState?.installId ?? null);
-  const activeWorkbenchInst = isAdmin && selected?.deep_manage ? selected : null;
-  const activeManageInst = isAdmin && selected && !selected.deep_manage ? selected : null;
+  const activeWorkbenchInst = isAdmin && selected ? selected : null;
   const activeUpgradeInst = instById(upgradeInstallId);
   const activeUninstallInst = instById(uninstallInstallId);
   const showFilters =
@@ -268,14 +256,9 @@ export function AppsPage() {
         ) : tab === 'installed' ? (
           <>
             <span>{t('apps.emptyInstalled')}</span>
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button variant="outline" onClick={() => showList('native', 'all', '')}>
-                {t('apps.nativeTab')}
-              </Button>
-              <Button variant="outline" onClick={() => showList('container', 'all', '')}>
-                {t('apps.containerTab')}
-              </Button>
-            </div>
+            <Button variant="outline" onClick={() => showList('container', 'all', '')}>
+              {t('apps.containerTab')}
+            </Button>
           </>
         ) : (
           <>
@@ -304,13 +287,9 @@ export function AppsPage() {
             }}
           >
             <TabsList aria-label={t('nav.apps')}>
-              <TabsTrigger value="native">
-                {t('apps.nativeTab')}
-                {loaded ? ` (${nativeApps.length})` : ''}
-              </TabsTrigger>
               <TabsTrigger value="container">
                 {t('apps.containerTab')}
-                {loaded ? ` (${containerApps.length})` : ''}
+                {loaded ? ` (${apps.length})` : ''}
               </TabsTrigger>
               <TabsTrigger value="installed">
                 {t('apps.installed')}
@@ -474,7 +453,7 @@ export function AppsPage() {
         </Alert>
       )}
 
-      {(tab === 'native' || tab === 'container') &&
+      {tab === 'container' &&
         (!loaded ? null : filteredCatalog.length === 0 ? (
           emptyList()
         ) : (
@@ -482,11 +461,9 @@ export function AppsPage() {
             {filteredCatalog.map((app) => {
               const desc = pickLocalized(app.description, locale, app.id);
               const focused = app.id === focusedId;
-              const multi = isMultiInstallApp(app);
               const groupLabel = GROUP_LABEL_KEYS[app.group]
                 ? t(GROUP_LABEL_KEYS[app.group])
                 : app.group;
-              const deployLabel = installationLabel(app, t);
 
               return (
                 <Card
@@ -525,7 +502,7 @@ export function AppsPage() {
                             </span>
                             {app.installed && (
                               <Badge variant="success">
-                                {multi && app.installed_count > 1
+                                {app.installed_count > 1
                                   ? t('apps.installedCount', { count: app.installed_count })
                                   : t('apps.installed')}
                               </Badge>
@@ -547,30 +524,28 @@ export function AppsPage() {
                     </p>
                   </div>
                   <div className="mt-3.5 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t pt-2.5">
-                    <Badge variant="secondary">{deployLabel}</Badge>
                     <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-1.5">
                       {app.installed && (
                         <Button size="sm" variant="outline" onClick={() => managePackage(app.id)}>
                           {t('apps.manage')}
                         </Button>
                       )}
-                      {(!app.installed || multi) &&
-                        (app.unavailable ? (
-                          <Button size="sm" variant="outline" onClick={() => setDetailId(app.id)}>
-                            {t('apps.requirements')}
-                          </Button>
-                        ) : (
-                          <Button
-                            size="sm"
-                            variant={app.installed ? 'outline' : 'default'}
-                            disabled={!isAdmin}
-                            title={!isAdmin ? t('apps.adminOnly') : undefined}
-                            onClick={() => setInstallId(app.id)}
-                          >
-                            {app.installed && <Plus weight="bold" />}
-                            {t(app.installed ? 'apps.installNew' : 'apps.install')}
-                          </Button>
-                        ))}
+                      {app.unavailable ? (
+                        <Button size="sm" variant="outline" onClick={() => setDetailId(app.id)}>
+                          {t('apps.requirements')}
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant={app.installed ? 'outline' : 'default'}
+                          disabled={!isAdmin}
+                          title={!isAdmin ? t('apps.adminOnly') : undefined}
+                          onClick={() => setInstallId(app.id)}
+                        >
+                          {app.installed && <Plus weight="bold" />}
+                          {t(app.installed ? 'apps.installNew' : 'apps.install')}
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </Card>
@@ -659,8 +634,18 @@ export function AppsPage() {
         initialTab={navigation.initialTab}
         onClose={() => showList()}
         onUpdated={loadAll}
-        onOpenUpgrade={(inst) => setUpgradeInstallId(inst.install_id)}
-        onOpenUninstall={(inst) => setUninstallInstallId(inst.install_id)}
+        onOpenParams={(inst) => {
+          showList();
+          setParamsState({ installId: inst.install_id });
+        }}
+        onOpenUpgrade={(inst) => {
+          showList();
+          setUpgradeInstallId(inst.install_id);
+        }}
+        onOpenUninstall={(inst) => {
+          showList();
+          setUninstallInstallId(inst.install_id);
+        }}
       />
 
       <AppParamsDialog
@@ -674,18 +659,6 @@ export function AppsPage() {
           void loadAll();
           setActiveTask({ id, title });
         }}
-      />
-
-      <AppManageDialog
-        instance={activeManageInst}
-        pkg={pkgById(activeManageInst?.package ?? null)}
-        hostLimits={hostLimits}
-        initialTab={navigation.initialTab}
-        onClose={() => showList()}
-        onUpdated={loadAll}
-        onOpenParams={(inst) => setParamsState({ installId: inst.install_id, edit: false })}
-        onOpenUpgrade={(inst) => setUpgradeInstallId(inst.install_id)}
-        onOpenUninstall={(inst) => setUninstallInstallId(inst.install_id)}
       />
 
       <DialogPresence>
@@ -716,8 +689,6 @@ export function AppsPage() {
         )}
       </DialogPresence>
       <AppUpgradeDialog
-        hostLimits={hostLimits}
-        onUpdated={loadAll}
         instance={activeUpgradeInst}
         pkg={pkgById(activeUpgradeInst?.package ?? null)}
         storeSettings={storeSettings}

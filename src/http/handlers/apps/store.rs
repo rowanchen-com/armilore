@@ -41,7 +41,7 @@ pub async fn list_apps(
 }
 
 /// Lists all installed instances (`app_installs`), supporting multi-instance container apps
-/// and multi-version native runtimes (e.g. PHP 8.3 + PHP 8.4 side-by-side).
+/// with independent Compose projects for each installed version.
 pub async fn list_installed(State(state): State<AppState>, AuthUser(user): AuthUser) -> ApiResult {
     super::read_catalog(move || {
         let mut items = state.catalog.list_installed_instances()?;
@@ -169,18 +169,12 @@ pub async fn sync_app_store(
     ok_value(json!({ "id": task_id, "status": "running" }))
 }
 
-/// Host capacity and available build resources for install and upgrade forms.
+/// Resource limits and occupied host ports for Compose installations.
 pub async fn host_limits(State(state): State<AppState>, _: AuthUser) -> ApiResult {
     const MIB: u64 = 1024 * 1024;
-    // Measure the recipe's scratch filesystem. A missing reading is not zero free space.
-    let (tmp_free_mb, listening_tcp_ports) = tokio::task::spawn_blocking(|| {
-        let free_mb = crate::ops::free_bytes(std::path::Path::new("/var/tmp"))
-            .ok()
-            .map(|bytes| bytes / MIB);
-        (free_mb, crate::host::ports::listening_tcp_ports())
-    })
-    .await
-    .map_err(anyhow::Error::from)?;
+    let listening_tcp_ports = tokio::task::spawn_blocking(crate::host::ports::listening_tcp_ports)
+        .await
+        .map_err(anyhow::Error::from)?;
     let snap = state.telemetry.snapshot();
     let cpu_cores = snap.cpu.cores.max(1);
     let memory_bytes = snap.memory.total;
@@ -192,8 +186,6 @@ pub async fn host_limits(State(state): State<AppState>, _: AuthUser) -> ApiResul
         "cpu_cores": cpu_cores,
         "memory_bytes": memory_bytes,
         "memory_mb": memory_mb,
-        "memory_available_mb": (memory_bytes > 0).then_some(snap.memory.available / MIB),
-        "tmp_free_mb": tmp_free_mb,
         "listening_tcp_ports": listening_tcp_ports,
         "root_dir": root_dir,
         "host_ip": host_ip,
@@ -248,18 +240,16 @@ pub async fn get_installed_config(
             return Err(ApiError::not_found("installed instance not found"));
         };
         let mut data = serde_json::to_value(&cfg)?;
-        if snapshots::is_container(&cfg) {
-            match snapshots::compose_view(&state, &cfg) {
-                Ok(view) => {
-                    data["config_revision"] = json!(view.revision);
-                    if let Some(yaml) = view.external {
-                        data["compose_changed"] = json!(true);
-                        data["advanced"]["edit_compose"] = json!(true);
-                        data["docker_compose"] = json!(yaml);
-                    }
+        match snapshots::compose_view(&state, &cfg) {
+            Ok(view) => {
+                data["config_revision"] = json!(view.revision);
+                if let Some(yaml) = view.external {
+                    data["compose_changed"] = json!(true);
+                    data["advanced"]["edit_compose"] = json!(true);
+                    data["docker_compose"] = json!(yaml);
                 }
-                Err(e) => data["config_error"] = json!(e.to_string()),
             }
+            Err(e) => data["config_error"] = json!(e.to_string()),
         }
         Ok(data)
     })

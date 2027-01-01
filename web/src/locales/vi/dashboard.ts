@@ -1,3 +1,6 @@
+import type { Messages } from '../types';
+import type source from '../zh-CN/dashboard';
+
 export default {
   'dash.installedApps': 'Ứng dụng đã cài',
   'dash.websites': 'Trang web',
@@ -66,4 +69,4 @@ export default {
   'dash.detail.device': 'Thiết bị',
   'dash.detail.fs': 'Hệ thống tệp',
   'dash.detail.mount': 'Điểm gắn kết',
-} as const;
+} satisfies Messages<typeof source>;

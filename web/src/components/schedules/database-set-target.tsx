@@ -7,9 +7,9 @@ import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/hooks/use-i18n';
 import { apiRequest, errorMessage } from '@/lib/api';
 import { dbAddress, engines, profileTarget, type SqlProfile } from '@/lib/databases/profiles';
-import type { DatabaseSelection, NativeSelection } from '@/lib/schedules/jobs';
-import { nativeSource, matchesNativeSource } from '@/lib/databases/native';
-import { useNativeBackupInstances } from '@/components/databases/use-native-backup-instances';
+import type { DatabaseSelection, InstanceSelection } from '@/lib/schedules/jobs';
+import { instanceSource, matchesInstanceSource } from '@/lib/databases/instance';
+import { useSqlInstances } from '@/components/databases/use-sql-instances';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
 interface Props {
@@ -69,21 +69,21 @@ export function DatabaseSetTarget({ value, onChange }: Props) {
   );
 }
 
-export function NativeDatabaseTarget({
+export function InstanceDatabaseTarget({
   value,
   changed,
   allowAll = true,
   onChange,
 }: {
-  value?: NativeSelection | null;
+  value?: InstanceSelection | null;
   changed?: boolean;
   allowAll?: boolean;
-  onChange: (value: NativeSelection | null) => void;
+  onChange: (value: InstanceSelection | null) => void;
 }) {
   const { t } = useI18n();
-  const { instances, error, refresh } = useNativeBackupInstances();
+  const { instances, error, refresh } = useSqlInstances();
   const source = value?.source;
-  const current = instances?.find((app) => matchesNativeSource(app, source));
+  const current = instances?.find((app) => matchesInstanceSource(app, source));
   const missing = changed || (!!source && !!instances && !current);
   return (
     <div className="space-y-2 rounded-md border bg-muted/20 p-3">
@@ -95,7 +95,7 @@ export function NativeDatabaseTarget({
           const app = instances?.find((item) => item.install_id === Number(e.target.value));
           onChange(
             app?.sql_backup_engine
-              ? { source: nativeSource(app, app.sql_backup_engine), all: false, names: [] }
+              ? { source: instanceSource(app, app.sql_backup_engine), all: false, names: [] }
               : null,
           );
         }}
@@ -123,7 +123,7 @@ export function NativeDatabaseTarget({
       )}
       {missing && source && (
         <p role="alert" className="text-xs text-destructive">
-          {source.name} · {source.version} — {t('jobs.nativeChanged')}
+          {source.name} · {source.version} — {t('jobs.instanceChanged')}
         </p>
       )}
       {value && !missing && (
@@ -138,7 +138,7 @@ export function NativeDatabaseTarget({
   );
 }
 
-function DatabaseChoices<T extends DatabaseSelection | NativeSelection>({
+function DatabaseChoices<T extends DatabaseSelection | InstanceSelection>({
   entry,
   allowAll = true,
   remove,

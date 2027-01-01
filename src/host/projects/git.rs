@@ -99,7 +99,7 @@ impl Revision {
         let name = crate::host::daemons::valid_daemon_name(name)?;
         Ok(state
             .layout
-            .server_dir
+            .docker_dir
             .join("projects")
             .join(format!("{name}-{}", &self.commit[..12])))
     }

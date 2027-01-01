@@ -24,7 +24,7 @@ import { usePageSize } from '@/hooks/use-table-page';
 import { apiUrl } from '@/lib/api';
 import { AutoRefreshSelect } from '@/components/common/auto-refresh-select';
 import { RefreshButton } from '@/components/common/refresh-button';
-import { formatLocation } from './log-utils';
+import { formatLocation } from '@/lib/log-utils';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 
 interface SshLogRow {

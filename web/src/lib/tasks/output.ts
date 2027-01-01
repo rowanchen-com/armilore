@@ -90,15 +90,14 @@ const backupStages: Record<string, MessageKey> = {
   copy_rows: 'dbCopy.rows',
   copy_create: 'dbCopy.create',
   copy_verify: 'dbCopy.verify',
-  native_verify: 'bk.nativeCheck',
-  native_verified: 'bk.nativeChecked',
+  instance_verify: 'bk.instanceCheck',
+  instance_verified: 'bk.instanceChecked',
   copy_done: 'dbCopy.done',
   sql_import: 'sqlImport.title',
   sql_backup: 'sqlImport.backup',
   sql_check: 'sqlImport.check',
   sql_sha256: 'sqlImport.sha256',
   sql_verified: 'fs.digestMatches',
-  sql_copy: 'sqlImport.copy',
   sql_done: 'sqlImport.done',
   applying: 'bk.applying',
   partial: 'jobs.uploadFailed',
@@ -253,12 +252,6 @@ export function taskOutput(output: string, t: Translate, action?: string) {
       .replace(/^\[maintenance (\w+)\]/gm, (line: string, key: string) =>
         Object.hasOwn(maintenanceStages, key) ? t(maintenanceStages[key]) : line,
       );
-  if (output.includes('[sql ')) {
-    return output
-      .replace(/^\[sql created\]$/gm, t('acct.dbCreated'))
-      .replace(/^\[sql exists\]$/gm, t('acct.exists'))
-      .replace(/^\[sql check\]$/gm, t('acct.check'));
-  }
   if (output.startsWith('[http '))
     return output
       .replace(/^\[progress\] \d+\n/gm, '')

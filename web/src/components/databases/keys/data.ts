@@ -1,9 +1,10 @@
 import { apiRequest } from '@/lib/api';
+import type { InstalledAppInstance } from '@/lib/apps/types';
 import { profileTarget, type DbProfile } from '@/lib/databases/profiles';
 import { formatUptime } from '@/lib/format';
 import type { Translate } from '@/lib/i18n';
 
-export interface KeyRow {
+interface KeyRow {
   key: string;
   kind: string;
   ttl_ms: number;
@@ -25,7 +26,8 @@ export interface KeyDocument {
   value: string | null;
   revision: string | null;
 }
-export type Target = { profile: DbProfile; db: number; server_id?: string | null };
+type RedisSource = DbProfile | Pick<InstalledAppInstance, 'install_id' | 'name' | 'installed_at'>;
+export type Target = { profile: RedisSource; db: number; server_id?: string | null };
 export type Change =
   | { action: 'create'; key: string; kind: string; value: string; ttl: number }
   | { action: 'update'; key: string; kind: string; value: string; revision: string }
@@ -47,8 +49,8 @@ function request<T>(
     method: 'POST',
     signal,
     body: JSON.stringify({
-      target: profileTarget(profile),
-      created_at: profile.created_at,
+      target: 'install_id' in profile ? { instance: profile.install_id } : profileTarget(profile),
+      created_at: 'install_id' in profile ? profile.installed_at : profile.created_at,
       db,
       server_id,
       operation,

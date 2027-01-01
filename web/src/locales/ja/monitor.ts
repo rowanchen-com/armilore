@@ -59,7 +59,6 @@ export default {
   'mon.siteExpiry': 'サイトの有効期限までの残り時間',
   'mon.siteTarget': 'Web サイト',
   'mon.setDeadline': 'サイトの有効期限を設定',
-  'mon.siteDeadline': '有効期限 {date}',
   'mon.endDate': '有効期限',
   'mon.clearExpiry': '日付をクリア',
   'mon.siteChanged': 'サイトが変更されました。更新された一覧を確認して再度設定してください。',

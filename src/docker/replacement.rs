@@ -1,4 +1,4 @@
-//! Recreate a standalone container with a new image, configuration, or both.
+//! Recreate a non-Compose container with a new image, configuration, or both.
 mod config;
 mod edits;
 mod journal;

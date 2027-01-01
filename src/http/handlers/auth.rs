@@ -36,6 +36,15 @@ pub struct LoginRequest {
     code: String,
 }
 
+fn session_cookie(token: &str, tls: bool) -> HeaderValue {
+    let max_age = if token.is_empty() { 0 } else { 604800 };
+    let secure = if tls { "; Secure" } else { "" };
+    HeaderValue::from_str(&format!(
+        "{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"
+    ))
+    .expect("fixed cookie attributes and hexadecimal session token")
+}
+
 /// Public. At most 10 attempts per client IP per minute; a successful login does not count.
 pub async fn login(
     State(state): State<AppState>,
@@ -107,7 +116,21 @@ pub async fn login(
         }
     })?;
 
-    let Some((user_id, uname, hash, role, enabled, mfa_enabled, mfa_secret)) = row else {
+    let candidate = req.password;
+    let expected = row.as_ref().map(|(_, _, hash, ..)| hash.clone());
+    let verified = tokio::task::spawn_blocking(move || {
+        if let Some(hash) = expected {
+            return verify_password(&candidate, &hash);
+        }
+        // Keep unknown usernames on the same Argon2 work path as incorrect passwords.
+        let _ = hash_password(&candidate);
+        false
+    })
+    .await
+    .map_err(|e| ApiError::internal(e.to_string()))?;
+    let Some((user_id, uname, hash, role, enabled, mfa_enabled, mfa_secret)) =
+        row.filter(|_| verified)
+    else {
         state
             .db
             .log_panel_login(username, &client, &ua, "failed", "invalid_credentials");
@@ -119,18 +142,6 @@ pub async fn login(
             .db
             .log_panel_login(&uname, &client, &ua, "failed", "account_disabled");
         return Err(ApiError::forbidden("account disabled"));
-    }
-
-    let candidate = req.password.clone();
-    let expected = hash.clone();
-    if !tokio::task::spawn_blocking(move || verify_password(&candidate, &expected))
-        .await
-        .map_err(|e| ApiError::internal(e.to_string()))?
-    {
-        state
-            .db
-            .log_panel_login(&uname, &client, &ua, "failed", "invalid_credentials");
-        return Err(ApiError::unauthorized("invalid username or password"));
     }
 
     if mfa_enabled != 0 && mfa_secret.is_empty() {
@@ -168,15 +179,7 @@ pub async fn login(
         .db
         .log_operation("auth", "login", &uname, &uname, &client, "success");
 
-    let secure_flag = if state.panel_tls.is_some() {
-        "; Secure"
-    } else {
-        ""
-    };
-    let cookie = format!(
-        "{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=604800{secure_flag}"
-    );
-
+    let tls = state.panel_tls.is_some();
     let mut resp = ok_value(json!({
         "mfa_required": false,
         "user": {
@@ -186,13 +189,10 @@ pub async fn login(
             "mfa_enabled": mfa_enabled != 0
         }
     }))?;
-    if let Ok(val) = HeaderValue::from_str(&cookie) {
-        resp.headers_mut().append(header::SET_COOKIE, val);
-    }
-    resp.headers_mut().append(
-        header::SET_COOKIE,
-        entrance_cookie(&entrance, state.panel_tls.is_some()),
-    );
+    resp.headers_mut()
+        .append(header::SET_COOKIE, session_cookie(&token, tls));
+    resp.headers_mut()
+        .append(header::SET_COOKIE, entrance_cookie(&entrance, tls));
     Ok(resp)
 }
 
@@ -201,11 +201,11 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> ApiRes
     if let Some(token) = extract_cookie(&headers, SESSION_COOKIE) {
         let _ = delete_session(&state.db, &token);
     }
-    let cookie = format!("{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0");
     let mut resp = ok_value(json!({}))?;
-    if let Ok(val) = HeaderValue::from_str(&cookie) {
-        resp.headers_mut().append(header::SET_COOKIE, val);
-    }
+    resp.headers_mut().append(
+        header::SET_COOKIE,
+        session_cookie("", state.panel_tls.is_some()),
+    );
     Ok(resp)
 }
 

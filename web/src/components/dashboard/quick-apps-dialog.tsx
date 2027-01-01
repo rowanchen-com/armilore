@@ -14,43 +14,24 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { DialogPresence, Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import {
+  DialogPresence,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { AppLogo } from '@/components/apps/app-logo';
 import { api, errorMessage } from '@/lib/api';
 import { prefetchAppLogos } from '@/lib/apps/logo-cache';
-import { installationLabel, instanceVersionLabel, isContainerApp } from '@/lib/apps/instances';
+import { instanceVersionLabel } from '@/lib/apps/instances';
 import { type InstalledAppInstance } from '@/lib/apps/types';
 import { cn } from '@/lib/utils';
 
 export const MAX_QUICK_APPS = 6;
-
-/** Crisp hairline classification tag distinguishing Native Host apps vs Docker Container apps. */
-function AppKindTag({ container, label }: { container: boolean; label: string }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-[5px] border bg-card px-1.5 py-[2px] text-xs leading-none font-medium',
-        container
-          ? 'border-sky-600/25 text-sky-700 dark:border-sky-400/30 dark:bg-sky-500/[0.08] dark:text-sky-300'
-          : 'border-amber-700/25 text-amber-800 dark:border-amber-400/30 dark:bg-amber-500/[0.08] dark:text-amber-300',
-      )}
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          'size-[5px] shrink-0',
-          container
-            ? 'rounded-[1.5px] bg-sky-500 dark:bg-sky-400'
-            : 'rounded-full bg-amber-600 dark:bg-amber-400',
-        )}
-      />
-      {label}
-    </span>
-  );
-}
 
 interface QuickAppsDialogProps {
   open: boolean;
@@ -63,9 +44,7 @@ interface QuickAppsDialogProps {
 export function QuickAppsDialog({ open, initialIds, onClose, onSaved }: QuickAppsDialogProps) {
   return (
     <DialogPresence>
-      {open && (
-        <QuickAppsDialogBody initialIds={initialIds} onClose={onClose} onSaved={onSaved} />
-      )}
+      {open && <QuickAppsDialogBody initialIds={initialIds} onClose={onClose} onSaved={onSaved} />}
     </DialogPresence>
   );
 }
@@ -329,7 +308,7 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
                   filteredInstalled.map((item) => {
                     const checked = selectedSet.has(item.install_id);
                     const blockedByCap = !checked && atLimit;
-                    const container = isContainerApp(item);
+
                     const showSlug = Boolean(item.name && item.name !== item.package);
                     const notRunning = item.service_status !== 'running';
                     const isError = item.service_status === 'error';
@@ -391,7 +370,6 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
                             )}
                           </div>
                           <div className="mt-1 flex items-center gap-1.5">
-                            <AppKindTag container={container} label={installationLabel(item, t)} />
                             <span className="truncate text-xs text-muted-foreground tabular-nums">
                               {instanceVersionLabel(item, t)}
                             </span>
@@ -435,7 +413,6 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
                   </div>
                 ) : (
                   selectedItems.map((item, idx) => {
-                    const container = isContainerApp(item);
                     const showSlug = Boolean(item.name && item.name !== item.package);
                     const isDragging = dragId === item.install_id;
                     const isDragTarget =
@@ -493,7 +470,9 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
                             <span className="truncate text-sm font-medium text-foreground">
                               {item.app_name}
                             </span>
-                            <AppKindTag container={container} label={installationLabel(item, t)} />
+                            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                              {instanceVersionLabel(item, t)}
+                            </span>
                           </div>
                           {showSlug && (
                             <div className="truncate font-mono text-xs text-muted-foreground">

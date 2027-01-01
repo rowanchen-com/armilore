@@ -2,51 +2,8 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
-  'apps.runtimeOptions': 'Gérer les versions',
   'apps.runtimeChanged':
     'Impossible d’identifier une installation unique. Actualisez la liste des applications installées.',
-  'apps.rebuildScope':
-    'La reconstruction remplacera cette version et interrompra le service. Changer la version des sites conservera cette installation.',
-  'apps.chooseRuntime': 'Choisir une version cible',
-  'apps.noRuntime': 'Aucune autre version disponible. Synchronisez d’abord le catalogue.',
-  'apps.switchScope':
-    'Sites utilisant cette version : {count}. Choisissez une autre version pour comparer les extensions et sélectionner les sites.',
-  'apps.runtimeStopped':
-    'Le socket FPM cible est indisponible. Démarrez cette version et actualisez la liste.',
-  'apps.moduleReportEmpty': 'Aucune extension chargée signalée.',
-  'apps.moduleReportFailed': 'Impossible de vérifier les extensions.',
-  'apps.missingModules': 'Extensions absentes sur la cible : {modules}',
-  'apps.modulesMatch': 'Les {count} extensions chargées sont présentes sur la cible.',
-  'apps.reviewModules':
-    'J’ai vérifié les besoins des sites et je comprends que l’absence d’extensions peut entraîner des dysfonctionnements.',
-  'apps.parallelInstall':
-    'Installation en parallèle de la version actuelle. Les options de compilation et extensions compatibles sont présélectionnées. Chaque version garde ses fichiers de configuration. Revenez ici pour vérifier les sites et changer leur version.',
-  'apps.noBoundSites': 'Aucun site n’utilise cette version.',
-  'apps.confirmSwitch':
-    'Faire passer {count} sites de {from} à {to}. Chaque site sera validé et rechargé séparément. Les deux versions resteront disponibles pour permettre un retour en arrière.',
-  'apps.templates': 'Modèles',
-  'apps.templateScope':
-    'Partagez ces choix entre les versions de {app} sur cet hôte. L’application d’un modèle modifie uniquement la sélection.',
-  'apps.saveChoices': 'Enregistrer comme nouveau modèle',
-  'apps.chooseFirst': 'Sélectionnez des éléments avant d’enregistrer un modèle.',
-  'apps.useCurrentChoices': 'Remplacer le contenu par la sélection actuelle',
-  'apps.templateConflict':
-    'Vérifiez la liste actualisée. Le modèle a changé, le nom est déjà pris ou la limite de 64 modèles est atteinte.',
-  'apps.templateUnavailable': 'Certains choix sont indisponibles dans cette liste.',
-  'apps.applySelection': 'Appliquer',
-  'apps.deleteTemplateHint': 'Les applications et modules installés ne seront pas modifiés.',
-  'apps.allModules': 'Toutes les extensions',
-  'apps.skippedExtensions': 'Versions actuelles conservées pour {count} extensions chargées.',
-  'apps.addBuildModules': 'Modules à ajouter : {items}',
-  'apps.removeBuildModules':
-    'Retirer {items} de cette compilation peut empêcher les services dépendants de démarrer.',
-  'apps.buildModulesChanged':
-    'Les modules de compilation ont changé. Actualisez l’instance et vérifiez votre sélection.',
-  'apps.checkExtension': 'Vérifiez la compatibilité avec {version} avant l’installation.',
-  'apps.notPreselected': 'Vérifiez manuellement ces extensions laissées de côté : {items}',
-  'apps.installMissing': 'Installer les extensions manquantes pour {version}',
-  'apps.extensionScope':
-    'Seule la version {version} sera modifiée. Les extensions seront ensuite vérifiées à nouveau. Les sites conserveront leur version actuelle.',
   'apps.snap.title': 'Historique de configuration',
   'apps.snap.create': 'Créer un instantané',
   'apps.snap.scope':
@@ -173,26 +130,9 @@ export default {
   'apps.rebuildLocal': 'Réutiliser l’image actuelle par identifiant sans téléchargement.',
   'apps.selectionCount': 'Sélection : {count}',
   'apps.clearSelection': 'Effacer',
-  'apps.editPackages': 'Modifier les paquets et les versions',
-  'apps.packageHelp': 'Séparez les noms de paquets par des virgules.',
-  'apps.fixedModules':
-    'L’installation rapide utilise les modules standard. Choisissez la compilation depuis les sources pour les personnaliser.',
   'apps.recommended': 'Recommandé',
-  'apps.versionInUse':
-    'Cette version est installée. Choisissez-en une autre ou reconstruisez-la depuis l’onglet Installées.',
-  'apps.trySource': 'Compiler les sources si aucun paquet n’est disponible',
-  'apps.quickHelp': 'Télécharger un paquet adapté au système et à la version.',
-  'apps.compileHelp': 'Compiler sur ce serveur. L’opération prend plus de temps.',
-  'apps.sourceRam':
-    'La compilation nécessite au moins {required} MiB de mémoire vive disponible. Il ne reste que {available} MiB.',
-  'apps.sourceDisk':
-    'La compilation nécessite au moins {required} MiB d’espace libre dans /var/tmp. Il ne reste que {available} MiB.',
-  'apps.preferQuickInstall': 'Choisissez « {method} » pour éviter la compilation.',
-  'apps.deploy.prebuilt': 'Installation rapide',
-  'apps.deploy.source': 'Compiler les sources',
   'apps.all': 'Toutes',
   'apps.installed': 'Installées',
-  'apps.nativeTab': 'Applications natives et environnements',
   'apps.containerTab': 'Applications Docker',
   'apps.settingsTab': 'Paramètres du catalogue',
   'apps.sortMode': 'Réorganiser',
@@ -216,13 +156,11 @@ export default {
   'apps.stop': 'Arrêter',
   'apps.restart': 'Redémarrer',
   'apps.reload': 'Recharger',
-  'apps.refresh': 'Actualiser',
   'apps.syncStore': 'Synchroniser le catalogue',
   'apps.syncLocal': 'Relancer l’analyse locale',
   'apps.syncTaskTitle': 'Synchroniser le catalogue d’applications',
   'apps.searchPlaceholder': 'Rechercher des applications…',
   'apps.actionRun': 'Exécuter',
-  'apps.actionRunning': 'Exécution…',
   'apps.actionQueued': 'Tâche placée en file d’attente en arrière-plan',
   'apps.actionFailed': 'Échec de l’action. Consultez les journaux de la tâche.',
   'apps.actionSuccess': 'Action réussie',
@@ -243,8 +181,6 @@ export default {
   'apps.uninstallModalTitle': 'Désinstallation · {app}',
   'apps.startInstall': 'Confirmer l’installation',
   'apps.installing': 'Installation…',
-  'apps.deploy.standalone': 'Native',
-  'apps.deploy.container': 'Conteneur',
   'apps.instanceName': 'Nom',
   'apps.instanceNamePlaceholder': 'Identifiant d’instance (lettres, chiffres et tirets)',
   'apps.multipleVersions': 'Plusieurs versions',
@@ -255,11 +191,8 @@ export default {
   'apps.requires': 'Dépendances : {items}',
   'apps.requiresMissing': 'Nécessite {items}. Installez et démarrez d’abord cette dépendance.',
   'apps.goInstallDep': 'Installer maintenant',
-  'apps.conflicts':
-    'Conflit entre applications natives : {items}. Les conteneurs Docker peuvent coexister.',
-  'apps.conflictsInstalled':
-    'L’application native {items} est déjà installée et utilise les mêmes chemins ou ports. Désinstallez-la ou déployez un conteneur Docker sur un autre port pour utiliser les deux.',
-  'apps.switchToContainer': 'Utiliser un conteneur Docker',
+  'apps.conflicts': 'Incompatible avec {items}',
+  'apps.conflictsInstalled': 'Supprimez d’abord les applications incompatibles : {items}.',
   'apps.serviceControl': 'Gestion du service',
   'apps.output': 'Journal de la tâche',
   'apps.back': 'Retour',
@@ -306,8 +239,7 @@ export default {
   'apps.manualUpdate': 'Mettre à jour séparément',
   'apps.updateOptions': 'Options de mise à jour',
   'apps.updateSubmitted': 'Tâches envoyées ({count})',
-  'apps.batchUpdateHint':
-    'Les options de compilation sont conservées. Les conteneurs téléchargent la nouvelle image et gardent l’ancienne. Les instantanés de configuration excluent les données. Pour une sauvegarde hors ligne, procédez séparément.',
+  'apps.batchUpdateHint': 'La nouvelle image est téléchargée et l’ancienne est conservée. Les instantanés de configuration excluent les données. Pour une sauvegarde hors ligne, mettez à jour séparément.',
   'apps.templateChanged':
     'Le modèle Compose a changé. Comparez les différences, puis gardez votre brouillon ou rétablissez le dernier modèle.',
   'apps.keepComposeDraft': 'Garder le brouillon',
@@ -340,44 +272,13 @@ export default {
   'apps.homepage': 'Site officiel',
   'apps.requirements': 'Prérequis',
   'apps.panelMismatch': 'Cette application nécessite une autre version du panneau.',
-  'apps.platformMismatch':
-    'Aucun paquet ne correspond à cette version du système et à cette architecture.',
+  'apps.platformMismatch': 'Aucune image de conteneur pour cette architecture.',
   'apps.architectures': 'Architectures',
   'apps.readme': 'Documentation',
   'apps.noReadme': 'Aucune documentation fournie.',
   'apps.tab.status': 'État',
   'apps.tab.tune': 'Optimisation',
   'apps.tab.config': 'Fichier de configuration',
-  'apps.tab.extensions': 'Extensions',
-  'apps.recipe': 'Scripts de gestion',
-  'apps.recipeCheck': 'Vérifier le catalogue local',
-  'apps.recipeOriginal': 'Rétablir les scripts d’origine',
-  'apps.recipeUpdate': 'Mettre à jour les scripts',
-  'apps.recipeHint':
-    'Les prochaines actions pourront exécuter des scripts du catalogue local avec des droits d’administration. Vérifiez que la source est fiable. La version du logiciel et les services actifs seront conservés.',
-  'apps.recipeRevertHint':
-    'Les prochaines actions utiliseront les scripts enregistrés à l’installation ou à la dernière mise à niveau. Le logiciel et les données resteront inchangés.',
-  'apps.recipeSaved': 'Scripts de gestion remplacés',
-  'apps.recipeUnavailable': 'Aucune recette compatible avec cette version dans le catalogue',
-  'apps.recipeCurrent': 'Identique au catalogue local',
-  'apps.recipeAvailable': 'Mise à jour compatible disponible',
-  'apps.recipeStoreOriginal': 'La boutique locale contient les scripts d’origine',
-  'apps.recipeMissing': 'Ce paquet est absent de la boutique locale',
-  'apps.recipeUnreadable': 'Recette locale illisible. Synchronisez la boutique et réessayez.',
-  'apps.recipeDamaged':
-    'La vérification des scripts actifs a échoué. La comparaison des fichiers est indisponible. Les scripts d’origine sont vérifiés et peuvent être restaurés.',
-  'apps.recipeLost':
-    'Recette d’origine indisponible. Restaurez une sauvegarde conforme à l’installation.',
-  'apps.recipeRepairable':
-    'Recette d’origine manquante. Une copie locale identique est disponible.',
-  'apps.recipeRepair': 'Récupérer la recette d’origine',
-  'apps.recipeRepairHint':
-    'Seule la copie manquante sera restaurée. Son empreinte SHA-256 doit correspondre à celle de l’installation. Les scripts sélectionnés et le service actif restent inchangés.',
-  'apps.recipeRepaired': 'Recette d’origine récupérée',
-  'apps.recipeFiles': 'Fichiers modifiés',
-  'apps.recipeAdded': 'Ajoutés',
-  'apps.recipeModified': 'Modifiés',
-  'apps.recipeRemoved': 'Supprimés',
   'apps.tab.tools': 'Opérations',
   'apps.tab.logs': 'Journaux',
   'apps.tab.readme': 'Documentation',
@@ -400,52 +301,38 @@ export default {
   'apps.pauseBackupHint':
     'Les sauvegardes automatiques seront suspendues même si vous annulez la désinstallation. Vous pourrez les réactiver dans les tâches planifiées.',
   'apps.backupPaused': 'La sauvegarde planifiée « {name} » est suspendue',
-  'apps.uninstallConfirmLabel': 'Saisissez « {name} » pour confirmer la désinstallation',
-  'apps.autoFill': 'Remplir automatiquement',
   'apps.confirmUninstall': 'Confirmer la désinstallation',
   'apps.taskLogTitle': 'Journal d’exécution de la tâche',
   'apps.runInBackground': 'Exécuter en arrière-plan',
-  'apps.taskRunning': 'Tâche en cours…',
-  'apps.emptyInstalled':
-    'Aucune application installée. Parcourez les applications natives et environnements ou les applications Docker.',
-  'apps.native.readOnlyConfig':
+  'apps.emptyInstalled': 'Aucune application installée. Choisissez une application dans la boutique.',
+  'apps.workbench.readOnlyConfig':
     'Lecture seule. Vérifiez que l’instance et ses fichiers de configuration existent sur un hôte Linux de production.',
-  'apps.native.configWarning':
+  'apps.workbench.configWarning':
     'Vous modifiez le fichier de configuration principal. Vérifiez sa syntaxe avant l’enregistrement, puis rechargez ou redémarrez le service si nécessaire.',
-  'apps.native.configChecked':
-    'L’enregistrement vérifie la configuration et restaure les fichiers d’origine en cas d’échec.',
-  'apps.native.reloadConfig': 'Recharger',
-  'apps.native.saveBoth': 'Enregistrer les deux fichiers',
-  'apps.native.savedStopped':
-    'Configuration vérifiée et enregistrée. Le service est arrêté. Les modifications prendront effet au prochain démarrage.',
-  'apps.native.settingSource': 'Enregistré dans',
-  'apps.native.recipeChanged':
-    'La recette de gestion a changé pendant la modification. Chargez la configuration à jour et vérifiez les paramètres.',
-  'apps.native.overrides':
+  'apps.workbench.configChecked': 'Le conteneur en cours d’exécution vérifie la configuration à l’enregistrement. En cas d’échec, les fichiers sont restaurés. Un redémarrage peut être nécessaire.',
+  'apps.workbench.reloadConfig': 'Recharger',
+  'apps.workbench.saveBoth': 'Enregistrer les deux fichiers',
+  'apps.workbench.savedStopped': 'Enregistré. Le conteneur est arrêté. Vérification au prochain démarrage.',
+  'apps.workbench.settingSource': 'Enregistré dans',
+  'apps.workbench.overrides':
     'Ces fichiers remplacent certains paramètres. Modifiez-les dans Optimisation.',
-  'apps.native.sourceChanged':
+  'apps.workbench.sourceChanged':
     'Un paramètre provient désormais d’un autre fichier. Rechargez la configuration et modifiez-le à nouveau.',
-  'apps.native.saveConfig': 'Enregistrer la configuration',
-  'apps.native.saveTune': 'Enregistrer les réglages',
-  'apps.native.generatePreset': 'Générer les réglages recommandés',
-  'apps.native.presetApplied':
+  'apps.workbench.saveConfig': 'Enregistrer la configuration',
+  'apps.workbench.saveTune': 'Enregistrer les réglages',
+  'apps.workbench.generatePreset': 'Générer les réglages recommandés',
+  'apps.workbench.presetApplied':
     'Réglages générés pour {cpu} cœurs et {mem} Mo de mémoire. Vérifiez-les puis enregistrez.',
-  'apps.native.scenario': 'Profil de charge',
-  'apps.native.extSearch': 'Rechercher une extension par nom ou description…',
-  'apps.native.extCore': 'Module intégré',
-  'apps.native.extInstalled': 'Installées',
-  'apps.native.extNotInstalled': 'Disponibles',
-  'apps.native.extInstall': 'Installer',
-  'apps.native.extRemove': 'Supprimer',
-  'apps.native.fileLog': 'Journal de l’application',
+  'apps.workbench.scenario': 'Profil de charge',
+  'apps.workbench.fileLog': 'Journal de l’application',
   'apps.composeNameHint':
     'Commencez par une minuscule ou un chiffre. Utilisez des minuscules, des chiffres, des tirets et des traits de soulignement.',
-  'apps.native.runtimeLog': 'Journal d’exécution',
+  'apps.workbench.runtimeLog': 'Journal d’exécution',
   'apps.storeSettings.repoTitle': 'Dépôt et synchronisation',
   'apps.storeSettings.repoDescription':
     'Définir la source, la branche et la fréquence de synchronisation du catalogue.',
   'apps.storeSettings.repoUrl': 'URL du dépôt Git',
-  'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/rowanchen-com/armilore-appstore.git',
+  'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/armilore/appstore.git',
   'apps.storeSettings.repoBranch': 'Branche',
   'apps.storeSettings.catalogPath': 'Dossier du catalogue actif',
   'apps.storeSettings.saveRepo': 'Enregistrer le dépôt',

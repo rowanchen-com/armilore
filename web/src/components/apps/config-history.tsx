@@ -38,7 +38,7 @@ type Props = {
   revision: string;
   disabled: boolean;
 } & (
-  | { mode: 'native'; onApplied: () => void }
+  | { mode: 'workbench'; onApplied: () => void }
   | { mode: 'compose'; onDraft: (draft: ComposeDraft) => void }
 );
 
@@ -109,6 +109,7 @@ export function ConfigHistory(props: Props) {
   const [history, setHistory] = useState<History>();
   const [selection, setSelection] = useState<{ entry: Entry; preview: Preview }>();
   const url = '/apps/installed/' + instance.install_id + '/snapshots';
+  const listUrl = url + '?kind=' + props.mode;
   const compose = props.mode === 'compose';
   const preview = selection?.preview;
   const stale = preview && (revision !== preview.revision || instance.version !== preview.version);
@@ -140,10 +141,10 @@ export function ConfigHistory(props: Props) {
     }
   }
   async function refresh() {
-    setHistory(await api.get<History>(url, true));
+    setHistory(await api.get<History>(listUrl, true));
   }
   async function create() {
-    await api.post(url, {}, true);
+    await api.post(listUrl, {}, true);
     toast.success(t('common.snapshotCreated'));
     await refresh();
   }
@@ -199,7 +200,7 @@ export function ConfigHistory(props: Props) {
         },
         true,
       );
-      toast.success(t(result.reload_pending ? 'apps.native.savedStopped' : 'common.success'));
+      toast.success(t(result.reload_pending ? 'apps.workbench.savedStopped' : 'common.success'));
       props.onApplied();
     }
     close();
@@ -267,7 +268,9 @@ export function ConfigHistory(props: Props) {
                   </div>
                   <p className="text-muted-foreground">{t('apps.snap.scope')}</p>
                   {!!history?.unavailable && (
-                    <p role="status">{t('apps.snap.unavailable', { count: history.unavailable })}</p>
+                    <p role="status">
+                      {t('apps.snap.unavailable', { count: history.unavailable })}
+                    </p>
                   )}
                   {history?.entries.length === 0 && (
                     <p className="py-6 text-center text-muted-foreground">{t('common.empty')}</p>
@@ -281,8 +284,8 @@ export function ConfigHistory(props: Props) {
                           </p>
                           <p className="text-xs text-muted-foreground">
                             {t(`apps.snap.${entry.origin}`)}
-                            {entry.task_id ? ' #' + entry.task_id : ''} · {formatBytes(entry.size)} ·{' '}
-                            {t('apps.snap.files', { count: entry.files })}
+                            {entry.task_id ? ' #' + entry.task_id : ''} · {formatBytes(entry.size)}{' '}
+                            · {t('apps.snap.files', { count: entry.files })}
                           </p>
                         </div>
                         <Button

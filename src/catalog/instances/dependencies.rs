@@ -54,8 +54,8 @@ impl CatalogService {
                     (backup_scope='app' AND target=?3 AND
                        install_id=?1)
                     OR (backup_scope='databases' AND target='instance'
-                       AND json_extract(native_database,'$.source.instance')=?1
-                       AND json_extract(native_database,'$.source.installed_at')=?2)
+                       AND json_extract(instance_database,'$.source.instance')=?1
+                       AND json_extract(instance_database,'$.source.installed_at')=?2)
                  ) ORDER BY name,id",
             )?;
             let schedules = stmt.query_map(
@@ -72,7 +72,7 @@ impl CatalogService {
                 refs.push(schedule?);
             }
             let mut stmt = c.prepare(
-                "SELECT i.id,i.package,i.name,i.deployment,COALESCE(i.management_digest,i.bundle_digest)
+                "SELECT i.id,i.package,i.name,i.deployment,i.bundle_digest
                  FROM app_installs i
                  WHERE i.id<>?1 ORDER BY i.package,i.id",
             )?;
@@ -88,7 +88,7 @@ impl CatalogService {
             Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
         })?;
 
-        // Read each distinct installed recipe once, outside the database lock.
+        // Read each distinct installed manifest once, outside the database lock.
         let mut manifests = HashMap::new();
         for (id, package, name, deployment, digest) in instances {
             ensure!(
@@ -100,7 +100,7 @@ impl CatalogService {
                 Entry::Vacant(entry) => {
                     let dir = self
                         .verified_dir(&package, &entry.key().1)
-                        .with_context(|| format!("cannot verify recipe for {name} (#{id})"))?;
+                        .with_context(|| format!("cannot verify manifest for {name} (#{id})"))?;
                     let manifest = Self::checked_manifest(&package, &dir)
                         .with_context(|| format!("cannot read dependencies for {name} (#{id})"))?;
                     entry.insert(manifest)

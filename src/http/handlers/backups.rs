@@ -63,12 +63,12 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
             get(records::database_plan),
         )
         .route(
-            "/backup-records/{id}/native-plan",
-            post(records::native_plan),
+            "/backup-records/{id}/instance-plan",
+            post(records::instance_plan),
         )
         .route(
-            "/backup-records/{id}/native-restore",
-            post(records::restore_native),
+            "/backup-records/{id}/instance-restore",
+            post(records::restore_instance),
         )
         .route(
             "/backup-records/{id}/restore",

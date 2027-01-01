@@ -1,4 +1,4 @@
-//! Typed, bounded reports shared by native recipes and saved SQL profiles.
+//! Typed, bounded reports shared by containers and saved SQL profiles.
 //! Clients select a report, never a command or a SQL fragment.
 mod activity;
 pub(crate) mod maintenance;
@@ -13,14 +13,14 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{path::PathBuf, time::Duration};
-use tokio::process::Command;
 
 const PAGE_SIZE: u32 = 50;
 
-pub(crate) fn native_engine(pkg: &AppPackage) -> Option<&'static str> {
-    match pkg.inventory.as_ref()?.diagnostics.as_str() {
-        "mysql" => Some("mysql"),
-        "postgres" => Some("postgres"),
+pub(crate) fn instance_engine(pkg: &AppPackage) -> Option<&'static str> {
+    let view = pkg.inventory.as_ref()?;
+    match (view.diagnostics.as_str(), view.client.as_str()) {
+        ("mysql", "mysql" | "mariadb") => Some("mysql"),
+        ("postgres", "postgres") => Some("postgres"),
         _ => None,
     }
 }
@@ -28,70 +28,22 @@ pub(crate) fn native_engine(pkg: &AppPackage) -> Option<&'static str> {
 pub(crate) enum Source {
     Saved(ProfileCreds),
     Installed {
-        engine: &'static str,
+        profile: ProfileCreds,
         sql_import: bool,
         sql_copy: bool,
         dir: PathBuf,
-        script: PathBuf,
-        root: PathBuf,
     },
 }
 
 impl Source {
-    pub(crate) fn recipe_command(
-        &self,
-        action: &'static str,
-        database: Option<&str>,
-    ) -> Result<std::process::Command> {
-        let Self::Installed {
-            dir, script, root, ..
-        } = self
-        else {
-            anyhow::bail!("native database required")
-        };
-        let mut cmd = std::process::Command::new("bash");
-        cmd.current_dir(dir)
-            .arg(script)
-            .arg(action)
-            .env("ARMILORE_ROOT", root)
-            .env_remove("ARG_USER")
-            .env_remove("ARG_DATABASE");
-        if let Some(name) = database {
-            cmd.env("ARG_DATABASE", name);
+    pub(crate) fn profile(&self) -> &ProfileCreds {
+        match self {
+            Self::Saved(p) | Self::Installed { profile: p, .. } => p,
         }
-        Ok(cmd)
-    }
-
-    pub(crate) async fn native_dump(&self, database: &str) -> Result<String> {
-        let cmd = self.recipe_command("dump", Some(database))?;
-        client::execute(
-            cmd.into(),
-            "database dump",
-            None,
-            Duration::from_secs(3 * 3600),
-        )
-        .await
-    }
-
-    pub(crate) async fn restore_empty(&self, database: &str, archive: &str) -> Result<()> {
-        let mut cmd = self.recipe_command("restore", Some(database))?;
-        cmd.env("ARG_TARGET_MODE", "existing")
-            .env("ARG_ARCHIVE", archive);
-        client::execute(
-            cmd.into(),
-            "database restore",
-            None,
-            Duration::from_secs(3 * 3600),
-        )
-        .await?;
-        Ok(())
     }
 
     pub(crate) fn engine(&self) -> &str {
-        match self {
-            Self::Saved(p) => &p.connection.engine,
-            Self::Installed { engine, .. } => engine,
-        }
+        &self.profile().connection.engine
     }
 
     pub(crate) async fn rows<T: DeserializeOwned>(
@@ -140,33 +92,13 @@ impl Source {
         timeout: Duration,
         maintenance: bool,
     ) -> Result<String> {
-        let mysql = self.engine() == "mysql";
-        match self {
-            Self::Saved(p) if mysql => client::mysql_with_timeout(p, batch, timeout).await,
-            Self::Saved(p) => {
-                client::execute_batch(
-                    client::postgres_command(p, database.unwrap_or("postgres"), false),
-                    "psql",
-                    Some(batch),
-                    timeout,
-                    maintenance,
-                )
-                .await
-            }
-            Self::Installed { .. } => {
-                let cmd = Command::from(self.recipe_command(
-                    "inventory_diagnostics",
-                    if mysql { None } else { database },
-                )?);
-                client::execute_batch(
-                    cmd,
-                    if mysql { "mysql" } else { "psql" },
-                    Some(batch),
-                    timeout,
-                    maintenance && !mysql,
-                )
-                .await
-            }
+        let p = self.profile();
+        if self.engine() == "mysql" {
+            client::mysql_with_timeout(p, batch, timeout).await
+        } else {
+            let command =
+                client::postgres_command(p, database.unwrap_or("postgres"), false).await?;
+            client::execute_batch(command, "psql", Some(batch), timeout, maintenance).await
         }
     }
 }

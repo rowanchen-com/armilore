@@ -113,7 +113,6 @@ const panelErrors = new Map<string, MessageKey>([
   ['application catalog is being updated', 'apps.catalogBusy'],
   ['update selection changed', 'apps.updateChanged'],
   ['another task for this application is already running', 'apps.status.busy'],
-  ['build module selection changed, review the modules to remove', 'apps.buildModulesChanged'],
   ['another app store synchronization task is already running', 'apps.catalogBusy'],
   ['catalog busy; retry after current tasks finish', 'apps.catalogBusy'],
   ['application or version not found', 'apps.releaseUnavailable'],
@@ -228,8 +227,8 @@ const panelErrors = new Map<string, MessageKey>([
   ],
   ['exit maintenance mode before editing or restoring Nginx configuration', 'maint.readOnly'],
   ['missing configuration directory', 'web.engineIncomplete'],
-  ['missing web server prefix', 'web.engineIncomplete'],
-  ['invalid web server prefix', 'web.engineIncomplete'],
+  ['missing web container', 'web.engineIncomplete'],
+  ['web container is not running', 'web.engineStopped'],
   ['ACME order changed or is running. Refresh the list.', 'cert.orderBusy'],
   ['order changed or is already running', 'cert.orderBusy'],
   ['website changed; reopen the editor', 'siteReview.conflict'],
@@ -244,7 +243,9 @@ const panelErrors = new Map<string, MessageKey>([
   ['selected web server changed; reopen the form', 'webErr.engine'],
   ['install a managed web server first', 'web.noEngine'],
   ['start the installed web server first', 'web.engineStopped'],
-  ['web server installation or its service definition is incomplete', 'web.engineIncomplete'],
+  ['web container or its configuration is missing', 'web.engineIncomplete'],
+  ['web container operation timed out', 'webErr.nginxTimeout'],
+  ['web container did not reach expected state', 'web.engineUnknown'],
   ["cannot verify the web server's running state", 'web.engineUnknown'],
   ['missing FastCGI parameters in the web server installation', 'webErr.fastcgi'],
   ['invalid FastCGI pool name', 'webErr.fastcgi'],
@@ -322,7 +323,7 @@ function websiteError(message: string) {
   if (loaded) return t('webErr.stillLoaded', { path: loaded[1] });
   if (message.startsWith('cannot verify web listeners: ')) return t('webErr.listener');
   if (message.startsWith('cannot read Nginx configuration: ')) return t('webErr.config');
-  if (message.startsWith('web server binary or configuration missing: '))
+  if (message.startsWith('invalid web configuration: '))
     return t('web.engineIncomplete');
   if (message.startsWith('failed to start nginx: ')) return t('webErr.start');
   if (/^site directory (?:cannot be a symlink|is not a directory): /.test(message))
@@ -357,12 +358,16 @@ const services = ['/toolbox', '/system', '/terminal', 'site-proxy:'];
 const monitored = ['/monitor', '/alerts', '/notifications'];
 const backups = ['/backups', '/backup-targets', '/backup-records', '/config-snapshots', '/schedules'];
 const certificates = ['/certificates', '/acme', '/websites', ...dashboard];
+const runtimeResources = [
+  '/apps/installed', '/apps/host-limits', '/websites/engines', '/websites/php-runtimes',
+  '/containers', 'docker:', 'site-proxy:', ...dashboard,
+];
 const related = new Map<string, readonly string[]>([
   ['websites', ['/websites', '/certificates', ...dashboard, 'site-proxy:']],
   ['certificates', certificates],
   ['acme', certificates],
-  ['apps', ['/apps', '/websites/engines', ...databases, ...dashboard, 'site-proxy:']],
-  ['containers', ['/containers', 'docker:', ...dashboard, 'site-proxy:']],
+  ['apps', ['/apps', ...runtimeResources, ...databases]],
+  ['containers', runtimeResources],
   ['databases', [...databases, ...dashboard]],
   ['database-profiles', [...databases, ...dashboard]],
   ['firewall', ['/firewall', ...dashboard]],
@@ -398,11 +403,12 @@ function afterWrite(path: string, method = 'POST') {
       readOnlyPosts.has(route) ||
       /^\/certificates\/\d+\/coverage$/.test(route) ||
       /^\/websites\/\d+\/redirects\/check$/.test(route) ||
-      /^\/backup-records\/\d+\/native-plan$/.test(route)
+      /^\/backup-records\/\d+\/instance-plan$/.test(route)
     ) return;
   }
   const segment = path.match(/^\/?([^/?#]+)/)?.[1];
-  if (segment) invalidateQueryCache(related.get(segment) ?? ['/' + segment]);
+  if (path.startsWith('/websites/engines/')) invalidateQueryCache(runtimeResources);
+  else if (segment) invalidateQueryCache(related.get(segment) ?? ['/' + segment]);
   notifyTaskActivity();
 }
 

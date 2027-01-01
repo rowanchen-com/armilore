@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { InstanceStatus } from '@/components/apps/instance-status';
 import { scopeLabels } from '@/components/backups/backup-sources';
 import { StatusBadge } from '@/components/common/status-badge';
-import { formatDuration } from '@/components/logs/log-utils';
+import { formatDuration } from '@/lib/log-utils';
 import type { TaskSummary } from '@/components/tasks/task-actions';
 import { Button } from '@/components/ui/button';
 import {

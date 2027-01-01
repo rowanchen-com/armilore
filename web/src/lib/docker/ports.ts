@@ -1,4 +1,4 @@
-export interface ContainerPort {
+interface ContainerPort {
   raw: string;
   target: string;
   host?: string;

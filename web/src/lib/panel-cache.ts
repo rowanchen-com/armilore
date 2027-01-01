@@ -106,7 +106,7 @@ function sweep(removeAll: boolean) {
 
 let lastPrune = 0;
 
-export function prunePanelCache(force = false) {
+function prunePanelCache(force = false) {
   if (!force && Date.now() - lastPrune < 60_000) return;
   lastPrune = Date.now();
   sweep(false);
@@ -142,7 +142,7 @@ export function readPanelCache<T>(category: PanelCacheCategory, key: string, sco
   if (entry !== null) save(name, undefined);
 }
 
-export function removePanelCache(category: PanelCacheCategory, key: string, scope = panelCacheScope()) {
+function removePanelCache(category: PanelCacheCategory, key: string, scope = panelCacheScope()) {
   if (scope) save(scope + category + ':' + key, undefined);
 }
 

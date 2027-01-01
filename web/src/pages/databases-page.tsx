@@ -65,7 +65,9 @@ export function DatabasesPage() {
       ? requested
       : params.has('profile')
         ? 'remote'
-        : params.has('instance') ? 'local' : params.get('section'),
+        : params.has('instance')
+          ? 'local'
+          : params.get('section'),
     ['local', 'remote'],
     'local',
   );
@@ -81,7 +83,8 @@ export function DatabasesPage() {
         next.set('section', section);
         next.delete('instance');
         next.delete('database');
-        next.delete('archive');
+        next.delete('installed_at');
+        next.delete('package');
         setParams(next);
       }}
     >

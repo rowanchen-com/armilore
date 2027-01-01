@@ -118,26 +118,6 @@ impl Source {
         );
         Ok(counts)
     }
-
-    /// Use the live listener when a saved profile is not available. A saved
-    /// profile may point to this exact same server.
-    pub(crate) async fn maintenance_endpoint(&self) -> Result<(&str, i64)> {
-        if let Self::Saved(profile) = self {
-            let conn = &profile.connection;
-            return Ok((&conn.host, conn.port));
-        }
-        let sql = if self.engine() == "mysql" {
-            "SELECT HEX(CAST(@@port AS CHAR))"
-        } else {
-            "SELECT COALESCE(inet_server_port(),current_setting('port')::integer)"
-        };
-        let ports = self.rows::<u16>(None, sql).await?;
-        let [port] = ports.as_slice() else {
-            bail!("cannot identify local database port")
-        };
-        ensure!(*port > 0, "database has no active TCP port");
-        Ok(("localhost", i64::from(*port)))
-    }
 }
 
 impl Operation {
@@ -357,12 +337,16 @@ SELECT 'changed';
     }
 
     async fn repack(&self, source: &Source, table: &Selection, limit: Duration) -> Result<()> {
-        let mut cmd =
-            Command::from(source.recipe_command("inventory_repack", Some(&self.database))?);
-        cmd.env(
-            "ARG_RELATION",
-            format!(r#""{}"."{}""#, table.namespace, table.name),
-        );
+        let mut cmd = Command::from(source.profile().sql_command("pg_repack").await?);
+        cmd.args([
+            "--no-password",
+            "--no-kill-backend",
+            "--wait-timeout=5",
+            "--dbname",
+            &self.database,
+            "--table",
+        ])
+        .arg(format!(r#""{}"."{}""#, table.namespace, table.name));
         client::execute(cmd, "pg_repack", None, limit).await?;
         // A skipped table can still give a zero exit code. Check that the
         // original relation is present and its physical file was replaced.

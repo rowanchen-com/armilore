@@ -2,54 +2,8 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
-  'apps.runtimeOptions': 'バージョン管理',
   'apps.runtimeChanged':
     '選択したインスタンスを特定できません。インストール済みの一覧を更新してから再試行してください。',
-  'apps.rebuildScope':
-    '再構築すると現在のバージョンのプログラムが置き換わり、サービスが中断します。サイトの使用バージョンを切り替える場合は元のインスタンスを残せます。',
-  'apps.chooseRuntime': '切り替え先のバージョンを選択',
-  'apps.noRuntime': '他のバージョンがありません。先にアプリストアを同期してください。',
-  'apps.switchScope':
-    '現在のバージョンを {count} 件のサイトが使用しています。別のバージョンを選ぶと、拡張機能を確認してサイトごとに切り替えられます。',
-  'apps.runtimeStopped':
-    '切り替え先の FPM ソケットを利用できません。該当バージョンを起動してから一覧を更新してください。',
-  'apps.moduleReportEmpty': '読み込み済みの拡張機能を取得できませんでした。',
-  'apps.moduleReportFailed': '拡張機能を照合できません。',
-  'apps.missingModules': '切り替え先に不足している拡張機能：{modules}',
-  'apps.modulesMatch':
-    '現在読み込まれている {count} 件の拡張機能は、切り替え先でもすべて読み込まれています。',
-  'apps.reviewModules':
-    'サイトの依存関係を確認し、拡張機能の不足によりサイトが正常に動作しない可能性があることを理解しました。',
-  'apps.parallelInstall':
-    '新しいバージョンは別途インストールされます。引き続き利用できるビルドオプションと拡張機能は選択済みになります。設定ファイルはコピーされません。インストール後にここで確認し、サイトを切り替えてください。',
-  'apps.noBoundSites': '現在のバージョンを使用するサイトはありません。',
-  'apps.confirmSwitch':
-    '{count} 件のサイトを {from} から {to} に切り替えます。サイトごとに設定を検証し、再読み込みします。元のバージョンは保持されるため、切り替え後も元に戻せます。',
-  'apps.templates': 'テンプレートを選択',
-  'apps.templateScope':
-    '同じホスト上の {app} の各バージョンでこの選択内容を再利用できます。テンプレートの適用で変わるのはチェック項目のみです。',
-  'apps.saveChoices': '新しいテンプレートとして保存',
-  'apps.chooseFirst': '保存する項目を選択してください。',
-  'apps.useCurrentChoices': '現在の選択内容でテンプレートを上書き',
-  'apps.templateConflict':
-    'テンプレートが変更されたか、名前が重複しているか、上限の 64 件に達しています。一覧を確認してください。',
-  'apps.templateUnavailable': '一覧にない項目が含まれるため、そのまま適用できません。',
-  'apps.applySelection': '適用',
-  'apps.deleteTemplateHint':
-    'テンプレートのみ削除します。インストール済みのアプリやモジュールに影響はありません。',
-  'apps.allModules': 'すべての拡張機能',
-  'apps.skippedExtensions':
-    '読み込み済みの拡張機能 {count} 件はスキップし、現在のバージョンを維持しました。',
-  'apps.addBuildModules': 'ビルドに追加するモジュール：{items}',
-  'apps.removeBuildModules':
-    'ビルド対象から {items} を削除します。これらのモジュールに依存するサービスが起動できなくなる可能性があります。',
-  'apps.buildModulesChanged':
-    'ビルド対象のモジュールが変更されました。インスタンスの情報を更新してから再度確認してください。',
-  'apps.checkExtension': '先にこの拡張機能が {version} に対応していることを確認してください。',
-  'apps.notPreselected': '次の拡張機能は手動での確認が必要なため、自動選択されていません：{items}',
-  'apps.installMissing': '{version} に拡張機能を追加',
-  'apps.extensionScope':
-    '{version} にのみインストールします。インストール後に拡張機能を再確認します。サイトは引き続き元のバージョンを使用します。',
   'apps.snap.title': '設定履歴',
   'apps.snap.create': '現在の設定を保存',
   'apps.snap.scope':
@@ -172,25 +126,9 @@ export default {
     'イメージ ID で現在のイメージを再利用します。レジストリからはダウンロードしません。',
   'apps.selectionCount': '{count} 件選択中',
   'apps.clearSelection': 'すべて解除',
-  'apps.editPackages': '拡張パッケージとバージョンを編集',
-  'apps.packageHelp': '複数のパッケージ名はカンマで区切ってください。',
-  'apps.fixedModules':
-    'クイックインストールでは標準モジュールを使用します。選択したビルドオプションはソースからビルドする場合のみ適用されます。',
   'apps.recommended': '推奨',
-  'apps.versionInUse':
-    'このバージョンは既にインストールされています。別のバージョンを選択するか、インストール済みの一覧から再構築してください。',
-  'apps.trySource': '対応するパッケージがない場合にソースから自動でビルド',
-  'apps.quickHelp': 'OS とバージョンに合ったビルド済みパッケージをダウンロードします。',
-  'apps.compileHelp': 'このサーバー上でビルドするため、時間がかかります。',
-  'apps.sourceRam': 'ソースからのビルドには {required} MiB 以上の空きメモリが必要です。現在の空きは {available} MiB です。',
-  'apps.sourceDisk':
-    'ソースからのビルドには /var/tmp に {required} MiB 以上の空き容量が必要です。現在の空きは {available} MiB です。',
-  'apps.preferQuickInstall': '「{method}」への切り替えをおすすめします。',
-  'apps.deploy.prebuilt': 'クイックインストール',
-  'apps.deploy.source': 'ソースからビルド',
   'apps.all': 'すべてのアプリ',
   'apps.installed': 'インストール済み',
-  'apps.nativeTab': 'ネイティブ・ランタイム',
   'apps.containerTab': 'コンテナアプリ',
   'apps.settingsTab': 'ストア設定',
   'apps.sortMode': '並べ替えモード',
@@ -214,13 +152,11 @@ export default {
   'apps.stop': '停止',
   'apps.restart': '再起動',
   'apps.reload': '再読み込み',
-  'apps.refresh': '状態を更新',
   'apps.syncStore': 'ストアを同期',
   'apps.syncLocal': 'ローカルカタログを更新',
   'apps.syncTaskTitle': 'アプリストアを同期',
   'apps.searchPlaceholder': 'アプリ名またはカテゴリで検索…',
   'apps.actionRun': '実行',
-  'apps.actionRunning': '実行中…',
   'apps.actionQueued': 'タスクを登録しました。バックグラウンドで実行しています。',
   'apps.actionFailed': '操作に失敗しました。タスクログを確認してください。',
   'apps.actionSuccess': '操作が完了しました',
@@ -242,8 +178,6 @@ export default {
   'apps.uninstallModalTitle': 'アンインストール・{app}',
   'apps.startInstall': 'インストールを確定',
   'apps.installing': 'インストール中…',
-  'apps.deploy.standalone': 'ネイティブインストール',
-  'apps.deploy.container': 'コンテナにデプロイ',
   'apps.instanceName': '名前',
   'apps.instanceNamePlaceholder': 'アプリインスタンスの識別子（英数字、ハイフン）',
   'apps.multipleVersions': '複数のバージョン',
@@ -255,10 +189,8 @@ export default {
   'apps.requiresMissing':
     'このアプリには {items} が必要です。先にインストールして起動してください。',
   'apps.goInstallDep': 'インストール画面へ',
-  'apps.conflicts': '同時にネイティブインストールできないアプリ：{items}（コンテナなら併用可能）',
-  'apps.conflictsInstalled':
-    '{items} が既にシステムにインストールされています。ディレクトリと既定ポートが重複するため、同時にネイティブインストールできません。競合するコンポーネントをアンインストールするか、別のポートを指定してコンテナにデプロイしてください。',
-  'apps.switchToContainer': 'コンテナでのデプロイに変更',
+  'apps.conflicts': '競合するアプリ：{items}',
+  'apps.conflictsInstalled': '先に競合するアプリを削除してください（{items}）。',
   'apps.serviceControl': 'サービス操作',
   'apps.output': '実行ログ',
   'apps.back': '戻る',
@@ -305,8 +237,7 @@ export default {
   'apps.manualUpdate': '個別に更新',
   'apps.updateOptions': '更新オプション',
   'apps.updateSubmitted': '送信済みのタスク（{count}）',
-  'apps.batchUpdateHint':
-    'ビルド設定は引き継がれます。コンテナは新しいイメージを取得し、古いイメージも残します。設定のスナップショットにはデータが含まれません。停止してバックアップする場合は個別に更新してください。',
+  'apps.batchUpdateHint': '新しいイメージを取得し、古いイメージも保持します。設定スナップショットにデータは含まれません。停止中のバックアップが必要な場合は個別に更新してください。',
   'apps.templateChanged':
     'Compose テンプレートが更新されました。差分を確認し、下書きを使うか最新のテンプレートに戻してください。',
   'apps.keepComposeDraft': '下書きを使う',
@@ -339,43 +270,13 @@ export default {
   'apps.homepage': '公式サイト',
   'apps.requirements': '動作要件',
   'apps.panelMismatch': 'このアプリには別のバージョンのパネルが必要です。',
-  'apps.platformMismatch': 'この OS とアーキテクチャに対応するパッケージがありません。',
+  'apps.platformMismatch': 'このアーキテクチャ用のコンテナイメージはありません。',
   'apps.architectures': '対応アーキテクチャ',
   'apps.readme': '使い方',
   'apps.noReadme': 'このアプリのドキュメントはありません。',
   'apps.tab.status': 'サービスの状態',
   'apps.tab.tune': 'パフォーマンス調整',
   'apps.tab.config': '設定の編集',
-  'apps.tab.extensions': '拡張機能の管理',
-  'apps.recipe': '管理スクリプト',
-  'apps.recipeCheck': 'ローカルストアを確認',
-  'apps.recipeOriginal': '元のスクリプトに戻す',
-  'apps.recipeUpdate': '管理スクリプトを更新',
-  'apps.recipeHint':
-    '今後の管理操作ではローカルストアのスクリプトを使用します。管理者権限で実行される場合があるため、ストアの提供元が信頼できることを確認してください。今回はスクリプトのみ切り替え、ソフトウェアの更新やサービスの再起動は行いません。',
-  'apps.recipeRevertHint':
-    '今後の管理操作では、インストール時または前回のアップグレード時に保存したスクリプトを使用します。ソフトウェアとデータは変更しません。',
-  'apps.recipeSaved': '管理スクリプトを切り替えました',
-  'apps.recipeUnavailable': '同じバージョンの互換レシピがストアにありません',
-  'apps.recipeCurrent': 'ローカルストアと一致',
-  'apps.recipeAvailable': '互換性のあるスクリプトの更新があります',
-  'apps.recipeStoreOriginal': 'ローカルストアは元のスクリプトと一致します',
-  'apps.recipeMissing': 'ローカルストアにこのパッケージがありません',
-  'apps.recipeUnreadable':
-    'ローカルレシピを読み取れません。ストアを同期してから再確認してください。',
-  'apps.recipeDamaged':
-    '現在のスクリプトを検証できないため、ファイルを比較できません。検証済みの元のスクリプトに戻せます。',
-  'apps.recipeLost':
-    '元のレシピを利用できません。インストール記録と一致するバックアップから復元してください。',
-  'apps.recipeRepairable': '元のレシピがありません。同じ内容のローカルコピーがあります。',
-  'apps.recipeRepair': '元のレシピを復元',
-  'apps.recipeRepairHint':
-    '不足しているコピーだけを復元します。保存前にインストール記録の SHA-256 と照合します。選択したスクリプトや実行中のサービスは変更しません。',
-  'apps.recipeRepaired': '元のレシピを復元しました',
-  'apps.recipeFiles': 'ファイルの変更',
-  'apps.recipeAdded': '追加',
-  'apps.recipeModified': '変更',
-  'apps.recipeRemoved': '削除',
   'apps.tab.tools': '運用ツール',
   'apps.tab.logs': '実行ログ',
   'apps.tab.readme': '使い方',
@@ -400,51 +301,37 @@ export default {
   'apps.pauseBackupHint':
     '自動バックアップを一時停止します。アンインストールを取り消しても停止したままです。スケジュールから再開できます。',
   'apps.backupPaused': 'バックアップ「{name}」を一時停止しました',
-  'apps.uninstallConfirmLabel':
-    'アンインストールを確定するにはアプリ識別子「{name}」を入力してください',
-  'apps.autoFill': '自動入力',
   'apps.confirmUninstall': 'アンインストールを実行',
   'apps.taskLogTitle': 'タスク実行ログ',
   'apps.runInBackground': 'バックグラウンドで実行',
-  'apps.taskRunning': 'タスクを実行中…',
-  'apps.emptyInstalled':
-    'インストール済みのアプリはありません。「ネイティブ・ランタイム」または「コンテナアプリ」からインストールしてください。',
-  'apps.native.readOnlyConfig':
+  'apps.emptyInstalled': 'アプリがありません。ストアからインストールしてください。',
+  'apps.workbench.readOnlyConfig':
     '現在は読み取り専用です。Linux 環境で稼働していること、インスタンスがインストール済みで編集可能な設定ファイルがあることを確認してください。',
-  'apps.native.configWarning':
+  'apps.workbench.configWarning':
     'メイン設定ファイルを編集中です。構文を確認し、保存後に必要に応じてサービスを再読み込みまたは再起動して反映してください。',
-  'apps.native.configChecked': '保存時に設定を検証します。失敗した場合は元のファイルに戻します。',
-  'apps.native.reloadConfig': '再読み込み',
-  'apps.native.saveBoth': '両方の設定を保存',
-  'apps.native.savedStopped':
-    '設定を検証して保存しました。サービスは停止中です。次回起動時に反映されます。',
-  'apps.native.settingSource': 'ファイルに書き込む',
-  'apps.native.recipeChanged':
-    '編集中に管理レシピが切り替わりました。最新の構成を読み込んで、設定を確認し直してください。',
-  'apps.native.overrides':
+  'apps.workbench.configChecked': '実行中のコンテナで保存時に設定を確認し、失敗時は元のファイルに戻します。変更によっては再起動が必要です。',
+  'apps.workbench.reloadConfig': '再読み込み',
+  'apps.workbench.saveBoth': '両方の設定を保存',
+  'apps.workbench.savedStopped': '保存しました。コンテナは停止中のため、次回起動時に設定を確認します。',
+  'apps.workbench.settingSource': 'ファイルに書き込む',
+  'apps.workbench.overrides':
     '次のファイルで一部のパラメーターが上書きされます。該当する値は「パフォーマンス調整」で変更してください。',
-  'apps.native.sourceChanged':
+  'apps.workbench.sourceChanged':
     'パラメーターの参照元ファイルが変更されました。最新の設定を読み込んでから編集し直してください。',
-  'apps.native.saveConfig': '設定を保存',
-  'apps.native.saveTune': '調整パラメーターを保存',
-  'apps.native.generatePreset': '推奨設定を生成',
-  'apps.native.presetApplied':
+  'apps.workbench.saveConfig': '設定を保存',
+  'apps.workbench.saveTune': '調整パラメーターを保存',
+  'apps.workbench.generatePreset': '推奨設定を生成',
+  'apps.workbench.presetApplied':
     'このホストの CPU {cpu} コア、メモリ {mem} MB に合わせて推奨設定を生成しました。内容を確認して保存すると反映されます。',
-  'apps.native.scenario': '最適化の用途',
-  'apps.native.extSearch': '拡張機能の名前または説明で検索…',
-  'apps.native.extCore': '組み込み',
-  'apps.native.extInstalled': 'インストール済み',
-  'apps.native.extNotInstalled': '未インストール',
-  'apps.native.extInstall': '拡張機能をインストール',
-  'apps.native.extRemove': 'アンインストール',
-  'apps.native.fileLog': 'アプリのログファイル',
+  'apps.workbench.scenario': '最適化の用途',
+  'apps.workbench.fileLog': 'アプリのログファイル',
   'apps.composeNameHint':
     '先頭は英小文字または数字とし、英小文字、数字、ハイフン、アンダースコアを使用できます。',
-  'apps.native.runtimeLog': 'サービス実行ログ',
+  'apps.workbench.runtimeLog': 'サービス実行ログ',
   'apps.storeSettings.repoTitle': 'アプリストアのリポジトリと同期',
   'apps.storeSettings.repoDescription': 'アプリカタログの取得元、ブランチ、同期頻度を設定します。',
   'apps.storeSettings.repoUrl': 'Git リポジトリ URL',
-  'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/rowanchen-com/armilore-appstore.git',
+  'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/armilore/appstore.git',
   'apps.storeSettings.repoBranch': '対象ブランチ',
   'apps.storeSettings.catalogPath': '現在のストアディレクトリ',
   'apps.storeSettings.saveRepo': 'リポジトリ設定を保存',

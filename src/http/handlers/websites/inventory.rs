@@ -23,7 +23,7 @@ pub(super) async fn list_websites(
                     i.app_name, f.key IS NOT NULL AS favorite
              FROM websites w
              LEFT JOIN website_applications a ON a.website_id = w.id
-             LEFT JOIN app_installs i ON i.package=w.provider AND i.deployment='standalone'
+             LEFT JOIN app_installs i ON i.package=w.provider AND i.deployment='container'
                  AND i.id=json_extract(w.spec_json,'$.provider_install_id')
              LEFT JOIN settings f ON f.key='website.favorite.'||w.id
              ORDER BY favorite DESC, w.id DESC",
@@ -106,14 +106,14 @@ pub(super) async fn list_websites(
                 (index, socket)
             })
             .collect();
-        let paths = sockets
+        let endpoints = sockets
             .iter()
-            .filter_map(|(_, path)| path.clone())
+            .filter_map(|(_, socket)| socket.clone())
             .collect();
-        let ready = fastcgi::listening(paths).await;
+        let ready = fastcgi::listening(endpoints).await;
         for (index, socket) in sockets {
             items[index]["php_socket_ready"] =
-                json!(socket.is_some_and(|path| ready.contains(&path)));
+                json!(socket.is_some_and(|endpoint| ready.contains(&endpoint.path)));
         }
     }
     ok_json(items)

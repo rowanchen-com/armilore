@@ -19,7 +19,6 @@ import {
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
 import { errorMessage } from '@/lib/api';
-import type { DbProfile } from '@/lib/databases/profiles';
 import { formatBytes } from '@/lib/format';
 import {
   mutate,
@@ -29,11 +28,12 @@ import {
   type Change,
   type ScanPage,
   type Selection,
+  type Target,
 } from './data';
 import { KeyDialog } from './key-dialog';
 
 interface Props {
-  profile: DbProfile;
+  profile: Target['profile'];
   initialDb: number;
   onDbChange: (db: number) => void;
   working: boolean;

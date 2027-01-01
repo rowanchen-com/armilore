@@ -11,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { ProjectOption, type ProjectBackupPlan } from '@/components/backups/project-backup';
-import { useDeploymentReview } from '@/components/apps/use-deployment-review';
+import { useDeploymentReview } from '@/hooks/use-deployment-review';
 import { AppTarget } from '@/components/backups/app-target';
 import type { MessageKey } from '@/lib/i18n';
 import { errorMessage } from '@/lib/api';
@@ -24,7 +24,7 @@ import {
 } from '@/lib/schedules/jobs';
 import { connectionOf } from '@/lib/databases/profiles';
 import { DatabaseTarget } from '@/components/databases/database-target';
-import { DatabaseSetTarget, NativeDatabaseTarget } from './database-set-target';
+import { DatabaseSetTarget, InstanceDatabaseTarget } from './database-set-target';
 import { SiteSetTarget } from './site-set-target';
 import {
   DirectoryTarget,
@@ -37,7 +37,7 @@ import { HttpRequests } from './http-requests';
 import { useSchedulePreview } from '@/hooks/use-schedule-preview';
 import { ScheduleNotice } from './schedule-notice';
 import { ScheduleTime } from './schedule-time';
-import type { StorageTarget } from '@/lib/backups/storage';
+import type { StorageTarget } from '@/lib/backup-storage';
 import {
   Dialog,
   DialogBody,
@@ -70,12 +70,15 @@ export function ScheduleEditor({
   const timing = useSchedulePreview(draft.expression, draft.timezone);
   const multiple = draft.action === 'object_backup' && draft.backup_scope === 'websites';
   const databases = draft.action === 'object_backup' && draft.backup_scope === 'databases';
-  const native = databases && draft.target === 'instance';
+  const instance = databases && draft.target === 'instance';
   const directory = draft.action === 'object_backup' && draft.backup_scope === 'directory';
   const [fullFor, selectFull] = useState(initial.project_revision ? initial.install_id : undefined);
   const [confirmedRevision, confirmRevision] = useState('');
   const container =
-    draft.action === 'object_backup' && draft.backup_scope === 'app' && draft.app_container;
+    draft.action === 'object_backup' &&
+    draft.backup_scope === 'app' &&
+    !!draft.install_id &&
+    !draft.app_missing;
   const full =
     draft.action === 'object_backup' &&
     draft.backup_scope === 'app' &&
@@ -136,10 +139,10 @@ export function ScheduleEditor({
                   ? !draft.target ||
                     (!draft.whole_instance && !draft.database_name?.trim()) ||
                     (draft.enabled && !draft.expected)
-                  : native
-                    ? !draft.native_database ||
-                      (draft.enabled && draft.native_changed) ||
-                      (!draft.native_database.all && !draft.native_database.names.length)
+                  : instance
+                    ? !draft.instance_database ||
+                      (draft.enabled && draft.instance_changed) ||
+                      (!draft.instance_database.all && !draft.instance_database.names.length)
                     : databases
                       ? !draft.database_targets?.length ||
                         draft.database_targets.some((entry) => !entry.all && !entry.names.length)
@@ -331,24 +334,23 @@ export function ScheduleEditor({
                       <Label>{t('bk.scope')}</Label>
                       <NativeSelect
                         aria-label={t('bk.scope')}
-                        value={native ? 'native_database' : draft.backup_scope || 'panel'}
+                        value={instance ? 'instance_database' : draft.backup_scope || 'panel'}
                         onChange={(e) =>
                           edit({
                             ...draft,
                             backup_scope:
-                              e.target.value === 'native_database' ? 'databases' : e.target.value,
-                            native_database: null,
-                            native_changed: false,
+                              e.target.value === 'instance_database' ? 'databases' : e.target.value,
+                            instance_database: null,
+                            instance_changed: false,
                             directory_excludes: '',
                             install_id: 0,
-                            app_container: false,
                             app_missing: false,
                             website_id: 0,
                             website_missing: false,
                             website_database: undefined,
                             include_site_databases: false,
                             target:
-                              e.target.value === 'native_database'
+                              e.target.value === 'instance_database'
                                 ? 'instance'
                                 : ['websites', 'databases'].includes(e.target.value)
                                   ? 'selection'
@@ -371,7 +373,7 @@ export function ScheduleEditor({
                         <NativeSelectOption value="database">
                           {t('bk.scopeDatabase')}
                         </NativeSelectOption>
-                        <NativeSelectOption value="native_database">
+                        <NativeSelectOption value="instance_database">
                           {t('sql.local')}
                         </NativeSelectOption>
                         <NativeSelectOption value="databases">{t('jobs.dbSet')}</NativeSelectOption>
@@ -388,12 +390,12 @@ export function ScheduleEditor({
                           value={draft.target ?? ''}
                           onChange={(target) => edit({ ...draft, target })}
                         />
-                      ) : native ? (
-                        <NativeDatabaseTarget
-                          value={draft.native_database}
-                          changed={draft.native_changed}
-                          onChange={(native_database) =>
-                            edit({ ...draft, native_database, native_changed: false })
+                      ) : instance ? (
+                        <InstanceDatabaseTarget
+                          value={draft.instance_database}
+                          changed={draft.instance_changed}
+                          onChange={(instance_database) =>
+                            edit({ ...draft, instance_database, instance_changed: false })
                           }
                         />
                       ) : databases ? (
@@ -468,7 +470,6 @@ export function ScheduleEditor({
                                 ...draft,
                                 target: app.name,
                                 install_id: app.install_id,
-                                app_container: app.deployment === 'container',
                                 app_missing: false,
                               });
                             }}

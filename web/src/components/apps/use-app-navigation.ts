@@ -1,19 +1,18 @@
 import { usePanelCacheState, usePanelTab } from '@/hooks/use-panel-cache-state';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { isContainerApp } from '@/lib/apps/instances';
 import type { InstalledAppInstance } from '@/lib/apps/types';
 import { useAppCatalog } from './use-app-catalog';
 
-type AppsTab = 'native' | 'container' | 'installed' | 'settings';
+type AppsTab = 'container' | 'installed' | 'settings';
 
 export function useAppNavigation() {
   const [params, setParams] = useSearchParams();
   const requestedTab = usePanelTab<AppsTab>(
     'apps',
-    params.get('tab') ?? (params.has('group') || params.has('q') ? 'native' : null),
-    ['native', 'container', 'installed', 'settings'],
-    'native',
+    params.get('tab') ?? (params.has('group') || params.has('q') ? 'container' : null),
+    ['container', 'installed', 'settings'],
+    'container',
   );
   const focus = params.get('focus');
   const instance = params.get('instance');
@@ -35,15 +34,16 @@ export function useAppNavigation() {
   let tab = requestedTab;
   if (!params.has('tab')) {
     if (instance !== null || matches.length) tab = 'installed';
-    else if (app) tab = isContainerApp(app) ? 'container' : 'native';
+    else if (app) tab = 'container';
   }
   const group = params.get('group') || 'all';
   // Typing filters immediately. Only a committed search or navigation changes history.
   const [draft, setDraft] = useState<{ params: URLSearchParams; value: string }>();
   const [savedSearch, setSavedSearch] = usePanelCacheState('search', 'apps', '');
-  const query = draft?.params === params
-    ? draft.value
-    : params.get('q') ?? (focus || params.has('group') ? '' : savedSearch);
+  const query =
+    draft?.params === params
+      ? draft.value
+      : (params.get('q') ?? (focus || params.has('group') ? '' : savedSearch));
   function listParams(nextTab = tab, nextGroup = group, search = query) {
     const next = new URLSearchParams(params);
     for (const name of ['tab', 'group', 'q', 'focus', 'instance', 'view']) next.delete(name);

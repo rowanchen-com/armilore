@@ -119,7 +119,7 @@ async fn services(rules: &[Rule], readings: &mut Readings) {
         .collect::<BTreeSet<_>>();
     let mut checks = stream::iter(units)
         .map(|name| async move {
-            let status = probe::unit_state(&name).await;
+            let status = crate::host::systemd::unit_state(&name).await;
             (name, status)
         })
         .buffer_unordered(4);

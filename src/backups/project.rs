@@ -29,7 +29,7 @@ fn part(i: usize, volume: bool) -> String {
     }
 }
 
-// Always resume before hashing or uploading a standalone backup. A resume
+// Always resume before hashing or uploading an independent project backup. A resume
 // failure must still leave the verified local copy available for recovery.
 pub(super) async fn copy(
     state: &AppState,

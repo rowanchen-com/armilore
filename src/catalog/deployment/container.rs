@@ -4,7 +4,7 @@ use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 use tokio::process::Command;
 
-pub(super) fn name(instance: &str, advanced: &crate::catalog::ContainerAdvancedConfig) -> String {
+pub(crate) fn name(instance: &str, advanced: &crate::catalog::ContainerAdvancedConfig) -> String {
     let name = advanced.container_name.trim();
     if name.is_empty() {
         format!("armilore-{instance}")
@@ -14,29 +14,25 @@ pub(super) fn name(instance: &str, advanced: &crate::catalog::ContainerAdvancedC
 }
 
 #[derive(Serialize)]
-pub(super) struct Live {
-    pub(super) container_id: String,
-    pub(super) image_id: String,
-    pub(super) image: String,
-    pub(super) status: String,
-    pub(super) started_at: String,
+pub(crate) struct Live {
+    pub(crate) container_id: String,
+    pub(crate) image_id: String,
+    pub(crate) image: String,
+    pub(crate) status: String,
+    pub(crate) started_at: String,
 }
 
 // A failed inspect is not proof of absence. Verify both the name and the
 // project before offering to replace a missing service.
-pub(super) async fn inspect(name: &str, instance: &str) -> Result<Option<Live>> {
+pub(crate) async fn inspect(name: &str, instance: &str) -> Result<Option<Live>> {
     ensure!(
-        !name.is_empty()
-            && !name.starts_with('-')
-            && name
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
+        crate::docker::valid_name(name) && crate::docker::project_name(instance),
         "invalid container name"
     );
     let project = format!("armilore-{instance}");
     let mut command = Command::new("docker");
     command.args(["container","inspect","--format",
-        r#"{{index .Config.Labels "com.docker.compose.project"}}|{{.Id}}|{{.Image}}|{{.Config.Image}}|{{.State.Status}}|{{.State.StartedAt}}"#, name]);
+        r#"{{index .Config.Labels "com.docker.compose.project"}}|{{.Id}}|{{.Image}}|{{.Config.Image}}|{{.State.Status}}|{{.State.StartedAt}}|{{.Name}}"#, name]);
     let Ok(row) = bounded_output(&mut command, 4).await else {
         for filter in [
             format!("name={name}"),
@@ -64,10 +60,23 @@ pub(super) async fn inspect(name: &str, instance: &str) -> Result<Option<Live>> 
         return Ok(None);
     };
     let columns = row.split('|').collect::<Vec<_>>();
-    let [owner, container_id, image_id, image, status, started_at] = columns.as_slice() else {
+    let [
+        owner,
+        container_id,
+        image_id,
+        image,
+        status,
+        started_at,
+        actual_name,
+    ] = columns.as_slice()
+    else {
         anyhow::bail!("invalid container inspection result");
     };
     let digest = |s: &str| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
+    ensure!(
+        actual_name.strip_prefix('/') == Some(name),
+        "unexpected container name"
+    );
     ensure!(*owner == project, "container belongs to another project");
     ensure!(
         digest(container_id) && image_id.strip_prefix("sha256:").is_some_and(digest),

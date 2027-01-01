@@ -2,15 +2,12 @@
 
 use crate::http::error::ApiError;
 
-pub(crate) mod archives;
 mod config;
 pub(crate) mod history;
 mod install;
 mod logo;
 mod operate;
 mod preferences;
-pub(crate) mod recipe;
-pub(crate) mod selections;
 mod store;
 mod workbench;
 
@@ -87,15 +84,6 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
             get(delete_check),
         )
         .route(
-            "/apps/installed/{install_id}/recipe",
-            get(recipe::plan).put(recipe::select),
-        )
-        .route("/apps/installed/{install_id}/archives", get(archives::list))
-        .route(
-            "/apps/installed/{install_id}/archives/download",
-            get(archives::download),
-        )
-        .route(
             "/apps/installed/{install_id}/operate",
             post(operate_installed),
         )
@@ -112,11 +100,5 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
             get(compose_template),
         )
         .route("/apps/{id}/install", post(install_app))
-        .route(
-            "/apps/{id}/selections/{field}",
-            get(selections::list)
-                .post(selections::save)
-                .delete(selections::remove),
-        )
         .merge(workbench::routes())
 }

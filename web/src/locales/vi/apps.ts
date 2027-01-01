@@ -1,47 +1,8 @@
+import type { Messages } from '../types';
+import type source from '../zh-CN/apps';
+
 export default {
-  'apps.runtimeOptions': 'Quản lý phiên bản',
   'apps.runtimeChanged': 'Không xác định được bản cài đặt duy nhất. Hãy tải lại danh sách đã cài.',
-  'apps.rebuildScope':
-    'Biên dịch lại sẽ thay thế phiên bản hiện tại và làm gián đoạn dịch vụ. Chuyển trang web sẽ giữ nguyên bản cài này.',
-  'apps.chooseRuntime': 'Chọn phiên bản đích',
-  'apps.noRuntime': 'Chưa có phiên bản khác. Hãy đồng bộ kho ứng dụng.',
-  'apps.switchScope':
-    'Số trang dùng phiên bản này: {count}. Chọn phiên bản khác để so sánh tiện ích và chọn trang.',
-  'apps.runtimeStopped': 'Socket FPM đích không khả dụng. Hãy khởi động phiên bản này và tải lại.',
-  'apps.moduleReportEmpty': 'Không có dữ liệu về tiện ích đã nạp.',
-  'apps.moduleReportFailed': 'Không thể kiểm tra tiện ích.',
-  'apps.missingModules': 'Tiện ích chưa nạp trên phiên bản đích: {modules}',
-  'apps.modulesMatch': 'Cả {count} tiện ích đang dùng đều đã nạp trên phiên bản đích.',
-  'apps.reviewModules':
-    'Tôi đã kiểm tra phụ thuộc và hiểu rằng thiếu tiện ích có thể khiến trang ngừng hoạt động.',
-  'apps.parallelInstall':
-    'Cài song song với phiên bản hiện tại. Các tùy chọn biên dịch và tiện ích còn hỗ trợ sẽ được chọn sẵn. Tệp cấu hình được giữ riêng. Quay lại đây để kiểm tra và chuyển trang.',
-  'apps.noBoundSites': 'Chưa có trang nào dùng phiên bản này.',
-  'apps.confirmSwitch':
-    'Chuyển {count} trang từ {from} sang {to}. Cấu hình từng trang được kiểm tra và nạp lại riêng. Cả hai phiên bản vẫn có thể dùng để chuyển lại.',
-  'apps.templates': 'Mẫu',
-  'apps.templateScope':
-    'Dùng lại lựa chọn trên các phiên bản {app} của máy này. Áp dụng mẫu chỉ thay đổi mục đã chọn.',
-  'apps.saveChoices': 'Lưu thành mẫu mới',
-  'apps.chooseFirst': 'Chọn các mục trước khi lưu mẫu.',
-  'apps.useCurrentChoices': 'Thay nội dung bằng lựa chọn hiện tại',
-  'apps.templateConflict':
-    'Hãy kiểm tra danh sách. Mẫu đã đổi, tên đã được dùng hoặc đã đạt giới hạn 64 mẫu.',
-  'apps.templateUnavailable': 'Một số lựa chọn không có trong danh sách này.',
-  'apps.applySelection': 'Áp dụng',
-  'apps.deleteTemplateHint': 'Không ảnh hưởng đến ứng dụng và mô-đun đã cài.',
-  'apps.allModules': 'Mọi tiện ích',
-  'apps.skippedExtensions': 'Đã giữ nguyên phiên bản của {count} tiện ích đã tải.',
-  'apps.addBuildModules': 'Mô-đun sẽ thêm: {items}',
-  'apps.removeBuildModules':
-    'Sẽ loại bỏ {items} khỏi bản dựng. Dịch vụ phụ thuộc có thể không khởi động được.',
-  'apps.buildModulesChanged': 'Mô-đun đã thay đổi. Hãy làm mới phiên bản và kiểm tra lựa chọn.',
-  'apps.checkExtension': 'Hãy kiểm tra khả năng tương thích với {version} trước khi cài đặt.',
-  'apps.notPreselected':
-    'Cần kiểm tra thủ công các tiện ích chưa được chọn tự động sau đây: {items}',
-  'apps.installMissing': 'Cài đặt tiện ích còn thiếu cho {version}',
-  'apps.extensionScope':
-    'Chỉ cài cho {version}. Các tiện ích sẽ được kiểm tra lại sau khi cài. Trang web vẫn dùng phiên bản hiện tại.',
   'apps.snap.title': 'Lịch sử cấu hình',
   'apps.snap.create': 'Lưu cấu hình hiện tại',
   'apps.snap.scope':
@@ -154,26 +115,9 @@ export default {
   'apps.rebuildLocal': 'Dùng lại ảnh hiện tại theo ID mà không tải xuống.',
   'apps.selectionCount': 'Đã chọn {count}',
   'apps.clearSelection': 'Bỏ chọn',
-  'apps.editPackages': 'Chỉnh sửa gói và phiên bản',
-  'apps.packageHelp': 'Phân cách tên các gói bằng dấu phẩy.',
-  'apps.fixedModules':
-    'Cài đặt nhanh dùng mô-đun tiêu chuẩn. Chọn biên dịch từ mã nguồn để tùy chỉnh.',
   'apps.recommended': 'Đề xuất',
-  'apps.versionInUse':
-    'Phiên bản này đã được cài đặt. Hãy chọn phiên bản khác hoặc biên dịch lại từ danh sách đã cài đặt.',
-  'apps.trySource': 'Tự biên dịch nếu không có gói phù hợp',
-  'apps.quickHelp': 'Tải gói có sẵn phù hợp với hệ thống và phiên bản.',
-  'apps.compileHelp': 'Biên dịch trên máy chủ này, cần thêm thời gian.',
-  'apps.sourceRam':
-    'Biên dịch từ mã nguồn cần ít nhất {required} MiB RAM trống. Hiện chỉ còn {available} MiB.',
-  'apps.sourceDisk':
-    'Biên dịch từ mã nguồn cần ít nhất {required} MiB dung lượng trống trong /var/tmp. Hiện chỉ còn {available} MiB.',
-  'apps.preferQuickInstall': 'Nên chuyển sang “{method}” để bỏ qua bước biên dịch.',
-  'apps.deploy.prebuilt': 'Cài đặt nhanh',
-  'apps.deploy.source': 'Biên dịch mã nguồn',
   'apps.all': 'Tất cả ứng dụng',
   'apps.installed': 'Đã cài đặt',
-  'apps.nativeTab': 'Ứng dụng gốc và môi trường chạy',
   'apps.containerTab': 'Ứng dụng Docker',
   'apps.settingsTab': 'Cài đặt cửa hàng',
   'apps.sortMode': 'Sắp xếp lại',
@@ -196,13 +140,11 @@ export default {
   'apps.stop': 'Dừng',
   'apps.restart': 'Khởi động lại',
   'apps.reload': 'Tải lại',
-  'apps.refresh': 'Làm mới',
   'apps.syncStore': 'Đồng bộ cửa hàng',
   'apps.syncLocal': 'Quét lại cục bộ',
   'apps.syncTaskTitle': 'Đồng bộ kho ứng dụng',
   'apps.searchPlaceholder': 'Tìm ứng dụng…',
   'apps.actionRun': 'Chạy',
-  'apps.actionRunning': 'Đang chạy…',
   'apps.actionQueued': 'Đã xếp hàng tác vụ nền',
   'apps.actionFailed': 'Thao tác thất bại. Xem nhật ký tác vụ',
   'apps.actionSuccess': 'Thao tác thành công',
@@ -223,8 +165,6 @@ export default {
   'apps.uninstallModalTitle': 'Gỡ cài đặt · {app}',
   'apps.startInstall': 'Xác nhận cài đặt',
   'apps.installing': 'Đang cài…',
-  'apps.deploy.standalone': 'Cài đặt trực tiếp',
-  'apps.deploy.container': 'Container',
   'apps.instanceName': 'Tên',
   'apps.instanceNamePlaceholder': 'Mã phiên bản (chữ, số, dấu gạch nối)',
   'apps.multipleVersions': 'Nhiều phiên bản',
@@ -235,10 +175,8 @@ export default {
   'apps.requires': 'Yêu cầu {items}',
   'apps.requiresMissing': 'Cần {items}. Hãy cài và khởi động các phụ thuộc trước.',
   'apps.goInstallDep': 'Cài ngay',
-  'apps.conflicts': 'Xung đột với gói gốc {items}. Có thể chạy song song trong Docker.',
-  'apps.conflictsInstalled':
-    'Gói gốc {items} đã dùng chung đường dẫn hoặc cổng. Gỡ gói hoặc chạy Docker ở cổng khác để dùng cả hai.',
-  'apps.switchToContainer': 'Dùng container Docker',
+  'apps.conflicts': 'Xung đột với {items}',
+  'apps.conflictsInstalled': 'Trước tiên, hãy gỡ các ứng dụng xung đột: {items}.',
   'apps.serviceControl': 'Quản lý dịch vụ',
   'apps.output': 'Nhật ký tác vụ',
   'apps.back': 'Quay lại',
@@ -282,8 +220,7 @@ export default {
   'apps.manualUpdate': 'Nâng cấp riêng',
   'apps.updateOptions': 'Tùy chọn nâng cấp',
   'apps.updateSubmitted': 'Tác vụ đã gửi ({count})',
-  'apps.batchUpdateHint':
-    'Giữ nguyên tùy chọn biên dịch. Container tải image mới và giữ image cũ. Ảnh chụp cấu hình không bao gồm dữ liệu ứng dụng. Hãy nâng cấp riêng để sao lưu khi ngoại tuyến.',
+  'apps.batchUpdateHint': 'Tải ảnh mới và giữ lại ảnh cũ. Bản chụp cấu hình không chứa dữ liệu ứng dụng. Hãy nâng cấp riêng để sao lưu khi dừng dịch vụ.',
   'apps.templateChanged':
     'Mẫu Compose đã thay đổi. Hãy so sánh các thay đổi rồi giữ bản nháp hoặc khôi phục mẫu mới nhất.',
   'apps.keepComposeDraft': 'Giữ bản nháp',
@@ -315,42 +252,13 @@ export default {
   'apps.homepage': 'Trang chủ',
   'apps.requirements': 'Yêu cầu',
   'apps.panelMismatch': 'Ứng dụng này yêu cầu phiên bản bảng điều khiển khác.',
-  'apps.platformMismatch':
-    'Không có gói cài đặt phù hợp với phiên bản hệ điều hành và kiến trúc hiện tại.',
+  'apps.platformMismatch': 'Không có ảnh vùng chứa cho kiến trúc này.',
   'apps.architectures': 'Kiến trúc',
   'apps.readme': 'Tài liệu',
   'apps.noReadme': 'Chưa có tài liệu.',
   'apps.tab.status': 'Trạng thái',
   'apps.tab.tune': 'Tinh chỉnh',
   'apps.tab.config': 'Tệp cấu hình',
-  'apps.tab.extensions': 'Tiện ích mở rộng',
-  'apps.recipe': 'Tập lệnh quản lý',
-  'apps.recipeCheck': 'Kiểm tra kho cục bộ',
-  'apps.recipeOriginal': 'Khôi phục tập lệnh gốc',
-  'apps.recipeUpdate': 'Cập nhật tập lệnh',
-  'apps.recipeHint':
-    'Thao tác sau này có thể chạy tập lệnh từ kho cục bộ với quyền quản trị. Hãy xác nhận nguồn đáng tin cậy. Phiên bản phần mềm và dịch vụ đang chạy sẽ không thay đổi.',
-  'apps.recipeRevertHint':
-    'Thao tác tiếp theo sẽ dùng tập lệnh khi cài đặt hoặc nâng cấp gần nhất. Phần mềm và dữ liệu không đổi.',
-  'apps.recipeSaved': 'Đã đổi tập lệnh quản lý',
-  'apps.recipeUnavailable': 'Kho không có gói tương thích với phiên bản này',
-  'apps.recipeCurrent': 'Khớp với kho cục bộ',
-  'apps.recipeAvailable': 'Có cập nhật tương thích',
-  'apps.recipeStoreOriginal': 'Kho cục bộ khớp với tập lệnh gốc',
-  'apps.recipeMissing': 'Kho cục bộ không có gói này',
-  'apps.recipeUnreadable': 'Không thể đọc công thức cục bộ. Hãy đồng bộ kho rồi kiểm tra lại.',
-  'apps.recipeDamaged':
-    'Tập lệnh hiện tại không vượt qua xác minh nên không thể so sánh tệp. Bạn có thể khôi phục tập lệnh gốc đã được xác minh.',
-  'apps.recipeLost': 'Không có công thức gốc. Hãy khôi phục bản sao lưu khớp với hồ sơ cài đặt.',
-  'apps.recipeRepairable': 'Thiếu công thức gốc. Đã tìm thấy bản sao cục bộ giống hệt.',
-  'apps.recipeRepair': 'Khôi phục công thức gốc',
-  'apps.recipeRepairHint':
-    'Chỉ khôi phục bản sao bị thiếu sau khi đối chiếu SHA-256 với hồ sơ cài đặt. Tập lệnh đã chọn và dịch vụ đang chạy không thay đổi.',
-  'apps.recipeRepaired': 'Đã khôi phục công thức gốc',
-  'apps.recipeFiles': 'Thay đổi tệp',
-  'apps.recipeAdded': 'Đã thêm',
-  'apps.recipeModified': 'Đã sửa',
-  'apps.recipeRemoved': 'Đã xóa',
   'apps.tab.tools': 'Thao tác',
   'apps.tab.logs': 'Nhật ký',
   'apps.tab.readme': 'Tài liệu',
@@ -370,48 +278,35 @@ export default {
   'apps.pauseBackupHint':
     'Sao lưu tự động sẽ dừng kể cả khi bạn hủy gỡ cài đặt. Bạn có thể bật lại trong mục tác vụ theo lịch.',
   'apps.backupPaused': 'Đã tạm dừng lịch sao lưu “{name}”',
-  'apps.uninstallConfirmLabel': 'Nhập “{name}” để xác nhận gỡ',
-  'apps.autoFill': 'Tự điền',
   'apps.confirmUninstall': 'Xác nhận gỡ cài đặt',
   'apps.taskLogTitle': 'Nhật ký thực thi',
   'apps.runInBackground': 'Chạy nền',
-  'apps.taskRunning': 'Đang thực thi…',
-  'apps.emptyInstalled': 'Chưa có ứng dụng. Xem ứng dụng gốc, môi trường chạy hoặc Docker.',
-  'apps.native.readOnlyConfig': 'Chỉ đọc. Kiểm tra bản cài và các tệp cấu hình trên máy Linux.',
-  'apps.native.configWarning':
+  'apps.emptyInstalled': 'Chưa cài ứng dụng nào. Hãy chọn một ứng dụng trong kho.',
+  'apps.workbench.readOnlyConfig': 'Chỉ đọc. Kiểm tra bản cài và các tệp cấu hình trên máy Linux.',
+  'apps.workbench.configWarning':
     'Đang sửa cấu hình chính. Kiểm tra cú pháp trước khi lưu rồi tải lại hoặc khởi động lại dịch vụ nếu cần.',
-  'apps.native.configChecked':
-    'Cấu hình được kiểm tra khi lưu. Nếu có lỗi, các tệp gốc sẽ được khôi phục.',
-  'apps.native.reloadConfig': 'Tải lại',
-  'apps.native.saveBoth': 'Lưu cả hai tệp',
-  'apps.native.savedStopped':
-    'Đã kiểm tra và lưu cấu hình. Dịch vụ vẫn đang dừng. Thay đổi sẽ có hiệu lực khi khởi động lại dịch vụ.',
-  'apps.native.settingSource': 'Lưu vào',
-  'apps.native.recipeChanged':
-    'Công thức quản lý đã thay đổi khi bạn chỉnh sửa. Hãy tải cấu hình mới nhất và kiểm tra lại các thiết lập.',
-  'apps.native.overrides': 'Các tệp sau ghi đè một số tham số. Hãy sửa chúng trong mục tinh chỉnh.',
-  'apps.native.sourceChanged':
+  'apps.workbench.configChecked': 'Vùng chứa đang chạy sẽ kiểm tra cấu hình khi lưu và khôi phục tệp gốc nếu lỗi. Một số thay đổi cần khởi động lại.',
+  'apps.workbench.reloadConfig': 'Tải lại',
+  'apps.workbench.saveBoth': 'Lưu cả hai tệp',
+  'apps.workbench.savedStopped': 'Đã lưu. Vùng chứa đang dừng. Cấu hình sẽ được kiểm tra khi khởi động lại.',
+  'apps.workbench.settingSource': 'Lưu vào',
+  'apps.workbench.overrides': 'Các tệp sau ghi đè một số tham số. Hãy sửa chúng trong mục tinh chỉnh.',
+  'apps.workbench.sourceChanged':
     'Tệp nguồn của tham số đã thay đổi. Hãy tải cấu hình mới nhất rồi sửa lại.',
-  'apps.native.saveConfig': 'Lưu cấu hình',
-  'apps.native.saveTune': 'Lưu tinh chỉnh',
-  'apps.native.generatePreset': 'Tạo cấu hình đề xuất',
-  'apps.native.presetApplied': 'Đã tạo đề xuất cho {cpu} lõi và {mem} MB RAM. Xem lại rồi lưu.',
-  'apps.native.scenario': 'Hồ sơ tải',
-  'apps.native.extSearch': 'Tìm tiện ích theo tên hoặc mô tả…',
-  'apps.native.extCore': 'Tích hợp sẵn',
-  'apps.native.extInstalled': 'Đã cài đặt',
-  'apps.native.extNotInstalled': 'Khả dụng',
-  'apps.native.extInstall': 'Cài đặt',
-  'apps.native.extRemove': 'Gỡ bỏ',
-  'apps.native.fileLog': 'Tệp nhật ký ứng dụng',
+  'apps.workbench.saveConfig': 'Lưu cấu hình',
+  'apps.workbench.saveTune': 'Lưu tinh chỉnh',
+  'apps.workbench.generatePreset': 'Tạo cấu hình đề xuất',
+  'apps.workbench.presetApplied': 'Đã tạo đề xuất cho {cpu} lõi và {mem} MB RAM. Xem lại rồi lưu.',
+  'apps.workbench.scenario': 'Hồ sơ tải',
+  'apps.workbench.fileLog': 'Tệp nhật ký ứng dụng',
   'apps.composeNameHint':
     'Bắt đầu bằng chữ thường hoặc chữ số. Chỉ dùng chữ thường, chữ số, dấu gạch ngang và gạch dưới.',
-  'apps.native.runtimeLog': 'Nhật ký hoạt động',
+  'apps.workbench.runtimeLog': 'Nhật ký hoạt động',
   'apps.storeSettings.repoTitle': 'Kho và đồng bộ',
   'apps.storeSettings.repoDescription':
     'Thiết lập nguồn, nhánh và chu kỳ đồng bộ danh mục ứng dụng.',
   'apps.storeSettings.repoUrl': 'URL kho Git',
-  'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/rowanchen-com/armilore-appstore.git',
+  'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/armilore/appstore.git',
   'apps.storeSettings.repoBranch': 'Nhánh',
   'apps.storeSettings.catalogPath': 'Thư mục kho hiện hành',
   'apps.storeSettings.saveRepo': 'Lưu kho',
@@ -450,4 +345,4 @@ export default {
   'apps.storeSettings.upgradeDeleteImage': 'Xóa ảnh Docker cũ sau nâng cấp',
   'apps.storeSettings.uninstallDeleteImage': 'Mặc định xóa ảnh Docker khi gỡ',
   'apps.storeSettings.uninstallDeleteImageDesc': 'Dọn ảnh container không dùng khi gỡ.',
-} as const;
+} satisfies Messages<typeof source>;

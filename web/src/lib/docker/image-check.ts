@@ -29,7 +29,7 @@ export type Check = Partial<Recommendation> & {
   checked_at?: number;
   error?: string;
 };
-export type ImageCheckTask = {
+type ImageCheckTask = {
   id: number;
   status: string;
   created_at: number;

@@ -10,7 +10,7 @@ import { AsyncButton } from '@/components/common/async-button';
 import { Button } from '@/components/ui/button';
 import { ComposeTarget, ComposePreview } from './compose-backup';
 import { ProjectOption, type ProjectBackupPlan } from './project-backup';
-import { useDeploymentReview } from '@/components/apps/use-deployment-review';
+import { useDeploymentReview } from '@/hooks/use-deployment-review';
 import { backupMountLabel } from '@/lib/apps/instances';
 import { AppBackupHint, AppTarget } from './app-target';
 import type { InstalledAppInstance } from '@/lib/apps/types';
@@ -19,13 +19,13 @@ import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { api } from '@/lib/api';
 import { ScheduleEditor } from '@/components/schedules/schedule-editor';
-import { NativeDatabaseTarget } from '@/components/schedules/database-set-target';
-import { newJob, type NativeSelection, type WebsiteDatabase } from '@/lib/schedules/jobs';
+import { InstanceDatabaseTarget } from '@/components/schedules/database-set-target';
+import { newJob, type InstanceSelection, type WebsiteDatabase } from '@/lib/schedules/jobs';
 import { WebsiteDatabaseOption } from './website-database';
 import { useTaskJobs } from '@/components/tasks/use-task-jobs';
 import type { SubmittedTask } from '@/lib/tasks/status';
 import { BackupRecords } from './backup-records';
-import type { StorageTarget } from '@/lib/backups/storage';
+import type { StorageTarget } from '@/lib/backup-storage';
 import { DatabaseTarget } from '@/components/databases/database-target';
 import { DirectoryTarget, DirectoryExclusions, DirectoryStatus } from './directory-target';
 import { WebsiteTarget } from './website-target';
@@ -38,7 +38,7 @@ export function BackupWorkspace({
   site,
   part,
   fixedDatabase,
-  fixedNative,
+  fixedInstance,
   fixedApp,
   initialCompose,
   initialDirectory,
@@ -48,7 +48,7 @@ export function BackupWorkspace({
   site?: BackupWebsite;
   part?: SiteScope;
   fixedDatabase?: { profile: DbProfile; name: string };
-  fixedNative?: NativeSelection;
+  fixedInstance?: InstanceSelection;
   fixedApp?: InstalledAppInstance;
   initialCompose?: string;
   initialDirectory?: string;
@@ -59,8 +59,8 @@ export function BackupWorkspace({
   const [targets, setTargets] = useState<StorageTarget[]>([]);
   const [storageId, setStorageId] = useState(0);
   const [scope, setScope] = useState<Scope>(
-    fixedNative
-      ? 'native_database'
+    fixedInstance
+      ? 'instance_database'
       : fixedApp
         ? 'app'
         : fixedDatabase
@@ -68,14 +68,13 @@ export function BackupWorkspace({
           : (part ??
             (initialCompose ? 'compose' : initialDirectory !== undefined ? 'directory' : 'panel')),
   );
-  const [selectedNative, selectNative] = useState<NativeSelection | null>(null);
-  const localSql = scope === 'native_database';
-  const native = localSql ? (fixedNative ?? selectedNative) : null;
+  const [selectedInstance, selectInstance] = useState<InstanceSelection | null>(null);
+  const localSql = scope === 'instance_database';
+  const instance = localSql ? (fixedInstance ?? selectedInstance) : null;
   const [pickedApp, setApp] = useState<InstalledAppInstance>();
   const app = scope === 'app' ? (fixedApp ?? pickedApp) : undefined;
   const [fullFor, selectFull] = useState<number>();
-  const container = app?.deployment === 'container';
-  const full = container && fullFor === app.install_id;
+  const full = !!app && fullFor === app.install_id;
   const preview = useDeploymentReview<ProjectBackupPlan>(
     app?.install_id ?? 0,
     'project-backup',
@@ -111,10 +110,10 @@ export function BackupWorkspace({
   const linkedDb = fixedDatabase
     ? { profile: fixedDatabase.profile.name, name: fixedDatabase.name }
     : site?.spec?.database;
-  const fixed = !!fixedNative || !!site || !!fixedDatabase || !!fixedApp;
+  const fixed = !!fixedInstance || !!site || !!fixedDatabase || !!fixedApp;
   const expected = fixedDatabase ? connectionOf(fixedDatabase.profile) : selection;
-  const target = native
-    ? native.source.name
+  const target = instance
+    ? instance.source.name
     : scope === 'website'
       ? (selectedSite?.primary_domain ?? '')
       : scope === 'database' && fixed
@@ -131,8 +130,8 @@ export function BackupWorkspace({
   const filter = localSql
     ? new URLSearchParams({
         scope,
-        ...(native ? { install_id: String(native.source.instance) } : {}),
-        ...(native?.names.length === 1 ? { database_name: native.names[0] } : {}),
+        ...(instance ? { install_id: String(instance.source.instance) } : {}),
+        ...(instance?.names.length === 1 ? { database_name: instance.names[0] } : {}),
       }).toString()
     : directory || compose
       ? new URLSearchParams(target ? { scope, target_name: target } : { scope }).toString()
@@ -150,7 +149,7 @@ export function BackupWorkspace({
 
   const scheduleSite = scope === 'website' ? selectedSite : undefined;
   const canSchedule =
-    !!native?.names.length ||
+    !!instance?.names.length ||
     (compose && !!stackReview) ||
     (directory && !!plan.identity) ||
     !!app ||
@@ -161,12 +160,12 @@ export function BackupWorkspace({
     setWorking(true);
     try {
       if (localSql) {
-        if (!native?.names.length) return;
+        if (!instance?.names.length) return;
         jobs.submitted(
           await api.post<SubmittedTask>('/backup-records/batch', {
             mode: 'databases',
-            source: native.source,
-            names: native.names,
+            source: instance.source,
+            names: instance.names,
             storage_id: storageId,
             storage_revision: destination?.revision ?? 0,
           }),
@@ -205,8 +204,8 @@ export function BackupWorkspace({
         {fixed ? (
           <div className="min-w-0 flex-1 basis-60 self-center space-y-1">
             <div className="break-all font-mono text-sm font-medium">
-              {native
-                ? target + ' / ' + native.names.join(', ')
+              {instance
+                ? target + ' / ' + instance.names.join(', ')
                 : app
                   ? full
                     ? app.name
@@ -221,8 +220,8 @@ export function BackupWorkspace({
                   <AppBackupHint app={app} onLeave={onLeave} />
                 ) : (
                   t(
-                    native
-                      ? 'jobs.onceNativePolicy'
+                    instance
+                      ? 'jobs.onceInstancePolicy'
                       : scope === 'website'
                         ? 'bk.filesOnly'
                         : 'bk.databaseOnly',
@@ -248,7 +247,7 @@ export function BackupWorkspace({
                 setSelection(undefined);
                 setWholeInstance(false);
                 setDatabaseName('');
-                selectNative(null);
+                selectInstance(null);
               }}
             >
               {(Object.keys(scopeLabels) as Scope[]).map((kind) => (
@@ -276,7 +275,11 @@ export function BackupWorkspace({
               />
             ) : localSql ? (
               <div className="min-w-0 flex-1 basis-72">
-                <NativeDatabaseTarget value={native} allowAll={false} onChange={selectNative} />
+                <InstanceDatabaseTarget
+                  value={instance}
+                  allowAll={false}
+                  onChange={selectInstance}
+                />
               </div>
             ) : scope === 'database' ? (
               <DatabaseTarget
@@ -315,7 +318,7 @@ export function BackupWorkspace({
           disabled={
             working ||
             incomplete ||
-            (localSql && !native?.names.length) ||
+            (localSql && !instance?.names.length) ||
             (scope !== 'panel' && !target) ||
             (directory && !plan.identity) ||
             (scope === 'database' && !wholeInstance && !database)
@@ -361,7 +364,7 @@ export function BackupWorkspace({
           />
         )}
         {compose && <ComposePreview plan={stack} disabled={working} />}
-        {container && (
+        {app && (
           <ProjectOption
             checked={full}
             disabled={working}
@@ -378,13 +381,12 @@ export function BackupWorkspace({
               name: [t('bk.schedule'), target, database].filter(Boolean).join(' · ').slice(0, 100),
               action: 'object_backup',
               backup_scope: localSql ? 'databases' : scope,
-              native_database: native,
+              instance_database: instance,
               directory_excludes: directory ? excludes : undefined,
               directory_identity: directory ? plan.identity : undefined,
               website_id: scheduleSite?.id,
               website_database: scheduleSite ? linked : undefined,
               install_id: app?.install_id,
-              app_container: container,
               project_revision: project?.project_revision,
               database_name: database,
               whole_instance: wholeInstance,

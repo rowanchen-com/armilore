@@ -1,20 +1,20 @@
 import { apiRequest } from '@/lib/api';
 
 export type AuditKind = 'operations' | 'access';
-export interface AuditRecord {
+interface AuditRecord {
   id: number;
   status: string;
   created_at: number;
   client_ip: string;
 }
-export interface OperationRecord extends AuditRecord {
+interface OperationRecord extends AuditRecord {
   resource: string;
   action: string;
   actor: string;
   auth_type: string;
   target: string;
 }
-export interface AccessRecord extends AuditRecord {
+interface AccessRecord extends AuditRecord {
   location: string;
   username: string;
   user_agent: string;

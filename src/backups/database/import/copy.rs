@@ -81,7 +81,9 @@ impl Selection {
         self.names()?;
         let from = self.target.pin(state).await?;
         let other = match &self.destination {
-            Some(target) => Some(target.pin(state).await?),
+            // Keep the first pin for the whole operation, including when both
+            // containers share an application-level deployment lock.
+            Some(target) => Some(target.pin_after(state, &from).await?),
             None => None,
         };
         let servers = Servers { from, other };
@@ -94,7 +96,7 @@ impl Selection {
                         ..
                     }
                 ),
-                "update the installed database recipe before copying"
+                "this SQL container does not support copying databases"
             );
         }
         let source = &servers.from.source;

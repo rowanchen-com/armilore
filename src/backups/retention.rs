@@ -29,12 +29,6 @@ pub(crate) async fn remove(state: &AppState, id: i64, scheduled: bool) -> Result
             Err(err) => return Err(err.into()),
         }
     };
-    // Detect a modified checksum before expiring a verified remote object.
-    let checksum = if scope == "native_database" {
-        copies::native_checksum(&local, &digest)?
-    } else {
-        None
-    };
     if !remote.is_empty() {
         ensure!(
             remote.rsplit('/').next() == Some(name.as_str()),
@@ -51,12 +45,7 @@ pub(crate) async fn remove(state: &AppState, id: i64, scheduled: bool) -> Result
         })?;
     }
     if let Some(meta) = before {
-        copies::unlink(state, &scope, &name, &local, &meta, &digest)?;
-    } else if checksum.is_some()
-        && !local.try_exists()?
-        && let Some(file) = copies::native_checksum(&local, &digest)?
-    {
-        std::fs::remove_file(file)?;
+        copies::unlink(state, &scope, &name, &local, &meta)?;
     }
     state.db.with_conn(|c| {
         ensure!(
@@ -103,7 +92,7 @@ const LINK_RECORD: &str = "UPDATE backup_records SET schedule_id=?1 WHERE id=?2 
                AND s.install_id=backup_records.install_id AND s.website_id=backup_records.website_id
                AND (s.backup_scope='website' OR s.target=backup_records.target_name))
            OR (((s.backup_scope='websites' AND backup_records.scope='website')
-                OR (s.backup_scope='databases' AND backup_records.scope=CASE WHEN s.target='instance' THEN 'native_database' ELSE 'database' END))
+                OR (s.backup_scope='databases' AND backup_records.scope=CASE WHEN s.target='instance' THEN 'instance_database' ELSE 'database' END))
                AND EXISTS(SELECT 1 FROM schedule_backup_results result
                    JOIN schedule_runs run ON run.task_id=result.task_id
                    WHERE run.schedule_id=s.id AND result.record_id=backup_records.id

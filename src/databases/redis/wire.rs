@@ -59,7 +59,7 @@ fn reason(line: &str) -> &'static str {
         "READONLY" => "Redis server is read-only",
         "WRONGTYPE" => "Redis key type changed",
         "OOM" => "Redis memory limit reached",
-        "MOVED" | "ASK" | "CROSSSLOT" => "Use a standalone Redis connection for key management",
+        "MOVED" | "ASK" | "CROSSSLOT" => "Use a non-clustered Redis connection for key management",
         "BUSY" | "LOADING" => "Redis is busy or loading",
         _ if line.contains("DB index") => "Redis database index is unavailable",
         _ => "Redis rejected the operation",
@@ -77,6 +77,7 @@ impl Wire {
     pub async fn open(p: &ProfileCreds, db: u16) -> Result<Self> {
         let c = &p.connection;
         ensure!(c.engine == "redis", "select a Redis connection");
+        p.check_instance_endpoint().await?;
         let socket = TcpStream::connect((c.host.as_str(), u16::try_from(c.port)?))
             .await
             .context("cannot connect to Redis")?;

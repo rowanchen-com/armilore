@@ -126,7 +126,7 @@ impl Connection {
         Ok(())
     }
 
-    fn sql_args(&self) -> Vec<String> {
+    fn sql_args(&self, internal: bool) -> Vec<String> {
         let mysql = self.engine == "mysql";
         let mut args = Vec::new();
         if mysql {
@@ -135,9 +135,17 @@ impl Connection {
         }
         args.extend([
             "-h".into(),
-            self.host.clone(),
+            if internal {
+                "127.0.0.1".into()
+            } else {
+                self.host.clone()
+            },
             if mysql { "-P" } else { "-p" }.into(),
-            self.port.to_string(),
+            if internal {
+                if mysql { "3306".into() } else { "5432".into() }
+            } else {
+                self.port.to_string()
+            },
             if mysql { "-u" } else { "-U" }.into(),
             self.username.clone(),
         ]);
@@ -146,7 +154,7 @@ impl Connection {
 }
 
 pub(crate) struct ProfileCreds {
-    client_dir: Option<std::path::PathBuf>,
+    client: tools::Client,
     pub connection: Connection,
     pub password: String,
     pub created_at: i64,
@@ -224,28 +232,11 @@ impl ProfileCreds {
         created_at: i64,
     ) -> Self {
         Self {
-            client_dir: tools::client_dir(state, &connection),
+            client: tools::Client::profile(&state.catalog),
             connection,
             password,
             created_at,
         }
-    }
-
-    pub(crate) fn sql_command(&self, program: &str) -> std::process::Command {
-        let mut cmd = tools::command(self.client_dir.as_deref(), program);
-        cmd.args(self.connection.sql_args());
-        if self.connection.engine == "mysql" {
-            cmd.env("MYSQL_PWD", &self.password);
-        } else {
-            // Do not forward a saved password to a different host selected by libpq defaults.
-            cmd.env_remove("PGHOSTADDR")
-                .env_remove("PGSERVICE")
-                .env("PGPASSWORD", &self.password);
-            if self.password.is_empty() {
-                cmd.env("PGPASSFILE", "/dev/null");
-            }
-        }
-        cmd
     }
 
     pub(crate) async fn databases(&self) -> Result<Vec<String>> {

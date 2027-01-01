@@ -23,7 +23,7 @@ import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { usePageSize } from '@/hooks/use-table-page';
 import { formatTimestamp } from '@/lib/format';
 import { HostPriorityBadge } from './log-controls';
-import { priorities, type LogPriority } from './log-utils';
+import { priorities, type LogPriority } from '@/lib/log-utils';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 

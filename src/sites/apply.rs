@@ -1,4 +1,4 @@
-//! Transactional apply to managed or system Nginx. The config is written atomically
+//! Transactional apply to the selected Compose web engine. The config is written atomically
 //! and the `sites-enabled` link updated; then `nginx -t` and `nginx -s reload` run, and any
 //! failure restores the previous files. The outcome is recorded in `website_applications`.
 
@@ -11,6 +11,8 @@ pub(crate) mod project;
 mod review;
 pub(crate) use review::{ConfigView, ExpectedConfig, inspect_config, review_change};
 mod runtime;
+#[cfg(test)]
+tokio::task_local! { pub(crate) static TEST_DOCKER: std::path::PathBuf; }
 mod sockets;
 mod worker;
 
@@ -99,7 +101,7 @@ struct PreparedSite {
     paths: NginxPaths,
     docroot: PathBuf,
     site_type: String,
-    socket: Option<PathBuf>,
+    socket: Option<fastcgi::Endpoint>,
     listeners: Option<sockets::Listeners>,
     enabled: bool,
     page_cache: bool,
@@ -371,7 +373,7 @@ fn prepare_site(state: &AppState, site: &Site) -> Result<PreparedSite, String> {
             paths: &paths,
         },
         &opts,
-        socket.as_deref(),
+        socket.as_ref().map(|endpoint| endpoint.path.as_path()),
     )
     .map_err(|err| err.to_string())?;
     let file = config_file_name_for(site.id, &site_type);
@@ -420,7 +422,7 @@ pub(crate) async fn check_new_engine(
     binding: &super::engine::Binding,
 ) -> anyhow::Result<()> {
     super::engine::require_running(state, kind, Some(binding)).await?;
-    inventory::verify(state, &binding.package, Some(binding)).await?;
+    inventory::verify(state, binding).await?;
     Ok(())
 }
 
@@ -448,11 +450,12 @@ async fn checked_runtime(
     prepared: &PreparedSite,
 ) -> Result<NginxRuntime, String> {
     nginx::listeners::check_active(state, site).map_err(|e| e.to_string())?;
+    let runtime = nginx_runtime(&prepared.paths).await?;
     if prepared.enabled
         && site.custom_config.is_empty()
         && let Some(ports) = &prepared.listeners
     {
-        ports.check(&prepared.paths, false).await?;
+        ports.check(&runtime, false).await?;
     }
     if nginx::uses_directory(&prepared.site_type, site.spec["root"].as_str()) && prepared.enabled {
         for path in prepared
@@ -474,14 +477,11 @@ async fn checked_runtime(
             }
         }
     }
-    let runtime = nginx_runtime(&prepared.paths)?;
 
     if prepared.enabled
         && let Some(socket) = &prepared.socket
     {
-        fastcgi::check_listener(socket)
-            .await
-            .map_err(|e| e.to_string())?;
+        socket.check().await.map_err(|e| e.to_string())?;
     }
     Ok(runtime)
 }
@@ -657,7 +657,7 @@ pub(super) async fn publish_raw(
     let mut prepared = prepare_site(state, site)?;
     let (old_config, old_enabled) = read_owned_config(&prepared.paths, site.id, &site.site_type)?;
     review::check_revision(old_config.as_deref(), old_enabled, expected)?;
-    let runtime = nginx_runtime(&prepared.paths)?;
+    let runtime = nginx_runtime(&prepared.paths).await?;
     for dir in [
         &prepared.paths.logs,
         &prepared.paths.available,
@@ -841,7 +841,7 @@ async fn publish(
                 && site.custom_config.is_empty()
                 && let Some(ports) = &prepared.listeners
             {
-                ports.check(&prepared.paths, true).await?;
+                ports.check(runtime, true).await?;
             }
             site.check_project()
                 .await
@@ -923,9 +923,11 @@ async fn cleanup_site_files(state: &AppState, site: &Site) -> Result<(), String>
     }).map_err(|e|e.to_string())?;
     let needs_reload =
         old_enabled || previously_live || (old_config.is_some() && prepared.paths.present());
-    let runtime = needs_reload
-        .then(|| nginx_runtime(&prepared.paths))
-        .transpose()?;
+    let runtime = if needs_reload {
+        Some(nginx_runtime(&prepared.paths).await?)
+    } else {
+        None
+    };
     let mut reloaded = false;
     let removed = async {
         if old_enabled {
@@ -1019,4 +1021,20 @@ fn truncate_text(input: &str, max_chars: usize) -> String {
         .map(|(idx, _)| idx)
         .unwrap_or(input.len());
     format!("{}...", &input[..cut])
+}
+
+pub(crate) async fn reload_engine(
+    state: &AppState,
+    package: &str,
+    id: i64,
+    paths: &NginxPaths,
+) -> anyhow::Result<()> {
+    let runtime = nginx_runtime(paths).await.map_err(anyhow::Error::msg)?;
+    runtime::run_nginx(&runtime, true)
+        .await
+        .map_err(anyhow::Error::msg)?;
+    check_provider_sites(state, package, id).await?;
+    runtime::run_nginx(&runtime, false)
+        .await
+        .map_err(anyhow::Error::msg)
 }

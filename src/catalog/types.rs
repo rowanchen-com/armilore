@@ -1,10 +1,7 @@
 //! App catalog data structures shared across manifest decoding, L1/L2 caching,
 //! multi-instance projections, and HTTP handlers.
 
-use super::{
-    compatibility::{Platform, Unavailable},
-    sync,
-};
+use super::{compatibility::Unavailable, sync};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -27,8 +24,6 @@ pub struct CompatibilitySpec {
     #[serde(default)]
     pub max_panel: String,
     pub architectures: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub platforms: Vec<Platform>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -50,8 +45,8 @@ impl LifecycleSpec {
             "series" => 2,
             _ => return false,
         };
-        super::versions::numeric_release(current)
-            && super::versions::numeric_release(target)
+        super::valid_release_version(current)
+            && super::valid_release_version(target)
             && current
                 .split('.')
                 .take(depth)
@@ -73,16 +68,8 @@ pub struct ActionSpec {
     pub fields: Vec<ActionField>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SourceRequirements {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub min_ram_mb: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub min_disk_mb: Option<u64>,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct ActionField {
     pub key: String,
     #[serde(default)]
@@ -102,23 +89,12 @@ pub struct ActionField {
     #[serde(default)]
     pub options: Vec<String>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    pub option_platforms: HashMap<String, Vec<Platform>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_requirements: Option<SourceRequirements>,
-    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub display: HashMap<String, HashMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choices: Option<String>,
-    #[serde(default)]
-    pub version_default: bool,
     /// Passed to the recipe at install, preserved on later Compose rebuilds.
     #[serde(default)]
     pub install_only: bool,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub suggest: String,
-    /// Package choices requiring manual review on a particular major.minor line.
-    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    pub manual_on: HashMap<String, Vec<String>>,
 }
 
 fn default_field_type() -> String {
@@ -205,16 +181,6 @@ pub struct WorkbenchTuneField {
     pub target: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ExtensionSpec {
-    pub slug: String,
-    pub name: String,
-    pub package: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub manual_on: Vec<String>,
-    pub description: HashMap<String, String>,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ConfigCheck {
@@ -237,17 +203,10 @@ pub struct WorkbenchSpec {
     pub tune_overrides: Vec<TuneOverride>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub fastcgi_socket: String,
-    /// Derived from the selected package's actions, never from the live store overlay.
-    #[serde(skip)]
-    pub(super) has_extension_inventory: bool,
     #[serde(default)]
     pub config_check: Option<ConfigCheck>,
     #[serde(default)]
     pub tuning: String,
-    #[serde(default)]
-    pub extensions: Vec<ExtensionSpec>,
-    #[serde(default)]
-    pub service_units: Vec<String>,
     #[serde(default)]
     pub config_path: String,
     #[serde(default)]
@@ -305,6 +264,7 @@ pub(crate) struct InventoryColumn {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SqlInventory {
+    pub client: String,
     #[serde(default)]
     pub diagnostics: String,
     #[serde(default)]
@@ -368,16 +328,8 @@ impl AppPackage {
         }
     }
 
-    pub(crate) fn needs_docker(&self) -> bool {
-        self.is_container() || self.requires.iter().any(|dep| dep == "docker")
-    }
-
-    pub(crate) fn is_container(&self) -> bool {
-        self.deployment == "container"
-    }
-
     pub(crate) fn recommended_upgrade(&self, cfg: &InstalledAppConfig) -> Option<&str> {
-        if self.is_container() && cfg.params.get("tag").is_some_and(|tag| tag != &cfg.version) {
+        if cfg.params.get("tag").is_some_and(|tag| tag != &cfg.version) {
             return None;
         }
         super::versions::recommended_release(
@@ -398,8 +350,7 @@ pub struct AvailableUpdate {
     pub batch: bool,
 }
 
-/// One installed application instance stored in `app_installs` (supports multi-instance
-/// Docker Compose apps and multi-version native runtimes like PHP 8.3 + PHP 8.4).
+/// One installed Compose project, identified independently of its package and version.
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct InstalledAppInstance {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -409,8 +360,6 @@ pub struct InstalledAppInstance {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sql_backup_engine: Option<String>,
     pub supports_upgrade_backup: bool,
-    pub build_method: Option<String>,
-    pub build_profile: Option<String>,
     pub image_tag: Option<String>,
     pub capabilities: Vec<String>,
     pub install_id: i64,

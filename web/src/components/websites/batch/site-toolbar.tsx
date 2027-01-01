@@ -15,7 +15,7 @@ import {
 } from '@/components/backups/manual-backup-dialog';
 import { useTaskJobs } from '@/components/tasks/use-task-jobs';
 import { ScheduleEditor } from '@/components/schedules/schedule-editor';
-import type { StorageTarget } from '@/lib/backups/storage';
+import type { StorageTarget } from '@/lib/backup-storage';
 import { AsyncButton } from '@/components/common/async-button';
 import { SearchField } from '@/components/common/search-field';
 import { api } from '@/lib/api';

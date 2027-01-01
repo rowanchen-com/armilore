@@ -2,49 +2,7 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
-  'apps.runtimeOptions': 'Manage versions',
   'apps.runtimeChanged': 'Cannot identify a unique installation. Refresh the installed list.',
-  'apps.rebuildScope':
-    'Rebuilding replaces this version and interrupts service. Switching sites keeps this installation.',
-  'apps.chooseRuntime': 'Choose a target version',
-  'apps.noRuntime': 'No other versions available. Sync the app store first.',
-  'apps.switchScope':
-    'Sites using this version: {count}. Choose another version to compare extensions and select sites.',
-  'apps.runtimeStopped': 'The target FPM socket is unavailable. Start this version and refresh.',
-  'apps.moduleReportEmpty': 'No loaded extensions were reported.',
-  'apps.moduleReportFailed': 'Could not verify extensions.',
-  'apps.missingModules': 'Extensions missing on the target: {modules}',
-  'apps.modulesMatch': 'All {count} loaded extensions are present on the target.',
-  'apps.reviewModules':
-    'I checked site requirements and understand that missing extensions can break sites.',
-  'apps.parallelInstall':
-    'Install alongside the current version. Supported build options and extensions are preselected. Configuration files stay separate. Return here to review and switch sites.',
-  'apps.noBoundSites': 'No sites use this version.',
-  'apps.confirmSwitch':
-    'Switch {count} sites from {from} to {to}. Each site is validated and reloaded individually. Both versions remain available so you can switch back.',
-  'apps.templates': 'Templates',
-  'apps.templateScope':
-    'Share these choices across versions of {app} on this host. Applying a template only changes your selection.',
-  'apps.saveChoices': 'Save as a new template',
-  'apps.chooseFirst': 'Select items before saving a template.',
-  'apps.useCurrentChoices': 'Replace contents with the current selection',
-  'apps.templateConflict':
-    'Check the updated list. The template changed, the name is in use or the 64-template limit was reached.',
-  'apps.templateUnavailable': 'Some choices are unavailable in this list.',
-  'apps.applySelection': 'Apply',
-  'apps.deleteTemplateHint': 'Installed applications and modules are unaffected.',
-  'apps.allModules': 'All extensions',
-  'apps.skippedExtensions': 'Kept the current versions of {count} loaded extensions.',
-  'apps.addBuildModules': 'Modules to add: {items}',
-  'apps.removeBuildModules':
-    'Removing {items} from this build may prevent dependent services from starting.',
-  'apps.buildModulesChanged':
-    'Build modules changed. Refresh the instance and review your selection.',
-  'apps.checkExtension': 'Check compatibility with {version} before installing.',
-  'apps.notPreselected': 'Review these extensions manually. They were left unselected: {items}',
-  'apps.installMissing': 'Install missing extensions for {version}',
-  'apps.extensionScope':
-    'Only {version} changes. Extensions are rechecked afterwards. Sites stay on their current version.',
   'apps.snap.title': 'Config history',
   'apps.snap.create': 'Snapshot current config',
   'apps.snap.scope':
@@ -158,26 +116,9 @@ export default {
   'apps.rebuildLocal': 'Reuse the current image by ID without downloading.',
   'apps.selectionCount': '{count} selected',
   'apps.clearSelection': 'Clear',
-  'apps.editPackages': 'Edit packages and versions',
-  'apps.packageHelp': 'Separate package names with commas.',
-  'apps.fixedModules':
-    'Quick install uses the standard modules. Choose a source build to customize them.',
   'apps.recommended': 'Recommended',
-  'apps.versionInUse':
-    'This version is installed. Pick another version or rebuild it from Installed.',
-  'apps.trySource': 'Compile from source if no package is available',
-  'apps.quickHelp': 'Download a matching package for this system and version.',
-  'apps.compileHelp': 'Build on this server. Takes longer.',
-  'apps.sourceRam':
-    'Building from source requires at least {required} MiB of available RAM. Only {available} MiB is available.',
-  'apps.sourceDisk':
-    'Building from source requires at least {required} MiB free in /var/tmp. Only {available} MiB is free.',
-  'apps.preferQuickInstall': 'Switch to “{method}” to skip compilation.',
-  'apps.deploy.prebuilt': 'Quick install',
-  'apps.deploy.source': 'Compile from source',
   'apps.all': 'All Apps',
   'apps.installed': 'Installed',
-  'apps.nativeTab': 'Native & Runtimes',
   'apps.containerTab': 'Docker Apps',
   'apps.settingsTab': 'Store Settings',
   'apps.sortMode': 'Reorder',
@@ -200,13 +141,11 @@ export default {
   'apps.stop': 'Stop',
   'apps.restart': 'Restart',
   'apps.reload': 'Reload',
-  'apps.refresh': 'Refresh',
   'apps.syncStore': 'Sync Store',
   'apps.syncLocal': 'Rescan Local',
   'apps.syncTaskTitle': 'Sync App Store',
   'apps.searchPlaceholder': 'Search applications...',
   'apps.actionRun': 'Run',
-  'apps.actionRunning': 'Running...',
   'apps.actionQueued': 'Task queued in background',
   'apps.actionFailed': 'Action failed — inspect task logs',
   'apps.actionSuccess': 'Action succeeded',
@@ -227,8 +166,6 @@ export default {
   'apps.uninstallModalTitle': 'Uninstall · {app}',
   'apps.startInstall': 'Confirm Install',
   'apps.installing': 'Installing...',
-  'apps.deploy.standalone': 'Native',
-  'apps.deploy.container': 'Container',
   'apps.instanceName': 'Name',
   'apps.instanceNamePlaceholder': 'Instance identifier (letters, digits, hyphens)',
   'apps.multipleVersions': 'Multiple versions',
@@ -239,10 +176,8 @@ export default {
   'apps.requires': 'Requires: {items}',
   'apps.requiresMissing': 'Requires {items}. Install and start the dependency first.',
   'apps.goInstallDep': 'Install Now',
-  'apps.conflicts': 'Native system conflict: {items} (Docker containers coexist freely)',
-  'apps.conflictsInstalled':
-    'Native {items} is already installed and shares host paths/ports. Uninstall it or deploy via Docker container on a separate port to run both side-by-side.',
-  'apps.switchToContainer': 'Use Docker Container',
+  'apps.conflicts': 'Conflicts with {items}',
+  'apps.conflictsInstalled': 'Remove the conflicting apps first: {items}.',
   'apps.serviceControl': 'Service Control',
   'apps.output': 'Task Log',
   'apps.back': 'Back',
@@ -286,8 +221,7 @@ export default {
   'apps.manualUpdate': 'Upgrade separately',
   'apps.updateOptions': 'Upgrade options',
   'apps.updateSubmitted': 'Tasks submitted ({count})',
-  'apps.batchUpdateHint':
-    'Build options are preserved. Containers pull the new image and keep the old one. Configuration snapshots exclude application data. Upgrade separately for an offline backup.',
+  'apps.batchUpdateHint': 'Updates pull the new image and keep the old one. Configuration snapshots exclude app data. Upgrade individually for an offline backup.',
   'apps.templateChanged':
     'The Compose template changed. Compare the changes, then keep your draft or reset to the latest template.',
   'apps.keepComposeDraft': 'Keep draft',
@@ -319,42 +253,13 @@ export default {
   'apps.homepage': 'Homepage',
   'apps.requirements': 'Requirements',
   'apps.panelMismatch': 'This release requires a different panel version.',
-  'apps.platformMismatch': 'This app has no package for your OS version and architecture.',
+  'apps.platformMismatch': 'No container image is available for this architecture.',
   'apps.architectures': 'Architectures',
   'apps.readme': 'Documentation',
   'apps.noReadme': 'No documentation provided.',
   'apps.tab.status': 'Status',
   'apps.tab.tune': 'Tuning',
   'apps.tab.config': 'Config File',
-  'apps.tab.extensions': 'Extensions',
-  'apps.recipe': 'Management scripts',
-  'apps.recipeCheck': 'Check local store',
-  'apps.recipeOriginal': 'Restore original scripts',
-  'apps.recipeUpdate': 'Update scripts',
-  'apps.recipeHint':
-    'Future actions may run scripts from the local store with administrator privileges. Check that you trust this source. Switching scripts leaves the software version and running services unchanged.',
-  'apps.recipeRevertHint':
-    'Future actions will use the scripts saved at installation or the last upgrade. Software and data stay unchanged.',
-  'apps.recipeSaved': 'Management scripts switched',
-  'apps.recipeUnavailable': 'No compatible recipe for this version in the store',
-  'apps.recipeCurrent': 'Matches local store',
-  'apps.recipeAvailable': 'Compatible update available',
-  'apps.recipeStoreOriginal': 'The local store matches the original scripts',
-  'apps.recipeMissing': 'This package is missing from the local store',
-  'apps.recipeUnreadable': 'Could not read the local recipe. Sync the store and check again.',
-  'apps.recipeDamaged':
-    'The active scripts failed verification. File comparison is unavailable. The original scripts have been verified and can be restored.',
-  'apps.recipeLost':
-    'Original recipe unavailable. Restore a backup matching the installation record.',
-  'apps.recipeRepairable': 'Original recipe missing. An identical local copy is available.',
-  'apps.recipeRepair': 'Recover original recipe',
-  'apps.recipeRepairHint':
-    'Only the missing copy will be restored. Its SHA-256 must match the installation record. The selected scripts and running service will stay unchanged.',
-  'apps.recipeRepaired': 'Original recipe recovered',
-  'apps.recipeFiles': 'File changes',
-  'apps.recipeAdded': 'Added',
-  'apps.recipeModified': 'Modified',
-  'apps.recipeRemoved': 'Removed',
   'apps.tab.tools': 'Operations',
   'apps.tab.logs': 'Logs',
   'apps.tab.readme': 'Docs',
@@ -375,50 +280,37 @@ export default {
   'apps.pauseBackupHint':
     'Automatic backups will stop. The schedule stays paused even if you cancel the uninstall. Resume it in Scheduled tasks.',
   'apps.backupPaused': 'Paused the backup schedule “{name}”',
-  'apps.uninstallConfirmLabel': 'Type "{name}" to confirm uninstallation',
-  'apps.autoFill': 'Auto Fill',
   'apps.confirmUninstall': 'Confirm Uninstall',
   'apps.taskLogTitle': 'Task Execution Log',
   'apps.runInBackground': 'Run in Background',
-  'apps.taskRunning': 'Running task...',
-  'apps.emptyInstalled': 'No applications installed yet. Browse Native & Runtimes or Docker Apps.',
-  'apps.native.readOnlyConfig':
+  'apps.emptyInstalled': 'No apps installed. Choose an app in the store.',
+  'apps.workbench.readOnlyConfig':
     'Read only. Check that the instance and its configuration files exist on a production Linux host.',
-  'apps.native.configWarning':
+  'apps.workbench.configWarning':
     'Editing the primary configuration file. Verify syntax before saving and reload or restart the service as needed.',
-  'apps.native.configChecked':
-    'Saving checks the configuration and restores the original files if the check fails.',
-  'apps.native.reloadConfig': 'Reload',
-  'apps.native.saveBoth': 'Save both files',
-  'apps.native.savedStopped':
-    'Configuration checked and saved. The service is stopped. Changes take effect on the next start.',
-  'apps.native.settingSource': 'Saved in',
-  'apps.native.recipeChanged':
-    'The management recipe changed while you were editing. Load the latest configuration and review the settings again.',
-  'apps.native.overrides': 'These files override some settings. Edit those settings in Tuning.',
-  'apps.native.sourceChanged':
+  'apps.workbench.configChecked': 'A running container checks the configuration on save. Failed checks restore the original files. Some changes require a restart.',
+  'apps.workbench.reloadConfig': 'Reload',
+  'apps.workbench.saveBoth': 'Save both files',
+  'apps.workbench.savedStopped': 'Saved. The container is stopped. Configuration checks are pending until the next start.',
+  'apps.workbench.settingSource': 'Saved in',
+  'apps.workbench.overrides': 'These files override some settings. Edit those settings in Tuning.',
+  'apps.workbench.sourceChanged':
     'A setting now comes from another file. Load the latest configuration and edit it again.',
-  'apps.native.saveConfig': 'Save Config',
-  'apps.native.saveTune': 'Save Tuning',
-  'apps.native.generatePreset': 'Generate Recommended Preset',
-  'apps.native.presetApplied':
+  'apps.workbench.saveConfig': 'Save Config',
+  'apps.workbench.saveTune': 'Save Tuning',
+  'apps.workbench.generatePreset': 'Generate Recommended Preset',
+  'apps.workbench.presetApplied':
     'Recommended preset generated for {cpu} cores / {mem} MB RAM. Review and save.',
-  'apps.native.scenario': 'Workload Profile',
-  'apps.native.extSearch': 'Search extensions by name or description…',
-  'apps.native.extCore': 'Built-in Core',
-  'apps.native.extInstalled': 'Installed',
-  'apps.native.extNotInstalled': 'Available',
-  'apps.native.extInstall': 'Install',
-  'apps.native.extRemove': 'Remove',
-  'apps.native.fileLog': 'Application log file',
+  'apps.workbench.scenario': 'Workload Profile',
+  'apps.workbench.fileLog': 'Application log file',
   'apps.composeNameHint':
     'Start with a lowercase letter or digit. Use lowercase letters, digits, hyphens and underscores.',
-  'apps.native.runtimeLog': 'Runtime Log',
+  'apps.workbench.runtimeLog': 'Runtime Log',
   'apps.storeSettings.repoTitle': 'Catalog Repository & Sync',
   'apps.storeSettings.repoDescription':
     'Set the catalog source, branch, and synchronization cadence.',
   'apps.storeSettings.repoUrl': 'Git Repository URL',
-  'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/rowanchen-com/armilore-appstore.git',
+  'apps.storeSettings.repoUrlPlaceholder': 'https://github.com/armilore/appstore.git',
   'apps.storeSettings.repoBranch': 'Branch',
   'apps.storeSettings.catalogPath': 'Active Catalog Directory',
   'apps.storeSettings.saveRepo': 'Save Repository',

@@ -24,7 +24,7 @@ import { useSiteEnvironment } from '@/components/websites/use-site-environment';
 import type { ApplyResponse, CertItem, SiteReview, Website } from '@/components/websites/types';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, apiRequest, errorMessage } from '@/lib/api';
-import type { DaemonItem, ProjectSite } from './types';
+import type { DaemonItem, ProjectSite } from '@/lib/daemon-types';
 
 export interface Publication {
   item: DaemonItem;

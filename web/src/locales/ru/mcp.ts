@@ -1,3 +1,6 @@
+import type { Messages } from '../types';
+import type source from '../zh-CN/mcp';
+
 export default {
   'mcp.keyUnavailable':
     'Ключ удалён, срок его действия истёк или владелец отключён. Обновите список.',
@@ -44,4 +47,4 @@ export default {
   'mcp.deleteKeyDesc': 'Клиенты MCP с этим ключом сразу потеряют доступ.',
   'mcp.keyEnabled': 'Ключ MCP включён',
   'mcp.keyDisabled': 'Ключ MCP приостановлен',
-} as const;
+} satisfies Messages<typeof source>;

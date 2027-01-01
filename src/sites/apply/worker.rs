@@ -1,7 +1,6 @@
 //! Read the effective Nginx worker group from the same validated configuration
 //! dump as the site include check. Never log or retain the expanded config.
-use std::path::Path;
-use tokio::process::Command;
+use super::runtime::NginxRuntime;
 
 #[derive(Default)]
 pub(super) struct Group {
@@ -94,10 +93,10 @@ impl Group {
         Ok(())
     }
 
-    pub(super) async fn resolve(self, bin: &Path) -> Result<u32, String> {
+    pub(super) async fn resolve(self, runtime: &NginxRuntime) -> Result<u32, String> {
         let name = match self.name {
             Some(name) => name,
-            None => compiled_group(bin).await?,
+            None => compiled_group(runtime).await?,
         };
         if name.is_empty()
             || name.starts_with('-')
@@ -107,7 +106,7 @@ impl Group {
         {
             return Err("unsupported Nginx worker group name".into());
         }
-        // Follow the host's NSS order. Minimal images may only have /etc/group.
+        // Worker identities come from the image, not the host group database.
         let lookup = |text: &str| {
             text.lines().find_map(|line| {
                 let mut fields = line.split(':');
@@ -117,45 +116,19 @@ impl Group {
                 fields.nth(1)?.parse::<u32>().ok()
             })
         };
-        let mut getent = Command::new("getent");
-        let entry = getent
-            .env_clear()
-            .env(
-                "PATH",
-                "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-            )
-            .env("HOME", "/root")
-            .env("LANG", "C.UTF-8")
-            .env("LC_ALL", "C.UTF-8")
-            .arg("group")
-            .arg(&name)
-            .kill_on_drop(true)
-            .output()
-            .await;
-        match entry {
-            Ok(v) if v.status.success() => lookup(&String::from_utf8_lossy(&v.stdout)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                std::fs::read_to_string("/etc/group")
-                    .ok()
-                    .and_then(|groups| lookup(&groups))
-            }
-            _ => None,
-        }
-        .ok_or_else(|| format!("cannot resolve Nginx worker group {name}"))
+        let mut command = runtime.exec();
+        command.args(["cat", "/etc/group"]);
+        let groups = crate::ops::bounded_output(&mut command, 4)
+            .await
+            .map_err(|e| e.to_string())?;
+        lookup(&groups).ok_or_else(|| format!("cannot resolve Nginx worker group {name}"))
     }
 }
 
-async fn compiled_group(bin: &Path) -> Result<String, String> {
-    let mut command = Command::new(bin);
-    let output = command
-        .env_clear()
-        .env(
-            "PATH",
-            "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-        )
-        .env("HOME", "/root")
-        .env("LANG", "C.UTF-8")
-        .env("LC_ALL", "C.UTF-8")
+async fn compiled_group(runtime: &NginxRuntime) -> Result<String, String> {
+    let output = runtime
+        .exec()
+        .arg("nginx")
         .arg("-V")
         .kill_on_drop(true)
         .output()

@@ -7,7 +7,7 @@ import { Spinner } from '@/components/ui/spinner';
 import type { SubmittedTask } from '@/lib/tasks/status';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
-import { isLocalSql, canManageRecipe } from '@/lib/apps/instances';
+import { isLocalSql } from '@/lib/apps/instances';
 import type { InstalledAppInstance } from '@/lib/apps/types';
 import { dbAddress, type DbProfile } from '@/lib/databases/profiles';
 import { sqlTarget, type SqlConnection } from '@/lib/databases/sql-diagnostics';
@@ -49,7 +49,6 @@ async function destinations(source: SqlConnection) {
   for (const item of instances) {
     if (
       !isLocalSql(item) ||
-      !canManageRecipe(item) ||
       item.sql_copy_engine !== engine ||
       !item.runner_available ||
       ('instance' in source && source.instance === item.install_id) ||
@@ -111,10 +110,7 @@ export function SqlCopy(props: TransferProps) {
     };
   }, [source]);
   const choice = options?.find((o) => o.id === id)?.connection;
-  const native = 'instance' in (choice ?? source);
-  const valid = native
-    ? /^[a-z][a-z0-9_]{0,47}$/.test(name)
-    : /^[a-zA-Z][a-zA-Z0-9_]*$/.test(name) && name.length <= (postgres ? 63 : 64);
+  const valid = /^[a-zA-Z][a-zA-Z0-9_]*$/.test(name) && name.length <= (postgres ? 63 : 64);
   function reset() {
     setReview(undefined);
     setError('');
@@ -188,8 +184,8 @@ export function SqlCopy(props: TransferProps) {
             </label>
             {!valid && name && (
               <p role="alert" className="text-destructive sm:col-span-full">
-                {t(native ? 'dbCopy.nativeName' : 'dbCopy.profileName', {
-                  count: native ? 48 : postgres ? 63 : 64,
+                {t('dbCopy.profileName', {
+                  count: postgres ? 63 : 64,
                 })}
               </p>
             )}

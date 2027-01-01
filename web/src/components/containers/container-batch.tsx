@@ -94,7 +94,7 @@ export function ContainerBatchActions({
   );
 }
 
-export type ImageResult = {
+type ImageResult = {
   name: string;
   image: string;
   state?: 'changed' | 'current' | 'working' | 'queued' | 'finished' | 'restored';

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
-import { daemonPath, type DaemonItem, type ProjectHealth } from './types';
+import { daemonPath, type DaemonItem, type ProjectHealth } from '@/lib/daemon-types';
 import type { Publication } from './publish';
 
 interface Props {

@@ -1,4 +1,4 @@
-import type { DaemonItem } from '@/components/system/daemons/types';
+import type { DaemonItem } from '@/lib/daemon-types';
 import { instanceLink } from '@/lib/apps/instances';
 import type { InstalledAppInstance } from '@/lib/apps/types';
 import { containerPorts, portTarget, proxyPort, proxyScheme } from '@/lib/docker/ports';
@@ -47,15 +47,17 @@ export function appTargets(rows: InstalledAppInstance[]): ProxyTarget[] {
     if (app.service_status !== 'running' || !/^[1-9]\d{0,4}$/.test(app.port) || +app.port > 65535)
       continue;
     if (
-      app.capabilities.some((cap) =>
-        ['web.nginx', 'web.openresty', 'runtime.fastcgi'].includes(cap),
+      app.capabilities.some(
+        (cap) =>
+          cap.startsWith('database.') ||
+          ['web.nginx', 'web.openresty', 'runtime.fastcgi'].includes(cap),
       )
     )
       continue;
     // The dashboard link can point to a public proxy. Never reuse its host,
     // credentials, path or public port as a local service address.
     const ui = app.web_ui && validUpstream(app.web_ui) ? new URL(app.web_ui) : undefined;
-    if (app.group === 'database' || (!ui && app.kind !== 'container')) continue;
+    if (app.group === 'database' || app.group === 'cache') continue;
     const port = Number(app.port);
     const local = ui && ['127.0.0.1', 'localhost'].includes(ui.hostname);
     const tls =

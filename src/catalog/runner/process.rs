@@ -1,6 +1,6 @@
 //! Execute a pinned recipe and drain both streams with a bounded output buffer.
+use crate::catalog::ActionSpec;
 use crate::catalog::actions::PreparedAction;
-use crate::catalog::{ActionSpec, AppPackage};
 use crate::state::AppState;
 use rusqlite::params;
 use std::path::PathBuf;
@@ -28,15 +28,7 @@ const MAX_TASK_OUTPUT: usize = 512 * 1024;
 fn can_recover(action: &str) -> bool {
     matches!(
         action,
-        "install"
-            | "upgrade"
-            | "rollback"
-            | "reconfigure"
-            | "rebuild"
-            | "restore"
-            | "backup"
-            | "add"
-            | "remove"
+        "install" | "upgrade" | "rollback" | "reconfigure" | "rebuild"
     )
 }
 
@@ -59,22 +51,12 @@ pub(crate) fn reported_recovery(action: &str, output: &str, status: &str) -> Opt
 pub(super) async fn execute_action(
     state: &AppState,
     task_id: i64,
-    package: &AppPackage,
     action: &ActionSpec,
     prepared: &PreparedAction,
     compose_override: Option<&str>,
     dir: &std::path::Path,
 ) -> (String, String) {
     let script = dir.join("run.sh");
-    let release = if matches!(action.id.as_str(), "install" | "upgrade") {
-        match package.runtime_release(dir, &prepared.selected_version) {
-            Ok(tag) => tag,
-            Err(err) => return ("failed".into(), format!("[armilore] {err:#}\n")),
-        }
-    } else {
-        None
-    };
-
     let mut control = match crate::tasks::Control::register(task_id) {
         Ok(control) => control,
         Err(err) => return ("failed".into(), format!("[armilore] {err}\n")),
@@ -130,25 +112,6 @@ pub(super) async fn execute_action(
     for (key, value) in &prepared.env {
         command.env(key, value);
     }
-    command.env_remove("ARMILORE_RELEASE_TAG");
-    command.env_remove("ARMILORE_SOURCE_SHA256");
-    // The service may be offline while a large snapshot is being written.
-    let mut task_timeout = if package.deployment == "standalone"
-        && matches!(
-            action.id.as_str(),
-            "backup" | "restore" | "dump" | "upgrade"
-        ) {
-        Duration::from_secs(6 * 60 * 60)
-    } else {
-        TASK_TIMEOUT
-    };
-    if let Some(release) = release {
-        command.env("ARMILORE_RELEASE_TAG", release.tag);
-        if let Some(digest) = release.source_sha256 {
-            command.env("ARMILORE_SOURCE_SHA256", digest);
-            task_timeout = Duration::from_secs(6 * 60 * 60);
-        }
-    }
     if let Some(ref p) = temp_compose_path {
         command.env("ARMILORE_CUSTOM_COMPOSE_FILE", p);
     }
@@ -179,12 +142,7 @@ pub(super) async fn execute_action(
     // An arbitrary Compose document can contain credentials that are not
     // manifest fields. Only expose fixed milestones for that separate input.
     let custom_compose = temp_compose_path.is_some();
-    let transactional = (package.is_container()
-        || matches!(
-            package.lifecycle.rollback.as_str(),
-            "automatic" | "automatic_and_manual"
-        ))
-        && can_recover(&action.id);
+    let transactional = can_recover(&action.id);
     let mut milestone = LifecycleProgress::default();
     let group = child.id();
     let mut execution = Box::pin(async {
@@ -259,7 +217,7 @@ pub(super) async fn execute_action(
     });
     let mut result = tokio::select! {
         biased;
-        result = tokio::time::timeout(task_timeout, &mut execution) => Some(result),
+        result = tokio::time::timeout(TASK_TIMEOUT, &mut execution) => Some(result),
         _ = control.requested() => None,
     };
     let mut drained = false;
@@ -326,7 +284,7 @@ pub(super) async fn execute_action(
         Some(Err(_)) => {
             text.push_str(&format!(
                 "\n[armilore] timed out after {} seconds",
-                task_timeout.as_secs()
+                TASK_TIMEOUT.as_secs()
             ));
             "failed"
         }
@@ -342,24 +300,17 @@ struct LifecycleProgress {
     line: Vec<u8>,
     percent: u8,
     recovery: Option<&'static str>,
-    milestones: Vec<&'static str>,
 }
 
 impl LifecycleProgress {
     fn record(&mut self, bytes: &[u8]) -> bool {
-        let previous = (self.percent, self.recovery, self.milestones.len());
+        let previous = (self.percent, self.recovery);
         for &b in bytes {
             if b != b'\n' {
                 if self.line.len() < 32 {
                     self.line.push(b);
                 }
                 continue;
-            }
-            // Only fixed messages may be copied into the Compose summary.
-            for event in ["[sql created]", "[sql exists]", "[sql check]"] {
-                if self.line == event.as_bytes() && !self.milestones.contains(&event) {
-                    self.milestones.push(event);
-                }
             }
             let level = match self.line.as_slice() {
                 b"[progress] 10" => 10,
@@ -394,7 +345,7 @@ impl LifecycleProgress {
             self.percent = self.percent.max(level);
             self.line.clear();
         }
-        previous != (self.percent, self.recovery, self.milestones.len())
+        previous != (self.percent, self.recovery)
     }
 
     fn text(&self) -> String {
@@ -402,10 +353,6 @@ impl LifecycleProgress {
             "[armilore] Custom Compose output restricted to lifecycle events.".to_owned();
         if self.percent != 0 {
             text.push_str(&format!("\n[progress] {}", self.percent));
-        }
-        for event in &self.milestones {
-            text.push('\n');
-            text.push_str(event);
         }
         if let Some(recovery) = self.recovery {
             text.push_str(&format!("\n[rollback] {recovery}"));
@@ -582,8 +529,7 @@ mod tests {
     #[test]
     fn passwords_are_hidden_at_every_chunk_boundary_and_in_live_snapshots() {
         let diagnostic = concat!(
-            "Insufficient available RAM for SQL compilation (need at least 2048 MiB, available 800 MiB)\n",
-            "Need at least 20480 MiB free in /var/tmp (available 123 MiB)\n",
+            "Failed to start Compose service\n",
             "TCP port 3306 is already in use\n",
         );
         let secret = "密码X#984";

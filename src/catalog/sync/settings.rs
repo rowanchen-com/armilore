@@ -251,8 +251,7 @@ pub(crate) fn queue_sync(
             tx.commit()?;
             return Ok(None);
         }
-        let Some(task_id) =
-            runner::queue::insert(&tx, "appstore", kind.action(), "armilore-appstore")?
+        let Some(task_id) = runner::queue::insert(&tx, "appstore", kind.action(), "appstore")?
         else {
             return Ok(None);
         };

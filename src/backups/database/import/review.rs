@@ -58,17 +58,8 @@ pub(super) async fn inspect(state: &AppState, source: &Source, database: &str) -
         "select an accessible, writable application database"
     );
     let row = rows.remove(0);
-    let links = match source {
-        Source::Saved(profile) => Bindings::for_database(&state.db, &profile.connection, database)?,
-        Source::Installed { .. } => {
-            let port = row
-                .identity
-                .get("port")
-                .and_then(Value::as_i64)
-                .context("cannot identify native server")?;
-            Bindings::for_endpoint(&state.db, source.engine(), "localhost", port, database)?
-        }
-    };
+    // Use the published host port for links. The SQL query only sees the internal port.
+    let links = Bindings::for_database(&state.db, &source.profile().connection, database)?;
     Ok(Impact {
         tables: row
             .identity

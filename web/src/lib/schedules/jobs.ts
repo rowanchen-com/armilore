@@ -1,9 +1,9 @@
-import type { StorageTarget } from '@/lib/backups/storage';
+import type { StorageTarget } from '@/lib/backup-storage';
 import { browserZone } from '@/lib/format';
 import type { Notice } from '@/lib/notifications';
 import type { Translate } from '@/lib/i18n';
 import { api } from '@/lib/api';
-import type { NativeSource } from '@/lib/databases/native';
+import type { InstanceSource } from '@/lib/databases/instance';
 import type { Connection } from '@/lib/databases/profiles';
 
 export interface WebsiteDatabase {
@@ -13,8 +13,8 @@ export interface WebsiteDatabase {
   created_at: number;
 }
 
-export interface NativeSelection {
-  source: NativeSource;
+export interface InstanceSelection {
+  source: InstanceSource;
   all: boolean;
   names: string[];
 }
@@ -77,8 +77,8 @@ export interface ScheduleItem {
   database_name?: string;
   whole_instance?: boolean;
   database_targets?: DatabaseSelection[] | null;
-  native_database?: NativeSelection | null;
-  native_changed?: boolean;
+  instance_database?: InstanceSelection | null;
+  instance_changed?: boolean;
   website_id?: number;
   website_missing?: boolean;
   website_database?: WebsiteDatabase | null;
@@ -86,7 +86,6 @@ export interface ScheduleItem {
   website_database_changed?: boolean;
   install_id?: number;
   app_missing?: boolean;
-  app_container?: boolean;
   project_revision?: string;
   selection?: {
     website_ids: number[];
@@ -186,11 +185,11 @@ export async function saveSchedule(row: ScheduleItem, targets: readonly StorageT
       ? {
           target,
           whole_instance: backup_scope === 'database' && !!row.whole_instance,
-          native_database:
-            backup_scope === 'databases' && target === 'instance' && row.native_database
+          instance_database:
+            backup_scope === 'databases' && target === 'instance' && row.instance_database
               ? {
-                  ...row.native_database,
-                  names: row.native_database.all ? [] : row.native_database.names,
+                  ...row.instance_database,
+                  names: row.instance_database.all ? [] : row.instance_database.names,
                 }
               : undefined,
           database_targets:

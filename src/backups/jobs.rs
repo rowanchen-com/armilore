@@ -100,7 +100,7 @@ pub(crate) enum Job {
     ImportSql(Box<super::import::Import>),
     CopyDatabase(Box<super::import::copy::Request>),
     Restore(i64, RestoreRequest),
-    NativeRestore(i64, super::restore::native::Request),
+    InstanceRestore(i64, super::restore::instance::Request),
     Retrieve(i64),
     Upload(i64, StoredCopyRequest),
     VerifyRemote(i64, StoredCopyRequest),
@@ -341,7 +341,7 @@ impl Job {
                 };
                 return Ok(("backup.create", label, None));
             }
-            Self::NativeRestore(id, req) => {
+            Self::InstanceRestore(id, req) => {
                 ensure!(*id > 0, "invalid backup ID");
                 return Ok(("backup.restore", req.label(*id)?, Some(*id)));
             }
@@ -450,7 +450,7 @@ impl Job {
                 super::upload::retry(state, id, req.storage_id, &req.sha256).await?;
                 format!("[backup uploaded] #{id}")
             }
-            Self::NativeRestore(id, req) => req.execute(state, id, task).await?,
+            Self::InstanceRestore(id, req) => req.execute(state, id, task).await?,
             Self::Restore(id, req) => {
                 let matches = state.db.with_conn(|c| {
                     Ok(c.query_row(

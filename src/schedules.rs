@@ -26,7 +26,7 @@ enum ScheduledAction {
     BackupSet {
         storage: i64,
         sql: bool,
-        native: Option<Box<database_targets::NativeSelection>>,
+        instance: Option<Box<database_targets::InstanceSelection>>,
     },
     ObjectBackup {
         scope: String,
@@ -112,7 +112,7 @@ fn reserve_run(state: &AppState, id: i64, trigger: Trigger) -> Result<Option<Sch
                 .query_row(
                     "SELECT s.backup_scope,s.storage_id,s.database_name,w.id,app.id,s.directory_excludes,s.directory_identity,s.project_revision,s.website_database
                  FROM schedules s LEFT JOIN app_installs app ON s.backup_scope='app' AND s.target=app.name
-               AND s.install_id=app.id
+               AND s.install_id=app.id AND app.deployment='container'
                  LEFT JOIN websites w ON s.backup_scope='website'
                    AND s.website_id=w.id AND w.primary_domain=s.target AND w.site_type IN ('static','php')
                  WHERE s.id=?1",
@@ -139,9 +139,9 @@ fn reserve_run(state: &AppState, id: i64, trigger: Trigger) -> Result<Option<Sch
                 "invalid backup policy"
             );
             if matches!(scope.as_str(),"websites"|"databases") {
-                let native=database_targets::NativeSelection::load(&tx,id)?;
-                ensure!(native.is_some()==(scope=="databases" && target=="instance"),"invalid native database policy");
-                ScheduledAction::BackupSet { storage, sql:scope=="databases", native }
+                let instance=database_targets::InstanceSelection::load(&tx,id)?;
+                ensure!(instance.is_some()==(scope=="databases" && target=="instance"),"invalid container database policy");
+                ScheduledAction::BackupSet { storage, sql:scope=="databases", instance }
             } else {
                 ScheduledAction::ObjectBackup {
                     scope,
@@ -201,8 +201,8 @@ fn reserve_run(state: &AppState, id: i64, trigger: Trigger) -> Result<Option<Sch
         if let Trigger::Manual(_, Some(retry)) = trigger {
             ensure!(multiple,"only backup sets can be retried");
             backup_set::retry(&tx, id, revision, task, retry)?;
-        } else if let ScheduledAction::BackupSet { sql:true,native,.. }=&operation {
-            if let Some(selection)=native {
+        } else if let ScheduledAction::BackupSet { sql:true,instance,.. }=&operation {
+            if let Some(selection)=instance {
                 selection.snapshot(&tx,task)?;
             } else {
                 database_targets::snapshot(&tx,id,task)?;
@@ -267,9 +267,9 @@ fn launch(state: &AppState, id: i64, trigger: Trigger) -> Result<Option<i64>> {
             ScheduledAction::BackupSet {
                 storage,
                 sql,
-                native,
+                instance,
             } => {
-                backup_set::execute(&state, id, task, storage, retain, sql, native).await;
+                backup_set::execute(&state, id, task, storage, retain, sql, instance).await;
                 return;
             }
             ScheduledAction::ObjectBackup {

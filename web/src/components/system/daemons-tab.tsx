@@ -28,9 +28,9 @@ import {
 import { useConfirm } from '@/hooks/use-confirm';
 import { DaemonEditor } from './daemons/editor';
 import { ProjectEndpoint } from './daemons/endpoint';
-import { hostLogLink } from '@/components/logs/log-utils';
+import { hostLogLink } from '@/lib/log-utils';
 import { ProjectPublish, type Publication } from './daemons/publish';
-import { daemonPath, type DaemonItem } from './daemons/types';
+import { daemonPath, type DaemonItem } from '@/lib/daemon-types';
 import {
   Table,
   TableBody,

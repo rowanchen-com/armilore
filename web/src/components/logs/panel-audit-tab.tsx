@@ -32,7 +32,7 @@ import { api, ApiRequestError } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
 import { ACTION_KEYS } from '@/lib/tasks/actions';
 import { AutoRefreshSelect } from '@/components/common/auto-refresh-select';
-import { RESOURCE_KEYS, formatLocation, summarizeUserAgent } from './log-utils';
+import { RESOURCE_KEYS, formatLocation, summarizeUserAgent } from '@/lib/log-utils';
 import {
   auditFilters,
   emptyFilters,

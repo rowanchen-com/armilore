@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
+import { runtimeLabel } from '@/lib/apps/fastcgi';
 import { taskTarget } from '@/lib/tasks/actions';
 import { formatTimestamp } from '@/lib/format';
 import { operationTitle } from './operations';
@@ -46,7 +47,7 @@ export function SiteBatchHistory({
   const deleting = report?.operation.action === 'delete';
   const title = report ? t(operationTitle(report.operation)) : t('siteBatch.history');
   const op = report?.operation;
-  const runtime = op && 'php' in op ? op.php?.split(':')[1] : undefined;
+  const runtime = op && 'php' in op ? op.php : undefined;
   function retry(stage: 'pending' | 'failed') {
     if (!report?.retryable || running || loading || loadError) return null;
     const count = report.rows.filter((row) => row.stage === stage && !row.retried_by).length;
@@ -137,13 +138,7 @@ export function SiteBatchHistory({
                   {t(op.kind === 'proxy' ? 'web.typeProxy' : 'web.typeStatic')}
                 </Badge>
               )}
-              {runtime && (
-                <Badge variant="outline">
-                  PHP{' '}
-                  {op?.action === 'php' && op.binding && op.binding.source.split(':')[1] + ' → '}
-                  {runtime}
-                </Badge>
-              )}
+              {runtime && <Badge variant="outline">{runtimeLabel(runtime)}</Badge>}
               <span>
                 {done} / {report.rows.length}
               </span>

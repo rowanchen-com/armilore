@@ -37,16 +37,10 @@ export function pickLocalized(
   );
 }
 
-/** Catalog policy for automatic selection. A manual choice remains available. */
-export function manualExtension(lines: string[] | undefined, version: string) {
-  return !!lines?.includes(version.split('.').slice(0, 2).join('.'));
-}
-
 export function actionFieldOptions(app: AppPackage, field: AppActionField): string[] {
   return releaseField(field) ? app.versions : (field.options ?? []);
 }
 
-/** A catalog selector chooses the recipe. A free-form tag changes only its image. */
 export function releaseField(field: AppActionField) {
   return field.choices === 'catalog/versions';
 }
@@ -61,7 +55,6 @@ export function releasePayload(
   return { version, params };
 }
 
-/** Keep draft module choices when switching methods, but never submit them for a binary. */
 export function buildActionParams(
   fields: AppActionField[],
   values: Record<string, string>,
@@ -71,7 +64,6 @@ export function buildActionParams(
   for (const field of fields) {
     let value = values[field.key] ?? '';
     if (container && field.key === 'bind') value = container.allow_port ? '0.0.0.0' : '127.0.0.1';
-    if (field.key === 'profile' && values.build !== 'source') value = '';
     params[field.key] = value;
   }
   return params;
@@ -84,7 +76,7 @@ export function buildInitialFieldValues(
 ): Record<string, string> {
   const initial: Record<string, string> = {};
   for (const field of action?.fields ?? []) {
-    let value = releaseField(field) || field.version_default ? version : (field.default ?? '');
+    let value = releaseField(field) ? version : (field.default ?? '');
     if (!value && field.required && field.type === 'select') {
       value = actionFieldOptions(app, field)[0] ?? '';
     }

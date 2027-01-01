@@ -111,43 +111,8 @@ pub(crate) fn compose_templates(root: &Path) -> Result<Vec<ComposeTemplate>> {
     Ok(templates)
 }
 
-fn expand_choices(actions: &mut [ActionSpec], workbench: Option<&WorkbenchSpec>) -> Result<()> {
-    for field in actions.iter_mut().flat_map(|a| &mut a.fields) {
-        if field.suggest != "workbench/extensions" {
-            continue;
-        }
-        let wb = workbench.context("extension choices require a workbench")?;
-        ensure!(
-            field.kind == "multiple" && field.options.is_empty() && !wb.extensions.is_empty(),
-            "extension suggestions require an open multiple choice"
-        );
-        field.manual_on = wb
-            .extensions
-            .iter()
-            .filter(|e| !e.manual_on.is_empty())
-            .map(|e| (e.package.clone(), e.manual_on.clone()))
-            .collect();
-        field.display = wb
-            .extensions
-            .iter()
-            .filter(|e| !e.package.starts_with("builtin/"))
-            .map(|e| {
-                (
-                    e.package.clone(),
-                    std::collections::HashMap::from([
-                        ("en".to_string(), e.name.clone()),
-                        ("zh-CN".to_string(), e.name.clone()),
-                    ]),
-                )
-            })
-            .collect();
-    }
-    Ok(())
-}
-
-fn check_actions(actions: &[ActionSpec], id: &str, mode: &str) -> Result<()> {
+fn check_actions(actions: &[ActionSpec], id: &str) -> Result<()> {
     let mut names = HashSet::new();
-    let versioned = super::versions::versioned_install(actions);
     for action in actions {
         ensure!(
             valid_app_id(&action.id) && names.insert(action.id.as_str()),
@@ -162,80 +127,25 @@ fn check_actions(actions: &[ActionSpec], id: &str, mode: &str) -> Result<()> {
                 field.key
             );
             ensure!(
-                !field.install_only
-                    || (mode == "container" && action.id == "install" && field.key != "bind"),
+                !field.install_only || (action.id == "install" && field.key != "bind"),
                 "{id}: install_only requires a container installation parameter"
             );
             let catalog = field.is_release_selector();
             ensure!(
                 (field.choices.is_none() || catalog)
-                    && (field.key != "version" || catalog)
+                    && field.key != "version"
+                    && matches!(field.kind.as_str(), "password" | "select" | "text")
                     && (!catalog
                         || (matches!(action.id.as_str(), "install" | "upgrade")
                             && field.kind == "select"
                             && field.required
-                            && field.key
-                                == if mode == "container" {
-                                    "tag"
-                                } else {
-                                    "version"
-                                }
+                            && field.key == "tag"
                             && field.options.is_empty()
                             && field.default.is_none()
-                            && !field.version_default
-                            && field.pattern.is_none()))
-                    && (!field.version_default
-                        || (field.key == "tag"
-                            && mode == "container"
-                            && field.kind == "text"
-                            && field.default.is_none())),
+                            && field.pattern.is_none())),
                 "{id}: invalid release field {}",
                 field.key
             );
-            if field.key == "profile" {
-                ensure!(
-                    matches!(action.id.as_str(), "install" | "upgrade")
-                        && field.kind == "multiple"
-                        && !field.required
-                        && field.default.is_none()
-                        && action
-                            .fields
-                            .iter()
-                            .any(|f| f.key == "build" && f.options.iter().any(|s| s == "source")),
-                    "{id}: optional build modules require a source build selector"
-                );
-            }
-            if let Some(req) = &field.source_requirements {
-                ensure!(
-                    matches!(action.id.as_str(), "install" | "upgrade")
-                        && field.key == "build"
-                        && field.kind == "select"
-                        && field.options.iter().any(|option| option == "source"),
-                    "{id}: source_requirements require an install or upgrade source build option"
-                );
-                ensure!(
-                    (req.min_ram_mb.is_some() || req.min_disk_mb.is_some())
-                        && req.min_ram_mb != Some(0)
-                        && req.min_disk_mb != Some(0),
-                    "{id}: specify at least one source requirement in positive MiB"
-                );
-            }
-            if !field.option_platforms.is_empty() {
-                ensure!(
-                    matches!(action.id.as_str(), "install" | "upgrade")
-                        && field.kind == "select"
-                        && field.choices.is_none()
-                        && field
-                            .options
-                            .iter()
-                            .any(|option| !field.option_platforms.contains_key(option))
-                        && field.option_platforms.iter().all(|(key, targets)| {
-                            field.options.contains(key) && !targets.is_empty()
-                        }),
-                    "{id}: {} needs a valid set of platform choices and an unrestricted option",
-                    field.key
-                );
-            }
             if field.kind == "password" {
                 ensure!(
                     field.default.is_none()
@@ -246,11 +156,8 @@ fn check_actions(actions: &[ActionSpec], id: &str, mode: &str) -> Result<()> {
                 );
             }
         }
-        // After installation a versioned instance supplies its own version.
         ensure!(
-            action.resource.is_empty()
-                || (versioned && action.id != "install" && action.resource == "version")
-                || fields.contains(action.resource.as_str()),
+            action.resource.is_empty() || fields.contains(action.resource.as_str()),
             "{id}/{}: unknown resource field {}",
             action.id,
             action.resource
@@ -333,41 +240,9 @@ fn check_workbench(spec: &WorkbenchSpec, actions: &[ActionSpec]) -> Result<()> {
         );
     }
     ensure!(
-        spec.extensions.is_empty() || has("modules"),
-        "extension inventory requires a modules action"
-    );
-    ensure!(
         spec.tuning.is_empty() || valid_app_id(&spec.tuning),
         "invalid tuning form"
     );
-    let mut slugs = HashSet::new();
-    let mut packages = HashSet::new();
-    for ext in &spec.extensions {
-        let mut series = HashSet::new();
-        ensure!(
-            ext.manual_on.iter().all(|line| {
-                !ext.package.starts_with("builtin/")
-                    && line.split('.').count() == 2
-                    && line.split('.').all(|part| {
-                        (1..=8).contains(&part.len())
-                            && (part == "0" || !part.starts_with('0'))
-                            && part.bytes().all(|b| b.is_ascii_digit())
-                    })
-                    && series.insert(line)
-            }),
-            "invalid manual selection series for {}",
-            ext.slug
-        );
-        ensure!(
-            super::versions::valid_field_key(&ext.slug)
-                && !ext.name.trim().is_empty()
-                && !ext.package.is_empty()
-                && slugs.insert(&ext.slug)
-                && packages.insert(&ext.package),
-            "invalid extension {}",
-            ext.slug
-        );
-    }
     let mut keys = HashSet::new();
     for field in &spec.tune_fields {
         ensure!(
@@ -432,8 +307,9 @@ fn validate_recipe(raw: &RawManifest) -> Result<()> {
         "{id}: missing minimum panel version or invalid architectures"
     );
     ensure!(
-        matches!(mode, "container" | "standalone")
-            && (mode == "container") == (raw.kind == "container"),
+        mode == "container"
+            && raw.kind == "container"
+            && raw.capabilities.iter().any(|c| c == "container"),
         "{id}: invalid deployment for package kind"
     );
     let actions = &raw.actions;
@@ -448,7 +324,7 @@ fn validate_recipe(raw: &RawManifest) -> Result<()> {
         matches!(lifecycle.upgrade_scope.as_str(), "" | "major" | "series"),
         "{id}: invalid upgrade scope"
     );
-    check_actions(actions, id, mode)?;
+    check_actions(actions, id)?;
     if super::web::is_server(&raw.capabilities) {
         ensure!(
             ["test", "reload"]
@@ -457,28 +333,9 @@ fn validate_recipe(raw: &RawManifest) -> Result<()> {
             "{id}: web servers require test and reload actions"
         );
     }
-    if mode == "standalone" {
-        let units = wb.as_ref().map_or(&[][..], |w| w.service_units.as_slice());
-        ensure!(
-            units.len() <= 32
-                && units
-                    .iter()
-                    .all(|unit| crate::host::systemd::valid_unit(&unit.replace("${VERSION}", "1"))),
-            "{id}: invalid service unit list"
-        );
-        if lifecycle.verify == "running"
-            || actions
-                .iter()
-                .any(|a| matches!(a.id.as_str(), "start" | "stop" | "restart"))
-        {
-            ensure!(!units.is_empty(), "{id}: missing application service units");
-        }
-    }
-    let native_sql =
-        mode == "standalone" && raw.capabilities.iter().any(|cap| cap == "database.sql");
     ensure!(
-        native_sql == inventory.is_some(),
-        "{id}: the SQL inventory belongs to a native SQL database"
+        raw.capabilities.iter().any(|cap| cap == "database.sql") == inventory.is_some(),
+        "{id}: SQL capability and inventory must be declared together"
     );
     if let Some(view) = inventory {
         for (columns, identifier) in [(&view.columns, "database"), (&view.account_columns, "user")]
@@ -497,30 +354,17 @@ fn validate_recipe(raw: &RawManifest) -> Result<()> {
             );
         }
         ensure!(
-            matches!(view.diagnostics.as_str(), "" | "mysql" | "postgres"),
+            matches!(
+                (view.diagnostics.as_str(), view.client.as_str()),
+                ("mysql", "mysql" | "mariadb") | ("postgres", "postgres")
+            ),
             "{id}: invalid SQL dialect"
         );
     }
-    if let Some(view) = inventory
-        && (view.sql_import || view.sql_copy)
-    {
-        ensure!(
-            view.sql_import
-                && !view.diagnostics.is_empty()
-                && actions.iter().any(|a| a.id == "dump"
-                    && a.fields.iter().any(|f| f.key == "database" && f.required))
-                && actions.iter().any(|a| a.id == "restore"
-                    && a.fields
-                        .iter()
-                        .any(|f| f.key == "archive" && f.required && f.pattern.is_some())),
-            "{id}: SQL import requires a native dialect, single-database dump and archive restore"
-        );
-    }
-    if mode == "container"
-        && raw
-            .capabilities
-            .iter()
-            .any(|cap| cap == "container.rebuild")
+    if raw
+        .capabilities
+        .iter()
+        .any(|cap| cap == "container.rebuild")
     {
         ensure!(
             ["rebuild", "rollback"]
@@ -529,11 +373,10 @@ fn validate_recipe(raw: &RawManifest) -> Result<()> {
             "{id}: missing rebuild or rollback action"
         );
     }
-    if mode == "container"
-        && raw
-            .capabilities
-            .iter()
-            .any(|cap| cap == "container.upgrade_backup")
+    if raw
+        .capabilities
+        .iter()
+        .any(|cap| cap == "container.upgrade_backup")
     {
         ensure!(
             lifecycle.rollback == "automatic_and_manual"
@@ -547,19 +390,13 @@ fn validate_recipe(raw: &RawManifest) -> Result<()> {
     }
     if let Some(spec) = wb {
         check_workbench(spec, actions)?;
-        if !spec.fastcgi_socket.is_empty() {
-            ensure!(
-                mode == "standalone"
-                    && raw.capabilities.iter().any(|c| c == "runtime.fastcgi")
-                    && super::versions::versioned_install(actions)
-                    && actions
-                        .iter()
-                        .all(|a| a.id != "upgrade" || a.resource == "version")
-                    && super::fastcgi::valid_socket(&spec.fastcgi_socket),
-                "{id}: invalid FastCGI version layout or socket path"
-            );
-        }
     }
+    let socket = wb.as_ref().map_or("", |spec| spec.fastcgi_socket.as_str());
+    ensure!(
+        raw.capabilities.iter().any(|c| c == "runtime.fastcgi") != socket.is_empty()
+            && (socket.is_empty() || super::fastcgi::valid_socket(socket)),
+        "{id}: invalid FastCGI capability or instance socket"
+    );
     Ok(())
 }
 
@@ -578,7 +415,7 @@ impl CachedManifest {
             path.symlink_metadata()?.is_file(),
             "expected regular manifest for {id}"
         );
-        let mut raw: RawManifest = yaml_serde::from_slice(&fs::read(path)?)
+        let raw: RawManifest = yaml_serde::from_slice(&fs::read(path)?)
             .with_context(|| format!("invalid manifest {id}"))?;
         ensure!(
             raw.id == id && !raw.name.trim().is_empty(),
@@ -590,12 +427,9 @@ impl CachedManifest {
             raw.schema_version
         );
         ensure!(
-            valid_release_version(&raw.version)
-                && !raw.group.trim().is_empty()
-                && matches!(raw.kind.as_str(), "native" | "runtime" | "container"),
-            "{id}: invalid version, group or kind"
+            valid_release_version(&raw.version) && !raw.group.trim().is_empty(),
+            "{id}: invalid version or group"
         );
-        expand_choices(&mut raw.actions, raw.workbench.as_ref())?;
         super::web::validate_capabilities(&raw)?;
         let has_runner = dir
             .join("run.sh")

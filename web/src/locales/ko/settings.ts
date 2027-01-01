@@ -21,7 +21,6 @@ export default {
   'set.releaseNotes': '릴리스 노트',
   'set.checkedAt': '마지막 확인',
   'set.publishedAt': '출시 일시',
-  'set.releaseFiles': '배포 파일',
   'set.checkHelp': 'GitHub에서 최신 안정 버전을 확인합니다. 자동으로 설치하지 않습니다.',
   'set.localHelp': '로컬 빌드는 안정 버전 업데이트 채널에 연결되지 않습니다.',
   'set.localBuild': '로컬 빌드',
@@ -36,12 +35,6 @@ export default {
   'set.logoDefault': '기본 로고로 복원',
   'set.changeLogo': '로고 변경',
   'set.panelName': '패널 이름',
-  'factor.code': '6자리 인증 코드 입력',
-  'factor.hint':
-    '인증 앱으로 QR 코드를 스캔하거나 비밀 키를 직접 추가한 후 6자리 코드를 입력해 설정을 완료하세요.',
-  'factor.setup': '2단계 인증 설정',
-  'factor.enable': '확인 후 사용',
-  'factor.off': '2단계 인증 끄기',
   'set.general': '일반 및 외관',
   'set.access': '보안 및 HTTPS',
   'set.members': '구성원 권한',
@@ -115,7 +108,6 @@ export default {
     '비밀번호는 {min}자 이상, {max}바이트 이하여야 하며 공백만 사용할 수 없습니다.',
   'set.usernameTaken': '이미 사용 중인 사용자 이름입니다.',
   'set.passwordIncorrect': '현재 비밀번호가 올바르지 않습니다.',
-  'factor.expired': 'QR 코드가 만료되었습니다. 2단계 인증을 다시 설정하세요.',
   'set.username': '사용자 이름',
   'set.role': '역할',
   'set.memberMfa': '2단계 인증',
@@ -163,7 +155,6 @@ export default {
     '유효 기간이 20년인 자체 서명 인증서를 생성합니다. 브라우저에 신뢰 경고가 표시될 수 있습니다.',
   'set.regenCertConfirm': '다시 생성',
   'set.updateAvailable': '업데이트 가능',
-  'set.latestVersion': '최신 버전',
   'set.installUpdate': '업데이트 설치',
   'set.updateSpace':
     '{path} 파일 시스템에 약 {required}이 필요합니다. 사용 가능한 공간은 {available}입니다.',
@@ -198,4 +189,11 @@ export default {
   'set.updateRefreshPage': '페이지 새로 고침',
   'set.updateTarget': '대상 빌드',
   'set.updateFinishedAt': '종료 시간',
+  'tkx.cancel': '취소',
+  'tkx.retry': '다시 시도',
+  'tkx.stopping': '중지 중',
+  'tkx.stopWarning':
+    '스크립트를 중지해도 이 호스트에 이미 적용된 변경 사항이 남을 수 있습니다. 호스트를 확인한 후 다시 시도하세요.',
+  'tkx.cancelled': '중지를 요청했습니다. 프로세스가 종료될 때까지 기다리는 중입니다.',
+  'tkx.retried': '재시도 작업이 기록되었습니다.',
 } satisfies Messages<typeof source>;

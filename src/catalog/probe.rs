@@ -1,7 +1,7 @@
 //! Bounded background observations. Never infer a running service from an install row.
 use crate::ops::bounded_output;
 use crate::{catalog::ContainerAdvancedConfig, state::AppState};
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use futures_util::{StreamExt, stream};
 use jiff::Timestamp;
 use rusqlite::params;
@@ -28,18 +28,9 @@ struct Instance {
     id: i64,
     package: String,
     name: String,
-    deployment: String,
     version: String,
     container: String,
     updated: i64,
-}
-
-fn valid_name(s: &str) -> bool {
-    !s.is_empty()
-        && s.len() <= 255
-        && !s.starts_with('-')
-        && s.bytes()
-            .all(|c| c.is_ascii_alphanumeric() || b"-_.@".contains(&c))
 }
 
 pub(super) async fn has_image(id: &str) -> bool {
@@ -51,7 +42,7 @@ pub(super) async fn has_image(id: &str) -> bool {
 }
 
 async fn container_status(name: &str, instance: &str) -> Option<&'static str> {
-    if !valid_name(name) {
+    if !crate::docker::valid_name(name) {
         return None;
     }
     let mut cmd = Command::new("docker");
@@ -77,73 +68,15 @@ async fn container_status(name: &str, instance: &str) -> Option<&'static str> {
     }
 }
 
-// Return the live state rather than the panel's cached status for operations that
-// require a stopped service. Missing aliases are distinct from a failed query.
-pub(crate) async fn unit_state(unit: &str) -> Result<Option<String>> {
-    ensure!(valid_name(unit), "invalid service unit");
-    let mut cmd = Command::new("systemctl");
-    cmd.args([
-        "show",
-        "--no-pager",
-        "-p",
-        "LoadState",
-        "-p",
-        "ActiveState",
-        "--",
-        unit,
-    ]);
-    let result = bounded_output(&mut cmd, 3)
-        .await
-        .with_context(|| format!("cannot inspect {unit}"))?;
-    if result.lines().any(|s| s == "LoadState=not-found") {
-        return Ok(None);
-    }
-    let state = result
-        .lines()
-        .find_map(|s| s.strip_prefix("ActiveState="))
-        .filter(|s| !s.is_empty())
-        .context("missing service state")?;
-    Ok(Some(state.to_owned()))
-}
-
-async fn system_status(units: Vec<String>) -> Option<&'static str> {
-    for unit in units {
-        match unit_state(&unit).await.ok()?.as_deref() {
-            Some("active" | "reloading") => return Some("running"),
-            Some("activating") => return Some("starting"),
-            Some("failed") => return Some("error"),
-            Some("inactive") => return Some("stopped"),
-            _ => continue,
-        }
-    }
-    None
-}
-
 async fn observe(state: &AppState, inst: Instance) -> Result<Option<(String, bool)>> {
     let Some(_lock) = crate::ops::try_lock_resource(&format!("app:{}", inst.package)) else {
         return Ok(None);
     };
-    let answer = if inst.deployment == "container" {
+    let answer = {
         let Some(_docker) = crate::ops::try_lock_resource("docker") else {
             return Ok(None);
         };
         container_status(&inst.container, &inst.name).await
-    } else {
-        let catalog = state.catalog.clone();
-        let (package, id, deployment, version) = (
-            inst.package.clone(),
-            inst.id,
-            inst.deployment.clone(),
-            inst.version.clone(),
-        );
-        let units = tokio::task::spawn_blocking(move || {
-            catalog.service_units(&package, id, &deployment, &version)
-        })
-        .await??;
-        if units.is_empty() {
-            return Ok(None);
-        }
-        system_status(units).await
     };
     let now = Timestamp::now().as_second();
     state.db.with_conn(|c| {
@@ -176,19 +109,37 @@ async fn observe(state: &AppState, inst: Instance) -> Result<Option<(String, boo
 /// One periodic worker owns the batch. Only actual observations accepted
 /// by the instance record count towards a health rule's consecutive hits.
 pub(crate) async fn probe_all_installed(state: &AppState) -> Result<Vec<(String, bool)>> {
-    let rows=state.db.with_conn(|c|{
-        let mut stmt=c.prepare("SELECT id,package,name,deployment,version,advanced_json,updated_at FROM app_installs
-            WHERE NOT EXISTS(SELECT 1 FROM tasks WHERE package=app_installs.package AND status='running')
-            ORDER BY last_probed_at,id")?;
-        let rows=stmt.query_map([],|r|{
-            let name:String=r.get(2)?;
-            let container=serde_json::from_str::<ContainerAdvancedConfig>(&r.get::<_,String>(5)?)
-                .ok().map(|cfg|cfg.container_name).filter(|s|!s.trim().is_empty()).unwrap_or_else(||format!("armilore-{name}"));
-            Ok(Instance{id:r.get(0)?,package:r.get(1)?,name,deployment:r.get(3)?,version:r.get(4)?,container,updated:r.get(6)?})
+    let rows = state.db.with_conn(|c| {
+        let mut stmt = c.prepare(
+            "SELECT id, package, name, version, advanced_json, updated_at FROM app_installs
+             WHERE deployment='container' AND NOT EXISTS (
+                 SELECT 1 FROM tasks WHERE package=app_installs.package AND status='running'
+             )
+             ORDER BY last_probed_at, id",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            let name: String = r.get(2)?;
+            let advanced = serde_json::from_str::<ContainerAdvancedConfig>(&r.get::<_, String>(4)?)
+                .map_err(|error| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        4,
+                        rusqlite::types::Type::Text,
+                        Box::new(error),
+                    )
+                })?;
+            let container = super::deployment::container::name(&name, &advanced);
+            Ok(Instance {
+                id: r.get(0)?,
+                package: r.get(1)?,
+                name,
+                version: r.get(3)?,
+                container,
+                updated: r.get(5)?,
+            })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
-    });
-    let mut checks = stream::iter(rows?)
+    })?;
+    let mut checks = stream::iter(rows)
         .map(|row| observe(state, row))
         .buffer_unordered(4);
     let mut observed = Vec::new();

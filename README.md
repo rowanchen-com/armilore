@@ -11,9 +11,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/rowanchen-com/armilore/releases/latest">Downloads</a> ·
-  <a href="https://github.com/rowanchen-com/armilore-appstore">App store</a> ·
-  <a href="https://github.com/rowanchen-com/armilore/issues">Issues</a>
+  <a href="https://armilore.com">armilore.com</a> ·
+  <a href="https://github.com/armilore/armilore/releases/latest">Downloads</a> ·
+  <a href="https://github.com/armilore/appstore">App store</a> ·
+  <a href="https://github.com/armilore/containers">Container images</a> ·
+  <a href="https://github.com/armilore/armilore/issues">Issues</a>
 </p>
 
 ## Quick install
@@ -25,10 +27,10 @@ Use an AMD64 or ARM64 server running systemd on one of the following releases. R
 - OpenCloudOS 9
 
 ```bash
-curl -fsSLo armilore-install.sh https://github.com/rowanchen-com/armilore/releases/latest/download/install.sh && bash armilore-install.sh --channel stable
+curl -fsSLo armilore-install.sh https://github.com/armilore/armilore/releases/latest/download/install.sh && bash armilore-install.sh --channel stable
 ```
 
-Choose the installation directory, port and login path. You can install Docker and its Compose plugin now or from the app installation dialog later.
+Choose the installation directory, port and login path. The app store requires Docker Engine and the Compose plugin. Accept the installation prompt or pass `--docker`. If you skip this step, run `bash armilore-install.sh --docker-only` before installing apps.
 
 Append `--locale fr` to select the installer language and the fallback for a new panel. Supported tags are `zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `de`, `fr`, `ru` and `vi`. In Settings → General & Theme, choose a language or follow your browser. Changing the language reloads the page.
 
@@ -40,18 +42,20 @@ Bookmark the full entrance URL printed by the installer. Opening it sets a seven
 
 ## Upgrade
 
+> The Compose-only catalog requires a fresh panel database. The installer does not migrate earlier test databases or convert existing applications. Export your data first and verify a restore on a separate installation before retiring the old server.
+
 Back up important data before upgrading. Use **Check for updates** in the panel or run the command below. The panel restarts briefly. If the new service fails its health check, the installer attempts to restore the previous executable, database and configuration.
 
 ```bash
-curl -fsSLo armilore-install.sh https://github.com/rowanchen-com/armilore/releases/latest/download/install.sh && bash armilore-install.sh --upgrade --channel stable
+curl -fsSLo armilore-install.sh https://github.com/armilore/armilore/releases/latest/download/install.sh && bash armilore-install.sh --upgrade --channel stable
 ```
 
 Run `armilore version` to see the installed version and build ID. Run `armilore status` to find the port and login path.
 
 ## Features
 
-- **Websites and certificates** — Manage Nginx, PHP, reverse proxies and HTTPS certificates.
-- **Apps and databases** — Install applications, manage database users and back up data.
+- **Websites and certificates** — Manage OpenResty or Nginx, PHP-FPM sockets, reverse proxies and HTTPS certificates.
+- **Apps and databases** — Install isolated Compose projects in `docker/apps/<instance>`. Edit mounted configuration files, inspect logs and stream SQL backups through the database container.
 - **Containers** — Manage Docker containers, images and Compose projects. View logs and open terminals.
 - **Servers** — Monitor resources and alerts. Manage files, firewall rules, scheduled tasks and remote nodes.
 
@@ -62,8 +66,6 @@ Optional. In **Settings → API Tokens**, issue a **Metrics only** token and cop
 ```text
 https://<host>:<port>/<entrance>/api/v1/metrics
 ```
-
-[Packages](https://github.com/rowanchen-com/armilore-packages)
 
 ## License
 

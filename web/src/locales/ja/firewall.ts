@@ -1,0 +1,110 @@
+import type { Messages } from '../types';
+import type source from '../zh-CN/firewall';
+
+export default {
+  'fw.searchRules': 'ポート、アドレス、メモを検索',
+  'fw.searchAddress': 'ブロック中のアドレスを検索',
+  'fw.noMatch': '一致するルールはありません',
+  'fw.removeRule': '{target} のルールを削除しますか？',
+  'fw.panelPort': 'パネルのポート',
+  'fw.managerUnavailable':
+    'ファイアウォールの管理元を特定できません。ホストの診断結果を確認してください。',
+  'fw.startFirewalld': 'ルールを変更するには firewalld を起動してください。',
+  'fw.forwardRequires':
+    'ポート転送には実行中の firewalld または単独で IPv4 を管理する iptables が必要です。',
+  'fw.managementPort': 'この操作を行うとパネルまたは SSH にアクセスできなくなります。',
+  'fw.notInstalled': '未インストール',
+  'fw.installFail2ban': 'ホストに Fail2ban をインストールすると Jail を管理できます。',
+  'fw.stopFail2ban': 'Fail2ban の保護を停止しますか？',
+  'fw.sshJail': 'SSH のしきい値',
+  'fw.sshSaveHint':
+    '保存すると sshd の Jail が有効になります。サービスの停止中は次回起動時に反映されます。',
+  'fw.jail': 'Jail',
+  'fw.chooseJail': '有効な Jail を選択',
+  'fw.noJails': '有効な Jail はありません。',
+  'fw.policyDisable':
+    'パネルの既定のフィルターのみを削除します。制限のないポートが外部に公開される可能性があります。90 秒以内に確定しない場合はフィルターが復元されます。',
+  'fw.policyEnable':
+    'パネル、検出された SSH ポート、TCP 22/80/443、UDP 443、DHCP を除き、ルールに一致しない新規の TCP・UDP 受信通信をブロックします。他のサービスは先に許可してください。SSH 接続を確認し、90 秒以内に確定しないと変更が元に戻ります。',
+  'fw.initialize': '初期化して有効化',
+  'fw.toggleTitle': '{backend} ファイアウォールの状態を変更しますか？',
+  'fw.toggleWarning':
+    '先にパネルと SSH のポートを許可し、コンソールにアクセスできる状態を保ってください。90 秒以内に確定しない場合、パネルは変更前の状態への復元を試みます。firewalld の一時ルールは失われることがあります。',
+  'fw.stageHint':
+    'UFW は停止中です。今のうちにパネルと SSH のルールを追加しておくと、UFW の起動時に適用されます。',
+  'fw.keepPrompt':
+    '{backend} は一時的に「{status}」になっています。{seconds} 秒以内に確定してください。',
+  'fw.keepHint':
+    '新しい接続でパネルと SSH にアクセスできることを確認してください。時間切れになると、サーバーは変更前の状態への復元を試みます。',
+  'fw.restoreFailed':
+    '{backend} を復元できませんでした。パネルが自動で再試行します。サーバーのコンソールからファイアウォールを確認してください。',
+  'fw.expired': '確認期限が切れました。ファイアウォールの状態が復元されたか確認しています。',
+  'fw.keep': '変更を確定',
+  'fw.revert': '今すぐ元に戻す',
+  'fw.reverted': 'ファイアウォールを以前の状態に戻しました',
+  'fw.iptablesHint':
+    'このスイッチで切り替えるのはパネルの既定の受信フィルターのみです。既存のルールは引き続き有効です。再起動後も設定が維持されるかどうかはホストによって異なります。',
+  'fw.nftHint': '別の nftables ルールセットを検出しました。診断のみ利用できます。',
+  'fw.restore': '再適用',
+  'fw.restoreTitle': '{port} のルールを再適用しますか？',
+  'fw.restoreHint':
+    '{source} からの通信に「{action}」を直ちに適用します。接続を維持できることを確認してください。',
+  'fw.unverified': '未検証',
+  'fw.forget': 'パネルの記録を削除',
+  'fw.forgetHint': 'パネルの記録のみ削除します。ホストのルールは変更されません。',
+  'fw.forgot': 'パネルの記録を削除しました',
+  'fw.denyTitle': 'ポート {port} へのアクセスを拒否しますか？',
+  'fw.denyWarning':
+    '管理用の接続が途切れないように、ポート、プロトコル、接続元を確認してください。',
+  'fw.unsupported': 'この環境では未対応です',
+  'fw.inactive': '無効',
+  'fw.active': '有効',
+  'fw.switchLabel': 'ファイアウォール',
+  'fw.addRule': 'ルールを追加',
+  'fw.addRuleTitle': 'ファイアウォールのポートルールを追加',
+  'fw.managedRules': '管理対象のルール',
+  'fw.hostRules': 'ホストのルールと診断',
+  'fw.emptyManaged':
+    '管理対象のポートルールはありません。ルールを追加して特定のポートを許可または拒否できます。',
+  'fw.emptyReadOnly': '管理対象のポートルールはありません。',
+  'fw.allow': '許可',
+  'fw.deny': '拒否',
+  'fw.anySource': 'すべての IPv4 アドレス（0.0.0.0/0）',
+  'fw.presets': 'ポートのプリセット',
+  'fw.portLabel': 'ポートまたは範囲',
+  'fw.portPlaceholder': '例：443 または 8000:8080',
+  'fw.commentPlaceholder': '任意、例：HTTPS の受信',
+  'fw.enabledToast': 'ファイアウォールを有効にしました',
+  'fw.disabledToast': 'ファイアウォールを無効にしました',
+  'fw.ruleCreated': 'ファイアウォールルールを追加しました',
+  'fw.ruleDeleted': 'ファイアウォールルールを削除しました',
+  'fw.deleteRuleTitle': 'ルール {port} を削除しますか？',
+  'fw.deleteRuleDesc':
+    'ホストのファイアウォールからも該当するルールが削除されます。SSH とパネルのポートに引き続き接続できることを確認してください。',
+  'fw.hint':
+    'ufw、firewalld、iptables、ip6tables、nft を自動検出します。管理対象のポートルールの作成、表示、変更、削除とリアルタイム診断に対応しています。',
+  'fw.portProtocol': 'ポート / プロトコル',
+  'fw.policy': 'ポリシー',
+  'fw.source': '接続元',
+  'fw.comment': 'コメント',
+  'fwx.tabPorts': 'ポートルール',
+  'fwx.tabForwards': 'ポート転送（NAT）',
+  'fwx.tabIpRules': 'IP の許可 / 拒否',
+  'fwx.tabFail2ban': 'Fail2ban',
+  'fwx.pingToggle': 'ICMP Ping',
+  'fwx.pingAllowed': 'Ping を許可',
+  'fwx.pingBlocked': 'Ping をブロック',
+  'fwx.addForward': 'ポート転送を追加',
+  'fwx.listenPort': '待ち受けポート',
+  'fwx.targetHost': '転送先ホストの IP',
+  'fwx.targetPort': '転送先ポート',
+  'fwx.addIpRule': 'IP ルールを追加',
+  'fwx.ipCidr': 'IP アドレスまたは CIDR',
+  'fwx.f2bStatus': 'Fail2ban サービスの状態',
+  'fwx.f2bBanned': '現在ブロック中の IP',
+  'fwx.f2bBanIp': 'IP をブロック',
+  'fwx.f2bUnban': 'ブロック解除',
+  'fwx.f2bMaxRetry': '最大試行回数（maxretry）',
+  'fwx.f2bFindTime': '監視時間（秒、findtime）',
+  'fwx.f2bBanTime': 'ブロック期間（秒、bantime）',
+} satisfies Messages<typeof source>;

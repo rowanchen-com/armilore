@@ -6,7 +6,7 @@ import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { api, apiRequest, errorMessage } from '@/lib/api';
 
-export interface ManagedFirewallRule {
+interface ManagedFirewallRule {
   backend: string;
   verified: boolean;
   restorable: boolean;
@@ -20,7 +20,7 @@ export interface ManagedFirewallRule {
   created_at: number;
 }
 
-export interface HostRule {
+interface HostRule {
   port: string;
   action: string;
   source: string;
