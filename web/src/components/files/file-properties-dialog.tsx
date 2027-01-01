@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ArrowsClockwise, CheckCircle, WarningCircle } from '@phosphor-icons/react';
+import { ArrowsClockwise } from '@phosphor-icons/react';
 import { CopyButton } from '@/components/common/copy-button';
 import { Button } from '@/components/ui/button';
 import {
@@ -9,14 +9,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Sha256Field } from '@/components/common/sha256-field';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { formatBytes, formatTimestamp } from '@/lib/format';
 import { getCachedResponse } from '@/lib/query-cache';
-import { cn } from '@/lib/utils';
-import { expectedSha256 } from '@/lib/files/checksum';
 import { DownloadButton } from '@/components/common/download-button';
 import type { FileEntry } from './types';
 import type { MeasuredSize } from './use-file-list';
@@ -119,10 +116,7 @@ function Details({
   refresh: () => void;
 }) {
   const { t, locale } = useI18n();
-  const [input, setInput] = useState('');
   const { start, stop, progress, error, size, digest, changed } = useInspection(info, measure);
-  const expected = expectedSha256(input);
-  const matches = expected === digest;
   const isDir = info.is_dir;
   const counts = isDir && !changed ? (progress ?? size ?? cached) : null;
   const bytes = isDir ? counts?.bytes : info.size;
@@ -197,7 +191,7 @@ function Details({
         <dd>{formatTimestamp(info.modified)}</dd>
       </dl>
       <div className="space-y-3 border-t pt-3">
-        {isDir ? (
+        {isDir && (
           <div className="text-xs text-muted-foreground">
             {t('fs.sizeScope')}
             {counts?.truncated && (
@@ -207,36 +201,12 @@ function Details({
             )}
             {!!counts?.skipped && <p>{t('fs.sizeSkipped', { count: counts.skipped })}</p>}
           </div>
-        ) : (
-          <>
-            <Sha256Field value={input} onChange={setInput} />
-            {digest && !progress && (
-              <div className="space-y-2">
-                <div className="flex items-start gap-2 rounded-md bg-muted/60 p-2">
-                  <code className="min-w-0 flex-1 select-all break-all text-xs leading-5">
-                    {digest}
-                  </code>
-                  <CopyButton text={digest} size="icon-xs" variant="ghost" className="shrink-0" />
-                </div>
-                {expected && (
-                  <p
-                    role="status"
-                    className={cn(
-                      'flex items-center gap-1.5 font-medium',
-                      matches ? 'text-emerald-700 dark:text-emerald-400' : 'text-destructive',
-                    )}
-                  >
-                    {matches ? (
-                      <CheckCircle className="size-4" />
-                    ) : (
-                      <WarningCircle className="size-4" />
-                    )}
-                    {t(matches ? 'fs.digestMatches' : 'fs.digestDiffers')}
-                  </p>
-                )}
-              </div>
-            )}
-          </>
+        )}
+        {!isDir && digest && !progress && (
+          <div className="flex items-start gap-2 rounded-md bg-muted/60 p-2">
+            <code className="min-w-0 flex-1 select-all break-all text-xs leading-5">{digest}</code>
+            <CopyButton text={digest} size="icon-xs" variant="ghost" className="shrink-0" />
+          </div>
         )}
         {!!progress && !isDir && (
           <div className="space-y-1.5">
@@ -277,12 +247,7 @@ function Details({
             </Button>
           ) : (
             !changed && (
-              <Button
-                size="sm"
-                className="ml-auto"
-                disabled={expected === null}
-                onClick={() => void start()}
-              >
+              <Button size="sm" className="ml-auto" onClick={() => void start()}>
                 {t(isDir ? 'fs.fullSize' : 'fs.calculateDigest')}
               </Button>
             )

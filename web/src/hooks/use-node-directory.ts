@@ -11,11 +11,7 @@ export interface NodeDirectory {
 }
 
 // The header, task window and node manager must see the same binding after enrollment.
-export function useNodeDirectory(
-  enabled: boolean,
-  scope: string,
-  refreshSeed: number,
-): NodeDirectory {
+export function useNodeDirectory(enabled: boolean, scope: string): NodeDirectory {
   const [directory, setDirectory] = useState<Omit<NodeDirectory, 'reload'>>(() => {
     const cached = enabled ? getCachedResponse<HostNode[]>('/nodes') : undefined;
     return {
@@ -60,7 +56,7 @@ export function useNodeDirectory(
   useEffect(() => {
     void fetchDirectory();
     return () => request.current?.abort();
-  }, [fetchDirectory, scope, refreshSeed]);
+  }, [fetchDirectory, scope]);
 
   const reload = useCallback(() => {
     setDirectory((old) => ({ ...old, loading: true, error: '' }));

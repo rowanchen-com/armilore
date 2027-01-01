@@ -48,7 +48,7 @@ export function SmartButton({ device, disabled }: { device: string; disabled: bo
         aria-label={t('sysx.smartTitle')}
         title={t('sysx.smartTitle')}
       >
-        <Heartbeat className="size-3.5" />
+        <Heartbeat />
       </AsyncButton>
       <DialogPresence>
         {result && (

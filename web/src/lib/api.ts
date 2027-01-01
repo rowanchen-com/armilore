@@ -4,18 +4,17 @@ import { beginTopProgress } from '@/lib/top-progress';
 import { notifyTaskActivity } from '@/lib/tasks/activity';
 
 export function getBasePath(): string {
-  const baseEl = document.querySelector('base');
-  if (baseEl) {
-    try {
-      const url = new URL(baseEl.href, window.location.origin);
-      const cleaned = url.pathname.replace(/\/+$/, '');
-      if (cleaned) return cleaned;
-    } catch {
-      // fall through
-    }
+  const href = document.querySelector('base[href]')?.getAttribute('href');
+  if (href == null) {
+    // Vite has no injected base tag. Only the legacy dev mount is a prefix.
+    return window.location.pathname.split('/')[1] === 'armilore' ? '/armilore' : '';
   }
-  const seg = window.location.pathname.split('/').filter(Boolean)[0];
-  return seg ? `/${seg}` : '/armilore';
+  try {
+    const base = new URL(href, window.location.origin);
+    return base.pathname.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
 }
 
 export function apiUrl(path: string): string {
@@ -75,6 +74,7 @@ export class ApiRequestError extends Error {
 // Keep the original API detail intact for callers that handle conflicts or retry a request.
 // Only these stable panel messages are localized. A service or task can supply its own diagnostic.
 const panelErrors = new Map<string, MessageKey>([
+  ['invalid entrance', 'set.entranceReserved'],
   ['invalid panel cache settings', 'set.cache.invalid'],
   ['authentication required', 'auth.signInAgain'],
   ['session required', 'auth.signInAgain'],

@@ -38,6 +38,7 @@ import { AppLogo } from '@/components/apps/app-logo';
 import {
   canManageRecipe,
   installationLabel,
+  instanceAccessUrl,
   instanceVersionLabel,
   isContainerApp,
   instanceVersionAction,
@@ -111,9 +112,7 @@ export function InstalledAppCard({
     (!instance.deep_manage &&
       (instance.actions.find((a) => a.id === 'install')?.fields?.length ?? 0) > 0);
 
-  const accessUrl =
-    instance.web_ui ||
-    (instance.port && hostLimits?.host_ip ? `http://${hostLimits.host_ip}:${instance.port}` : '');
+  const accessUrl = instanceAccessUrl(instance, hostLimits?.host_ip);
   const deployLabel = installationLabel(instance, t);
   const showInstanceSlug = Boolean(
     instance.name &&
@@ -321,7 +320,7 @@ export function InstalledAppCard({
                 aria-label={t('common.moveLeft')}
                 title={t('common.moveLeft')}
               >
-                <ArrowLeft weight="regular" className="size-3.5" />
+                <ArrowLeft weight="regular" />
               </Button>
               <Button
                 variant="outline"
@@ -331,7 +330,7 @@ export function InstalledAppCard({
                 aria-label={t('common.moveRight')}
                 title={t('common.moveRight')}
               >
-                <ArrowRight weight="regular" className="size-3.5" />
+                <ArrowRight weight="regular" />
               </Button>
             </div>
           )}
@@ -371,7 +370,7 @@ export function InstalledAppCard({
       </div>
 
       {!sortMode && (primaryMode || quickService || showUpgradePill || hasAnyOverflow) && (
-        <div className="mt-4 flex items-center gap-2 border-t border-border/80 pt-3.5">
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border/80 pt-3.5">
           {primaryMode === 'settings' && (
             <Button
               type="button"

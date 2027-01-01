@@ -107,7 +107,7 @@ export function FilesTable({ directory, open, remove, download }: Props) {
                 );
               })}
               <TableHead className="hidden w-32 xl:table-cell">UID / GID</TableHead>
-              <TableHead className="w-24 text-right sm:w-32">{t('common.actions')}</TableHead>
+              <TableHead className="w-26 text-right sm:w-32">{t('common.actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

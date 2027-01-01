@@ -41,7 +41,7 @@ const admin = (page: ReactNode) => <AdminOnly>{page}</AdminOnly>;
 
 function AppRoutes() {
   return (
-    <BrowserRouter basename={getBasePath()}>
+    <BrowserRouter basename={getBasePath() || undefined}>
       <Routes>
         <Route
           path="/login"
@@ -93,7 +93,7 @@ export function App() {
           <I18nProvider>
             <ConfirmProvider>
               <TopProgressBar />
-              <Toaster position="top-center" richColors />
+              <Toaster position="top-center" />
               <AppRoutes />
             </ConfirmProvider>
           </I18nProvider>

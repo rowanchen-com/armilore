@@ -3,8 +3,9 @@
 
 pub(crate) mod certificate;
 
+use crate::auth::{SESSION_COOKIE, entrance_cookie, extract_cookie, sha256_hex};
 use crate::config::{
-    BUILD_CHANNEL, BUILD_ID, BUILD_SHA, BUILD_TIME, VERSION, sanitize_entrance, valid_bind_domain,
+    BUILD_CHANNEL, BUILD_ID, BUILD_SHA, BUILD_TIME, VERSION, valid_bind_domain, valid_entrance,
 };
 use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
 use crate::http::extract::{AdminSession, AdminUser, AuthUser, client_ip};
@@ -12,7 +13,7 @@ use crate::state::AppState;
 use crate::update::release::{self, Lookup};
 use axum::Json;
 use axum::extract::{Query, State};
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, header};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -321,7 +322,7 @@ pub async fn update_panel_access(
     Json(req): Json<UpdatePanelAccessRequest>,
 ) -> ApiResult {
     let _guard = lock_access_change(&state)?;
-    let updated = {
+    let (updated, entrance_changed) = {
         let mut guard = state
             .config
             .write()
@@ -340,13 +341,11 @@ pub async fn update_panel_access(
             }
         }
         if let Some(ent) = req.entrance {
-            let clean = sanitize_entrance(&ent);
-            if clean != ent.trim().trim_matches('/') || !(6..=64).contains(&clean.len()) {
+            let clean = ent.trim().trim_matches('/');
+            if !valid_entrance(clean) {
                 return Err(ApiError::bad_request("invalid entrance"));
             }
-            if clean != cfg.entrance {
-                cfg.entrance = clean;
-            }
+            cfg.entrance = clean.to_owned();
         }
         if let Some(tls) = req.tls_enabled {
             cfg.tls_enabled = tls;
@@ -374,9 +373,31 @@ pub async fn update_panel_access(
             crate::tls::panel::current_pair(&state.layout, names)
                 .map_err(|e| ApiError::bad_request(format!("panel certificate: {e}")))?;
         }
-        cfg.save(&state.layout.config_path())?;
+        let entrance_changed = cfg.entrance != guard.entrance;
+        let path = state.layout.config_path();
+        if entrance_changed {
+            // A live session also opens the gate. Keep only the requesting
+            // administrator's session, and roll back revocation if saving fails.
+            let session = extract_cookie(&headers, SESSION_COOKIE)
+                .ok_or_else(|| ApiError::forbidden("session required"))?;
+            state.db.with_conn(|c| {
+                let tx = c.unchecked_transaction()?;
+                tx.execute(
+                    "DELETE FROM sessions WHERE token<>?1",
+                    [sha256_hex(session)],
+                )?;
+                cfg.save(&path)?;
+                if let Err(err) = tx.commit() {
+                    guard.save(&path)?;
+                    return Err(err.into());
+                }
+                Ok(())
+            })?;
+        } else {
+            cfg.save(&path)?;
+        }
         *guard = cfg.clone();
-        cfg
+        (cfg, entrance_changed)
     };
 
     state.db.log_operation(
@@ -387,8 +408,15 @@ pub async fn update_panel_access(
         &client_ip(&headers),
         "success",
     );
-    ok_value(json!({
+    let mut response = ok_value(json!({
         "config": updated,
         "restart_required": state.restart_required(&updated)
-    }))
+    }))?;
+    if entrance_changed {
+        response.headers_mut().append(
+            header::SET_COOKIE,
+            entrance_cookie(&updated.entrance, state.panel_tls.is_some()),
+        );
+    }
+    Ok(response)
 }

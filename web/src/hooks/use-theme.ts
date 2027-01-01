@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 
-import type { Accent, LayoutMode } from '@/config/appearance';
+import type { Accent } from '@/config/appearance';
 
 interface ThemeContextValue {
   dark: boolean;
@@ -8,8 +8,6 @@ interface ThemeContextValue {
   toggleDark: () => void;
   accent: Accent;
   setAccent: (accent: Accent) => void;
-  layout: LayoutMode;
-  setLayout: (layout: LayoutMode) => void;
 }
 
 export const ThemeContext = createContext<ThemeContextValue | null>(null);

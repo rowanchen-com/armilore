@@ -320,7 +320,7 @@ export function KeyBrowser({ profile, working, setWorking, initialDb, onDbChange
                           }}
                           onClick={() => change({ action: 'delete', key: row.key, kind: row.kind })}
                         >
-                          <Trash className="size-3.5 text-destructive" />
+                          <Trash className="text-destructive" />
                         </AsyncButton>
                       </div>
                     </TableCell>

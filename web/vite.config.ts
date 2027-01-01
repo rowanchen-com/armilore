@@ -4,10 +4,12 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { compression } from 'vite-plugin-compression2';
 
+// Preserve the browser's Host and Origin together for the panel's same-origin check.
+const panelProxy = { target: 'http://127.0.0.1:18080', ws: true };
+
 // https://vite.dev/config/
 export default defineConfig({
-  // Relative asset URLs: the panel is served under a configurable security entrance
-  // (`/<entrance>/`) and the backend injects the matching `<base href>`.
+  // Relative assets resolve against the panel's injected root <base href="/">.
   base: './',
   plugins: [
     react(),
@@ -56,13 +58,10 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
-    // Keep the local proxy aligned with the documented development listener.
+    // Both dev mounts use the default entrance, including the first login without cookies.
     proxy: {
-      '/armilore/api': {
-        target: 'http://127.0.0.1:18080',
-        changeOrigin: true,
-        ws: true,
-      },
+      '/api': { ...panelProxy, rewrite: (path) => '/armilore' + path },
+      '/armilore/api': panelProxy,
     },
   },
 });

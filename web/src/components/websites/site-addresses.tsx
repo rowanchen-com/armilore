@@ -69,7 +69,7 @@ export function SiteAddresses({ site, endpoint }: Props) {
           aria-label={label + ' · ' + site.primary_domain}
           title={label + ' · ' + endpoint.ports}
         >
-          <ArrowSquareOut className="size-3.5" />
+          <ArrowSquareOut />
         </Button>
       </DialogPrimitive.Trigger>
       <DialogContent>

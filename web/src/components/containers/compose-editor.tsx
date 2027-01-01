@@ -178,6 +178,7 @@ export default function ComposeEditor({
     >
       <DialogContent
         drawer
+        allowOutsideInteraction={!saving && !busy}
         showCloseButton={!saving}
         scrollable={false}
         className="max-w-4xl"

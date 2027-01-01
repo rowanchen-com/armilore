@@ -230,6 +230,7 @@ export function DockerEditor({
     >
       <DialogContent
         drawer
+        allowOutsideInteraction={!saving && !busy}
         showCloseButton={!saving || running}
         className={creating ? 'max-w-3xl' : 'max-w-xl'}
       >
@@ -341,7 +342,10 @@ export function DockerEditor({
                 <>
                   <ContainerMappings
                     draft={mappings}
-                    onChange={setMappings}
+                    onChange={(next) => {
+                      setMappings(next);
+                      setDirty(true);
+                    }}
                     tools={tools}
                     node={node}
                     image={localImage}

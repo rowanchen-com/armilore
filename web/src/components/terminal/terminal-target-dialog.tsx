@@ -116,7 +116,7 @@ export function TerminalTargetDialog({
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const directory = useNodeDirectory(true, 'terminal', 0);
+  const directory = useNodeDirectory(true, 'terminal');
   const [id, select] = useState(initial?.id ?? 0);
   const [kind, setKind] = useState('host');
   const nodes = directory.nodes.filter(isAgentTarget);

@@ -1,3 +1,4 @@
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n } from '@/hooks/use-i18n';
 import { formatBytes, formatDecimal, formatPercent } from '@/lib/format';
@@ -40,9 +41,9 @@ function CircularRingGauge({
     <button
       type="button"
       onClick={onSelect}
-      className="group flex min-w-0 cursor-pointer flex-col items-center gap-2.5 rounded-lg px-2 py-3 [@media(min-width:1024px)_and_(max-height:850px)]:gap-1 [@media(min-width:1024px)_and_(max-height:850px)]:py-1 text-center transition-colors duration-150 hover:bg-muted/45 focus-visible:outline-2 focus-visible:outline-ring"
+      className="overview-gauge group flex min-w-0 cursor-pointer flex-col items-center gap-2 rounded-lg px-2 py-1.5 text-center transition-colors duration-150 hover:bg-muted/45 focus-visible:outline-2 focus-visible:outline-ring"
     >
-      <div className="relative grid size-[104px] max-w-full place-items-center [@media(max-height:850px)]:size-[100px]">
+      <div className="relative grid aspect-square w-[104px] max-w-full place-items-center">
         <svg
           width={RING_SIZE}
           height={RING_SIZE}
@@ -96,13 +97,13 @@ function CircularRingGauge({
         side="bottom"
         align="center"
         sideOffset={6}
-        className="w-max max-w-[320px] rounded-md border bg-popover p-3 text-popover-foreground shadow-lg"
+        className="w-max max-w-[320px] rounded-md border bg-popover p-3 text-popover-foreground shadow-lg dark:border-border dark:bg-popover dark:text-popover-foreground dark:shadow-lg"
       >
-        <div className="mb-1.5 font-semibold text-foreground">{label}</div>
+        <div className="mb-1.5 font-semibold wrap-anywhere text-foreground">{label}</div>
         <dl className="space-y-1 text-xs">
           {details.map(([k, v]) => (
             <div key={k} className="flex items-start justify-between gap-4">
-              <dt className="shrink-0 text-muted-foreground">{k}</dt>
+              <dt className="max-w-1/2 shrink-0 wrap-anywhere text-muted-foreground">{k}</dt>
               <dd className="text-right break-all text-foreground tabular-nums">{v}</dd>
             </div>
           ))}
@@ -124,7 +125,6 @@ function CircularRingGauge({
   );
 }
 
-/** Compact circular ring gauges embedded directly inside the unified overview hero card. */
 export function HostStatusCard({
   snap,
   cpuPct,
@@ -141,107 +141,115 @@ export function HostStatusCard({
   onSelect: (tab: ChartTab) => void;
 }) {
   const { t } = useI18n();
-  const disks = (snap?.disks || []).slice(0, 2);
-  const gridCols =
-    disks.length >= 2
-      ? 'grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-5'
-      : 'grid grid-cols-2 gap-1 sm:grid-cols-4';
+  const disks = snap?.disks ?? [];
+  const disk = disks.find((d) => d.path === '/') ?? disks[0];
 
   return (
-    <div
-      className={`${gridCols} px-card py-3 sm:py-4 [@media(min-width:1024px)_and_(max-height:850px)]:py-1`}
-    >
-      <CircularRingGauge
-        label={t('dash.load')}
-        percent={loadPct}
-        onSelect={() => onSelect('load')}
-        subtext={
-          loadPct === undefined ? '—' : loadPct > 80 ? t('dash.loadBusy') : t('dash.loadSmooth')
-        }
-        color={(loadPct ?? 0) > 80 ? 'var(--warning)' : 'var(--metric-load)'}
-        details={
-          snap
-            ? [
-                [t('dash.detail.load1'), formatDecimal(snap.load.load1)],
-                [t('dash.detail.load5'), formatDecimal(snap.load.load5)],
-                [t('dash.detail.load15'), formatDecimal(snap.load.load15)],
-                [t('dash.detail.cores'), String(snap.cpu.cores)],
-              ]
-            : undefined
-        }
-      />
-      <CircularRingGauge
-        label={t('dash.cpu')}
-        percent={cpuPct}
-        onSelect={() => onSelect('cpuMem')}
-        ranking={{
-          label: t('mon.topCpu'),
-          rows: (snap?.top_cpu ?? [])
-            .slice(0, 5)
-            .map((p) => ({ ...p, value: formatPercent(p.cpu) })),
-        }}
-        subtext={snap ? `${snap.cpu.cores} ${t('dash.cores')}` : '—'}
-        color={dark ? CPU_COLOR_DARK : CPU_COLOR_LIGHT}
-        details={
-          snap
-            ? [
-                [t('dash.detail.model'), snap.cpu.model_name],
-                [t('dash.detail.cores'), String(snap.cpu.cores)],
-                [t('dash.detail.usage'), cpuPct === undefined ? '—' : formatPercent(cpuPct)],
-              ]
-            : undefined
-        }
-      />
-      <CircularRingGauge
-        label={t('dash.memory')}
-        percent={memPct}
-        onSelect={() => onSelect('cpuMem')}
-        ranking={{
-          label: t('mon.topMemory'),
-          rows: (snap?.top_memory ?? [])
-            .slice(0, 5)
-            .map((p) => ({ ...p, value: formatBytes(p.rss) })),
-        }}
-        subtext={
-          snap ? `${formatBytes(snap.memory.used, 1)} / ${formatBytes(snap.memory.total, 1)}` : '—'
-        }
-        color={
-          (memPct ?? 0) > 85 ? 'var(--destructive)' : dark ? MEMORY_COLOR_DARK : MEMORY_COLOR_LIGHT
-        }
-        details={
-          snap
-            ? [
-                [t('dash.detail.used'), formatBytes(snap.memory.used)],
-                [t('dash.detail.available'), formatBytes(snap.memory.available)],
-                [t('dash.detail.total'), formatBytes(snap.memory.total)],
-                [
-                  t('dash.detail.swap'),
-                  snap.swap && snap.swap.total > 0
-                    ? `${formatBytes(snap.swap.used)} / ${formatBytes(snap.swap.total)}`
-                    : '—',
-                ],
-              ]
-            : undefined
-        }
-      />
-      {disks.map((d) => (
+    <Card>
+      <CardHeader className="gap-y-1 pb-1.5">
+        <CardTitle>{t('dash.hostStatus')}</CardTitle>
+      </CardHeader>
+      <CardContent className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <CircularRingGauge
-          key={d.path}
-          label={d.path === '/' ? `${t('dash.disk')} /` : d.path}
-          onSelect={() => onSelect('disk')}
-          percent={d.percent}
-          subtext={`${formatBytes(d.used, 1)} / ${formatBytes(d.size, 1)}`}
-          color={d.percent > 85 ? 'var(--warning)' : 'var(--metric-disk)'}
-          details={[
-            [t('dash.detail.mount'), d.path],
-            [t('dash.detail.device'), d.device || '—'],
-            [t('dash.detail.fs'), d.fs_type || '—'],
-            [t('dash.detail.used'), formatBytes(d.used)],
-            [t('dash.detail.available'), formatBytes(d.free)],
-            [t('dash.detail.total'), formatBytes(d.size)],
-          ]}
+          label={t('dash.load')}
+          percent={loadPct}
+          onSelect={() => onSelect('load')}
+          subtext={
+            loadPct === undefined ? '—' : loadPct > 80 ? t('dash.loadBusy') : t('dash.loadSmooth')
+          }
+          color={(loadPct ?? 0) > 80 ? 'var(--warning)' : 'var(--metric-load)'}
+          details={
+            snap
+              ? [
+                  [t('dash.detail.load1'), formatDecimal(snap.load.load1)],
+                  [t('dash.detail.load5'), formatDecimal(snap.load.load5)],
+                  [t('dash.detail.load15'), formatDecimal(snap.load.load15)],
+                  [t('dash.detail.cores'), String(snap.cpu.cores)],
+                ]
+              : undefined
+          }
         />
-      ))}
-    </div>
+        <CircularRingGauge
+          label={t('dash.cpu')}
+          percent={cpuPct}
+          onSelect={() => onSelect('cpuMem')}
+          ranking={{
+            label: t('mon.topCpu'),
+            rows: (snap?.top_cpu ?? [])
+              .slice(0, 5)
+              .map((p) => ({ ...p, value: formatPercent(p.cpu) })),
+          }}
+          subtext={snap ? `${snap.cpu.cores} ${t('dash.cores')}` : '—'}
+          color={dark ? CPU_COLOR_DARK : CPU_COLOR_LIGHT}
+          details={
+            snap
+              ? [
+                  [t('dash.detail.model'), snap.cpu.model_name],
+                  [t('dash.detail.cores'), String(snap.cpu.cores)],
+                  [t('dash.detail.usage'), cpuPct === undefined ? '—' : formatPercent(cpuPct)],
+                ]
+              : undefined
+          }
+        />
+        <CircularRingGauge
+          label={t('dash.memory')}
+          percent={memPct}
+          onSelect={() => onSelect('cpuMem')}
+          ranking={{
+            label: t('mon.topMemory'),
+            rows: (snap?.top_memory ?? [])
+              .slice(0, 5)
+              .map((p) => ({ ...p, value: formatBytes(p.rss) })),
+          }}
+          subtext={
+            snap ? `${formatBytes(snap.memory.used, 1)} / ${formatBytes(snap.memory.total, 1)}` : '—'
+          }
+          color={
+            (memPct ?? 0) > 85 ? 'var(--destructive)' : dark ? MEMORY_COLOR_DARK : MEMORY_COLOR_LIGHT
+          }
+          details={
+            snap
+              ? [
+                  [t('dash.detail.used'), formatBytes(snap.memory.used)],
+                  [t('dash.detail.available'), formatBytes(snap.memory.available)],
+                  [t('dash.detail.total'), formatBytes(snap.memory.total)],
+                  [
+                    t('dash.detail.swap'),
+                    snap.swap && snap.swap.total > 0
+                      ? `${formatBytes(snap.swap.used)} / ${formatBytes(snap.swap.total)}`
+                      : '—',
+                  ],
+                ]
+              : undefined
+          }
+        />
+        <CircularRingGauge
+          label={disk ? `${t('dash.disk')} ${disk.path}` : t('dash.disk')}
+          onSelect={() => onSelect('disk')}
+          percent={disk?.percent}
+          subtext={disk ? `${formatBytes(disk.used, 1)} / ${formatBytes(disk.size, 1)}` : '—'}
+          color={(disk?.percent ?? 0) > 85 ? 'var(--warning)' : 'var(--metric-disk)'}
+          details={
+            disk
+              ? [
+                  [t('dash.detail.mount'), disk.path],
+                  [t('dash.detail.device'), disk.device || '—'],
+                  [t('dash.detail.fs'), disk.fs_type || '—'],
+                  [t('dash.detail.used'), formatBytes(disk.used)],
+                  [t('dash.detail.available'), formatBytes(disk.free)],
+                  [t('dash.detail.total'), formatBytes(disk.size)],
+                  ...disks
+                    .filter((d) => d.path !== disk.path)
+                    .slice(0, 2)
+                    .map((d): [string, string] => [
+                      d.path,
+                      `${formatBytes(d.used, 1)} / ${formatBytes(d.size, 1)}`,
+                    ]),
+                ]
+              : undefined
+          }
+        />
+      </CardContent>
+    </Card>
   );
 }

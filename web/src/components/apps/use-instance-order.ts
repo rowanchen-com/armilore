@@ -12,9 +12,10 @@ export function useInstanceOrder(installed: InstalledAppInstance[], loadAll: () 
   const [sortDraft, setSortDraft] = useState<InstalledAppInstance[]>([]);
   const [dragInstallId, setDragInstallId] = useState<number | null>(null);
   const [savingOrder, setSavingOrder] = useState(false);
+  const canSort = isAdmin && installed.length > 1;
 
   function enterSortMode() {
-    if (!isAdmin || installed.length === 0) return;
+    if (!canSort) return;
     setSortDraft([...installed]);
     setSortMode(true);
   }
@@ -26,7 +27,7 @@ export function useInstanceOrder(installed: InstalledAppInstance[], loadAll: () 
   }
 
   async function confirmSortOrder() {
-    if (!isAdmin || savingOrder) return;
+    if (!canSort || savingOrder) return;
     setSavingOrder(true);
     try {
       await api.put('/apps/installed/order', {
@@ -68,6 +69,7 @@ export function useInstanceOrder(installed: InstalledAppInstance[], loadAll: () 
   }
 
   return {
+    canSort,
     sortMode,
     sortDraft,
     setDragInstallId,

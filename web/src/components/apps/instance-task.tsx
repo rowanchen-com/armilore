@@ -132,7 +132,7 @@ export function InlineTaskBanner({
             aria-label={t('common.close')}
             onClick={onDismiss}
           >
-            <X className="size-3.5" />
+            <X />
           </Button>
         )}
       </div>

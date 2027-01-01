@@ -1,6 +1,7 @@
 import { DialogPresence } from '@/components/ui/dialog';
 import {
   compatibilityMessage,
+  instanceAccessUrl,
   isContainerApp,
   packageForInstance,
   resolveMountPath,
@@ -146,6 +147,7 @@ function AppParamsDialogBody({
   const [diffOpen, setDiffOpen] = useState(false);
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const busy = submitting || savingWebUI;
 
   useEffect(() => {
     let active = true;
@@ -259,20 +261,18 @@ function AppParamsDialogBody({
     }
   }
 
-  const effectiveWebUI =
-    config?.web_ui ||
-    (instance.port && hostLimits?.host_ip ? `http://${hostLimits.host_ip}:${instance.port}` : '');
+  const effectiveWebUI = instanceAccessUrl(instance, hostLimits?.host_ip, config?.web_ui);
 
   return (
     <AppDialog
       onClose={onClose}
       title={t('apps.paramsModalTitle', { app: displayName })}
-      busy={submitting}
+      busy={busy}
       actions={
         canEdit && !loading ? (
           <button
             type="button"
-            disabled={submitting}
+            disabled={busy}
             onClick={() => {
               setEditing((v) => !v);
               setFormError('');
@@ -518,6 +518,7 @@ function AppParamsDialogBody({
                           variant="outline"
                           size="default"
                           className="shrink-0"
+                          disabled={busy}
                           onClick={() => {
                             onClose();
                             navigate(`/files?path=${encodeURIComponent(resolved)}`);
@@ -600,7 +601,7 @@ function AppParamsDialogBody({
             <ConfigHistory
               mode="compose"
               instance={instance}
-              disabled={submitting || savingWebUI || editingWebUI}
+              disabled={busy || editingWebUI}
               revision={config.config_revision}
               onDraft={(draft) => {
                 setFormValues(draft.params);
@@ -614,7 +615,7 @@ function AppParamsDialogBody({
             />
           </div>
         )}
-        <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
+        <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
           {editing ? t('common.cancel') : t('common.close')}
         </Button>
         {editing && (

@@ -52,9 +52,6 @@ export default {
   'set.theme': 'Farbschema',
   'set.light': 'Hell',
   'set.dark': 'Dunkel',
-  'set.layout': 'Navigation',
-  'set.layoutInset': 'Seitenleiste',
-  'set.layoutTop': 'Obere Leiste',
   'set.accent': 'Akzentfarbe',
   'set.language': 'Sprache',
   'set.cache.title': 'Cache-Einstellungen',
@@ -80,6 +77,9 @@ export default {
   'set.httpsDesc':
     'Das Panel ist ausschließlich per TLS erreichbar. Sie können ein 20 Jahre gültiges, selbstsigniertes Zertifikat oder ein eigenes Zertifikat verwenden. Bei deaktiviertem HTTPS erfolgt die Verbindung per unverschlüsseltem HTTP.',
   'set.entrance': 'Geschützter Zugangspfad',
+  'set.entranceReserved': 'Dieser Pfad ist für das Panel reserviert. Wählen Sie einen anderen Pfad.',
+  'set.entranceChange':
+    'Beim Speichern wird der alte Zugang sofort ungültig und alle anderen Sitzungen werden beendet. Speichern Sie die neue Adresse als Lesezeichen.',
   'set.entranceHint': '6–64 lateinische Buchstaben, Ziffern, Binde- oder Unterstriche.',
   'set.listenHint': 'IP-Adresse und Port angeben, etwa 0.0.0.0:18080 oder [::]:18080.',
   'set.domainHint': 'Nur den Domainnamen eingeben, etwa panel.example.com.',

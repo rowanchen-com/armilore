@@ -29,7 +29,8 @@ impl AppState {
     pub fn entrance(&self) -> String {
         self.config
             .read()
-            .map(|c| c.entrance.clone())
-            .unwrap_or_else(|_| "armilore".to_string())
+            .unwrap_or_else(|err| err.into_inner())
+            .entrance
+            .clone()
     }
 }

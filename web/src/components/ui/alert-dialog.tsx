@@ -42,7 +42,9 @@ function AlertDialogContent({
         data-slot="alert-dialog-content"
         data-size={size}
         className={cn(
-          'group/alert-dialog-content fixed top-1/2 left-1/2 z-50 max-h-[86vh] w-[calc(100vw-28px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[12px] border bg-popover p-5 text-popover-foreground shadow-xl outline-none data-[size=default]:max-w-[460px] data-[size=sm]:max-w-xs motion-safe:duration-200 data-[state=closed]:pointer-events-none! motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom-2 motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-2',
+          'group/alert-dialog-content fixed top-1/2 left-1/2 z-50 max-h-[86vh] w-[calc(100vw-28px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[14px] border bg-popover p-6 text-popover-foreground outline-none data-[size=default]:max-w-[460px] data-[size=sm]:max-w-xs',
+          'shadow-[0_20px_50px_-12px_rgba(16,18,24,0.22)] dark:shadow-2xl',
+          'motion-safe:duration-200 data-[state=closed]:pointer-events-none! motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom-2 motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-2',
           className,
         )}
         {...props}

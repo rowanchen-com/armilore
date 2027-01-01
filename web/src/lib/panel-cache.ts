@@ -18,7 +18,8 @@ export const defaultPanelCache: PanelCacheSettings = {
 };
 
 // Settings apply to the whole panel, but each user's UI state belongs to a single node.
-const prefix = 'armilore:panel-cache:v1:' + encodeURIComponent(getBasePath()) + ':';
+const base = getBasePath();
+const prefix = 'armilore:panel-cache:v1:' + encodeURIComponent(base) + ':';
 const settingsKey = prefix + 'settings';
 let account = '';
 const listeners = new Set<() => void>();
@@ -66,7 +67,8 @@ export function panelCacheScope() {
   if (!account) return '';
   const { pathname, search } = window.location;
   const params = new URLSearchParams(search);
-  const remote = !isControllerPath(pathname.slice(getBasePath().length)) &&
+  const path = base && pathname.startsWith(base + '/') ? pathname.slice(base.length) : pathname;
+  const remote = !isControllerPath(path) &&
     (params.has('node') || params.has('binding'));
   const node = remote
     ? encodeURIComponent(JSON.stringify([params.get('node'), params.get('binding')]))

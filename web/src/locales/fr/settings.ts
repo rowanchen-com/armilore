@@ -54,9 +54,6 @@ export default {
   'set.theme': 'Thème',
   'set.light': 'Clair',
   'set.dark': 'Sombre',
-  'set.layout': 'Navigation',
-  'set.layoutInset': 'Barre latérale',
-  'set.layoutTop': 'Barre supérieure',
   'set.accent': 'Couleur d’accentuation',
   'set.language': 'Langue',
   'set.cache.title': 'Paramètres du cache',
@@ -81,6 +78,9 @@ export default {
   'set.httpsDesc':
     'Le panneau utilisera uniquement TLS avec un certificat autosigné de 20 ans ou un certificat personnalisé. Désactivez cette option pour utiliser HTTP en clair.',
   'set.entrance': 'Chemin d’accès sécurisé',
+  'set.entranceReserved': 'Ce chemin est réservé au panneau. Choisissez un autre chemin.',
+  'set.entranceChange':
+    'L’enregistrement désactive immédiatement l’ancien accès et ferme toutes les autres sessions. Ajoutez la nouvelle adresse à vos favoris.',
   'set.entranceHint':
     'Utilisez de 6 à 64 lettres latines, chiffres, tirets ou traits de soulignement.',
   'set.listenHint': 'Saisissez une adresse IP et un port, par exemple 0.0.0.0:18080 ou [::]:18080.',

@@ -342,12 +342,12 @@ export function TerminalWorkspace({
               type="button"
               variant="ghost"
               size="icon-xs"
-              className="h-full rounded-r-none px-2"
+              className="h-full rounded-r-none"
               disabled={fontSize <= MIN_FONT_SIZE}
               aria-label="A-"
               onClick={() => setFontSize((s) => Math.max(MIN_FONT_SIZE, s - 1))}
             >
-              <Minus className="size-3.5" />
+              <Minus />
             </Button>
             <span className="min-w-10 border-x border-border/70 px-1.5 text-center font-mono text-xs text-muted-foreground tabular-nums">
               {fontSize}px
@@ -356,12 +356,12 @@ export function TerminalWorkspace({
               type="button"
               variant="ghost"
               size="icon-xs"
-              className="h-full rounded-l-none px-2"
+              className="h-full rounded-l-none"
               disabled={fontSize >= MAX_FONT_SIZE}
               aria-label="A+"
               onClick={() => setFontSize((s) => Math.min(MAX_FONT_SIZE, s + 1))}
             >
-              <Plus className="size-3.5" />
+              <Plus />
             </Button>
           </div>
           <Button
@@ -436,7 +436,7 @@ export function TerminalWorkspace({
             title={t('term.newTab')}
             onClick={() => setChoosing(true)}
           >
-            <Plus className="size-3.5" />
+            <Plus />
           </Button>
         )}
       </div>

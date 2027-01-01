@@ -17,8 +17,8 @@ pub(super) fn total_process_disk_delta(sys: &System) -> (u64, u64) {
     (read_total, write_total)
 }
 
-/// Assigns a stable display priority so real physical LAN IPv4 always beats virtual/Docker/WSL
-/// adapters and IPv6 (IPv6 is only selected when no IPv4 exists at all).
+/// Prefer public IPv4 on physical interfaces, then private LAN addresses on NAT hosts.
+/// Tunnel and proxy addresses stay visible, and IPv6 follows all IPv4 addresses.
 fn ip_priority(iface_name: &str, addr: std::net::IpAddr) -> Option<u8> {
     let lower = iface_name.to_ascii_lowercase();
     let is_virtual = lower.contains("vethernet")
@@ -33,6 +33,15 @@ fn ip_priority(iface_name: &str, addr: std::net::IpAddr) -> Option<u8> {
         || lower.contains("tun")
         || lower.contains("tap")
         || lower.contains("wg")
+        || lower.contains("tailscale")
+        || lower.contains("podman")
+        || lower.contains("cni")
+        || lower.contains("flannel")
+        || lower.contains("calico")
+        || lower.contains("incus")
+        || lower.contains("lxd")
+        || lower.starts_with("zt")
+        || lower.starts_with("cali")
         || lower.starts_with("br-")
         || lower.starts_with("veth")
         || lower.starts_with("virbr");
@@ -43,14 +52,15 @@ fn ip_priority(iface_name: &str, addr: std::net::IpAddr) -> Option<u8> {
                 return None;
             }
             let [a, b, _, _] = v4.octets();
+            let is_cgnat = a == 100 && (64..=127).contains(&b);
             if a == 198 && (b == 18 || b == 19) {
                 Some(3) // Proxy TUN fake-IP range
-            } else if is_virtual {
-                Some(2) // Virtual / Docker / WSL IPv4
-            } else if a == 192 && b == 168 || a == 10 {
-                Some(0) // Primary physical LAN IPv4
+            } else if is_virtual || is_cgnat {
+                Some(2)
+            } else if v4.is_private() {
+                Some(1) // RFC 1918, including 172.16.0.0/12
             } else {
-                Some(1) // 172.16-31/12 LAN or public routable IPv4
+                Some(0)
             }
         }
         std::net::IpAddr::V6(v6) => {
@@ -119,7 +129,10 @@ pub(super) fn build_snapshot(
             for net in data.ip_networks() {
                 if let Some(tier) = ip_priority(&name, net.addr) {
                     let s = net.addr.to_string();
-                    if !ranked_ips.iter().any(|(_, existing)| existing == &s) {
+                    // An address can appear on both a physical and a virtual interface.
+                    if let Some((best, _)) = ranked_ips.iter_mut().find(|(_, ip)| ip == &s) {
+                        *best = (*best).min(tier);
+                    } else {
                         ranked_ips.push((tier, s));
                     }
                 }

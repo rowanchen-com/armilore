@@ -153,7 +153,7 @@ export function CapabilityAppsCard({ title, groups, instanceActions }: Capabilit
                                 title={t('apps.installNew')}
                                 onClick={() => setInstallId(a.id)}
                               >
-                                <Plus weight="bold" className="size-3.5" />
+                                <Plus weight="bold" />
                               </Button>
                             )}
                           </>

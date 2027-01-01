@@ -14,13 +14,7 @@ import { LanguagePendingContext, useI18n } from '@/hooks/use-i18n';
 import { LOCALE_OPTIONS, browserLanguage, preloadAllLocales, preloadLocale } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
-export function LanguageMenu({
-  compact = false,
-  bordered = false,
-}: {
-  compact?: boolean;
-  bordered?: boolean;
-}) {
+export function LanguageMenu({ bordered = true }: { bordered?: boolean }) {
   const { locale, preference, setLocale, t } = useI18n();
   const switching = useContext(LanguagePendingContext);
   const current = LOCALE_OPTIONS.find((option) => option.value === locale) ?? LOCALE_OPTIONS[0];
@@ -35,27 +29,22 @@ export function LanguageMenu({
       <DropdownMenuTrigger asChild>
         <Button
           variant={bordered ? 'outline' : 'ghost'}
-          size={compact ? 'icon' : 'default'}
-          className={compact ? undefined : 'min-w-[116px] justify-between gap-1.5 px-2.5'}
+          className="min-w-[116px] justify-between gap-1.5 px-2.5"
           aria-label={t('common.language') + ' · ' + current.label}
           aria-busy={switching}
           onMouseEnter={preloadAllLocales}
         >
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
             {switching ? <Spinner /> : <Languages className="size-4 text-subtle-foreground" />}
-            {!compact && (
-              <span lang={locale} className="text-sm">
-                {current.label}
-              </span>
-            )}
+            <span lang={locale} className="text-sm">
+              {current.label}
+            </span>
           </span>
-          {!compact && (
-            <ChevronDown weight="bold" className="size-3 shrink-0 text-muted-foreground" />
-          )}
+          <ChevronDown weight="bold" className="size-3 shrink-0 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        align={compact ? 'end' : 'start'}
+        align="start"
         className="min-w-44 [&_[role=menuitemradio]]:justify-between"
       >
         <DropdownMenuItem

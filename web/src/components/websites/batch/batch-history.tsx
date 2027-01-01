@@ -197,7 +197,7 @@ export function SiteBatchHistory({
                 {row.retried_by && (
                   <Button size="xs" variant="link" onClick={() => openReport(row.retried_by!)}>
                     #{row.retried_by}
-                    <ArrowRight className="size-3" />
+                    <ArrowRight />
                   </Button>
                 )}
                 {!live && (row.stage === 'pending' || row.stage === 'running') ? (

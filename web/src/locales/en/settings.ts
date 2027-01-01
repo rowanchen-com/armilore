@@ -51,9 +51,6 @@ export default {
   'set.theme': 'Color Mode',
   'set.light': 'Light',
   'set.dark': 'Dark',
-  'set.layout': 'Navigation',
-  'set.layoutInset': 'Sidebar',
-  'set.layoutTop': 'Top navigation',
   'set.accent': 'Accent Color',
   'set.language': 'Language',
   'set.cache.title': 'Cache settings',
@@ -78,6 +75,9 @@ export default {
   'set.httpsDesc':
     'Serves panel strictly over TLS using a 20-year self-signed or custom certificate; disable for plain HTTP.',
   'set.entrance': 'Security Entrance',
+  'set.entranceReserved': 'The panel reserves this path. Choose another entrance.',
+  'set.entranceChange':
+    'Saving disables the old entrance immediately and signs out all other sessions. Bookmark the new entrance.',
   'set.entranceHint': 'Use 6–64 Latin letters, digits, hyphens or underscores.',
   'set.listenHint': 'Enter an IP address and port, such as 0.0.0.0:18080 or [::]:18080.',
   'set.domainHint': 'Enter only the domain name, such as panel.example.com.',

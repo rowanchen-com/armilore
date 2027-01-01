@@ -18,6 +18,7 @@ use std::{
 /// reverse proxy (or even another node), so it is only used in the Host header.
 pub(super) fn print_probe(layout: &Layout) -> Result<()> {
     let cfg = PanelConfig::load(&layout.config_path())?;
+    cfg.check_entrance()?;
     let mut address = cfg.listen.parse::<SocketAddr>()?;
     ensure!(address.port() != 0, "invalid panel port");
     let login = cfg.login_origin(address);

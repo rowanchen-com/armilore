@@ -28,18 +28,18 @@ const buttonVariants = cva(
       },
       size: {
         default: 'h-control px-3.5 text-sm',
-        xs: "h-6 gap-1 px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
+        xs: "h-7 gap-1.5 px-2.5 text-xs [&_svg:not([class*='size-'])]:size-3.5",
         sm: 'h-8 px-3 text-sm',
         lg: 'h-[40px] px-5 text-sm',
         icon: "size-control [&_svg:not([class*='size-'])]:size-4",
-        'icon-xs': "size-6 [&_svg:not([class*='size-'])]:size-3",
-        'icon-sm': "size-8 [&_svg:not([class*='size-'])]:size-3.5",
+        'icon-xs': "size-7 [&_svg:not([class*='size-'])]:size-4",
+        'icon-sm': "size-8 [&_svg:not([class*='size-'])]:size-4",
         'icon-lg': "size-[40px] [&_svg:not([class*='size-'])]:size-4",
       },
     },
     compoundVariants: [
       { variant: 'filter', size: 'sm', class: 'h-auto min-h-8' },
-      { variant: 'filter', size: 'xs', class: 'h-auto min-h-6' },
+      { variant: 'filter', size: 'xs', class: 'h-auto min-h-7' },
     ],
     defaultVariants: {
       variant: 'default',

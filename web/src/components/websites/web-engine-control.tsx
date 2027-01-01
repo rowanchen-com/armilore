@@ -165,7 +165,7 @@ export function WebEngineControl() {
               disabled={loading}
               onClick={refresh}
             >
-              <ArrowsClockwise className="size-3.5" />
+              <ArrowsClockwise />
             </Button>
             <Button
               size="sm"

@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { type ConfirmOptions, useConfirm } from '@/hooks/use-confirm';
+import { useDrawerAction } from '@/hooks/use-drawer-action';
 
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -32,10 +33,9 @@ export function AsyncButton({
   ...props
 }: AsyncButtonProps) {
   const confirm = useConfirm();
+  const runAction = useDrawerAction();
   const [pending, setPending] = useState(false);
   const runningRef = useRef(false);
-  const spinnerSize =
-    size === 'sm' ? 'size-3.5' : size === 'xs' || size === 'icon-xs' ? 'size-3' : undefined;
 
   async function handleClick() {
     if (runningRef.current) return;
@@ -43,7 +43,7 @@ export function AsyncButton({
     try {
       if (confirmOptions && !(await confirm(confirmOptions))) return;
       setPending(true);
-      await onClick();
+      await runAction(onClick);
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
@@ -63,7 +63,7 @@ export function AsyncButton({
       className={cn(pending && '[&>svg:not([data-slot=spinner])]:hidden', className)}
       onClick={() => void handleClick()}
     >
-      {pending && <Spinner aria-hidden className={spinnerSize} />}
+      {pending && <Spinner aria-hidden className={size === 'xs' ? 'size-3.5' : undefined} />}
       {children}
     </Button>
   );

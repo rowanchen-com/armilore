@@ -45,7 +45,7 @@ export function SiteSaveResult({
         if (!open) onClose();
       }}
     >
-      <DialogContent aria-describedby={undefined}>
+      <DialogContent aria-describedby={undefined} allowOutsideInteraction={!account && !loading}>
         <DialogHeader>
           <DialogTitle>
             {result.applied

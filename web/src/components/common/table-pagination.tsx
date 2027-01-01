@@ -79,7 +79,7 @@ export function TablePagination(props: TablePaginationProps) {
             onClick={() => onPageChange(page - 1)}
             aria-label={t('common.previousPage')}
           >
-            <CaretLeft weight="bold" className="size-3.5" />
+            <CaretLeft weight="bold" />
           </Button>
           <span className="min-w-[54px] text-center font-mono text-xs text-foreground tabular-nums">
             {totalPages === null ? page : `${page} / ${totalPages}`}
@@ -92,7 +92,7 @@ export function TablePagination(props: TablePaginationProps) {
             onClick={() => onPageChange(page + 1)}
             aria-label={t('common.nextPage')}
           >
-            <CaretRight weight="bold" className="size-3.5" />
+            <CaretRight weight="bold" />
           </Button>
         </div>
       </div>

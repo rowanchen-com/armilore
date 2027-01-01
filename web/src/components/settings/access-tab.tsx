@@ -3,18 +3,28 @@ import { FloppyDisk, ShieldCheck } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { AsyncButton } from '@/components/common/async-button';
+import { CopyButton } from '@/components/common/copy-button';
 import { FormField } from '@/components/common/form-section';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { NAV_GROUPS } from '@/config/navigation';
+import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
-import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
+import { getCachedResponse, invalidateQueryCache, setCachedResponse } from '@/lib/query-cache';
 import { validDomain, validListener } from '@/lib/network';
 import { PanelCertificate } from './panel-certificate';
 import { PasswordMfaCard } from './password-mfa-card';
+
+const reservedPaths = new Set([
+  '/api',
+  '/assets',
+  '/login',
+  ...NAV_GROUPS.flatMap(({ items }) => items.map(({ path }) => path)),
+]);
 
 interface PanelAccessConfig {
   listen: string;
@@ -90,8 +100,25 @@ export function AccessSettingsTab() {
   );
 }
 
+function EntranceLink({ href }: { href: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <a
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        className="select-all font-mono text-primary underline wrap-anywhere"
+      >
+        {href}
+      </a>
+      <CopyButton type="button" variant="ghost" size="icon-xs" text={href} />
+    </div>
+  );
+}
+
 function AccessForm({ initial }: { initial: AccessState }) {
   const { t } = useI18n();
+  const { setSessionEntrance } = useAuth();
   const fieldId = useId();
   const [saved, setSaved] = useState<AccessState>(initial);
   const [listen, setListen] = useState(initial.listen);
@@ -99,7 +126,7 @@ function AccessForm({ initial }: { initial: AccessState }) {
   const [tlsEnabled, setTlsEnabled] = useState(initial.tls_enabled);
   const [bindDomainEnabled, setBindDomainEnabled] = useState(initial.bind_domain_enabled);
   const [bindDomain, setBindDomain] = useState(initial.bind_domain);
-  const [moved, setMoved] = useState('');
+  const [moved, setMoved] = useState<URL>();
   const [saving, setSaving] = useState(false);
 
   const address = listen.trim();
@@ -111,22 +138,24 @@ function AccessForm({ initial }: { initial: AccessState }) {
     (bindDomainEnabled && domain !== saved.bind_domain.toLowerCase());
   const listenerChanged = address !== saved.listen || tlsEnabled !== saved.tls_enabled;
   const validAddress = validListener(address);
-  const validPath = !pathChanged || /^[a-zA-Z0-9_-]{6,64}$/.test(slug);
+  const reserved = pathChanged && !!slug && reservedPaths.has('/' + slug.toLowerCase());
+  const validPath = !pathChanged || (!reserved && /^[a-zA-Z0-9_-]{6,64}$/.test(slug));
   const validHost = !bindDomainEnabled || validDomain(domain);
   const changed = pathChanged || domainChanged || listenerChanged;
   const canSave = changed && validAddress && validPath && validHost;
   const target = new URL(window.location.origin);
   if (bindDomainEnabled && validHost) target.hostname = domain;
-  if (validPath) target.pathname = '/' + slug + '/';
+  if (validPath) target.pathname = '/' + slug;
   const crossHost = target.origin !== window.location.origin;
   const moves = pathChanged || (domainChanged && crossHost);
+  const moveNotice = t(pathChanged ? 'set.entranceChange' : 'set.addressNow');
 
   const confirm =
     moves || listenerChanged
       ? {
           title: t('set.access'),
           description: [
-            moves && t('set.addressNow'),
+            moves && moveNotice,
             crossHost && t('set.domainNow'),
             moves && target.href,
             listenerChanged && t('set.listenerPending'),
@@ -154,38 +183,35 @@ function AccessForm({ initial }: { initial: AccessState }) {
         config: PanelAccessConfig;
         restart_required: boolean;
       }>('/panel/access', patch);
-      setSaved({ ...config, restart_required });
+      const next = { ...config, restart_required };
+      setCachedResponse('/panel/access', next);
+      setSaved(next);
       setListen(config.listen);
       setEntrance(config.entrance);
       setTlsEnabled(config.tls_enabled);
       setBindDomainEnabled(config.bind_domain_enabled);
       setBindDomain(config.bind_domain);
-      if (moves) {
-        // Never send the admin to a different host automatically.
-        if (crossHost) setMoved(target.href);
-        else window.location.replace(target.href);
-        return;
+      if (pathChanged) {
+        // External clients still need the entrance in their metrics and MCP URLs.
+        setSessionEntrance(config.entrance);
+        invalidateQueryCache(['/mcp']);
       }
+      if (moves) setMoved(target);
+      if (moves && crossHost) return;
       toast.success(t(restart_required ? 'set.savedRestart' : 'set.accessSaved'));
     } finally {
       setSaving(false);
     }
   }
 
-  if (moved) {
+  if (moved && moved.origin !== window.location.origin) {
     return (
       <Card>
         <CardHeader>
           <CardTitle>{t('set.newAccess')}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
-          <a
-            href={moved}
-            rel="noreferrer"
-            className="select-all font-mono text-primary underline wrap-anywhere"
-          >
-            {moved}
-          </a>
+          <EntranceLink href={moved.href} />
           <p>{t('set.domainNow')}</p>
           {saved.restart_required && <p>{t('set.listenerPending')}</p>}
         </CardContent>
@@ -245,7 +271,7 @@ function AccessForm({ initial }: { initial: AccessState }) {
               label={t('set.entrance')}
               htmlFor={`${fieldId}-entrance`}
               hint={validPath ? t('set.entranceHint') : undefined}
-              error={!validPath ? t('set.entranceHint') : undefined}
+              error={!validPath ? t(reserved ? 'set.entranceReserved' : 'set.entranceHint') : undefined}
               errorId={fieldId + '-path-hint'}
             >
               <Input
@@ -287,13 +313,18 @@ function AccessForm({ initial }: { initial: AccessState }) {
               </div>
             )}
           </div>
-          {moves && canSave && (
+          {moves && canSave ? (
             <div className="space-y-1 rounded-md bg-muted p-3 text-sm">
               <p className="font-medium">{t('set.newAccess')}</p>
               <p className="select-all font-mono wrap-anywhere">{target.href}</p>
-              <p className="text-xs text-subtle-foreground">{t('set.addressNow')}</p>
+              <p className="text-xs text-subtle-foreground">{moveNotice}</p>
             </div>
-          )}
+          ) : moved && !moves ? (
+            <div className="space-y-1 rounded-md bg-muted p-3 text-sm" role="status">
+              <p className="font-medium">{t('set.newAccess')}</p>
+              <EntranceLink href={moved.href} />
+            </div>
+          ) : null}
           <PanelCertificate
             domain={saved.bind_domain_enabled ? saved.bind_domain : ''}
             disabled={saving || domainChanged || listenerChanged}

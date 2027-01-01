@@ -86,7 +86,7 @@ const identity: Column = {
             <span className="font-mono" title={row.ID}>
               {row.ID.replace('sha256:', '').slice(0, 12)}
             </span>
-            <CopyButton text={row.ID} size="icon-xs" variant="ghost" className="size-5 shrink-0" />
+            <CopyButton text={row.ID} size="icon-xs" variant="ghost" />
             {openProject && project && (
               <button
                 type="button"

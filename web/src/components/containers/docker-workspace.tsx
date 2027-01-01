@@ -1,5 +1,4 @@
 import { useAuth } from '@/hooks/use-auth';
-import { usePageRefresh } from '@/hooks/use-page-refresh';
 import { usePanelTab } from '@/hooks/use-panel-cache-state';
 import { useSearchParams } from 'react-router';
 import {
@@ -45,6 +44,7 @@ import { useDockerActions } from './use-docker-actions';
 import {
   Package as Boxes,
   Cloud,
+  Cube,
   Database,
   GearSix,
   Stack as Layers3,
@@ -53,7 +53,6 @@ import {
 } from '@phosphor-icons/react';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { SearchField } from '@/components/common/search-field';
-import { DockerIcon as Container } from '@/components/containers/docker-icon';
 import { RegistryDialog } from '@/components/containers/registry-dialog';
 import { DockerSettingsTab } from './docker-settings-tab';
 import { ComposeServices } from './compose-services';
@@ -87,7 +86,7 @@ type ContainerTab = DockerResource | 'settings';
 const tabs: readonly ContainerTab[] = [...resources, 'settings'];
 const icons = {
   settings: GearSix,
-  containers: Container,
+  containers: Cube,
   images: Layers3,
   networks: Network,
   volumes: Database,
@@ -194,9 +193,7 @@ export function DockerWorkspace({
     clear();
     setRefresh((n) => n + 1);
   }
-  usePageRefresh(() => {
-    if (!saving) reload();
-  });
+
   function switchTab(kind: ContainerTab) {
     if (saving || kind === currentTab) return;
     const next = new URLSearchParams(params);

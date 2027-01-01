@@ -703,7 +703,9 @@ collect_options() {
   prompt_read "${msg[entrance]} [$default_entrance] " "$default_entrance" PANEL_ENTRANCE
   PANEL_ENTRANCE="${PANEL_ENTRANCE#/}"
   PANEL_ENTRANCE="${PANEL_ENTRANCE%/}"
-  if [[ ! "$PANEL_ENTRANCE" =~ ^[A-Za-z0-9_-]{6,64}$ ]]; then
+  # Keep new installations consistent with config::valid_entrance.
+  local reserved='^(api|assets|login|apps|monitor|websites|databases|containers|files|terminal|schedules|firewall|system|nodes|backups|tasks|logs|mcp|settings)$'
+  if [[ ! "$PANEL_ENTRANCE" =~ ^[A-Za-z0-9_-]{6,64}$ || "${PANEL_ENTRANCE,,}" =~ $reserved ]]; then
     err invalid_entrance
     exit 1
   fi
@@ -1488,7 +1490,7 @@ load_messages() {
         [busy_port]='端口 %s 已占用，请更换端口。'
         [port_check]='无法确定可用端口，请检查 ss 命令和 TCP 端口占用。'
         [entrance]='安全入口路径'
-        [invalid_entrance]='入口仅允许 6–64 位英文字母、数字、横线和下划线。'
+        [invalid_entrance]='入口仅允许 6–64 位英文字母、数字、横线和下划线。不能使用面板保留路径。'
         [ask_docker]='未检测到 Docker，是否自动安装？'
         [review]='确认安装配置'
         [distribution]='操作系统'
@@ -1634,7 +1636,7 @@ load_messages() {
         [busy_port]='連接埠 %s 已占用，請更換連接埠。'
         [port_check]='無法判斷可用連接埠，請檢查 ss 指令與 TCP 連接埠使用情況。'
         [entrance]='安全入口路徑'
-        [invalid_entrance]='入口僅允許 6–64 個英文字母、數字、連字號及底線。'
+        [invalid_entrance]='入口僅允許 6–64 個英文字母、數字、連字號及底線。不能使用面板保留路徑。'
         [ask_docker]='未偵測到 Docker，要自動安裝嗎？'
         [review]='確認安裝設定'
         [distribution]='作業系統'
@@ -1780,7 +1782,7 @@ load_messages() {
         [busy_port]='Port %s is in use. Choose another port.'
         [port_check]='Could not find a free TCP port. Check the ss command and listening ports.'
         [entrance]='Security path'
-        [invalid_entrance]='Use 6–64 Latin letters, digits, hyphens or underscores in the path.'
+        [invalid_entrance]='Use 6–64 Latin letters, digits, hyphens or underscores in the path. Avoid reserved panel paths.'
         [ask_docker]='Docker is missing. Install it now?'
         [review]='Review installation settings'
         [distribution]='Operating system'
@@ -1926,7 +1928,7 @@ load_messages() {
         [busy_port]='ポート %s は使用中です。別のポートを選択してください。'
         [port_check]='空き TCP ポートを確認できません。ss コマンドと待ち受けポートを確認してください。'
         [entrance]='アクセスパス'
-        [invalid_entrance]='パスには 6～64 文字の半角英数字、ハイフン、アンダースコアを使用してください。'
+        [invalid_entrance]='パスには 6～64 文字の半角英数字、ハイフン、アンダースコアを使用してください。パネルの予約済みパスは使用できません。'
         [ask_docker]='Docker が見つかりません。インストールしますか？'
         [review]='インストール設定の確認'
         [distribution]='オペレーティングシステム'
@@ -2072,7 +2074,7 @@ load_messages() {
         [busy_port]='%s 포트는 사용 중입니다. 다른 포트를 선택하세요.'
         [port_check]='사용 가능한 TCP 포트를 찾지 못했습니다. ss 명령과 수신 대기 포트를 확인하세요.'
         [entrance]='보안 접속 경로'
-        [invalid_entrance]='경로에는 영문자, 숫자, 하이픈 및 밑줄만 6~64자로 입력하세요.'
+        [invalid_entrance]='경로에는 영문자, 숫자, 하이픈 및 밑줄만 6~64자로 입력하세요. 패널의 예약 경로는 사용할 수 없습니다.'
         [ask_docker]='Docker가 없습니다. 지금 설치할까요?'
         [review]='설치 설정 확인'
         [distribution]='운영 체제'
@@ -2218,7 +2220,7 @@ load_messages() {
         [busy_port]='Port %s ist belegt. Anderen Port wählen.'
         [port_check]='Kein freier TCP-Port ermittelt. Prüfen Sie den Befehl ss und die belegten Ports.'
         [entrance]='Zugangspfad'
-        [invalid_entrance]='Der Pfad darf 6–64 lateinische Buchstaben, Ziffern, Binde- oder Unterstriche enthalten.'
+        [invalid_entrance]='Der Pfad darf 6–64 lateinische Buchstaben, Ziffern, Binde- oder Unterstriche enthalten. Reservierte Panel-Pfade sind nicht zulässig.'
         [ask_docker]='Docker fehlt. Jetzt installieren?'
         [review]='Installation prüfen'
         [distribution]='Betriebssystem'
@@ -2364,7 +2366,7 @@ load_messages() {
         [busy_port]='Le port %s est occupé. Choisissez un autre port.'
         [port_check]='Impossible de trouver un port TCP libre. Vérifiez la commande ss et les ports en écoute.'
         [entrance]='Chemin d’accès'
-        [invalid_entrance]='Utilisez de 6 à 64 lettres latines, chiffres, tirets ou traits de soulignement.'
+        [invalid_entrance]='Utilisez de 6 à 64 lettres latines, chiffres, tirets ou traits de soulignement. Évitez les chemins réservés du panneau.'
         [ask_docker]='Docker est absent. L’installer maintenant ?'
         [review]='Vérifier les paramètres d’installation'
         [distribution]='Système d’exploitation'
@@ -2510,7 +2512,7 @@ load_messages() {
         [busy_port]='Порт %s занят. Выберите другой.'
         [port_check]='Не удалось найти свободный порт TCP. Проверьте команду ss и занятые порты.'
         [entrance]='Путь входа'
-        [invalid_entrance]='Путь должен содержать 6–64 символа. Допустимы латинские буквы, цифры, дефисы и подчёркивания.'
+        [invalid_entrance]='Путь должен содержать 6–64 символа. Допустимы латинские буквы, цифры, дефисы и подчёркивания. Зарезервированные пути панели недоступны.'
         [ask_docker]='Docker не найден. Установить его сейчас?'
         [review]='Проверьте параметры установки'
         [distribution]='Операционная система'
@@ -2656,7 +2658,7 @@ load_messages() {
         [busy_port]='Cổng %s đang được sử dụng. Hãy chọn cổng khác.'
         [port_check]='Không tìm thấy cổng TCP trống. Hãy kiểm tra lệnh ss và các cổng đang lắng nghe.'
         [entrance]='Đường dẫn truy cập'
-        [invalid_entrance]='Đường dẫn phải gồm 6–64 chữ cái Latinh, chữ số, dấu gạch nối hoặc gạch dưới.'
+        [invalid_entrance]='Đường dẫn phải gồm 6–64 chữ cái Latinh, chữ số, dấu gạch nối hoặc gạch dưới. Không dùng đường dẫn dành riêng của bảng điều khiển.'
         [ask_docker]='Chưa có Docker. Cài đặt ngay?'
         [review]='Xác nhận cấu hình cài đặt'
         [distribution]='Hệ điều hành'

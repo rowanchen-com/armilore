@@ -1,15 +1,15 @@
 //! Sign-in and sign-out, the current session, password changes and TOTP two-factor setup.
 
 use crate::auth::{
-    SESSION_COOKIE, create_session, delete_session, extract_cookie, hash_password, sha256_hex,
-    verify_password,
+    SESSION_COOKIE, create_session, delete_session, entrance_cookie, extract_cookie, hash_password,
+    sha256_hex, verify_password,
 };
 use crate::config::{BUILD_ID, VERSION, source_url};
 use crate::http::error::{ApiError, ApiResult, ok_value};
 use crate::http::extract::{AuthUser, client_ip};
 use crate::state::AppState;
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use jiff::Timestamp;
 use rusqlite::params;
@@ -39,6 +39,7 @@ pub struct LoginRequest {
 /// Public. At most 10 attempts per client IP per minute; a successful login does not count.
 pub async fn login(
     State(state): State<AppState>,
+    Path(entrance): Path<String>,
     headers: HeaderMap,
     Json(req): Json<LoginRequest>,
 ) -> ApiResult {
@@ -148,7 +149,18 @@ pub async fn login(
         }
     }
 
-    let token = create_session(&state.db, user_id, &client, &hash, &mfa_secret, attempt)?;
+    // The entrance may have changed while the password was being verified.
+    // Serialize issuance with rotation so an old request cannot reopen the gate.
+    let token = {
+        let cfg = state
+            .config
+            .read()
+            .map_err(|_| ApiError::internal("config lock"))?;
+        if cfg.entrance != entrance {
+            return Err(ApiError::not_found("404 Not Found"));
+        }
+        create_session(&state.db, user_id, &client, &hash, &mfa_secret, attempt)?
+    };
     state
         .db
         .log_panel_login(&uname, &client, &ua, "success", "");
@@ -177,6 +189,10 @@ pub async fn login(
     if let Ok(val) = HeaderValue::from_str(&cookie) {
         resp.headers_mut().append(header::SET_COOKIE, val);
     }
+    resp.headers_mut().append(
+        header::SET_COOKIE,
+        entrance_cookie(&entrance, state.panel_tls.is_some()),
+    );
     Ok(resp)
 }
 

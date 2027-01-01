@@ -4,7 +4,8 @@
 use crate::db::Database;
 use anyhow::{Result, anyhow};
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
-use axum::http::{HeaderMap, header};
+use axum::http::{HeaderMap, HeaderValue, header};
+use hmac::digest::CtOutput;
 use jiff::Timestamp;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,7 @@ pub(crate) mod bootstrap;
 pub(crate) mod tokens;
 
 pub const SESSION_COOKIE: &str = "armilore_session";
+pub(crate) const ENTRANCE_COOKIE: &str = "armilore_entrance";
 // The login endpoint must accept every credential that member management can create.
 pub(crate) const LOGIN_NAME_BYTES: usize = 100;
 pub(crate) const LOGIN_PASSWORD_BYTES: usize = 1024;
@@ -184,19 +186,46 @@ fn lookup_session(db: &Database, token: &str) -> Result<Option<Principal>> {
 }
 
 pub fn extract_cookie(headers: &HeaderMap, name: &str) -> Option<String> {
-    let raw = headers.get(header::COOKIE)?.to_str().ok()?;
-    raw.split(';').find_map(|part| {
-        let (k, v) = part.trim().split_once('=')?;
-        (k.trim() == name).then(|| v.trim().to_string())
-    })
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|raw| raw.split(';'))
+        .find_map(|part| {
+            let (k, v) = part.trim().split_once('=')?;
+            (k.trim() == name).then(|| v.trim().to_string())
+        })
+}
+
+/// This cookie permits reaching the login page. It never authenticates a user.
+pub(crate) fn entrance_cookie(entrance: &str, tls: bool) -> HeaderValue {
+    let secure = if tls { "; Secure" } else { "" };
+    let digest = sha256_hex(entrance);
+    HeaderValue::from_str(&format!(
+        "{ENTRANCE_COOKIE}={digest}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION_TTL_SECS}{secure}"
+    ))
+    .expect("fixed cookie attributes and hexadecimal digest")
+}
+
+pub(crate) fn has_entrance_cookie(headers: &HeaderMap, entrance: &str) -> bool {
+    let Some(value) = extract_cookie(headers, ENTRANCE_COOKIE) else {
+        return false;
+    };
+    let mut supplied = [0u8; 32];
+    // Decode only client input. CtOutput compares the full digest in constant time.
+    hex::decode_to_slice(value, &mut supplied).is_ok()
+        && CtOutput::<Sha256>::new(supplied.into()) == CtOutput::new(Sha256::digest(entrance))
+}
+
+pub(crate) fn session_user(db: &Database, headers: &HeaderMap) -> Option<Principal> {
+    let cookie = extract_cookie(headers, SESSION_COOKIE)?;
+    lookup_session(db, &cookie).ok().flatten()
 }
 
 /// Resolves the caller from the session cookie, then from an `Authorization: Bearer` API
 /// token. Token principals get the `admin` role for admin-scope tokens, `viewer` otherwise.
 pub fn authenticate_request(db: &Database, headers: &HeaderMap) -> Option<Principal> {
-    if let Some(user) = extract_cookie(headers, SESSION_COOKIE)
-        .and_then(|cookie| lookup_session(db, &cookie).ok().flatten())
-    {
+    if let Some(user) = session_user(db, headers) {
         return Some(user);
     }
     let (scope, name) = tokens::lookup(db, headers, &["read", "admin"])
@@ -212,4 +241,35 @@ pub fn authenticate_request(db: &Database, headers: &HeaderMap) -> Option<Princi
         },
         mfa_enabled: false,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn entrance_cookie_is_host_scoped_and_bound_to_the_current_path() {
+        let cookie = entrance_cookie("my-panel", true);
+        let value = cookie.to_str().unwrap();
+        let (pair, attributes) = value.split_once("; ").unwrap();
+        assert_eq!(
+            pair,
+            format!("armilore_entrance={}", sha256_hex("my-panel"))
+        );
+        assert_eq!(
+            attributes,
+            "Path=/; HttpOnly; SameSite=Lax; Max-Age=604800; Secure"
+        );
+        assert!(
+            !entrance_cookie("my-panel", false)
+                .to_str()
+                .unwrap()
+                .contains("Secure")
+        );
+        let mut headers = HeaderMap::new();
+        headers.append(header::COOKIE, HeaderValue::from_static("other=1"));
+        headers.append(header::COOKIE, HeaderValue::from_str(pair).unwrap());
+        assert!(has_entrance_cookie(&headers, "my-panel"));
+        assert!(!has_entrance_cookie(&headers, "new-panel"));
+    }
 }

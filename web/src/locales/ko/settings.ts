@@ -49,9 +49,6 @@ export default {
   'set.theme': '테마',
   'set.light': '라이트',
   'set.dark': '다크',
-  'set.layout': '탐색 메뉴 위치',
-  'set.layoutInset': '사이드바',
-  'set.layoutTop': '상단',
   'set.accent': '강조 색상',
   'set.language': '표시 언어',
   'set.cache.title': '캐시 설정',
@@ -75,6 +72,9 @@ export default {
   'set.httpsDesc':
     '활성화하면 유효 기간이 20년인 자체 서명 인증서 또는 사용자 지정 인증서로 HTTPS 연결만 허용합니다. 비활성화하면 HTTP를 사용합니다.',
   'set.entrance': '보안 접속 경로',
+  'set.entranceReserved': '패널에서 예약한 경로입니다. 다른 접속 경로를 지정하세요.',
+  'set.entranceChange':
+    '저장하면 기존 경로가 즉시 비활성화되고 다른 세션은 모두 로그아웃됩니다. 새 주소를 즐겨찾기에 추가하세요.',
   'set.entranceHint': '영문자, 숫자, 하이픈, 밑줄을 사용해 6~64자로 입력하세요.',
   'set.listenHint': 'IP 주소와 포트를 입력하세요. 예를 들어 0.0.0.0:18080 또는 [::]:18080입니다.',
   'set.domainHint': '도메인 이름만 입력하세요. 예시 panel.example.com',

@@ -133,11 +133,13 @@ function PolicyDialog({
 }) {
   const { t } = useI18n();
   const [clearPending, setClearPending] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [policy, setPolicy] = useState({
     auto: order.auto_renew,
     days: String(order.renew_before_days),
   });
   async function save() {
+    setSaving(true);
     try {
       await api.put(`/acme/orders/${order.id}`, {
         auto_renew: policy.auto,
@@ -150,6 +152,7 @@ function PolicyDialog({
       toast.success(t('acme.saved'));
       onClose();
     } finally {
+      setSaving(false);
       onRefresh();
     }
   }
@@ -157,10 +160,10 @@ function PolicyDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open && !saving) onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent showCloseButton={!saving}>
         <DialogHeader>
           <DialogTitle>{t('acme.policy')}</DialogTitle>
         </DialogHeader>
@@ -182,7 +185,7 @@ function PolicyDialog({
           </div>
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" disabled={saving} onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <AsyncButton disabled={policy.auto && !validLead(policy.days)} onClick={save}>
@@ -215,6 +218,7 @@ export function AcmeOrders({
 }: Props) {
   const onCertificatesChanged = list.reload;
   const [managing, setManaging] = useState(false);
+  const pendingOrders = useRef(0);
   const { t } = useI18n();
   const confirm = useConfirm();
   const [orders, setOrders] = useState<AcmeOrder[]>();
@@ -271,6 +275,7 @@ export function AcmeOrders({
     refresh();
   }
   async function start(order: AcmeOrder, action: 'deploy' | 'renew', selected: Website[] = []) {
+    pendingOrders.current++;
     try {
       const { task_id } = await api.post<{ task_id: number }>(
         `/acme/orders/${order.id}/${action}`,
@@ -278,13 +283,16 @@ export function AcmeOrders({
       );
       setLog({ id: task_id, title: order.domains.join(', ') });
     } finally {
+      pendingOrders.current--;
       refresh();
     }
   }
   async function remove(order: AcmeOrder) {
+    pendingOrders.current++;
     try {
       await api.delete(`/acme/orders/${order.id}?last_task_id=${order.last_task_id}`);
     } finally {
+      pendingOrders.current--;
       refresh();
     }
   }
@@ -346,7 +354,12 @@ export function AcmeOrders({
           );
         }}
       />
-      <Dialog open={managing} onOpenChange={setManaging}>
+      <Dialog
+        open={managing}
+        onOpenChange={(open) => {
+          if (!pendingOrders.current) setManaging(open);
+        }}
+      >
         <DialogContent drawer className="sm:max-w-5xl" aria-describedby={undefined}>
           <DialogHeader>
             <DialogTitle>{t('acme.orders')}</DialogTitle>

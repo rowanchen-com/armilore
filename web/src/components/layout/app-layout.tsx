@@ -14,10 +14,8 @@ import { UploadProvider } from '@/providers/upload-provider';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { useTheme } from '@/hooks/use-theme';
 import { cn } from '@/lib/utils';
 
-import { PageRefreshContext } from '@/hooks/use-page-refresh';
 import { useNodeDirectory } from '@/hooks/use-node-directory';
 import { agentPath, isAgentTarget, isControllerPath } from '@/lib/agent-target';
 import { startIdleRoutePrefetch } from '@/lib/route-preload';
@@ -43,14 +41,12 @@ export function AppLayout() {
 function PanelLayout() {
   const { t } = useI18n();
   const { branding, isAdmin, session } = useAuth();
-  const { layout } = useTheme();
   const location = useLocation();
   const mobile = useIsMobile();
   const navigate = useNavigate();
   const params = new URLSearchParams(location.search);
   const remote =
     !isControllerPath(location.pathname) && (params.has('node') || params.has('binding'));
-  const [refreshSeed, setRefreshSeed] = useState(0);
   const scope = remote
     ? JSON.stringify([params.get('node'), params.get('binding')])
     : location.pathname === '/nodes'
@@ -69,7 +65,7 @@ function PanelLayout() {
     clearQueryCache();
     clearAppLogoCache();
   }, [nodeScope]);
-  const directory = useNodeDirectory(isAdmin, scope, refreshSeed);
+  const directory = useNodeDirectory(isAdmin, scope);
   const [locked, lock] = useState(false);
   const nodes = useMemo(() => directory.nodes.filter(isAgentTarget), [directory.nodes]);
   const selected = nodes.find(
@@ -143,18 +139,10 @@ function PanelLayout() {
     lastRouteKey.current = nextKey;
   }, [location.pathname, scope]);
 
-  const isTopMode = layout === 'top' && !mobile;
-  const isInsetMode = !isTopMode && !mobile;
-
   return (
     <TooltipProvider delayDuration={180}>
-      <div
-        className={cn(
-          'flex h-dvh w-full overflow-hidden',
-          isTopMode ? 'flex-col bg-background' : 'bg-shell',
-        )}
-      >
-        {!mobile && !isTopMode && (
+      <div className="flex h-dvh w-full overflow-hidden bg-shell">
+        {!mobile && (
           <aside
             data-collapsed={collapsed}
             className="h-full w-sidebar shrink-0 overflow-hidden transition-[width] duration-200 ease-snappy motion-reduce:transition-none data-[collapsed=true]:w-sidebar-collapsed"
@@ -183,14 +171,14 @@ function PanelLayout() {
         <div
           className={cn(
             'flex min-h-0 min-w-0 flex-1 flex-col',
-            isInsetMode && 'py-2.5 pr-2.5 pl-0.5',
+            !mobile && 'py-2.5 pr-2.5 pl-0.5',
           )}
         >
           <div
             className={cn(
               'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background',
-              isInsetMode &&
-                'rounded-[16px] border border-border/85 shadow-[0_1px_2px_rgba(16,18,24,0.04),0_10px_28px_-14px_rgba(16,18,24,0.08)] dark:border-white/[0.08] dark:shadow-none',
+              !mobile &&
+                'rounded-[16px] border border-border/80 shadow-[0_1px_2px_rgba(16,18,24,0.04)] dark:border-white/[0.08] dark:shadow-none',
             )}
           >
             <AppHeader
@@ -199,23 +187,16 @@ function PanelLayout() {
               selected={selected}
               targetSelector={targetSelector}
               mobile={mobile}
-              topNavMode={isTopMode}
               onOpenMenu={() => setDrawerOpen(true)}
               onOpenSearch={() => setSearchOpen(true)}
-              onRefresh={() => {
-                clearQueryCache();
-                setRefreshSeed((seed) => seed + 1);
-              }}
             />
 
             <div className="relative flex min-h-0 flex-1 flex-col">
-              <Suspense fallback={<SuspenseProgress label={t('common.loading')} />}>
-                <main className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-workspace p-page [scrollbar-gutter:stable]">
+              <main className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-workspace p-page [scrollbar-gutter:stable]">
+                <Suspense fallback={<SuspenseProgress label={t('common.loading')} />}>
                   <div key={viewKey} className="page-view w-full">
                     {!remote ? (
-                      <PageRefreshContext value={refreshSeed}>
-                        <Outlet context={directory} />
-                      </PageRefreshContext>
+                      <Outlet context={directory} />
                     ) : isAdmin && selected ? (
                       <AgentWorkspace node={selected} lock={lock} />
                     ) : (
@@ -236,21 +217,26 @@ function PanelLayout() {
                       </div>
                     )}
                   </div>
-                </main>
-              </Suspense>
+                </Suspense>
+              </main>
             </div>
 
-            <footer className="flex min-h-footer shrink-0 items-center justify-end gap-1.5 overflow-x-auto whitespace-nowrap border-t border-border/80 bg-background px-3 py-1.5 text-sm leading-5 text-muted-foreground sm:gap-3 sm:px-6 [&>span[aria-hidden]]:shrink-0">
-              <VersionDialog />
-              <span aria-hidden className="h-3.5 w-px bg-border" />
-              <a
-                href={session?.source_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 hover:text-primary"
+            <footer className="flex min-h-footer shrink-0 items-center justify-end border-t border-border/75 bg-background px-4 text-sm leading-5 text-muted-foreground sm:px-6">
+              <nav
+                aria-label={branding.name}
+                className="flex items-center gap-3 overflow-x-auto whitespace-nowrap [&>button]:transition-colors [&>button:hover]:text-foreground"
               >
-                {t('common.projectLink')}
-              </a>
+                <VersionDialog />
+                <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-border" />
+                <a
+                  href={session?.source_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="transition-colors hover:text-foreground"
+                >
+                  {t('common.projectLink')}
+                </a>
+              </nav>
             </footer>
           </div>
         </div>

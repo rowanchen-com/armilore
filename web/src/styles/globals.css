@@ -17,11 +17,11 @@
   --radius: 0.625rem;
   --ui-cjk: 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC';
 
-  --workspace: #f5f7fa;
+  --workspace: #ffffff;
   --link: #2159bd;
-  --shell: #eff2f6;
+  --shell: #f5f5f7;
   --background: #ffffff;
-  --sidebar: #eff2f6;
+  --sidebar: #f5f5f7;
   --foreground: #14161b;
   --card: #ffffff;
   --card-foreground: #14161b;
@@ -35,19 +35,19 @@
   --swatch-rose: #c2224c;
   --primary: var(--swatch-ink);
   --primary-foreground: #ffffff;
-  --secondary: #f3f4f6;
+  --secondary: #f2f2f5;
   --secondary-foreground: #14161b;
-  --muted: #f4f5f7;
-  --muted-foreground: #566174;
-  --subtle-foreground: #3e4a5e;
-  --accent: #e6e7ec;
+  --muted: #f2f2f5;
+  --muted-foreground: #63636e;
+  --subtle-foreground: #3f3f46;
+  --accent: #e8e8ed;
   --accent-foreground: #14161b;
   --destructive: #bf2635;
   --success: #067255;
   --warning: #915006;
-  --border: #dce2eb;
-  --border-strong: #b5c0cf;
-  --input: #c5cedb;
+  --border: #e4e4e9;
+  --border-strong: #d1d1d9;
+  --input: #d4d4dc;
   --ring: #14161b;
 
   /* Tier 2 (default): 640px-2199px, 1080p and 4K at 200% */
@@ -142,7 +142,7 @@ html[lang^='ko'] {
 .dark {
   color-scheme: dark;
   --shell: #101114;
-  --workspace: #15171b;
+  --workspace: #181a1f;
   --background: #181a1f;
   --sidebar: #101114;
   --foreground: #f2f3f5;
@@ -319,18 +319,6 @@ html[lang^='ko'] {
     -webkit-text-size-adjust: 100%;
   }
 
-  :root:lang(ja) {
-    --ui-cjk: 'Yu Gothic UI', 'Hiragino Kaku Gothic ProN', 'Meiryo', 'Noto Sans JP';
-  }
-
-  :root:lang(ko) {
-    --ui-cjk: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR';
-  }
-
-  :root:lang(zh-TW) {
-    --ui-cjk: 'Microsoft JhengHei UI', 'PingFang TC', 'Noto Sans TC';
-  }
-
   body {
     @apply bg-background font-sans text-base text-foreground;
     overflow-x: hidden;
@@ -384,30 +372,115 @@ html[lang^='ko'] {
   --normal-bg: var(--popover);
   --normal-text: var(--popover-foreground);
   --normal-border: var(--border);
-  --border-radius: var(--radius);
+  --border-radius: 12px;
+  --toast-svg-margin-start: 0;
+  --toast-svg-margin-end: 0;
+  --toast-shadow:
+    0 10px 28px -6px rgb(16 18 24 / 12%), 0 2px 8px -2px rgb(16 18 24 / 6%);
+}
+
+.toaster[data-sonner-toaster][data-sonner-theme='dark'] {
+  --toast-shadow:
+    0 12px 32px -6px rgb(0 0 0 / 45%), 0 0 0 1px rgb(255 255 255 / 6%);
+}
+
+/* Radix disables pointer events on the body while a modal is open. Keep visible
+   toasts as the click target so the interaction cannot fall through to the overlay. */
+.toaster[data-sonner-toaster] [data-sonner-toast][data-visible='true'] {
+  pointer-events: auto;
 }
 
 /* Keep each toast centered without overriding Sonner's stack/swipe transforms. */
 .toaster[data-sonner-toaster][data-x-position='center'] {
-  width: min(92vw, 420px);
+  width: min(92vw, 440px);
   inset-inline: 0;
   margin-inline: auto;
   transform: none;
 }
 
-.toaster[data-sonner-toaster][data-x-position='center'] [data-sonner-toast][data-styled='true'] {
-  inset-inline: 0;
-  margin-inline: auto;
+.toaster[data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
   width: fit-content;
-  max-width: 100%;
-  padding: 9px 16px;
-  gap: 8px;
-  border-radius: 20px;
-  box-shadow: 0 3px 14px rgb(0 0 0 / 10%);
-}
+  min-width: min(220px, 92vw);
+  max-width: min(92vw, 440px);
+  padding: 10px 12px 10px 14px;
+  gap: 10px;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  line-height: 1.45;
+  box-shadow: var(--toast-shadow);
 
-.toaster[data-sonner-toaster][data-y-position='top'] {
-  top: 12px;
+  &[data-x-position='center'] {
+    inset-inline: 0;
+    margin-inline: auto;
+  }
+
+  [data-title] {
+    line-height: inherit;
+  }
+
+  [data-description] {
+    color: var(--muted-foreground);
+    font-size: var(--font-size-xs);
+    font-weight: 400;
+  }
+
+  [data-icon] {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  [data-button],
+  [data-cancel] {
+    order: 50;
+    border-radius: 7px;
+    height: 26px;
+    padding-inline: 10px;
+  }
+
+  [data-close-button] {
+    position: static;
+    order: 99;
+    transform: none;
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    margin-left: 4px;
+    margin-right: -4px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted-foreground);
+  }
+
+  [data-close-button]:hover {
+    background: var(--accent);
+    color: var(--foreground);
+  }
+
+  &:focus-visible,
+  [data-button]:focus-visible,
+  [data-close-button]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+
+  [data-button]:focus-visible,
+  [data-close-button]:focus-visible {
+    box-shadow: none;
+  }
+
+  &:has([data-description]) [data-icon] {
+    align-self: flex-start;
+    margin-top: 2px;
+  }
+
+  &:has([data-description]) [data-close-button] {
+    align-self: flex-start;
+    margin-top: -1px;
+  }
 }
 
 @media (width >= 640px) {
@@ -415,17 +488,12 @@ html[lang^='ko'] {
     .toaster[data-sonner-toaster][data-y-position='top'][data-x-position='center'] {
     inset-inline: auto 60px;
     margin-inline: 0;
-    width: auto;
-    max-width: min(420px, calc(100vw - 120px));
+    max-width: calc(100vw - 120px);
 
-    /* The stack is absolutely positioned. Size each toast against the viewport
-       instead of the zero-width right anchor, preserving Sonner's transforms. */
     [data-sonner-toast][data-styled='true'] {
       inset-inline: auto 0;
-      margin-inline: auto 0;
-      width: max-content;
-      max-width: inherit;
-      overflow-wrap: anywhere;
+      margin-inline: 0;
+      max-width: 100%;
     }
   }
 }
@@ -464,21 +532,15 @@ select[data-slot='native-select']::-ms-expand {
   }
 }
 
-/* Keep translated navigation and controls usable at the existing breakpoints. */
-@media (width >= 1024px) {
-  :root:is(:lang(ru), :lang(vi), :lang(de), :lang(fr)) {
-    --sidebar-width: clamp(228px, 18vw, 300px);
-  }
-}
 [data-slot='tabs-list'][aria-orientation='horizontal'] {
-  max-width: 100%;
-  justify-content: safe center;
-  overflow-x: auto;
-  scrollbar-width: thin;
   scroll-padding-inline: 4px;
 }
 [data-slot='tabs-list'][aria-orientation='horizontal'] > [data-slot='tabs-trigger'] {
   flex-shrink: 0;
+}
+/* Preserve the selection until the active tab has a measurable box. */
+[data-slot='tabs-indicator'][hidden] ~ [data-slot='tabs-trigger'][data-state='active'] {
+  background-color: var(--card);
 }
 [data-slot='table-container'] {
   min-width: 0;
@@ -497,9 +559,6 @@ select[data-slot='native-select']::-ms-expand {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  [data-slot='tabs-trigger'][data-state='active'] {
-    animation: select-tab 180ms ease-out;
-  }
   .page-view {
     animation: page-enter 170ms ease-out;
   }
@@ -511,8 +570,7 @@ select[data-slot='native-select']::-ms-expand {
   .plot-readings time::before {
     animation: sample-received 0.8s ease-out;
   }
-  [data-slot='button'],
-  [data-slot='tabs-trigger'] {
+  [data-slot='button'] {
     transition-property: background-color, color, border-color, box-shadow, translate;
     transition-duration: 140ms;
   }
@@ -524,12 +582,6 @@ select[data-slot='native-select']::-ms-expand {
   }
   .navigation-drawer {
     animation: open-navigation 0.2s ease-out;
-  }
-}
-@keyframes select-tab {
-  from {
-    background-color: transparent;
-    box-shadow: none;
   }
 }
 @keyframes page-enter {

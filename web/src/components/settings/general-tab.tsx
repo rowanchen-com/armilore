@@ -29,53 +29,12 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { ACCENTS, LAYOUTS, type LayoutMode } from '@/config/appearance';
+import { ACCENTS } from '@/config/appearance';
 import { useTheme } from '@/hooks/use-theme';
 import { useI18n } from '@/hooks/use-i18n';
 
 import { LanguageMenu } from '@/components/layout/language-menu';
 import { cn } from '@/lib/utils';
-
-function LayoutPreviewThumb({ mode }: { mode: LayoutMode }) {
-  if (mode === 'top') {
-    return (
-      <div className="flex h-[58px] w-full flex-col overflow-hidden rounded-[7px] border border-border bg-background">
-        <div className="flex h-3 items-center gap-1 border-b border-border px-1.5">
-          <span className="size-1.5 rounded-full bg-foreground" />
-          <span className="h-1 w-4 rounded-full bg-foreground/70" />
-          <span className="h-1 w-4 rounded-full bg-muted-foreground/30" />
-          <span className="h-1 w-4 rounded-full bg-muted-foreground/30" />
-        </div>
-        <div className="flex h-2.5 items-center gap-1.5 border-b border-border bg-shell/70 px-1.5">
-          <span className="h-1 w-3.5 rounded-full bg-foreground/75" />
-          <span className="h-1 w-3.5 rounded-full bg-muted-foreground/30" />
-        </div>
-        <div className="grid flex-1 grid-cols-3 gap-1 p-1.5">
-          <div className="rounded-[3px] bg-muted" />
-          <div className="rounded-[3px] bg-muted" />
-          <div className="rounded-[3px] bg-muted" />
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div className="flex h-[58px] w-full gap-1 overflow-hidden rounded-[7px] border border-border bg-shell p-1">
-      <div className="flex w-5 shrink-0 flex-col gap-1 p-0.5">
-        <span className="size-1.5 rounded-full bg-foreground" />
-        <span className="mt-0.5 h-1.5 w-full rounded-[2px] bg-card shadow-xs" />
-        <span className="h-1 w-3/4 rounded-full bg-muted-foreground/30" />
-        <span className="h-1 w-3/4 rounded-full bg-muted-foreground/30" />
-      </div>
-      <div className="flex flex-1 flex-col overflow-hidden rounded-[5px] border border-border/80 bg-card shadow-2xs">
-        <div className="h-2.5 border-b border-border/70" />
-        <div className="grid flex-1 grid-cols-2 gap-1 p-1.5">
-          <div className="rounded-[3px] bg-muted" />
-          <div className="rounded-[3px] bg-muted" />
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function PanelIdentity() {
   const { branding, saveBranding } = useAuth();
@@ -354,7 +313,7 @@ function PanelCacheRow() {
 export function GeneralSettingsTab() {
   const { isAdmin, branding } = useAuth();
   const { t } = useI18n();
-  const { dark, setDark, accent, setAccent, layout, setLayout } = useTheme();
+  const { dark, setDark, accent, setAccent } = useTheme();
 
   return (
     <Card>
@@ -363,38 +322,7 @@ export function GeneralSettingsTab() {
       </CardHeader>
       <CardContent className="max-w-[780px] space-y-6">
         {isAdmin && <PanelIdentity key={branding.name + branding.logo.length} />}
-        <div className="space-y-3">
-          <div className="font-medium">{t('set.layout')}</div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {LAYOUTS.map(({ id, labelKey }) => {
-              const active = layout === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setLayout(id)}
-                  className={cn(
-                    'flex cursor-pointer flex-col gap-2.5 rounded-[12px] border p-3 text-left transition-colors',
-                    active
-                      ? 'border-foreground bg-muted/50 ring-2 ring-foreground/15'
-                      : 'border-border bg-card hover:border-border-strong hover:bg-muted/30',
-                  )}
-                >
-                  <LayoutPreviewThumb mode={id} />
-                  <div className="flex items-center justify-between text-sm font-semibold text-foreground">
-                    <span>{t(labelKey)}</span>
-                    {active && (
-                      <span className="size-2 rounded-full bg-primary" aria-hidden="true" />
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="font-medium">{t('set.theme')}</div>
           <Tabs
             value={dark ? 'dark' : 'light'}
@@ -434,7 +362,7 @@ export function GeneralSettingsTab() {
 
         <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5">
           <div className="font-medium">{t('set.language')}</div>
-          <LanguageMenu bordered />
+          <LanguageMenu />
         </div>
 
         <PanelCacheRow />

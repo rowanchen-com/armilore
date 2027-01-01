@@ -491,7 +491,7 @@ export function SiteBatchDialog({
                             aria-label={t('siteBatch.exclude') + ' · ' + site.primary_domain}
                             onClick={() => onSelect(sites.filter((item) => item.id !== site.id))}
                           >
-                            <X className="size-3.5" />
+                            <X />
                           </Button>
                         )}
                         {problem && (

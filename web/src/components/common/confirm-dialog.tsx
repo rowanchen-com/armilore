@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type SubmitEvent } from 'react';
+import { WarningCircle } from '@phosphor-icons/react';
 
 import {
   AlertDialog,
@@ -60,13 +61,23 @@ export function ConfirmDialog({ open, options, onConfirm, onCancel }: ConfirmDia
         }}
       >
         <form onSubmit={handleSubmit}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{title}</AlertDialogTitle>
-            {description && (
-              <AlertDialogDescription className="max-h-[35dvh] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">
-                {description}
-              </AlertDialogDescription>
+          <AlertDialogHeader className="flex-row items-start gap-3">
+            {destructive && (
+              <span
+                aria-hidden="true"
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive"
+              >
+                <WarningCircle weight="fill" className="size-5" />
+              </span>
             )}
+            <div className="min-w-0 flex-1 space-y-1 self-center wrap-anywhere">
+              <AlertDialogTitle>{title}</AlertDialogTitle>
+              {description && (
+                <AlertDialogDescription className="max-h-[35dvh] overflow-auto whitespace-pre-wrap">
+                  {description}
+                </AlertDialogDescription>
+              )}
+            </div>
           </AlertDialogHeader>
           {typeToConfirm && (
             <div className="space-y-1.5">
@@ -92,7 +103,7 @@ export function ConfirmDialog({ open, options, onConfirm, onCancel }: ConfirmDia
               />
             </div>
           )}
-          <AlertDialogFooter>
+          <AlertDialogFooter className="flex-wrap">
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               variant={destructive ? 'destructive' : 'default'}

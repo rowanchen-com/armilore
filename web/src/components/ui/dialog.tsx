@@ -2,6 +2,7 @@ import * as React from 'react';
 import { X } from '@phosphor-icons/react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 
+import { DrawerActions } from '@/hooks/use-drawer-action';
 import { useI18n } from '@/hooks/use-i18n';
 import { useRetainedValue } from '@/hooks/use-retained-value';
 import { cn } from '@/lib/utils';
@@ -94,7 +95,7 @@ function DialogContent({
   showCloseButton = true,
   scrollable = true,
   drawer = false,
-  allowOutsideInteraction = false,
+  allowOutsideInteraction = true,
   onOpenAutoFocus = focusDialogOnOpen,
   onPointerDownOutside,
   onInteractOutside,
@@ -104,11 +105,23 @@ function DialogContent({
   showCloseButton?: boolean;
   scrollable?: boolean;
   drawer?: boolean;
-  /** Drawer content stays open on outside interaction unless explicitly opted in. */
+  /** Set to false to keep outside interactions from dismissing the dialog. */
   allowOutsideInteraction?: boolean;
 }) {
   const { t } = useI18n();
   const exiting = React.useContext(DialogExiting);
+  const pendingActions = React.useRef(0);
+
+  function guardOutsideInteraction(event: Event) {
+    if (
+      !allowOutsideInteraction ||
+      pendingActions.current > 0 ||
+      (event.target instanceof Element && event.target.closest('[data-sonner-toaster]'))
+    ) {
+      event.preventDefault();
+    }
+  }
+
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -127,20 +140,20 @@ function DialogContent({
           className,
         )}
         onPointerDownOutside={(event) => {
-          if (drawer && !allowOutsideInteraction) event.preventDefault();
+          guardOutsideInteraction(event);
           onPointerDownOutside?.(event);
         }}
         onInteractOutside={(event) => {
-          if (drawer && !allowOutsideInteraction) event.preventDefault();
+          guardOutsideInteraction(event);
           onInteractOutside?.(event);
         }}
         onFocusOutside={(event) => {
-          if (drawer && !allowOutsideInteraction) event.preventDefault();
+          if (drawer || !allowOutsideInteraction) event.preventDefault();
           onFocusOutside?.(event);
         }}
         {...props}
       >
-        {children}
+        <DrawerActions value={drawer ? pendingActions : null}>{children}</DrawerActions>
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"

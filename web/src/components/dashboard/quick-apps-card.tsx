@@ -57,7 +57,7 @@ export function QuickAppsCard({
               onClick={() => setQuickAppsOpen(true)}
               className="overview-action"
             >
-              <SlidersHorizontal className="size-3.5 text-subtle-foreground" />
+              <SlidersHorizontal className="size-4 text-subtle-foreground" />
               <span>{t('dash.quickAppsManage')}</span>
             </button>
           )}
@@ -167,7 +167,7 @@ export function QuickAppsCard({
                         aria-label={t('dash.quickAppsOpenWeb')}
                         className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-subtle-foreground transition-colors hover:bg-accent hover:text-foreground"
                       >
-                        <ArrowSquareOut className="size-3.5" />
+                        <ArrowSquareOut className="size-4" />
                       </a>
                     )}
                   </div>

@@ -11,18 +11,26 @@
   min-height: clamp(185px, 27dvh, 250px);
 }
 
-/* Content in either column can grow without stretching its neighbour. */
+/* Reserve room for the summary, KPI row and gauges; either column can grow independently. */
 @media (min-width: 80rem) {
   .overview-panels > div {
-    min-height: clamp(23rem, calc(100dvh - 30rem), 32rem);
+    min-height: clamp(26rem, calc(100dvh - 36rem), 29rem);
   }
 }
 @media (min-width: 64rem) and (max-height: 850px) {
   .overview {
     --card-padding: 14px;
   }
+  .overview-kpi {
+    gap: 2px;
+    padding-block: 8px;
+  }
+  .overview-gauge {
+    gap: 4px;
+    padding-block: 2px;
+  }
   .overview-plot {
-    min-height: clamp(144px, calc(100dvh - 576px), 210px);
+    min-height: clamp(160px, 24dvh, 200px);
   }
   .overview .plot-readings {
     gap: 6px 16px;
@@ -31,7 +39,7 @@
 }
 @media (min-width: 80rem) and (max-height: 850px) {
   .overview-panels > div {
-    min-height: clamp(18rem, calc(100dvh - 28rem), 23rem);
+    min-height: clamp(20rem, calc(100dvh - 30rem), 23rem);
   }
 }
 
@@ -41,7 +49,7 @@
   gap: 5px;
   color: var(--subtle-foreground);
   cursor: pointer;
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   font-weight: 500;
   min-height: 28px;
   transition: color 150ms ease;

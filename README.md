@@ -30,9 +30,11 @@ curl -fsSLo armilore-install.sh https://github.com/rowanchen-com/armilore/releas
 
 Choose the installation directory, port and login path. You can install Docker and its Compose plugin now or from the app installation dialog later.
 
-Append `--locale fr` to select the installer language and the fallback for a new panel. Supported tags are `zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `de`, `fr`, `ru` and `vi`. You can switch languages or follow your browser from the sign-in page, toolbar or settings.
+Append `--locale fr` to select the installer language and the fallback for a new panel. Supported tags are `zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `de`, `fr`, `ru` and `vi`. In Settings → General & Theme, choose a language or follow your browser. Changing the language reloads the page.
 
 The installer prints the HTTPS sign-in URL and initial credentials. On a cloud server, allow your IP address to access the panel port in the security group.
+
+Bookmark the full entrance URL printed by the installer. Opening it sets a seven-day browser cookie and takes you to the panel without the entrance prefix. A new browser or private window needs the full URL. Signing out keeps the entrance cookie. Changing the entrance in Settings signs out other sessions and changes the URLs used by external API, MCP and Prometheus clients.
 
 > Install on a clean Linux server without an existing panel, web server, PHP-FPM or database service.
 

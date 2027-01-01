@@ -135,6 +135,7 @@ export function AppSidebar({
       </div>
 
       <nav
+        aria-label={t('nav.modules')}
         onScroll={() => setHint(undefined)}
         className="sidebar-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-[8px] py-2.5"
       >

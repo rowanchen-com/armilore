@@ -4,7 +4,7 @@
 use crate::auth::bootstrap;
 use crate::catalog::CatalogService;
 use crate::cli::{ServeArgs, resolve_root};
-use crate::config::{Layout, PanelConfig, VERSION, random_alnum, sanitize_entrance};
+use crate::config::{Layout, PanelConfig, VERSION, random_alnum};
 use crate::db::Database;
 use crate::state::AppState;
 use crate::telemetry::TelemetryService;
@@ -31,8 +31,9 @@ pub async fn serve(args: ServeArgs) -> Result<()> {
         cfg.listen = l;
     }
     if let Some(e) = entrance {
-        cfg.entrance = sanitize_entrance(&e);
+        cfg.entrance = e.trim().trim_matches('/').to_owned();
     }
+    cfg.check_entrance()?;
     if let Some(loc) = locale {
         cfg.locale = loc;
     }

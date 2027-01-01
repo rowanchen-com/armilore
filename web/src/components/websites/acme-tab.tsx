@@ -44,6 +44,7 @@ export function AcmeTab({ list, sites, onUpload }: Props) {
   const [dnsList, setDnsList] = useState<AcmeDns[]>([]);
 
   const [acctOpen, setAcctOpen] = useState(false);
+  const [savingAccount, setSavingAccount] = useState(false);
   const [acctName, setAcctName] = useState('');
   const [acctEmail, setAcctEmail] = useState('');
   const [acctProvider, setAcctProvider] = useState('letsencrypt');
@@ -76,6 +77,7 @@ export function AcmeTab({ list, sites, onUpload }: Props) {
     }
   }
   async function createAccount() {
+    setSavingAccount(true);
     try {
       await api.post('/acme/accounts', {
         name: acctName.trim(),
@@ -89,6 +91,8 @@ export function AcmeTab({ list, sites, onUpload }: Props) {
       refresh();
     } catch (e) {
       toast.error(errorMessage(e));
+    } finally {
+      setSavingAccount(false);
     }
   }
 
@@ -256,8 +260,13 @@ export function AcmeTab({ list, sites, onUpload }: Props) {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={acctOpen} onOpenChange={changeAccountDialog}>
-        <DialogContent className="max-w-md">
+      <Dialog
+        open={acctOpen}
+        onOpenChange={(open) => {
+          if (!savingAccount) changeAccountDialog(open);
+        }}
+      >
+        <DialogContent className="max-w-md" showCloseButton={!savingAccount}>
           <DialogHeader>
             <DialogTitle>{t('acme.addAccount')}</DialogTitle>
           </DialogHeader>
@@ -325,7 +334,12 @@ export function AcmeTab({ list, sites, onUpload }: Props) {
               </>
             )}
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => changeAccountDialog(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={savingAccount}
+                onClick={() => changeAccountDialog(false)}
+              >
                 {t('common.cancel')}
               </Button>
               <AsyncButton

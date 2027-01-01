@@ -64,6 +64,22 @@ export function isLocalSql(instance: InstalledAppInstance) {
   return instance.deployment === 'standalone' && instance.capabilities.includes('database.sql');
 }
 
+export function instanceAccessUrl(
+  instance: InstalledAppInstance,
+  hostIp?: string,
+  webUi = instance.web_ui,
+) {
+  if (webUi) return webUi;
+  const { group, capabilities, port } = instance;
+  if (!hostIp || !port || group === 'database' || group === 'cache') return '';
+  const nonHttp = capabilities.some(
+    (cap) => cap.startsWith('database.') || cap.startsWith('cache.') || cap === 'runtime.fastcgi',
+  );
+  if (nonHttp) return '';
+  const host = hostIp.includes(':') && !hostIp.startsWith('[') ? `[${hostIp}]` : hostIp;
+  return `http://${host}:${port}`;
+}
+
 export function packageVersionLabel(app: AppPackage, t: Translate) {
   if (!app.installed) return app.version ? `v${app.version}` : t('apps.unknownVersion');
   if (!app.actual)

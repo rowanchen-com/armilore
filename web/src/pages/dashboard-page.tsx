@@ -5,6 +5,7 @@ import {
   BellRinging,
   CaretRight as ChevronRight,
   ClockClockwise as Clock,
+  Cube,
   Database,
   Eye,
   EyeSlash as EyeOff,
@@ -17,7 +18,6 @@ import {
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
-import { DockerIcon } from '@/components/containers/docker-icon';
 import { HostStatusCard } from '@/components/dashboard/host-status-card';
 import { QuickAppsCard } from '@/components/dashboard/quick-apps-card';
 import { RealtimeChartCard } from '@/components/dashboard/realtime-chart-card';
@@ -31,6 +31,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
@@ -155,7 +156,7 @@ export function DashboardPage() {
       label: t('dash.installedApps'),
       value: data?.summary.installed_apps ?? '—',
       icon: Store,
-      path: '/apps',
+      path: '/apps?tab=installed',
       adminOnly: false,
     },
     {
@@ -175,7 +176,7 @@ export function DashboardPage() {
     {
       label: t('dash.containers'),
       value: data?.summary.containers ?? '—',
-      icon: DockerIcon,
+      icon: Cube,
       path: '/containers',
       adminOnly: true,
     },
@@ -203,140 +204,163 @@ export function DashboardPage() {
   if (!data && retry) return retry;
 
   const osText = snap ? `${snap.host.platform} ${snap.host.platform_version}`.trim() : '';
-  const ipText = hideIp ? '•••.•••.•••.•••' : snap?.host.ips?.[0] || '—';
-  const hostSummary = `${snap?.host.hostname || ''} | ${osText} | ${snap?.host.kernel_version || ''} | ${snap?.host.ips?.[0] || ''}`;
+  const hostIps = snap?.host.ips ?? [];
+  const hostIp = hostIps[0];
   const activeSideTab = isAdmin ? sideTab : 'memo';
 
   return (
     <div className="overview space-y-3.5 tabular-nums" aria-busy={!data}>
-      <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border/80 px-card py-2.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
-            <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-              <HardDrives className="size-4" />
-            </span>
-            <h2
-              className="max-w-[min(60vw,20rem)] truncate text-sm font-semibold text-foreground"
-              title={snap?.host.hostname}
+      <section
+        aria-label={t('dash.systemInfo')}
+        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"
+      >
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
+          <h2 className="min-w-0">
+            <Tooltip>
+              <TooltipTrigger className="flex max-w-full cursor-help items-center gap-2 rounded-md text-sm font-semibold text-foreground">
+                <span className="grid size-7 shrink-0 place-items-center rounded-md bg-muted">
+                  <HardDrives className="size-4" />
+                </span>
+                <span className="max-w-[min(60vw,18rem)] truncate">
+                  {snap?.host.hostname || '—'}
+                </span>
+              </TooltipTrigger>
+              {snap && (
+                <TooltipContent align="start" className="max-w-xs space-y-1 py-2 wrap-anywhere">
+                  <div>{snap.host.hostname}</div>
+                  <div>
+                    {t('dash.kernel')} {snap.host.kernel_version} {snap.host.kernel_arch}
+                  </div>
+                  <div>
+                    {t('dash.procs')} {snap.host.procs}
+                  </div>
+                </TooltipContent>
+              )}
+            </Tooltip>
+          </h2>
+          {osText && (
+            <span
+              className="max-w-full truncate rounded-full bg-muted px-2.5 py-0.5 text-xs"
+              title={osText}
             >
-              {snap?.host.hostname || '—'}
-            </h2>
-            {osText && (
-              <span className="rounded bg-muted/65 px-1.5 py-0.5 text-muted-foreground">
-                {osText}
-              </span>
-            )}
-            {snap?.host.kernel_arch && (
-              <span className="hidden rounded bg-muted/65 px-1.5 py-0.5 font-mono text-muted-foreground sm:inline-block">
-                {snap.host.kernel_arch}
-              </span>
-            )}
-            {snap?.host.kernel_version && (
-              <span
-                className="hidden max-w-44 truncate font-mono text-muted-foreground 2xl:inline-block"
-                title={`${t('dash.kernel')}: ${snap.host.kernel_version}`}
-              >
-                {snap.host.kernel_version}
-              </span>
-            )}
-            <span className="hidden h-3 w-px bg-border sm:inline-block" aria-hidden />
-            <span className="inline-flex items-center gap-1 font-mono text-muted-foreground">
-              <span>{ipText}</span>
-              <button
+              {osText}
+            </span>
+          )}
+          {hostIp && (
+            <span className="inline-flex min-w-0 max-w-full items-center gap-1">
+              <span className="sr-only">{t('dash.ip')}</span>
+              {!hideIp && hostIps.length > 1 ? (
+                <Tooltip>
+                  <TooltipTrigger className="max-w-56 cursor-help truncate font-mono">
+                    {hostIp}
+                  </TooltipTrigger>
+                  <TooltipContent
+                    align="start"
+                    className="max-h-[50vh] max-w-[min(90vw,26rem)] space-y-1 overflow-y-auto py-2 font-mono wrap-anywhere"
+                  >
+                    {hostIps.map((ip) => (
+                      <div key={ip}>{ip}</div>
+                    ))}
+                  </TooltipContent>
+                </Tooltip>
+              ) : (
+                <span className="max-w-56 truncate font-mono" title={hideIp ? undefined : hostIp}>
+                  {hideIp ? '•••.•••.•••.•••' : hostIp}
+                </span>
+              )}
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 onClick={() => setHideIp((v) => !v)}
                 aria-label={t('dash.toggleIp')}
+                aria-pressed={hideIp}
                 title={t('dash.toggleIp')}
-                className="inline-flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
-                {hideIp ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-              </button>
-              <CopyButton variant="ghost" size="icon-xs" text={hostSummary} />
+                {hideIp ? <EyeOff /> : <Eye />}
+              </Button>
+              <CopyButton variant="ghost" size="icon-xs" text={hostIp} />
             </span>
-            <span className="hidden h-3 w-px bg-border md:inline-block" aria-hidden />
-            <span className="hidden text-muted-foreground md:inline">
-              {t('dash.uptime')} {snap ? formatUptime(snap.host.uptime, t, 2) : '—'}
-            </span>
-            {snap && (
-              <>
-                <span className="hidden h-3 w-px bg-border xl:inline-block" aria-hidden />
-                <span className="hidden text-muted-foreground xl:inline">
-                  {t('dash.procs')} {snap.host.procs}
-                </span>
-              </>
-            )}
-            {openAlerts > 0 && (
-              <button
-                type="button"
-                onClick={() => navigate('/monitor?tab=alerts&status=open')}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-destructive/25 bg-destructive/8 px-2 py-0.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/15"
-                aria-label={t('mon.openCount', { n: openAlerts })}
-                title={t('mon.openCount', { n: openAlerts })}
-              >
-                <BellRinging className="size-3" />
-                <span>{openAlerts}</span>
-              </button>
-            )}
-          </div>
-          <div className="flex shrink-0 items-center gap-3">
-            <button
-              type="button"
-              onMouseEnter={() => preloadRoute('/monitor')}
-              onClick={() => navigate('/monitor')}
-              className="overview-action"
-            >
-              <span>{t('nav.monitor')}</span>
-              <ChevronRight weight="bold" className="size-3" />
-            </button>
-            <button
-              type="button"
-              onMouseEnter={() => preloadRoute('/system')}
-              onClick={() => navigate('/system')}
-              className="overview-action"
-            >
-              <span>{t('nav.system')}</span>
-              <ChevronRight weight="bold" className="size-3" />
-            </button>
-          </div>
+          )}
+          <span>
+            {t('dash.uptime')} {snap ? formatUptime(snap.host.uptime, t, 2) : '—'}
+          </span>
         </div>
-
-        {/* Compact Single-Row KPI Strip */}
-        <div
-          className={
-            kpis.length >= 5
-              ? 'grid grid-cols-2 divide-border/70 border-b border-border/80 sm:grid-cols-3 lg:grid-cols-5 lg:divide-x'
-              : 'grid grid-cols-2 divide-x divide-border/70 border-b border-border/80'
-          }
-        >
-          {kpis.map(({ path, icon: Icon, label, value }) => (
+        <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
+          {openAlerts > 0 && (
             <button
-              key={path}
+              type="button"
+              onClick={() => navigate('/monitor?tab=alerts&status=open')}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-destructive/25 bg-destructive/8 px-2 py-0.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/15"
+              aria-label={t('mon.openCount', { n: openAlerts })}
+              title={t('mon.openCount', { n: openAlerts })}
+            >
+              <BellRinging className="size-3" />
+              <span>{openAlerts}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onMouseEnter={() => preloadRoute('/monitor')}
+            onClick={() => navigate('/monitor')}
+            className="overview-action"
+          >
+            <span>{t('nav.monitor')}</span>
+            <ChevronRight weight="bold" className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            onMouseEnter={() => preloadRoute('/system')}
+            onClick={() => navigate('/system')}
+            className="overview-action"
+          >
+            <span>{t('nav.system')}</span>
+            <ChevronRight weight="bold" className="size-3.5" />
+          </button>
+        </div>
+      </section>
+
+      <div
+        className={
+          isAdmin
+            ? 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5'
+            : 'grid grid-cols-2 gap-3'
+        }
+      >
+        {kpis.map(({ path, icon: Icon, label, value }) => (
+          <Card key={path} className="min-w-0 hover:border-[var(--link)]/40">
+            <button
               type="button"
               onMouseEnter={() => preloadRoute(path)}
               onClick={() => navigate(path)}
               title={label}
-              className="group flex min-w-0 cursor-pointer items-center justify-between gap-2 border-b border-border/60 px-card py-2.5 text-left transition-colors hover:bg-muted/45 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring lg:border-b-0"
+              className="overview-kpi group flex w-full cursor-pointer flex-col gap-1.5 rounded-[inherit] px-card py-3 text-left focus-visible:outline-2 focus-visible:outline-ring"
             >
-              <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-subtle-foreground transition-colors group-hover:text-foreground">
-                <Icon className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
+              <span className="flex w-full items-center gap-2 text-sm font-medium text-subtle-foreground">
+                <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground transition-colors group-hover:bg-[var(--link)]/10 group-hover:text-[var(--link)]">
+                  <Icon className="size-4" />
+                </span>
                 <span className="truncate">{label}</span>
               </span>
-              <strong className="shrink-0 text-lg font-semibold tracking-tight text-foreground transition-colors group-hover:text-primary">
-                {value}
-              </strong>
+              <span className="flex w-full items-center justify-between gap-2">
+                <strong className="text-2xl font-semibold text-foreground tabular-nums">
+                  {value}
+                </strong>
+                <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/55 transition-colors group-hover:text-[var(--link)]" />
+              </span>
             </button>
-          ))}
-        </div>
+          </Card>
+        ))}
+      </div>
 
-        <HostStatusCard
-          snap={snap}
-          cpuPct={cpuPct}
-          memPct={memPct}
-          loadPct={loadPct}
-          dark={dark}
-          onSelect={setChartTab}
-        />
-      </Card>
+      <HostStatusCard
+        snap={snap}
+        cpuPct={cpuPct}
+        memPct={memPct}
+        loadPct={loadPct}
+        dark={dark}
+        onSelect={setChartTab}
+      />
 
       {/* The plot must not resize when the neighboring content changes. */}
       <div className="overview-panels grid grid-cols-1 items-start gap-3.5 xl:grid-cols-12">
@@ -398,15 +422,15 @@ export function DashboardPage() {
                       activeSideTab === 'tasks' ? 'overview-action' : 'overview-action invisible'
                     }
                   >
-                    {t('common.viewAll')} <ChevronRight weight="bold" className="size-3" />
+                    {t('common.viewAll')} <ChevronRight weight="bold" className="size-3.5" />
                   </button>
                   <AsyncButton
-                    size="xs"
+                    size="sm"
                     className={activeSideTab === 'memo' ? undefined : 'invisible'}
                     disabled={!memoChanged}
                     onClick={handleSaveMemo}
                   >
-                    <Save className="size-3" />
+                    <Save />
                     {t('common.save')}
                   </AsyncButton>
                 </div>

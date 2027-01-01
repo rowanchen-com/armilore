@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 
 import { I18nContext, LanguagePendingContext } from '@/hooks/use-i18n';
 import { setRequestLocale } from '@/lib/api';
+import { clearQueryCache } from '@/lib/query-cache';
 import {
   DEFAULT_LOCALE,
   LANGUAGES,
@@ -38,8 +39,10 @@ function savePreference(preference: LanguagePreference) {
   try {
     if (preference === 'auto') localStorage.removeItem(STORAGE_KEY);
     else localStorage.setItem(STORAGE_KEY, preference);
+    return true;
   } catch {
     // A browser that blocks storage can still use the selected language in this tab.
+    return false;
   }
 }
 
@@ -65,12 +68,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     (preference: LanguagePreference) => {
       setFailed(false);
       const next = choose(preference, true);
-      if (hasLocaleLoaded(next.locale)) {
-        if (next.persist) savePreference(next.preference);
-        setRequested(next);
-        setActive(next);
-        return;
-      }
       setRequested((previous) =>
         !failed && previous.preference === next.preference && previous.locale === next.locale
           ? previous
@@ -82,7 +79,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const followBrowser = () => {
-      setRequested((prev) => (prev.preference === 'auto' ? choose('auto', prev.persist) : prev));
+      setRequested((prev) => (prev.preference === 'auto' ? choose('auto') : prev));
     };
     const followPreference = (event: StorageEvent) => {
       if (event.key !== STORAGE_KEY && event.key !== null) return;
@@ -96,21 +93,26 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     };
   }, [choose]);
 
-  // Keep forms, transfers and terminals mounted. A slower previous selection cannot win.
+  // Only a successfully loaded, still-current selection can persist or request a reload.
   useEffect(() => {
     if (requested === active) return;
+    const activate = () => {
+      // Reload only for an explicit settings change, never on startup or cross-tab sync.
+      if (requested.persist && savePreference(requested.preference) && active) {
+        clearQueryCache();
+        window.location.reload();
+      }
+      if (active) startTransition(() => setActive(requested));
+      else setActive(requested);
+    };
     if (hasLocaleLoaded(requested.locale)) {
-      if (requested.persist) savePreference(requested.preference);
-      startTransition(() => setActive(requested));
+      activate();
       return;
     }
     let current = true;
     void loadLocale(requested.locale).then(
       () => {
-        if (!current) return;
-        if (requested.persist) savePreference(requested.preference);
-        if (active) startTransition(() => setActive(requested));
-        else setActive(requested);
+        if (current) activate();
       },
       () => {
         if (!current) return;

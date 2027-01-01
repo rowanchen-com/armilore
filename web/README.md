@@ -13,11 +13,15 @@ Radix UI), Phosphor icons, Sonner toasts, ECharts and xterm.js. Use the pnpm ver
 
 | Command             | What it does                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------------- |
-| `pnpm dev`          | Local UI on `127.0.0.1:5173` with `/armilore/api` proxied to a panel running on `127.0.0.1:18080` |
+| `pnpm dev`          | Local UI at `127.0.0.1:5173/` or `127.0.0.1:5173/armilore`                                         |
 | `pnpm build`        | Type-check (`tsc -b`) and build `dist/`                                                           |
 | `pnpm lint`         | oxlint                                                                                            |
 | `pnpm format`       | oxfmt formats the files in `src/`                                                                 |
 | `pnpm format:check` | oxfmt in check mode                                                                               |
+
+Vite proxies both `/api` and `/armilore/api` to `http://127.0.0.1:18080/armilore/api` for a
+development panel with the `armilore` entrance. On a deployed panel, opening the entrance
+sets a browser cookie and redirects to the root or the requested page.
 
 ## Layout
 
@@ -53,7 +57,7 @@ colors in class names. The only hex colors in TypeScript are chart series and th
 | Text                        | `text-foreground`, `text-subtle-foreground` (secondary), `text-muted-foreground` (hints)                                                                 |
 | Brand and status            | `primary`, `success`, `warning`, `destructive`; tints via opacity, e.g. `bg-success/12`                                                                  |
 | Borders                     | `border` (default color), `border-border-strong`, `divide-border`                                                                                        |
-| Density (per viewport tier) | `h-control`, `size-control`, `p-card`, `gap-grid`, `space-y-grid`, `p-page`, `h-topbar`, `h-footer`, `w-sidebar`, `size-gauge`, `h-chart`, `max-w-login` |
+| Density (per viewport tier) | `h-control`, `size-control`, `p-card`, `gap-grid`, `space-y-grid`, `p-page`, `h-topbar`, `w-sidebar`, `size-gauge`, `h-chart`, `max-w-login` |
 | Type scale                  | `text-2xs` 11px, `text-xs` 12px, `text-sm` 13px, `text-base` 14px, `text-title` 16px, `text-kpi` 26px (desktop tier)                                     |
 | Radius                      | `rounded-sm` 6px, `rounded-md` 8px (controls), `rounded-lg` 10px (cards)                                                                                 |
 | Numbers and code            | `font-mono tabular-nums`                                                                                                                                 |
@@ -84,7 +88,8 @@ Armilore density and palette. When adding one with `pnpm dlx shadcn@latest add <
 ### Internationalization
 
 TypeScript checks that zh-TW, en, ja, ko, de, fr, ru and vi match the zh-CN source keys.
-The login page, toolbar and settings share one menu. Register each language in
+The language menu lives in General Settings. Saving a new language clears the query cache
+and reloads the current page. Register each language in
 `src/lib/i18n.ts`. The full dictionary loads on demand. The default setting follows the first
 matching browser language, then the installer locale. Manual choices sync between tabs on the
 same origin. Selecting the browser setting clears the saved override.

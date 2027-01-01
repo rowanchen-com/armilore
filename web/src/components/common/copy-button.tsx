@@ -42,7 +42,6 @@ export function CopyButton({
   showLabel = false,
   label: action,
   onCopyResult,
-  size,
   ...props
 }: CopyButtonProps) {
   const { t } = useI18n();
@@ -50,8 +49,6 @@ export function CopyButton({
   const timerRef = useRef<number | undefined>(undefined);
   const label = state === 'idle' && action ? action : t(STATE_LABELS[state]);
   const Icon = state === 'copied' ? Check : state === 'failed' ? X : Copy;
-  const iconSize =
-    size === 'sm' ? 'size-3.5' : size === 'xs' || size === 'icon-xs' ? 'size-3' : undefined;
 
   useEffect(() => () => window.clearTimeout(timerRef.current), []);
 
@@ -68,14 +65,12 @@ export function CopyButton({
     <>
       <Button
         {...props}
-        size={size}
         aria-label={showLabel ? undefined : label}
         title={showLabel ? undefined : label}
         onClick={() => void handleCopy()}
       >
         <Icon
           className={cn(
-            iconSize,
             state === 'copied' && 'text-success',
             state === 'failed' && 'text-destructive',
           )}

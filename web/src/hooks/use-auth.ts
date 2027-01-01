@@ -26,6 +26,7 @@ interface AuthContextValue {
   branding: Branding;
   saveBranding: (value: Branding) => Promise<void>;
   session: SessionState | null;
+  setSessionEntrance: (entrance: string) => void;
   loading: boolean;
   /** True when the signed-in user has the `admin` role. */
   isAdmin: boolean;

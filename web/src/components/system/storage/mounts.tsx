@@ -139,7 +139,7 @@ export function Mounts({ mounts, disabled, onEdit, onSubmit }: Props) {
                             aria-label={t('sysx.fstabEdit') + ' · ' + label}
                             onClick={() => onEdit(editMount(revision, entry))}
                           >
-                            <PencilSimple className="size-3.5" />
+                            <PencilSimple />
                           </Button>
                           <Button
                             size="icon-sm"
@@ -152,7 +152,7 @@ export function Mounts({ mounts, disabled, onEdit, onSubmit }: Props) {
                               setRemoval({ entry, revision });
                             }}
                           >
-                            <Trash className="size-3.5 text-destructive" />
+                            <Trash className="text-destructive" />
                           </Button>
                         </div>
                       )}

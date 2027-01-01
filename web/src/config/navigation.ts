@@ -2,6 +2,7 @@ import {
   Archive,
   ClockClockwise,
   Cpu,
+  Cube,
   Database,
   FolderOpen,
   Gauge,
@@ -18,7 +19,6 @@ import {
   type Icon,
 } from '@phosphor-icons/react';
 
-import { DockerIcon } from '@/components/containers/docker-icon';
 import type { MessageKey } from '@/lib/i18n';
 
 export interface NavItem {
@@ -48,7 +48,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { path: '/websites', labelKey: 'nav.websites', icon: GlobeHemisphereEast },
       { path: '/databases', labelKey: 'nav.databases', icon: Database, adminOnly: true },
-      { path: '/containers', labelKey: 'nav.containers', icon: DockerIcon, adminOnly: true },
+      { path: '/containers', labelKey: 'nav.containers', icon: Cube, adminOnly: true },
     ],
   },
   {

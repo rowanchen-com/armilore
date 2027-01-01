@@ -52,9 +52,6 @@ export default {
   'set.theme': 'カラーモード',
   'set.light': 'ライト',
   'set.dark': 'ダーク',
-  'set.layout': 'ナビゲーション',
-  'set.layoutInset': 'サイドバー',
-  'set.layoutTop': '上部メニュー',
   'set.accent': 'アクセントカラー',
   'set.language': '表示言語',
   'set.cache.title': 'キャッシュ設定',
@@ -78,6 +75,9 @@ export default {
   'set.httpsDesc':
     '有効にすると、有効期間 20 年の自己署名証明書または独自の証明書を使って HTTPS でのみ接続を受け付けます。無効にすると平文の HTTP に戻ります。',
   'set.entrance': 'ログイン用の専用パス',
+  'set.entranceReserved': 'このパスはパネルで予約されています。別のパスを指定してください。',
+  'set.entranceChange':
+    '保存すると旧パスはすぐに無効になり、他のセッションはすべてログアウトされます。新しい URL をブックマークしてください。',
   'set.entranceHint': '半角英数字、ハイフン、アンダースコアを 6～64 文字で入力してください。',
   'set.listenHint': 'IP アドレスとポートを入力してください（例 0.0.0.0:18080、[::]:18080）。',
   'set.domainHint': 'ドメイン名だけを入力してください（例 panel.example.com）。',

@@ -2,10 +2,11 @@
 //! the bind-domain check and the entrance check. The outer response layer also covers
 //! guard rejections and fallback errors.
 
-use crate::state::AppState;
+use super::error_page::restricted;
+use crate::{auth, state::AppState};
 use axum::body::Body;
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::{HeaderValue, Response, StatusCode, header, uri::Authority};
+use axum::http::{HeaderValue, Method, Response, StatusCode, Uri, header, uri::Authority};
 use axum::middleware::Next;
 use std::net::{Ipv6Addr, SocketAddr};
 
@@ -67,49 +68,103 @@ pub async fn bind_domain_check(
     req: Request,
     next: Next,
 ) -> Response<Body> {
-    if let Ok(cfg) = state.config.read()
-        && cfg.bind_domain_enabled
-        && !cfg.bind_domain.is_empty()
-    {
-        let bound = request_authority(&req)
-            .and_then(|raw| raw.parse::<Authority>().ok())
-            .is_some_and(|a| {
-                !a.as_str().contains('@') && a.host().eq_ignore_ascii_case(&cfg.bind_domain)
-            });
-        if !bound {
-            return Response::builder()
-                .status(StatusCode::FORBIDDEN)
-                .body(Body::from("Domain access restricted"))
-                .unwrap();
-        }
+    let allowed = state.config.read().is_ok_and(|cfg| {
+        !cfg.bind_domain_enabled
+            || cfg.bind_domain.is_empty()
+            || request_authority(&req)
+                .and_then(|raw| raw.parse::<Authority>().ok())
+                .is_some_and(|a| {
+                    !a.as_str().contains('@') && a.host().eq_ignore_ascii_case(&cfg.bind_domain)
+                })
+    });
+    if !allowed {
+        return restricted(&req, StatusCode::FORBIDDEN);
     }
     next.run(req).await
 }
 
-/// Serves only the configured entrance: another first path segment is a plain 404, and the
-/// bare `/{entrance}` redirects to `/{entrance}/` so the SPA's relative `<base href>` works.
+fn entrance_location(tail: &str, query: Option<&str>) -> String {
+    // Browsers can treat a backslash as a slash in a redirect. Emit exactly
+    // one leading slash, even for a malformed bookmark.
+    let mut location = format!("/{}", tail.trim_start_matches(['/', '\\']));
+    if let Some(query) = query {
+        location.push('?');
+        location.push_str(query);
+    }
+    location
+}
+
+fn prefixed_api_uri(uri: &Uri, entrance: &str) -> Option<Uri> {
+    let mut parts = uri.clone().into_parts();
+    let target = parts.path_and_query.as_ref()?.as_str();
+    parts.path_and_query = Some(format!("/{entrance}{target}").parse().ok()?);
+    Uri::from_parts(parts).ok()
+}
+
+/// Admit browsers before routing while preserving the original path parameters
+/// for external API, metrics and MCP clients.
 pub async fn entrance_guard(
     State(state): State<AppState>,
-    req: Request,
+    mut req: Request,
     next: Next,
 ) -> Response<Body> {
     let expected = state.entrance();
-    let path = req.uri().path();
-    let seg = path.trim_start_matches('/').split('/').next().unwrap_or("");
-    if seg != expected {
+    let Some(path) = req.uri().path().strip_prefix('/') else {
+        return restricted(&req, StatusCode::NOT_FOUND);
+    };
+    let (first, tail) = path.split_once('/').unwrap_or((path, ""));
+    let prefixed_api = tail == "api" || tail.starts_with("api/");
+    if first == expected {
+        if prefixed_api {
+            return next.run(req).await;
+        }
+        if !matches!(*req.method(), Method::GET | Method::HEAD) {
+            return restricted(&req, StatusCode::NOT_FOUND);
+        }
         return Response::builder()
-            .status(StatusCode::NOT_FOUND)
-            .body(Body::from("404 Not Found"))
-            .unwrap();
-    }
-    if path == format!("/{expected}") {
-        return Response::builder()
-            .status(StatusCode::MOVED_PERMANENTLY)
-            .header(header::LOCATION, format!("/{expected}/"))
+            .status(StatusCode::FOUND)
+            .header(header::LOCATION, entrance_location(tail, req.uri().query()))
+            .header(header::CACHE_CONTROL, "no-store")
+            .header(
+                header::SET_COOKIE,
+                auth::entrance_cookie(&expected, state.panel_tls.is_some()),
+            )
             .body(Body::empty())
             .unwrap();
     }
-    next.run(req).await
+
+    // Never let the dynamic API route accept an obsolete or arbitrary prefix.
+    if first != "api" && prefixed_api {
+        return restricted(&req, StatusCode::NOT_FOUND);
+    }
+    let needs_cookie = !auth::has_entrance_cookie(req.headers(), &expected);
+    if needs_cookie && auth::session_user(&state.db, req.headers()).is_none() {
+        return restricted(&req, StatusCode::NOT_FOUND);
+    }
+    if first == "api" {
+        let Some(uri) = prefixed_api_uri(req.uri(), &expected) else {
+            return restricted(&req, StatusCode::NOT_FOUND);
+        };
+        *req.uri_mut() = uri;
+        return next.run(req).await;
+    }
+
+    // Restore the gate on the first page load with a pre-upgrade session.
+    // Subsequent asset requests and the login page after logout can use it.
+    let mut response = next.run(req).await;
+    if needs_cookie
+        && response.status().is_success()
+        && response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .is_some_and(|v| v.as_bytes().starts_with(b"text/html"))
+    {
+        response.headers_mut().append(
+            header::SET_COOKIE,
+            auth::entrance_cookie(&expected, state.panel_tls.is_some()),
+        );
+    }
+    response
 }
 
 // Some browsers do not include WebSockets in 'self'. Add the panel's exact
@@ -182,4 +237,34 @@ pub async fn security_headers(
         }
     });
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn redirects_stay_local_and_preserve_the_query() {
+        assert_eq!(entrance_location("", None), "/");
+        assert_eq!(entrance_location("", Some("tab=1")), "/?tab=1");
+        assert_eq!(
+            entrance_location("websites", Some("q=a%2Fb&tab=1")),
+            "/websites?q=a%2Fb&tab=1"
+        );
+        for tail in ["/example.org", "//example.org", r"\example.org"] {
+            assert_eq!(entrance_location(tail, None), "/example.org");
+        }
+    }
+
+    #[test]
+    fn api_prefix_preserves_authority_params_and_raw_query() {
+        let uri = "https://panel.example/api/v1/files/42?q=a%2Fb&n=2"
+            .parse()
+            .unwrap();
+        let rewritten = prefixed_api_uri(&uri, "my-panel").unwrap();
+        assert_eq!(
+            rewritten.to_string(),
+            "https://panel.example/my-panel/api/v1/files/42?q=a%2Fb&n=2"
+        );
+    }
 }

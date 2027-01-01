@@ -20,7 +20,6 @@ import { ActionMenu } from '@/components/common/action-menu';
 import { CopyButton } from '@/components/common/copy-button';
 import { TablePagination } from '@/components/common/table-pagination';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
-import { usePageRefresh } from '@/hooks/use-page-refresh';
 import { useTablePage } from '@/hooks/use-table-page';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -242,7 +241,7 @@ export function WebsitesPage() {
   }, [load, cancelLoad]);
 
   const reloadSites = useCallback(() => load(false), [load]);
-  usePageRefresh(() => load(false, true));
+
   function closeSite() {
     setSiteModalOpen(false);
     setEditing(undefined);

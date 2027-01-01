@@ -1,5 +1,5 @@
 //! The React SPA, embedded from `web/dist` at build time. Unknown paths get `index.html`
-//! with a `<base href="/{entrance}/">`, so client-side routes work under the entrance.
+//! with a root base URL so assets also resolve on deep links.
 
 use crate::state::AppState;
 use axum::body::Body;
@@ -20,7 +20,7 @@ pub async fn root(State(state): State<AppState>, headers: HeaderMap) -> Response
 
 pub async fn catchall(
     State(state): State<AppState>,
-    Path((_entrance, path)): Path<(String, String)>,
+    Path(path): Path<String>,
     headers: HeaderMap,
 ) -> Response<Body> {
     serve_spa(&state, &path, accepts_gzip(&headers))
@@ -86,7 +86,6 @@ fn serve_spa(state: &AppState, rel_path: &str, client_gzip: bool) -> Response<Bo
 
     match WebAssets::get("index.html") {
         Some(file) => {
-            let entrance = state.entrance();
             let locale = state
                 .config
                 .read()
@@ -103,12 +102,7 @@ fn serve_spa(state: &AppState, rel_path: &str, client_gzip: bool) -> Response<Bo
                 &format!(r#"<html lang="{locale}">"#),
                 1,
             );
-            let base_tag = format!("<base href=\"/{entrance}/\" />");
-            let injected = if html.contains("<head>") {
-                html.replacen("<head>", &format!("<head>\n    {base_tag}"), 1)
-            } else {
-                html
-            };
+            let injected = html.replacen("<head>", "<head>\n    <base href=\"/\" />", 1);
             Response::builder()
                 .status(StatusCode::OK)
                 .header(header::CONTENT_TYPE, "text/html; charset=utf-8")

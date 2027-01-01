@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { apiRequest, errorMessage } from '@/lib/api';
 import { cacheWriter, getCachedResponse } from '@/lib/query-cache';
-import { usePageRefresh } from './use-page-refresh';
 
 // Pass null for one-use deltas that cannot hydrate a full view.
 export type PollFetcher = <T>(path: string, cacheKey?: string | null) => Promise<T>;
@@ -26,7 +25,7 @@ export function usePolling(
 ) {
   const activeRequest = useRef<AbortController | null>(null);
   const poll = useRef<AbortController | null>(null);
-  const pendingRefresh = useRef<'local' | 'page' | null>(null);
+  const pendingRefresh = useRef(false);
   const lastRefreshKey = useRef(options.refreshKey);
   // The first request runs immediately; mark pending so empty states don't flash before data arrives.
   const [loading, setLoading] = useState(true);
@@ -84,11 +83,10 @@ export function usePolling(
   useEffect(() => {
     let active = true;
     const delay = options.delayMs ?? 0;
-    // Only the header initiates a full-page refresh. Editor callbacks sync locally.
-    const refresh = pendingRefresh.current;
-    const sync = refresh !== null || lastRefreshKey.current !== options.refreshKey;
+    // Local refreshes bypass the cache without replaying page progress.
+    const sync = pendingRefresh.current || lastRefreshKey.current !== options.refreshKey;
     lastRefreshKey.current = options.refreshKey;
-    pendingRefresh.current = null;
+    pendingRefresh.current = false;
 
     const start = async () => {
       if (!active) return;
@@ -97,7 +95,7 @@ export function usePolling(
       try {
         hitCache = await execute({
           allowCache: !sync,
-          trackProgress: (!sync || refresh === 'page') && options.trackProgress,
+          trackProgress: !sync && options.trackProgress,
         });
       } finally {
         if (active) setLoading(false);
@@ -144,14 +142,10 @@ export function usePolling(
   }, [options.pollMs, options.paused, execute]);
 
   const refresh = useCallback(() => {
-    pendingRefresh.current = 'local';
+    pendingRefresh.current = true;
     setRefreshTick((n) => n + 1);
   }, []);
-  usePageRefresh(() => {
-    if (options.paused) return;
-    pendingRefresh.current = 'page';
-    setRefreshTick((n) => n + 1);
-  });
+
   // Imperative refreshes bypass the cache and supersede stale in-flight reads.
   // Keep a full fetch and session handling even when the UI stays quiet.
   const refreshSilent = useCallback(() => execute().then(() => undefined), [execute]);

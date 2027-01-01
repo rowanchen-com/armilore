@@ -14,6 +14,9 @@ import {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SessionState | null>(null);
+  const setSessionEntrance = useCallback((entrance: string) => {
+    setSession((current) => current && { ...current, entrance });
+  }, []);
   const [loading, setLoading] = useState(true);
   const generation = useRef(0);
 
@@ -96,6 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       session,
+      setSessionEntrance,
       branding,
       saveBranding,
       loading,
@@ -103,7 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshSession,
       logout,
     }),
-    [branding, saveBranding, session, loading, refreshSession, logout],
+    [branding, saveBranding, session, setSessionEntrance, loading, refreshSession, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

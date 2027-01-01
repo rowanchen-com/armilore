@@ -213,6 +213,15 @@ impl Default for PanelConfig {
 }
 
 impl PanelConfig {
+    /// Check before starting a listener or taking a running panel offline for an upgrade.
+    pub fn check_entrance(&self) -> Result<()> {
+        anyhow::ensure!(
+            valid_entrance(&self.entrance),
+            "invalid or reserved entrance, choose a different --entrance or run armilore reset-entrance"
+        );
+        Ok(())
+    }
+
     pub fn login_origin(&self, listen: std::net::SocketAddr) -> String {
         let scheme = if self.tls_enabled { "https" } else { "http" };
         let authority = if self.bind_domain_enabled {
@@ -229,7 +238,9 @@ impl PanelConfig {
         let raw = fs::read_to_string(path)
             .with_context(|| format!("cannot read panel configuration {}", path.display()))?;
         let mut cfg: PanelConfig = serde_json::from_str(&raw)?;
-        cfg.entrance = sanitize_entrance(&cfg.entrance);
+        // Keep invalid legacy values readable by `status` and `reset-entrance`.
+        // The server validates the final value after applying CLI overrides.
+        cfg.entrance = cfg.entrance.trim().trim_matches('/').to_owned();
         Ok(cfg)
     }
 
@@ -286,19 +297,34 @@ pub fn valid_bind_domain(domain: &str) -> bool {
         })
 }
 
-/// Keeps only `[A-Za-z0-9_-]`, falling back to `armilore` when nothing is left.
-pub fn sanitize_entrance(raw: &str) -> String {
-    let cleaned: String = raw
-        .trim()
-        .trim_matches('/')
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
-        .collect();
-    if cleaned.is_empty() {
-        "armilore".to_string()
-    } else {
-        cleaned
-    }
+/// The entrance must be distinct from every top-level browser and API route.
+pub fn valid_entrance(slug: &str) -> bool {
+    const RESERVED: &[&str] = &[
+        "api",
+        "assets",
+        "login",
+        "apps",
+        "monitor",
+        "websites",
+        "databases",
+        "containers",
+        "files",
+        "terminal",
+        "schedules",
+        "firewall",
+        "system",
+        "nodes",
+        "backups",
+        "tasks",
+        "logs",
+        "mcp",
+        "settings",
+    ];
+    (6..=64).contains(&slug.len())
+        && slug
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        && !RESERVED.iter().any(|name| slug.eq_ignore_ascii_case(name))
 }
 
 /// Random string from an alphabet without look-alike characters (no 0/O, 1/l/I).

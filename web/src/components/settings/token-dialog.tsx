@@ -21,13 +21,15 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
-import { api, ApiRequestError, apiUrl, errorMessage } from '@/lib/api';
+import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import { TOKEN_SCOPES, tokenSources, type ApiToken, type TokenScope } from '@/lib/auth/tokens';
 import { browserZone, localDateTime } from '@/lib/format';
 
 function MetricsEndpoint() {
   const { t } = useI18n();
-  const url = new URL(apiUrl('/metrics'), window.location.origin).href;
+  const { session } = useAuth();
+  if (!session) return null;
+  const url = `${window.location.origin}/${session.entrance}/api/v1/metrics`;
   return (
     <div className="space-y-1.5 rounded-md border bg-muted/40 px-3 py-2">
       <p className="text-xs leading-relaxed text-subtle-foreground">{t('set.metricsHint')}</p>

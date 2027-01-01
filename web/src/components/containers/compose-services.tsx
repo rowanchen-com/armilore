@@ -160,6 +160,7 @@ export function ComposeServices({
     >
       <DialogContent
         drawer
+        allowOutsideInteraction={!busy}
         scrollable={false}
         className="max-w-5xl"
         aria-describedby={undefined}

@@ -166,12 +166,12 @@ export function TerminalSnippetsPanel({
 
   return (
     <aside className="flex max-h-[55%] w-full shrink-0 flex-col overflow-auto lg:max-h-none border-t border-border/80 bg-card lg:w-76 lg:border-t-0 lg:border-l">
-      <div className="flex items-center justify-between gap-2 border-b border-border/80 px-3 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 px-3 py-2.5">
         <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
           <Code className="size-4 text-primary" />
           {t('term.snippets')}
         </span>
-        <div className="flex items-center gap-1">
+        <div className="ml-auto flex flex-wrap items-center gap-1">
           <Button
             type="button"
             variant="ghost"
@@ -180,7 +180,7 @@ export function TerminalSnippetsPanel({
             aria-label={t('common.refresh')}
             onClick={refresh}
           >
-            <ArrowsClockwise className="size-3.5" />
+            <ArrowsClockwise />
           </Button>
           <Button
             type="button"
@@ -189,7 +189,7 @@ export function TerminalSnippetsPanel({
             size="xs"
             onClick={() => (adding && !editing ? setAdding(false) : edit())}
           >
-            <Plus className="size-3" />
+            <Plus />
             {t('term.addSnippet')}
           </Button>
           <Button
@@ -199,7 +199,7 @@ export function TerminalSnippetsPanel({
             aria-label={t('common.close')}
             onClick={onClose}
           >
-            <X className="size-3.5" />
+            <X />
           </Button>
         </div>
       </div>
@@ -285,7 +285,7 @@ export function TerminalSnippetsPanel({
                     aria-label={t('term.runSnippet') + ' · ' + item.name}
                     onClick={() => onRun(item.command)}
                   >
-                    <Play className="size-3 text-success" />
+                    <Play className="text-success" />
                   </Button>
                   <Button
                     type="button"
@@ -296,7 +296,7 @@ export function TerminalSnippetsPanel({
                     aria-label={t('term.insertSnippet') + ' · ' + item.name}
                     onClick={() => onInsert(item.command)}
                   >
-                    <TextT className="size-3" />
+                    <TextT />
                   </Button>
                   <Button
                     type="button"
@@ -307,7 +307,7 @@ export function TerminalSnippetsPanel({
                     disabled={pending === 'save'}
                     onClick={() => edit(item)}
                   >
-                    <PencilSimple className="size-3" />
+                    <PencilSimple />
                   </Button>
                   <Button
                     type="button"
@@ -318,7 +318,7 @@ export function TerminalSnippetsPanel({
                     aria-label={t('common.delete') + ' · ' + item.name}
                     onClick={() => void removeSnippet(item)}
                   >
-                    <Trash className="size-3 text-muted-foreground hover:text-destructive" />
+                    <Trash className="text-muted-foreground hover:text-destructive" />
                   </Button>
                 </div>
               </div>

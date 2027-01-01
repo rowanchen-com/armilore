@@ -94,6 +94,7 @@ export function AppsPage() {
   } = navigation.catalog;
   const syncing = queueingSync || syncRunning;
   const {
+    canSort,
     sortMode,
     sortDraft,
     setDragInstallId,
@@ -120,7 +121,8 @@ export function AppsPage() {
   const [activeTask, setActiveTask] = useState<{ id: number; title: string } | null>(null);
 
   const [operating, setOperating] = useState<Set<number>>(new Set());
-  const sortActive = tab === 'installed' && sortMode && isAdmin && !focus;
+  const showInstalledActions = tab === 'installed' && isAdmin && installed.length > 0;
+  const sortActive = showInstalledActions && canSort && sortMode && !focus;
   const focusedId = selected?.install_id ?? navigation.install?.id;
 
   useEffect(() => {
@@ -245,10 +247,7 @@ export function AppsPage() {
   const activeUpgradeInst = instById(upgradeInstallId);
   const activeUninstallInst = instById(uninstallInstallId);
   const showFilters =
-    sortActive ||
-    groups.length > 2 ||
-    (group !== 'all' && groups.length > 1) ||
-    (tab === 'installed' && isAdmin && (installed.length > 1 || hasUpdates));
+    showInstalledActions || groups.length > 2 || (group !== 'all' && groups.length > 1);
   function managePackage(id: string) {
     const matches = installed.filter((item) => item.package === id);
     if (isAdmin && matches.length === 1 && instancesReady)
@@ -391,7 +390,7 @@ export function AppsPage() {
               </div>
             )}
 
-            {tab === 'installed' && (installed.length > 1 || hasUpdates) && isAdmin && (
+            {showInstalledActions && (
               <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
                 {!sortActive && hasUpdates && (
                   <Button variant="outline" size="sm" onClick={() => setUpdatesOpen(true)}>
@@ -421,19 +420,18 @@ export function AppsPage() {
                     </Button>
                   </>
                 ) : (
-                  installed.length > 1 && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        showList(tab, 'all', '');
-                        enterSortMode();
-                      }}
-                    >
-                      <GripVertical weight="regular" className="size-3.5" />
-                      {t('apps.sortMode')}
-                    </Button>
-                  )
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!canSort}
+                    onClick={() => {
+                      showList(tab, 'all', '');
+                      enterSortMode();
+                    }}
+                  >
+                    <GripVertical weight="regular" className="size-3.5" />
+                    {t('apps.sortMode')}
+                  </Button>
                 )}
               </div>
             )}
@@ -585,7 +583,7 @@ export function AppsPage() {
         (!instancesLoaded ? null : filteredInstalled.length === 0 ? (
           emptyList()
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,32rem),1fr))] gap-grid">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-grid">
             {filteredInstalled.map((inst, idx) => (
               <InstalledAppCard
                 key={inst.install_id}
