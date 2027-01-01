@@ -198,10 +198,10 @@ pub fn prepare_action(
         );
 
         let mut value = params.get(&field.key).cloned().unwrap_or_default();
-        if value.is_empty() {
-            if let Some(default) = &field.default {
-                value = default.clone();
-            }
+        if value.is_empty()
+            && let Some(default) = &field.default
+        {
+            value = default.clone();
         }
         if value.trim().is_empty() && field.required {
             bail!("{} is required", field.key);
