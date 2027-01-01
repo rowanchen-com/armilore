@@ -96,27 +96,66 @@ export function buildInitialFieldValues(
 const portField = /(?:^|_)port$/i;
 const validPort = (v: string) => /^[1-9]\d{0,4}$/.test(v) && Number(v) <= 65535;
 
-/** Only adjust initial defaults. Never rewrite a port the user has entered. */
-export function suggestPorts(values: Record<string, string>, installed: string[]) {
-  const reserved = new Set(installed);
-  const conflicts: string[] = [];
-  for (const [key, value] of Object.entries(values)) {
-    if (!portField.test(key) || !validPort(value)) continue;
-    if (reserved.has(value)) conflicts.push(key);
-    else reserved.add(value);
+function nextFreePort(port: number, reserved: ReadonlySet<number>, field: AppActionField) {
+  if (field.type === 'select') {
+    const choices = (field.options ?? [])
+      .filter(validPort)
+      .map(Number)
+      .filter((p) => !reserved.has(p))
+      .sort((a, b) => a - b);
+    return choices.find((p) => p > port) ?? choices.at(-1);
   }
-  for (const key of conflicts) {
-    const preferred = Number(values[key]);
-    let next = preferred + 1;
-    while (next <= 65535 && reserved.has(String(next))) next++;
-    if (next > 65535) {
-      next = preferred - 1;
-      while (next >= 1024 && reserved.has(String(next))) next--;
-      if (next < 1024) continue;
+  for (let p = port + 1; p <= 65535; p++) if (!reserved.has(p)) return p;
+  // At the upper bound, search backwards without suggesting a privileged port.
+  for (let p = port - 1; p >= 1024; p--) if (!reserved.has(p)) return p;
+}
+
+/** Derive recommendations from the original defaults, even when a newer host snapshot arrives. */
+export function suggestPorts(
+  fields: AppActionField[],
+  defaults: Record<string, string>,
+  edits: Record<string, string>,
+  installed: string[],
+  listening: readonly number[] = [],
+) {
+  const values = { ...defaults, ...edits };
+  const ports = fields.filter(
+    (f) =>
+      (f.type === 'text' || f.type === 'select') &&
+      portField.test(f.key) &&
+      validPort(values[f.key]),
+  );
+  const warnings = new Map<string, number | undefined>();
+  if (!ports.length) return { values, warnings };
+  const reserved = new Set(listening);
+  for (const port of installed) if (validPort(port)) reserved.add(Number(port));
+  // An explicit edit wins even if it restores the original value.
+  for (const { key } of ports) {
+    if (Object.hasOwn(edits, key)) reserved.add(Number(values[key]));
+  }
+  // Reserve all free defaults before assigning replacements to siblings.
+  const conflicts: AppActionField[] = [];
+  for (const field of ports) {
+    const { key } = field;
+    if (Object.hasOwn(edits, key)) continue;
+    const port = Number(values[key]);
+    if (reserved.has(port)) conflicts.push(field);
+    else reserved.add(port);
+  }
+  for (const field of conflicts) {
+    const next = nextFreePort(Number(values[field.key]), reserved, field);
+    if (next !== undefined) {
+      values[field.key] = String(next);
+      reserved.add(next);
     }
-    values[key] = String(next);
-    reserved.add(values[key]);
   }
+
+  // An installed instance can reserve a port without actually listening on it.
+  for (const field of ports) {
+    const port = Number(values[field.key]);
+    if (listening.includes(port)) warnings.set(field.key, nextFreePort(port, reserved, field));
+  }
+  return { values, warnings };
 }
 
 /** Install and Compose templates use port / *_port for host TCP bindings. */

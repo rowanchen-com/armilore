@@ -275,6 +275,8 @@ export default {
   'apps.reconfigureWarn': '修改参数并保存后，将自动更新配置并重建重启应用服务。',
   'apps.portRange': '端口应为 1 到 65535 之间的整数。',
   'apps.portConflict': '请为每个服务选择不同的宿主机端口。',
+  'apps.hostPortBusy': '宿主机上的 TCP 端口 {port} 已被占用。',
+  'apps.usePort': '改用 {port}',
   'apps.port': '端口',
   'apps.installedAt': '安装时间',
   'apps.homepage': '官方网站',

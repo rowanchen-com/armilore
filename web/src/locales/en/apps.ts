@@ -312,6 +312,8 @@ export default {
   'apps.reconfigureWarn': 'Saving parameter changes will rebuild and restart the application.',
   'apps.portRange': 'Enter a port from 1 to 65535.',
   'apps.portConflict': 'Choose a different host port for each service.',
+  'apps.hostPortBusy': 'TCP port {port} is already in use on this host.',
+  'apps.usePort': 'Use {port}',
   'apps.port': 'Port',
   'apps.installedAt': 'Installed',
   'apps.homepage': 'Homepage',

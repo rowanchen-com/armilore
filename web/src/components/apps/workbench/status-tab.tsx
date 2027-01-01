@@ -145,7 +145,7 @@ export function WorkbenchStatusTab({
           <div className="text-sm font-medium text-muted-foreground">{t('apps.mounts')}</div>
           <div className="divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-card">
             {instance.mounts.map((m) => {
-              const resolved = resolveMountPath(m.host, hostLimits?.root_dir);
+              const resolved = resolveMountPath(m.host, hostLimits?.root_dir, instance);
               return (
                 <div
                   key={m.host}

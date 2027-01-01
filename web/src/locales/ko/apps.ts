@@ -323,6 +323,8 @@ export default {
     '변경한 매개변수를 저장하면 설정을 자동으로 업데이트하고 앱 서비스를 다시 빌드한 후 다시 시작합니다.',
   'apps.portRange': '포트는 1~65535 사이의 정수로 입력하세요.',
   'apps.portConflict': '서비스마다 서로 다른 호스트 포트를 선택하세요.',
+  'apps.hostPortBusy': '호스트에서 TCP {port}번 포트를 이미 사용 중입니다.',
+  'apps.usePort': '{port}번 포트로 변경',
   'apps.port': '포트',
   'apps.installedAt': '설치 일시',
   'apps.homepage': '공식 웹사이트',

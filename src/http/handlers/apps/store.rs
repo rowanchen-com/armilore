@@ -173,10 +173,11 @@ pub async fn sync_app_store(
 pub async fn host_limits(State(state): State<AppState>, _: AuthUser) -> ApiResult {
     const MIB: u64 = 1024 * 1024;
     // Measure the recipe's scratch filesystem. A missing reading is not zero free space.
-    let tmp_free_mb = tokio::task::spawn_blocking(|| {
-        crate::ops::free_bytes(std::path::Path::new("/var/tmp"))
+    let (tmp_free_mb, listening_tcp_ports) = tokio::task::spawn_blocking(|| {
+        let free_mb = crate::ops::free_bytes(std::path::Path::new("/var/tmp"))
             .ok()
-            .map(|bytes| bytes / MIB)
+            .map(|bytes| bytes / MIB);
+        (free_mb, crate::host::ports::listening_tcp_ports())
     })
     .await
     .map_err(anyhow::Error::from)?;
@@ -193,6 +194,7 @@ pub async fn host_limits(State(state): State<AppState>, _: AuthUser) -> ApiResul
         "memory_mb": memory_mb,
         "memory_available_mb": (memory_bytes > 0).then_some(snap.memory.available / MIB),
         "tmp_free_mb": tmp_free_mb,
+        "listening_tcp_ports": listening_tcp_ports,
         "root_dir": root_dir,
         "host_ip": host_ip,
     }))

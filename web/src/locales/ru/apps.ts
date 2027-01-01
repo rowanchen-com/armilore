@@ -310,6 +310,8 @@ export default {
   'apps.reconfigureWarn': 'Сохранение параметров пересоберёт и перезапустит приложение.',
   'apps.portRange': 'Укажите порт от 1 до 65535.',
   'apps.portConflict': 'Укажите разные порты хоста для каждой службы.',
+  'apps.hostPortBusy': 'TCP-порт {port} на хосте уже занят.',
+  'apps.usePort': 'Использовать порт {port}',
   'apps.port': 'Порт',
   'apps.installedAt': 'Установлено',
   'apps.homepage': 'Главная страница',

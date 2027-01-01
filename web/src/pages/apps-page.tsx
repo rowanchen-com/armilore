@@ -549,7 +549,7 @@ export function AppsPage() {
                     </p>
                   </div>
                   <div className="mt-3.5 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t pt-2.5">
-                    <span className="text-xs text-muted-foreground">{deployLabel}</span>
+                    <Badge variant="secondary">{deployLabel}</Badge>
                     <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-1.5">
                       {app.installed && (
                         <Button size="sm" variant="outline" onClick={() => managePackage(app.id)}>

@@ -332,6 +332,8 @@ export default {
     'パラメーターを変更して保存すると、設定が自動で更新され、アプリのサービスが再構築されて再起動します。',
   'apps.portRange': 'ポートは 1～65535 の整数で指定してください。',
   'apps.portConflict': 'サービスごとに異なるホストポートを指定してください。',
+  'apps.hostPortBusy': 'ホストの TCP ポート {port} は既に使用中です。',
+  'apps.usePort': '{port} に変更',
   'apps.port': 'ポート',
   'apps.installedAt': 'インストール日時',
   'apps.homepage': '公式サイト',

@@ -330,6 +330,8 @@ export default {
     'Beim Speichern der geänderten Parameter wird die App neu erstellt und neu gestartet.',
   'apps.portRange': 'Geben Sie einen ganzzahligen Port von 1 bis 65535 ein.',
   'apps.portConflict': 'Wählen Sie für jeden Dienst einen eigenen Hostport.',
+  'apps.hostPortBusy': 'TCP-Port {port} ist auf diesem Host bereits belegt.',
+  'apps.usePort': 'Port {port} verwenden',
   'apps.port': 'Port',
   'apps.installedAt': 'Installiert am',
   'apps.homepage': 'Projektwebsite',

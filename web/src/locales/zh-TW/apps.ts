@@ -280,6 +280,8 @@ export default {
   'apps.reconfigureWarn': '修改參數並儲存後，將自動更新設定並重建重啟應用服務。',
   'apps.portRange': '連接埠應為 1 到 65535 之間的整數。',
   'apps.portConflict': '請為每個服務選擇不同的宿主機連接埠。',
+  'apps.hostPortBusy': '宿主機上的 TCP 連接埠 {port} 已被占用。',
+  'apps.usePort': '改用 {port}',
   'apps.port': '連接埠',
   'apps.installedAt': '安裝時間',
   'apps.homepage': '官方網站',

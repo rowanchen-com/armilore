@@ -23,6 +23,9 @@ import { SelectionTemplates } from './selection-templates';
 interface ManifestFieldsProps {
   app: AppPackage;
   hostLimits?: HostLimits | null;
+  /** Installation already refreshes the initial limits, including a default source build. */
+  refreshSourceLimits?: boolean;
+  portWarnings?: ReadonlyMap<string, number | undefined>;
   fields: AppActionField[];
   values: Record<string, string>;
   onChange: (key: string, value: string) => void;
@@ -35,15 +38,17 @@ interface ManifestFieldsProps {
 function SourceBuildWarning({
   requirements,
   hostLimits,
+  refresh,
   canUsePrebuilt,
 }: {
   requirements: NonNullable<AppActionField['source_requirements']>;
   hostLimits: HostLimits | null;
+  refresh: boolean;
   canUsePrebuilt: boolean;
 }) {
   const { t } = useI18n();
   // Catalog data may be cached. Refresh on each source selection while showing the last reading.
-  const { review } = useRequestReview<HostLimits>('/apps/host-limits', true, { timeout: 10000 });
+  const { review } = useRequestReview<HostLimits>('/apps/host-limits', refresh, { timeout: 10000 });
   const limits = review ?? hostLimits;
   const ram = limits?.memory_available_mb;
   const disk = limits?.tmp_free_mb;
@@ -235,6 +240,8 @@ export function ManifestFields(props: ManifestFieldsProps) {
 function FieldGrid({
   app,
   hostLimits,
+  refreshSourceLimits = true,
+  portWarnings,
   fields,
   values,
   onChange,
@@ -281,6 +288,7 @@ function FieldGrid({
             <SourceBuildWarning
               requirements={field.source_requirements}
               hostLimits={hostLimits}
+              refresh={refreshSourceLimits}
               canUsePrebuilt={options.includes('prebuilt')}
             />
           );
@@ -377,6 +385,8 @@ function FieldGrid({
         }
         const numeric = field.type === 'text' && /^\d+$/.test(field.default ?? '');
         const compact = numeric || field.advanced || (useSelect && !versions && options.length > 3);
+        const warningId = portWarnings?.has(field.key) ? inputId + '-port-warning' : undefined;
+        const nextPort = portWarnings?.get(field.key);
 
         return (
           <div key={field.key} className={cn('min-w-0 space-y-1.5', !compact && 'col-span-full')}>
@@ -406,7 +416,12 @@ function FieldGrid({
             </div>
 
             {showChoices ? (
-              <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+              <div
+                role="group"
+                aria-label={label}
+                aria-describedby={warningId}
+                className="flex flex-wrap gap-2"
+              >
                 {options.map((opt, i) => {
                   const inUse = versions && installedVersions?.has(opt);
                   return (
@@ -451,6 +466,7 @@ function FieldGrid({
             ) : useSelect ? (
               <NativeSelect
                 id={inputId}
+                aria-describedby={warningId}
                 value={value}
                 required={field.required}
                 disabled={disabled}
@@ -504,6 +520,7 @@ function FieldGrid({
               <Input
                 id={inputId}
                 type="text"
+                aria-describedby={warningId}
                 inputMode={numeric ? 'numeric' : undefined}
                 list={tagInput && !tagButtons ? inputId + '-tags' : undefined}
                 value={value}
@@ -515,6 +532,29 @@ function FieldGrid({
               />
             )}
 
+            {warningId && (
+              <div
+                id={warningId}
+                role="status"
+                className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-warning"
+              >
+                <span className="flex items-start gap-1.5">
+                  <Warning className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                  {t('apps.hostPortBusy', { port: value })}
+                </span>
+                {nextPort !== undefined && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    disabled={disabled}
+                    onClick={() => onChange(field.key, String(nextPort))}
+                  >
+                    {t('apps.usePort', { port: nextPort })}
+                  </Button>
+                )}
+              </div>
+            )}
             {tagButtons ? (
               <div className="flex flex-wrap gap-1.5" role="group" aria-label={label}>
                 {app.versions.map((tag) => (

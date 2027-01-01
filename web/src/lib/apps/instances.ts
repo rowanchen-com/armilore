@@ -142,7 +142,25 @@ export function isMultiInstallApp(app: AppPackage): boolean {
   return install?.resource === 'version';
 }
 
-export function resolveMountPath(rawPath: string, rootDir?: string): string {
+export function containerBaseName(packageId: string): string {
+  return packageId.replace(/-docker$/, '');
+}
+
+export function resolveMountPath(
+  rawPath: string,
+  rootDir?: string,
+  instance?: InstalledAppInstance,
+): string {
   const cleanRoot = (rootDir || '/opt/armilore').replace(/[\\/]+$/, '');
-  return rawPath.replace('${ARMILORE_ROOT}', cleanRoot);
+  const path = rawPath.replace('${ARMILORE_ROOT}', cleanRoot);
+  if (instance?.install_dir && isContainerApp(instance)) {
+    // Archived manifests may use the package ID instead of the current default name.
+    for (const name of [instance.package, containerBaseName(instance.package)]) {
+      const template = `${cleanRoot}/docker/apps/${name}`;
+      if (path === template || path.startsWith(template + '/')) {
+        return instance.install_dir + path.slice(template.length);
+      }
+    }
+  }
+  return path;
 }

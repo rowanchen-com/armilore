@@ -10,6 +10,7 @@ import { ContainerAdvancedSection } from '@/components/apps/container-options';
 import { ManifestFields } from '@/components/apps/manifest-fields';
 import { FormSection } from '@/components/common/form-section';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DialogPresence,
@@ -27,6 +28,7 @@ import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
+import { useRequestReview } from '@/hooks/use-request-review';
 import type { DockerRequirements } from '@/lib/docker/api';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import {
@@ -39,7 +41,7 @@ import {
   portError,
   suggestPorts,
 } from '@/lib/apps/fields';
-import { isContainerApp } from '@/lib/apps/instances';
+import { containerBaseName, installationLabel, isContainerApp } from '@/lib/apps/instances';
 import {
   type AppAction,
   type AppPackage,
@@ -65,9 +67,7 @@ const ContainerRequirements = lazy(() => import('./container-requirements'));
 
 export function AppInstallDialog(props: AppInstallDialogProps) {
   return (
-    <DialogPresence>
-      {props.app && <InstallSession {...props} app={props.app} />}
-    </DialogPresence>
+    <DialogPresence>{props.app && <InstallSession {...props} app={props.app} />}</DialogPresence>
   );
 }
 
@@ -89,13 +89,11 @@ function InstallSession(props: AppInstallDialogProps & { app: AppPackage }) {
 }
 
 function suggestInstanceName(app: AppPackage, installedInstances?: InstalledAppInstance[]): string {
+  const base = containerBaseName(app.id);
   const existing = new Set((installedInstances ?? []).map((i) => i.name));
-  if (!existing.has(app.id) && app.installed_count === 0) return app.id;
-  for (let n = Math.max(2, app.installed_count + 1); n < 999; n++) {
-    const candidate = `${app.id}-${n}`;
-    if (!existing.has(candidate)) return candidate;
-  }
-  return `${app.id}-${Date.now() % 10000}`;
+  let candidate = base;
+  for (let n = 2; existing.has(candidate); n++) candidate = `${base}-${n}`;
+  return candidate;
 }
 
 function AppInstallDialogBody({
@@ -104,7 +102,7 @@ function AppInstallDialogBody({
   allApps,
   installedInstances,
   storeSettings,
-  hostLimits,
+  hostLimits: cachedLimits,
   onClose,
   onSwitchApp,
   onTaskStarted,
@@ -133,9 +131,11 @@ function AppInstallDialogBody({
   const dockerReady = !!docker?.engine && (!containerMode || !!docker.compose);
   const defaultAllowPort = storeSettings?.install_allow_port ?? false;
   const deployment = app.deployment;
-  const [instanceName, setInstanceName] = useState(() =>
-    containerMode ? suggestInstanceName(app, installedInstances) : '',
+  const suggestedName = useMemo(
+    () => (containerMode ? suggestInstanceName(app, installedInstances) : ''),
+    [app, containerMode, installedInstances],
   );
+  const [editedName, setEditedName] = useState<string>();
   const fields = installAction.fields ?? [];
   const selector = fields.find(releaseField);
   const installedVersions = useMemo(
@@ -155,11 +155,21 @@ function AppInstallDialogBody({
     if (!installedVersions.has(app.version)) return app.version;
     return app.versions.find((version) => !installedVersions.has(version)) ?? app.version;
   });
-  const [formValues, setFormValues] = useState<Record<string, string>>(() => {
-    const vals = buildInitialFieldValues(app, installAction, templateVersion);
-    if (containerMode) suggestPorts(vals, installedInstances?.map((i) => i.port) ?? []);
-    return vals;
-  });
+  const { review } = useRequestReview<HostLimits>('/apps/host-limits', true, { timeout: 10000 });
+  const hostLimits = review ?? cachedLimits;
+  const [defaults] = useState(() => buildInitialFieldValues(app, installAction, templateVersion));
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const { values: formValues, warnings: portWarnings } = useMemo(
+    () =>
+      suggestPorts(
+        installAction.fields ?? [],
+        defaults,
+        edits,
+        installedInstances?.map((instance) => instance.port) ?? [],
+        hostLimits?.listening_tcp_ports,
+      ),
+    [installAction.fields, defaults, edits, installedInstances, hostLimits?.listening_tcp_ports],
+  );
   const selectedVersion = selector ? formValues[selector.key] : templateVersion;
   const [advanced, setAdvanced] = useState<ContainerAdvancedConfig>(() =>
     defaultContainerAdvanced(defaultAllowPort),
@@ -217,7 +227,7 @@ function AppInstallDialogBody({
 
   function handleFieldChange(key: string, value: string) {
     if (key === selector?.key && value !== selectedVersion) setDiffOpen(false);
-    setFormValues((prev) => ({ ...prev, [key]: value }));
+    setEdits((prev) => ({ ...prev, [key]: value }));
     setFormError('');
   }
 
@@ -264,7 +274,7 @@ function AppInstallDialogBody({
     setFormError('');
     try {
       const res = await api.post<{ id: number; status: string }>(`/apps/${app.id}/install`, {
-        name: containerMode ? instanceName.trim() || app.id : '',
+        name: editedName?.trim() || suggestedName,
         ...releasePayload(selectedVersion, selector, params),
         advanced: containerMode ? advanced : defaultContainerAdvanced(),
         docker_compose: editCompose ? composeYaml : '',
@@ -289,11 +299,7 @@ function AppInstallDialogBody({
     }
   }
 
-  const modalWidthClass = editCompose
-    ? 'max-w-3xl'
-    : containerMode
-      ? 'max-w-2xl'
-      : 'max-w-xl';
+  const modalWidthClass = editCompose ? 'max-w-3xl' : containerMode ? 'max-w-2xl' : 'max-w-xl';
 
   return (
     <>
@@ -327,11 +333,12 @@ function AppInstallDialogBody({
               </div>
             )}
 
-            <div className="min-w-0 flex-1">
-              <DialogTitle className="text-title leading-snug font-semibold tracking-[-0.015em] text-foreground">
+            <DialogTitle className="flex min-w-0 flex-1 flex-wrap items-center gap-2 leading-snug tracking-[-0.015em] text-foreground">
+              <span className="wrap-anywhere">
                 {t('apps.installModalTitle', { app: app.name })}
-              </DialogTitle>
-            </div>
+              </span>
+              <Badge variant="secondary">{installationLabel(app, t)}</Badge>
+            </DialogTitle>
           </div>
 
           <DialogBody className="[overflow-wrap:anywhere]">
@@ -430,7 +437,8 @@ function AppInstallDialogBody({
                         className="shrink-0 bg-card text-foreground"
                         onClick={() => onSwitchApp(dockerAlternative)}
                       >
-                        {t('apps.switchToContainer')} ({dockerAlternative.name})
+                        {t('apps.switchToContainer')}
+                        {dockerAlternative.name !== app.name && ` (${dockerAlternative.name})`}
                       </Button>
                     )}
                   </AlertDescription>
@@ -449,14 +457,14 @@ function AppInstallDialogBody({
                     <Input
                       id={`${formId}-name`}
                       autoFocus
-                      value={instanceName}
+                      value={editedName ?? suggestedName}
                       maxLength={64}
                       pattern="[a-z0-9][a-z0-9_\-]*"
                       title={t('apps.composeNameHint')}
                       required
                       disabled={submitting}
                       placeholder={t('apps.instanceNamePlaceholder')}
-                      onChange={(e) => setInstanceName(e.target.value)}
+                      onChange={(e) => setEditedName(e.target.value)}
                     />
                     <p className="text-xs text-muted-foreground">{t('apps.composeNameHint')}</p>
                   </div>
@@ -488,6 +496,8 @@ function AppInstallDialogBody({
                 <ManifestFields
                   app={app}
                   hostLimits={hostLimits}
+                  refreshSourceLimits={Object.hasOwn(edits, 'build')}
+                  portWarnings={portWarnings}
                   fields={primaryFields}
                   installedVersions={installedVersions}
                   values={formValues}

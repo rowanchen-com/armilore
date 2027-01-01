@@ -308,6 +308,8 @@ export default {
   'apps.reconfigureWarn': 'Lưu tham số sẽ dựng lại và khởi động lại ứng dụng.',
   'apps.portRange': 'Nhập cổng từ 1 đến 65535.',
   'apps.portConflict': 'Chọn cổng máy chủ khác nhau cho từng dịch vụ.',
+  'apps.hostPortBusy': 'Cổng TCP {port} trên máy chủ đang được sử dụng.',
+  'apps.usePort': 'Dùng cổng {port}',
   'apps.port': 'Cổng',
   'apps.installedAt': 'Đã cài đặt',
   'apps.homepage': 'Trang chủ',

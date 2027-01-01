@@ -4,6 +4,7 @@ pub(crate) mod accounts;
 pub(crate) mod daemons;
 pub(crate) mod distro;
 pub(crate) mod mounts;
+pub(crate) mod ports;
 pub(crate) mod projects;
 pub(crate) mod storage;
 pub(crate) mod swap;

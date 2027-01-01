@@ -274,6 +274,7 @@ export interface HostLimits {
   memory_mb: number;
   memory_available_mb: number | null;
   tmp_free_mb: number | null;
+  listening_tcp_ports?: number[];
   root_dir: string;
   host_ip: string;
 }

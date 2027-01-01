@@ -333,6 +333,8 @@ export default {
     'L’enregistrement des paramètres reconstruira et redémarrera l’application.',
   'apps.portRange': 'Saisissez un port entre 1 et 65 535.',
   'apps.portConflict': 'Choisissez un port hôte distinct pour chaque service.',
+  'apps.hostPortBusy': 'Le port TCP {port} est déjà utilisé sur cet hôte.',
+  'apps.usePort': 'Utiliser le port {port}',
   'apps.port': 'Port',
   'apps.installedAt': 'Installée',
   'apps.homepage': 'Site officiel',
