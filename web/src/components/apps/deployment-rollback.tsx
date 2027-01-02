@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useDeploymentReview } from '@/hooks/use-deployment-review';
 import { ArrowCounterClockwise as RotateCcw } from '@phosphor-icons/react';
 import { toast } from 'sonner';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -158,7 +159,7 @@ export function DeploymentRollback({
             )}
             {forBackup == null && available && rollback.supports_stopped && (
               <label className="flex items-center gap-2 py-1 font-medium text-foreground">
-                <input
+                <NativeInput
                   type="checkbox"
                   checked={keepStopped}
                   disabled={submitting}

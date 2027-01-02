@@ -323,7 +323,21 @@ export default {
   'apps.status.error': '오류',
   'apps.openFolder': '디렉터리 열기',
   'apps.openLogs': '로그 보기',
-  'apps.openTerminal': '터미널 열기',
+  'apps.selection.manualHint': '현재 선택을 유지합니다. 아래에서 변경하거나 모두 해제하세요.',
+  'apps.selection.sequence':
+    '순서대로 실행하며 첫 오류에서 중지합니다. 완료한 변경 사항은 유지됩니다.',
+  'apps.seriesRebuild':
+    '패치도 업데이트할 때마다 컨테이너를 다시 빌드해야 합니다. 주 버전이나 부 버전을 변경하려면 별도 런타임을 만드세요.',
+  'apps.rebuildRelease':
+    '{version} 이미지를 가져와 컨테이너를 다시 만듭니다. 먼저 설정 스냅샷을 저장합니다. 데이터는 별도로 백업하세요.',
+  'apps.runtimePinned':
+    '롤백 이미지로 고정된 인스턴스입니다. 재빌드 후에도 이 이미지를 사용합니다.',
+  'apps.socket': '소켓',
+  'apps.terminalUnavailable': '터미널을 열려면 컨테이너를 시작하세요',
+  'apps.locateContainer': '컨테이너 목록에서 보기',
+  'apps.checkConfig': '설정 검사',
+  'apps.hideHome': '대시보드에서 제거',
+  'apps.openTerminal': '컨테이너 터미널',
   'apps.openWebUI': 'URL 열기',
   'apps.webUI': '웹 UI URL',
   'apps.webUICustom': '사용자 지정',

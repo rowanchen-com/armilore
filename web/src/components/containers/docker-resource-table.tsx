@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactElement } from 'react';
+import { NativeInput } from '@/components/ui/native-input';
 import { Spinner } from '@/components/ui/spinner';
 import { ContainerStatus } from './container-status';
 import type { useDockerTask } from './use-docker-task';
@@ -117,7 +118,7 @@ export function DockerResourceTable({
         <TableRow>
           {selectable && (
             <TableHead data-cell="select" className="w-10">
-              <input
+              <NativeInput
                 type="checkbox"
                 aria-label={t('dk.selectPage')}
                 className="size-4 cursor-pointer accent-primary"
@@ -230,7 +231,7 @@ export function DockerResourceTable({
             >
               {selectable && (
                 <TableCell data-cell="select">
-                  <input
+                  <NativeInput
                     type="checkbox"
                     className="size-4 cursor-pointer accent-primary"
                     aria-label={name}

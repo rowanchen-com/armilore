@@ -1,5 +1,6 @@
 import type { ReactNode, RefObject } from 'react';
 import { CaretUp, CaretDown, X } from '@phosphor-icons/react';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/hooks/use-i18n';
 
@@ -31,7 +32,7 @@ export function LogFindBar({
   const { t } = useI18n();
   return (
     <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-1 border-b border-white/10 bg-[#13161e] px-2 py-1.5 text-xs text-slate-200">
-      <input
+      <NativeInput
         ref={inputRef}
         type="text"
         autoFocus

@@ -44,6 +44,7 @@ export function BackupWorkspace({
   initialDirectory,
   onShowService,
   onLeave,
+  onBusyChange,
 }: {
   site?: BackupWebsite;
   part?: SiteScope;
@@ -54,6 +55,7 @@ export function BackupWorkspace({
   initialDirectory?: string;
   onShowService?: () => void;
   onLeave?: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const { t } = useI18n();
   const [targets, setTargets] = useState<StorageTarget[]>([]);
@@ -95,7 +97,11 @@ export function BackupWorkspace({
   const [selection, setSelection] = useState<Connection>();
   const [wholeInstance, setWholeInstance] = useState(false);
   const [excludes, setExcludes] = useState('');
-  const [working, setWorking] = useState(false);
+  const [working, setPending] = useState(false);
+  function setWorking(value: boolean) {
+    setPending(value);
+    onBusyChange?.(value);
+  }
   const [schedule, setSchedule] = useState(false);
   const jobs = useTaskJobs();
   const loadTargets = useCallback(async (read: PollFetcher) => {
@@ -437,6 +443,7 @@ export function BackupWorkspace({
         </div>
       )}
       <BackupRecords
+        exclusive={!!onBusyChange}
         onLeave={onLeave}
         filter={filter}
         onShowService={onShowService}

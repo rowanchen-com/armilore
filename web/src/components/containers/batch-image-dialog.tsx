@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight } from '@phosphor-icons/react';
+import { NativeInput } from '@/components/ui/native-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -234,7 +235,7 @@ function Selection({
             <section key={image} className="min-w-0 rounded-lg border">
               <div className="grid items-center gap-2 border-b bg-muted/30 p-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1.3fr)]">
                 <label className="flex min-w-0 items-center gap-2">
-                  <input
+                  <NativeInput
                     type="checkbox"
                     className="size-4 shrink-0 accent-primary"
                     disabled={pending}
@@ -268,7 +269,7 @@ function Selection({
                     key={item.id}
                     className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 hover:bg-muted/40"
                   >
-                    <input
+                    <NativeInput
                       type="checkbox"
                       className="size-4 accent-primary"
                       checked={!skip.has(item.id)}

@@ -142,7 +142,7 @@ pub(in crate::catalog) fn instance_dir(state: &AppState, name: &str) -> Result<P
     Ok(dir)
 }
 
-fn compose_files(state: &AppState, cfg: &InstalledAppConfig) -> Result<Files> {
+pub(crate) fn compose_files(state: &AppState, cfg: &InstalledAppConfig) -> Result<Files> {
     let dir = compose_dir(state, cfg)?;
     let mut paths = vec![dir.join("docker-compose.yml"), dir.join(".env")];
     let extra = dir.join("docker-compose.override.yml");

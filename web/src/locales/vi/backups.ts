@@ -2,6 +2,12 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/backups';
 
 export default {
+  'bk.importApp': 'Nhập bản sao lưu',
+  'bk.manageApp': 'Bản sao lưu ứng dụng',
+  'bk.appArchiveHint':
+    'Khôi phục từ lịch sử bên dưới hoặc tải lên bản sao lưu {name} từ nguồn tin cậy. Nếu không có bản ghi gốc, tên thư mục phiên bản, tệp Compose, .env và các điểm gắn kết phải khớp với cấu hình hiện tại. Hãy dừng ứng dụng và xác nhận trước khi khôi phục.',
+  'bk.appArchiveLimit': 'Chọn tệp .tar.gz, .tar.zst hoặc .zip có dung lượng tối đa 2 GiB.',
+  'bk.appArchiveReady': 'Đã xác minh bản sao lưu #{id}. Bạn có thể khôi phục ở bên dưới.',
   'backups.scope': 'Bản chụp cơ sở dữ liệu bảng điều khiển',
   'backups.scopeHint':
     'Bản chụp chỉ gồm SQLite của bảng điều khiển. Hãy sao lưu riêng tệp trang, cơ sở dữ liệu ứng dụng và ổ Docker.',

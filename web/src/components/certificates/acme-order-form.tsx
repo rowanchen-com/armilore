@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { AsyncButton } from '@/components/common/async-button';
 import { Button } from '@/components/ui/button';
@@ -75,6 +75,7 @@ export function AcmeOrderForm({
   sites,
   accounts,
   dnsList,
+  initialDomains = [],
   onDnsCreated,
   onClose,
   onCreated,
@@ -82,20 +83,24 @@ export function AcmeOrderForm({
   sites: Website[];
   accounts: AcmeAccount[];
   dnsList: AcmeDns[];
+  initialDomains?: string[];
   onDnsCreated: () => void;
   onClose: () => void;
   onCreated: (id: number | null, title: string) => void;
 }) {
   const { t } = useI18n();
+  const field = useId();
   const submitButton = useRef<HTMLButtonElement>(null);
   const [orderAcct, setOrderAcct] = useState(() =>
     String((accounts.find((a) => a.provider !== 'letsencrypt_staging') ?? accounts[0])?.id ?? ''),
   );
   const staging = accounts.find((a) => a.id === +orderAcct)?.provider === 'letsencrypt_staging';
-  const [orderDns, setOrderDns] = useState(String(dnsList[0]?.id ?? 0));
-  const [orderDomains, setOrderDomains] = useState(['']);
+  const [orderDns, setOrderDns] = useState(String(dnsList[0]?.id ?? ''));
+  const [orderDomains, setOrderDomains] = useState(initialDomains.length ? initialDomains : ['']);
   const { candidates, selected, setSelected, confirmReplace } = useDeployment(sites, staging);
-  const [orderChallenge, setOrderChallenge] = useState<'http01' | 'dns01'>('http01');
+  const [orderChallenge, setOrderChallenge] = useState<'http01' | 'dns01'>(
+    initialDomains.some((domain) => domain.startsWith('*.')) ? 'dns01' : 'http01',
+  );
   const [policy, setPolicy] = useState<Policy>({ auto: true, days: '30' });
   const [saving, setSaving] = useState(false);
   const bound = Array.from(new Set(selected.flatMap(namesOf)));
@@ -152,8 +157,14 @@ export function AcmeOrderForm({
           <DialogBody>
             <fieldset disabled={saving} className="min-w-0 space-y-5">
               <div className="space-y-1">
-                <Label className="text-xs">{t('acme.accounts')}</Label>
-                <NativeSelect value={orderAcct} onChange={(e) => setOrderAcct(e.target.value)}>
+                <Label htmlFor={field + 'account'} className="text-xs">
+                  {t('acme.accounts')}
+                </Label>
+                <NativeSelect
+                  id={field + 'account'}
+                  value={orderAcct}
+                  onChange={(e) => setOrderAcct(e.target.value)}
+                >
                   {accounts.map((a) => (
                     <NativeSelectOption key={a.id} value={String(a.id)}>
                       {a.name} ({acmeProviderName(a.provider, t)})
@@ -167,8 +178,11 @@ export function AcmeOrderForm({
                     {t('cert.stagingHint')}
                   </p>
                 )}
-                <Label className="text-xs">{t('acme.challenge')}</Label>
+                <Label htmlFor={field + 'challenge'} className="text-xs">
+                  {t('acme.challenge')}
+                </Label>
                 <NativeSelect
+                  id={field + 'challenge'}
                   value={orderChallenge}
                   onChange={(e) => setOrderChallenge(e.target.value as 'http01' | 'dns01')}
                 >
@@ -179,7 +193,9 @@ export function AcmeOrderForm({
               {orderChallenge === 'dns01' && (
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center justify-between gap-1">
-                    <Label className="text-xs">{t('acme.dnsProvider')}</Label>
+                    <Label htmlFor={field + 'dns'} className="text-xs">
+                      {t('acme.dnsProvider')}
+                    </Label>
                     <DnsAccountAction
                       inline
                       onSaved={(id) => {
@@ -188,8 +204,15 @@ export function AcmeOrderForm({
                       }}
                     />
                   </div>
-                  <NativeSelect value={orderDns} onChange={(e) => setOrderDns(e.target.value)}>
-                    <NativeSelectOption value="0">—</NativeSelectOption>
+                  <NativeSelect
+                    id={field + 'dns'}
+                    disabled={saving || !dnsList.length}
+                    value={orderDns}
+                    onChange={(e) => setOrderDns(e.target.value)}
+                  >
+                    <NativeSelectOption value="" hidden>
+                      {t('acme.dnsProvider')}
+                    </NativeSelectOption>
                     {dnsList.map((d) => (
                       <NativeSelectOption key={d.id} value={String(d.id)}>
                         {d.name} ({acmeProviderName(d.provider, t)})

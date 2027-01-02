@@ -2,6 +2,12 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/backups';
 
 export default {
+  'bk.importApp': 'バックアップをインポート',
+  'bk.manageApp': 'アプリのバックアップ',
+  'bk.appArchiveHint':
+    '下の履歴から復元するか、信頼できる {name} のバックアップをアップロードしてください。元の記録がない場合、インスタンスのディレクトリ名、Compose ファイル、.env、マウント構成が現在の環境と一致する必要があります。復元前にアプリを停止し、復元を確定してください。',
+  'bk.appArchiveLimit': '2 GiB 以下の .tar.gz、.tar.zst、.zip ファイルを選択してください。',
+  'bk.appArchiveReady': 'バックアップ #{id} の検証が完了しました。下の一覧から復元できます。',
   'backups.scope': 'パネルのデータベーススナップショット',
   'backups.scopeHint':
     'このスナップショットに含まれるのはパネルの SQLite データのみです。サイトのファイル、アプリのデータベース、Docker ボリュームは別途バックアップしてください。',

@@ -44,7 +44,8 @@ pub(super) enum Operation {
     Certificate {
         certificate_id: i64,
         fingerprint: String,
-        force_https: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        force_https: Option<bool>,
     },
     Maintenance {
         maintenance: Maintenance,
@@ -442,7 +443,9 @@ impl Operation {
                 force_https,
             } => {
                 site.spec["certificate_id"] = json!(certificate_id);
-                site.spec["force_https"] = json!(force_https);
+                if let Some(force_https) = force_https {
+                    site.spec["force_https"] = json!(force_https);
+                }
                 apply::bind_certificate(state, &site, fingerprint)
                     .await
                     .map_err(anyhow::Error::msg)?;

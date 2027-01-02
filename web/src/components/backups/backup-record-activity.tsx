@@ -18,6 +18,7 @@ export function BackupActivity({
 }) {
   const { t } = useI18n();
   const active = r.active_task;
+  const imported = r.import_task_id;
   const last = r.restore_task_id;
   const restart = r.resume_task_id;
   const state = r.restore_state;
@@ -30,6 +31,17 @@ export function BackupActivity({
       {active && active !== last && (
         <Button type="button" size="xs" variant="link" onClick={() => onShowTask(active)}>
           {t('tasks.log')} #{active}
+        </Button>
+      )}
+      {imported && imported !== active && (
+        <Button
+          type="button"
+          size="xs"
+          variant="link"
+          className="mt-1 block h-auto px-0"
+          onClick={() => onShowTask(imported)}
+        >
+          {t('bk.importApp')} #{imported}
         </Button>
       )}
       {r.resume_failed && (

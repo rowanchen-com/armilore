@@ -22,7 +22,7 @@ import { AppLogo } from '@/components/apps/app-logo';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { ContainerUsageCell } from '@/components/containers/container-usage';
 import type { ContainerUsage } from '@/lib/docker/api';
-import { isLocalSql, resolveMountPath } from '@/lib/apps/instances';
+import { isLocalSql, resolveMountPath, seriesRuntime } from '@/lib/apps/instances';
 import { pickLocalized } from '@/lib/apps/fields';
 import type {
   AppAction,
@@ -199,6 +199,9 @@ export function WorkbenchStatusTab({
           <p className="text-sm text-muted-foreground">
             {pickLocalized(instance.description, locale, appId)}
           </p>
+          {seriesRuntime(instance) && (
+            <p className="text-sm text-muted-foreground">{t('apps.seriesRebuild')}</p>
+          )}
           {instance.installed_at > 0 && (
             <div className="font-mono text-sm text-muted-foreground tabular-nums">
               {t('apps.installedAt')}: {formatTimestamp(instance.installed_at)}

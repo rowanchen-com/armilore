@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { TablePagination } from '@/components/common/table-pagination';
+import { NativeInput } from '@/components/ui/native-input';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import {
@@ -201,7 +202,7 @@ function PruneCandidates({
       <div className="flex flex-wrap items-center gap-3 bg-muted px-3 py-2 text-sm">
         {!isVolume && (
           <label className="flex items-center gap-2">
-            <input
+            <NativeInput
               type="checkbox"
               checked={all}
               disabled={pending || !ids.length || chosen.length + add.length > 100}
@@ -255,7 +256,7 @@ function PruneCandidates({
               key={id}
               className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-accent"
             >
-              <input
+              <NativeInput
                 type="checkbox"
                 disabled={pending || (!checked && chosen.length >= 100)}
                 checked={checked}

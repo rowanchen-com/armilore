@@ -176,6 +176,7 @@ export function WorkbenchTuneTab({
                 <Input
                   id={'tune-' + field.key}
                   type={field.type === 'password' ? 'password' : 'text'}
+                  autoComplete={field.type === 'password' ? 'new-password' : undefined}
                   value={val}
                   disabled={!isAdmin || !editable || savingTune}
                   placeholder={field.placeholder}

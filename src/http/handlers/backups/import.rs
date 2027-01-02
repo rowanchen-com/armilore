@@ -26,6 +26,29 @@ use serde_json::json;
 
 const ACTION: &str = "backup.sql_import";
 
+pub async fn app(
+    State(state): State<AppState>,
+    AdminUser(user): AdminUser,
+    Query(selection): Query<crate::backups::app_import::Selection>,
+    headers: HeaderMap,
+    body: axum::body::Body,
+) -> ApiResult {
+    let ip = client_ip(&headers);
+    let target = selection.install_id.to_string();
+    let upload = selection.receive(&state, body).await.map_err(|error| {
+        state.db.log_operation(
+            "backup",
+            "backup.import_app",
+            &target,
+            &user.username,
+            &ip,
+            "failed",
+        );
+        bad_input(error)
+    })?;
+    queue(Job::ImportApp(Box::new(upload)), state, user.username, ip).await
+}
+
 pub async fn copy_plan(
     State(state): State<AppState>,
     _: AdminUser,

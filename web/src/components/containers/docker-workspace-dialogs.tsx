@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import {
   DialogPresence,
@@ -148,7 +149,7 @@ export function DockerWorkspaceDialogs({
               </DialogHeader>
               {removing.running && (
                 <label className="flex cursor-pointer items-start gap-2 text-sm">
-                  <input
+                  <NativeInput
                     type="checkbox"
                     className="mt-0.5 size-4 accent-destructive"
                     checked={force}

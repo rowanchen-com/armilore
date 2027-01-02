@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AsyncButton } from '@/components/common/async-button';
 import { CopyButton } from '@/components/common/copy-button';
+import { NativeInput } from '@/components/ui/native-input';
 import {
   Table,
   TableBody,
@@ -123,7 +124,7 @@ export function TableMaintenance({
           <TableHeader className="sticky top-0 z-10 bg-card">
             <TableRow>
               <TableHead className="w-9">
-                <input
+                <NativeInput
                   type="checkbox"
                   className="size-4 align-middle accent-primary"
                   ref={(node) => {
@@ -161,7 +162,7 @@ export function TableMaintenance({
               return (
                 <TableRow key={key} data-state={checked ? 'selected' : undefined}>
                   <TableCell>
-                    <input
+                    <NativeInput
                       type="checkbox"
                       className="size-4 align-middle accent-primary"
                       checked={checked}

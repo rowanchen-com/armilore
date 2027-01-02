@@ -17,6 +17,7 @@ import { useTaskJobs } from '@/components/tasks/use-task-jobs';
 import { CopyButton } from '@/components/common/copy-button';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { SearchField } from '@/components/common/search-field';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -522,7 +523,7 @@ export function RemoteDbOpsDialog({
                                 <TableCell>
                                   <div className="flex items-center gap-1 font-mono">
                                     {choices.has(name) && (
-                                      <input
+                                      <NativeInput
                                         className="accent-primary"
                                         type="checkbox"
                                         aria-label={name}

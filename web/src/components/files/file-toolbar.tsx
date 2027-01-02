@@ -14,6 +14,7 @@ import {
 } from '@phosphor-icons/react';
 import { AsyncButton } from '@/components/common/async-button';
 import { SearchField } from '@/components/common/search-field';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -112,7 +113,7 @@ export function FileToolbar({
           </div>
           <div className="flex items-center gap-2">
             <label className="flex shrink-0 cursor-pointer items-center gap-1.5 px-1 text-sm">
-              <input
+              <NativeInput
                 type="checkbox"
                 className="accent-primary"
                 checked={showHidden}
@@ -132,7 +133,7 @@ export function FileToolbar({
           className="flex min-w-0 items-center gap-2 overflow-x-auto py-0.5 [scrollbar-width:thin] [&>*]:shrink-0"
           inert={busy || undefined}
         >
-          <input
+          <NativeInput
             ref={uploadInputRef}
             type="file"
             multiple

@@ -7,6 +7,7 @@ import {
   PencilSimple,
 } from '@phosphor-icons/react';
 import { LogTerminalViewer } from '@/components/logs/log-terminal-viewer';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import {
@@ -131,7 +132,7 @@ export function TextPreviewDialog({ entry, reading, onClose, onEdit }: Props) {
             ))}
           </div>
           <label className="flex cursor-pointer items-center gap-1.5 text-sm sm:ml-auto">
-            <input
+            <NativeInput
               type="checkbox"
               className="accent-primary"
               disabled={reading}

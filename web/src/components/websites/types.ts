@@ -227,9 +227,18 @@ export type SiteAction = 'apply' | 'toggle';
 export interface CertItem {
   id: number;
   name: string;
-  source: string;
+  source: 'manual' | 'self_signed' | 'acme';
+  primary_domain: string;
+  other_domains: string[];
   domains: string[];
+  description: string;
   issuer: string;
+  issuer_org: string;
+  issuer_cn: string;
+  issuer_dn: string;
+  subject_cn: string;
+  subject_org: string;
+  key_algorithm: string;
   fingerprint: string;
   not_before: number;
   not_after: number;
@@ -239,5 +248,13 @@ export interface CertItem {
   bound_acme: boolean;
   staging: boolean;
   acme_account?: { id: number; name: string; provider: string } | null;
-  sites: { name: string; domain: string; enabled: number }[];
+  bound_sites: { id: number; name: string; domain: string; enabled: number }[];
+  acme_order_id: number | null;
+  challenge_type: string | null;
+  account_name: string | null;
+  dns_provider_name: string | null;
+  auto_renew: boolean;
+  order_status: string | null;
+  last_error: string | null;
+  last_task_id: number | null;
 }

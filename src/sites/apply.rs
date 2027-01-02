@@ -3,6 +3,8 @@
 //! failure restores the previous files. The outcome is recorded in `website_applications`.
 
 mod auth_file;
+mod certificates;
+pub(crate) use certificates::replace_certificate;
 mod config_files;
 mod guard;
 pub(crate) use guard::{prepare_guard_redirects, prepare_proxy_timeouts};
@@ -780,7 +782,9 @@ async fn publish(
         if root.is_symlink() {
             return Err("invalid site certificate directory".into());
         }
-        writes.push((root.join(format!("site-{id}.key")), key.into_bytes()));
+        let key_path = root.join(format!("site-{id}.key"));
+        crate::tls::restrict_existing_key(&key_path).map_err(|e| e.to_string())?;
+        writes.push((key_path, key.into_bytes()));
         writes.push((root.join(format!("site-{id}.pem")), cert.into_bytes()));
     }
     // A raw edit can restore the exact generated configuration. Never rewrite

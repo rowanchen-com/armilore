@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, Eye, EyeSlash, Plus, Trash } from '@phosphor-icons/react';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -160,7 +161,7 @@ export function HttpRequests({ calls, onChange }: Props) {
                 )}
                 {read && (
                   <label className="flex items-center gap-1.5 text-xs">
-                    <input
+                    <NativeInput
                       type="checkbox"
                       className="size-3.5 accent-primary"
                       checked={call.follow}

@@ -28,7 +28,6 @@ import { useI18n } from '@/hooks/use-i18n';
 import { AppLogo } from '@/components/apps/app-logo';
 import { InstanceStatus } from '@/components/apps/instance-status';
 import { api, errorMessage } from '@/lib/api';
-import { prefetchAppLogos } from '@/lib/apps/logo-cache';
 import { instanceVersionLabel } from '@/lib/apps/instances';
 import { type InstalledAppInstance } from '@/lib/apps/types';
 import { cn } from '@/lib/utils';
@@ -75,7 +74,6 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
       .then((list) => {
         if (!active) return;
         const rows = list || [];
-        prefetchAppLogos(rows.filter((item) => item.has_logo).map((item) => item.package));
         setInstalled(rows);
         setLoadError('');
         setLoaded(true);

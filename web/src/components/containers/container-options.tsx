@@ -4,6 +4,7 @@ import type { ContainerTools } from '@/lib/docker/mappings';
 import type { InspectData } from './docker-inspect';
 import { ContainerUlimits } from './container-ulimits';
 import { useI18n } from '@/hooks/use-i18n';
+import { NativeInput } from '@/components/ui/native-input';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -325,7 +326,7 @@ export function HealthFields() {
         </div>
       </fieldset>
       <label className="flex cursor-pointer items-center gap-2 text-sm font-medium select-none">
-        <input
+        <NativeInput
           type="checkbox"
           className="size-4 shrink-0 accent-primary"
           checked={rotate}

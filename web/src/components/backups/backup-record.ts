@@ -40,6 +40,7 @@ export interface BackupRecord extends RestoreRecord {
   local: boolean;
   revision: string | null;
   active_task: number | null;
+  import_task_id: number | null;
   restore_state: keyof typeof restoreStates | '';
   restore_time: number;
   restore_error: string;

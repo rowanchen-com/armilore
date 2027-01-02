@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { AsyncButton } from '@/components/common/async-button';
-import { PasswordInput } from '@/components/common/password-input';
+import { CredentialUsername, PasswordInput } from '@/components/common/password-input';
 import { useI18n } from '@/hooks/use-i18n';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useChannels } from '@/hooks/use-notification-channels';
@@ -140,6 +140,7 @@ function ChannelsDialog({
                 <Label htmlFor={field}>{t('common.name')}</Label>
                 <Input
                   id={field}
+                  autoComplete="off"
                   required
                   maxLength={80}
                   value={draft.name ?? ''}
@@ -166,6 +167,7 @@ function ChannelsDialog({
               )}
               {replace && (
                 <>
+                  <CredentialUsername value={draft.name ?? ''} />
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <Label htmlFor={field + '-url'}>{t('notice.url')}</Label>

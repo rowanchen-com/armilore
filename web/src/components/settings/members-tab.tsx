@@ -4,7 +4,8 @@ import { toast } from 'sonner';
 
 import { AsyncButton } from '@/components/common/async-button';
 import { FormField } from '@/components/common/form-section';
-import { PasswordInput } from '@/components/common/password-input';
+import { CredentialUsername, PasswordInput } from '@/components/common/password-input';
+import { NativeInput } from '@/components/ui/native-input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Badge } from '@/components/ui/badge';
@@ -374,6 +375,10 @@ export function MembersSettingsTab() {
               editButton.current?.click();
             }}
           >
+            <CredentialUsername
+              id={`${fieldId}-edit-username`}
+              value={editMember?.username ?? ''}
+            />
             <FormField label={t('set.role')} htmlFor={`${fieldId}-edit-role`}>
               <NativeSelect
                 id={`${fieldId}-edit-role`}
@@ -400,7 +405,7 @@ export function MembersSettingsTab() {
                       key={item.install_id}
                       className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm transition-colors hover:bg-muted/60 select-none"
                     >
-                      <input
+                      <NativeInput
                         type="checkbox"
                         className="size-4 shrink-0 rounded border-border accent-primary"
                         checked={granted.includes(item.install_id)}
@@ -446,7 +451,7 @@ export function MembersSettingsTab() {
             </FormField>
             {editMember?.mfa_enabled && (
               <label className="flex cursor-pointer items-center gap-2.5 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2.5 text-sm text-foreground select-none">
-                <input
+                <NativeInput
                   type="checkbox"
                   className="size-4 shrink-0 rounded border-border accent-amber-500"
                   checked={editResetMfa}

@@ -2,6 +2,13 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/backups';
 
 export default {
+  'bk.importApp': 'Importer une sauvegarde',
+  'bk.manageApp': 'Sauvegardes de l’application',
+  'bk.appArchiveHint':
+    'Restaurez une sauvegarde ci-dessous ou importez une archive fiable de {name}. Sans l’enregistrement d’origine, le nom du dossier de l’instance, les fichiers Compose, .env et les montages doivent correspondre au déploiement actuel. Arrêtez l’application et confirmez la restauration.',
+  'bk.appArchiveLimit': 'Sélectionnez un fichier .tar.gz, .tar.zst ou .zip de 2 Gio maximum.',
+  'bk.appArchiveReady':
+    'La sauvegarde n° {id} a été vérifiée. Vous pouvez la restaurer ci-dessous.',
   'backups.scope': 'Instantanés de la base du panneau',
   'backups.scopeHint':
     'Ces instantanés couvrent uniquement les données SQLite du panneau. Sauvegardez séparément les fichiers des sites, les bases des applications et les volumes Docker.',

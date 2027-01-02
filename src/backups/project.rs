@@ -18,10 +18,10 @@ use std::{
 use tokio::task::spawn_blocking;
 use uuid::Uuid;
 
-const PROJECT: &str = "project.tar.gz";
-const SIZES: &str = "volume-bytes.json";
+pub(super) const PROJECT: &str = "project.tar.gz";
+pub(super) const SIZES: &str = "volume-bytes.json";
 
-fn part(i: usize, volume: bool) -> String {
+pub(super) fn part(i: usize, volume: bool) -> String {
     if volume {
         format!("volume-{i}.tar")
     } else {

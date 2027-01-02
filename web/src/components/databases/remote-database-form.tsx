@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { AsyncButton } from '@/components/common/async-button';
 import { FormSection } from '@/components/common/form-section';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -124,7 +125,7 @@ export function RemoteDatabaseForm({
             )}
           </label>
           <label className="flex cursor-pointer items-center gap-2 border-t border-border/70 pt-3 font-medium select-none sm:col-span-2">
-            <input
+            <NativeInput
               type="checkbox"
               className="size-4 shrink-0 accent-primary"
               checked={withAccount}

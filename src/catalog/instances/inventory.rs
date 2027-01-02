@@ -1,7 +1,10 @@
 //! Build the installed inventory from one consistent read. Catalog files are
 //! consulted only after releasing the database connection.
+mod ports;
+
 use crate::catalog::{
-    CachedManifest, CatalogService, InstalledAppInstance, probe, resolve_install_dir,
+    CachedManifest, CatalogService, ContainerAdvancedConfig, InstalledAppInstance,
+    deployment::container, probe, resolve_install_dir,
 };
 use crate::host::distro::DistroProfile;
 use anyhow::Result;
@@ -13,6 +16,7 @@ pub(super) struct Record {
     pub(super) view: InstalledAppInstance,
     pub(super) params: BTreeMap<String, String>,
     bundle: String,
+    compose: String,
     pub(super) fastcgi_socket: String,
     pub(super) ignored_update: String,
     pub(super) edit_compose: bool,
@@ -33,10 +37,14 @@ impl Record {
         let last_probed_at = row.get("last_probed_at")?;
         let status = row.get::<_, String>("service_status")?;
         let service_status = probe::visible_status(&status, last_probed_at);
+        let name: String = row.get("name")?;
+        let advanced: ContainerAdvancedConfig =
+            serde_json::from_str(&row.get::<_, String>("advanced_json")?).unwrap_or_default();
         let view = InstalledAppInstance {
             install_id: row.get("id")?,
             package: row.get("package")?,
-            name: row.get("name")?,
+            container_name: container::name(&name, &advanced),
+            name,
             deployment: row.get("deployment")?,
             version: row.get("version")?,
             web_ui: row.get("web_ui")?,
@@ -59,7 +67,8 @@ impl Record {
             bundle: row.get("bundle")?,
             fastcgi_socket: row.get("fastcgi_socket")?,
             ignored_update: row.get("ignored_update")?,
-            edit_compose: row.get("edit_compose")?,
+            edit_compose: advanced.edit_compose,
+            compose: row.get("compose_yaml")?,
         })
     }
 
@@ -77,7 +86,6 @@ impl Record {
         item.group.clone_from(&raw.group);
         item.description = raw.description.clone();
         item.unavailable = raw.compatibility.unavailable(host);
-        item.has_logo = entry.has_logo;
         item.runner_available = true;
         item.capabilities.clone_from(&raw.capabilities);
         if crate::catalog::fastcgi::valid_socket(&self.fastcgi_socket) {
@@ -103,8 +111,9 @@ impl Record {
         self.resolve_updates(entry, live, host);
     }
 
-    fn finish(mut self) -> InstalledAppInstance {
+    fn finish(mut self, root: &std::path::Path) -> InstalledAppInstance {
         let item = &mut self.view;
+        item.ports = ports::published(root, item, &self.params, &self.compose);
         item.image_tag = self.params.remove("tag");
         if item.version.is_empty() {
             item.actions.retain(|a| !a.needs_installed_version());
@@ -125,9 +134,7 @@ impl CatalogService {
                         i.service_status,i.home_position IS NOT NULL AS home,i.sort_order,i.installed_at,i.app_name,i.app_group,
                         i.app_kind,i.install_dir,
                         i.last_probed_at,i.fastcgi_socket,active.task_id,i.ignored_update,
-                        CASE WHEN json_valid(i.advanced_json)
-                            THEN COALESCE(json_extract(i.advanced_json,'$.edit_compose'),0)
-                            ELSE 0 END AS edit_compose,
+                        i.advanced_json,i.compose_yaml,
                         i.bundle_digest AS bundle
                  FROM app_installs i
                  LEFT JOIN active ON active.package=i.package AND active.target=i.name
@@ -147,8 +154,12 @@ impl CatalogService {
         let host = crate::host::distro::detect();
         let root = self.root_dir.to_string_lossy().replace('\\', "/");
         let mut list = Vec::with_capacity(rows.len());
+        let mut logos = HashMap::new();
         for mut row in rows {
             let id = row.view.package.as_str();
+            row.view.has_logo = *logos
+                .entry(id.to_owned())
+                .or_insert_with(|| self.logo_path(id).is_some());
             let live = manifest_map.get(id).copied();
             row.view.catalog_missing = live.is_none();
             // Keep the instance visible even if its installation bundle is missing.
@@ -166,7 +177,7 @@ impl CatalogService {
                     row.view.install_id
                 ),
             }
-            list.push(row.finish());
+            list.push(row.finish(&self.root_dir));
         }
         Ok(list)
     }

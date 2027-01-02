@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/lib/api';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -19,6 +20,7 @@ import {
   sqlIdentifier,
   validSqlPassword,
 } from '@/lib/databases/sql-account';
+import { CredentialUsername } from '@/components/common/password-input';
 import { AccountFields, AccountPassword, PrivilegeField } from './account-fields';
 import type { Inventory, Selection } from './use-local-inventory';
 
@@ -177,7 +179,7 @@ export function LocalActionDialog({
                   )}
                 </label>
                 <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border/80 bg-muted/25 px-3 py-2.5 font-medium select-none sm:col-span-2">
-                  <input
+                  <NativeInput
                     type="checkbox"
                     className="size-4 shrink-0 accent-primary"
                     checked={withAccount}
@@ -236,6 +238,7 @@ export function LocalActionDialog({
             )}
             {op === 'password' && (
               <div className="space-y-2 sm:col-span-2">
+                <CredentialUsername value={name ?? ''} />
                 <AccountPassword
                   password={password}
                   onChange={(password) => setDraft({ ...draft, password })}

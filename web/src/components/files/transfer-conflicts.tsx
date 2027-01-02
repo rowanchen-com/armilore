@@ -1,7 +1,7 @@
 import { ArrowRight, WarningCircle } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/hooks/use-i18n';
 import { formatBytes, formatTimestamp } from '@/lib/format';
 import type { Decision, useTransferPlan } from './use-transfer-plan';
@@ -69,10 +69,16 @@ export function TransferConflicts({ plan, single, disabled }: Props) {
                     aria-label={row.name}
                     onChange={(event) => plan.choose([item], event.target.value as Decision)}
                   >
-                    <option value="keep">{t('fs.keepBoth')}</option>
-                    {!single && <option value="rename">{t('fs.rename')}</option>}
-                    {!single && <option value="skip">{t('fs.skip')}</option>}
-                    {item.replaceable && <option value="replace">{t('fs.replace')}</option>}
+                    <NativeSelectOption value="keep">{t('fs.keepBoth')}</NativeSelectOption>
+                    {!single && (
+                      <NativeSelectOption value="rename">{t('fs.rename')}</NativeSelectOption>
+                    )}
+                    {!single && (
+                      <NativeSelectOption value="skip">{t('fs.skip')}</NativeSelectOption>
+                    )}
+                    {item.replaceable && (
+                      <NativeSelectOption value="replace">{t('fs.replace')}</NativeSelectOption>
+                    )}
                   </NativeSelect>
                 )}
               </div>

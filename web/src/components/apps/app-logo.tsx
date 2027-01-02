@@ -3,6 +3,7 @@ import {
   appLogoGeneration,
   getCachedAppLogo,
   loadAppLogo,
+  markInvalidAppLogo,
   subscribeAppLogoCache,
 } from '@/lib/apps/logo-cache';
 import { cn } from '@/lib/utils';
@@ -18,10 +19,11 @@ export function AppLogo({ appId, alt, className, fallback = null }: AppLogoProps
   const generation = useSyncExternalStore(subscribeAppLogoCache, appLogoGeneration);
   const [result, setResult] = useState<{ id: string; generation: number; src: string | null }>();
   const loaded = result?.id === appId && result.generation === generation ? result : undefined;
-  const src = loaded ? loaded.src : appId && getCachedAppLogo(appId);
+  const cached = appId ? getCachedAppLogo(appId) : null;
+  const src = cached === undefined ? loaded?.src : cached;
 
   useEffect(() => {
-    if (!appId || src !== undefined) return;
+    if (!appId || src !== undefined || generation !== appLogoGeneration()) return;
     let active = true;
     void loadAppLogo(appId).then((url) => {
       if (active) setResult({ id: appId, generation, src: url });
@@ -38,7 +40,10 @@ export function AppLogo({ appId, alt, className, fallback = null }: AppLogoProps
       src={src}
       alt={alt}
       className={cn(className, loaded && 'motion-safe:animate-in motion-safe:fade-in-0')}
-      onError={() => setResult({ id: appId, generation, src: null })}
+      onError={() => {
+        markInvalidAppLogo(appId, src);
+        setResult({ id: appId, generation, src: null });
+      }}
     />
   );
 }

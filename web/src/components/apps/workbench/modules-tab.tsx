@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
 import { pickLocalized } from '@/lib/apps/fields';
+import { PresetPicker } from '../extension-selector';
 import type { WebModule } from '@/lib/apps/types';
 import { CapabilityPanel } from './capability-panel';
 
@@ -22,12 +23,14 @@ const buildStates = {
 
 export function ModulesTab({
   installId,
+  defaults,
   busy,
   draft,
   onChange,
   onApply,
 }: {
   installId: number;
+  defaults: string[];
   busy: boolean;
   draft?: string[];
   onChange: (modules?: string[]) => void;
@@ -44,14 +47,36 @@ export function ModulesTab({
       {(modules) => {
         if (!modules.length) return <p className="text-muted-foreground">{t('common.empty')}</p>;
         const selected = draft ?? modules.filter((m) => m.enabled).map((m) => m.name);
+        const selectable = (m: WebModule) =>
+          m.build_mode === 'dynamic' && (m.status === 'ready' || m.enabled);
+        const normalize = (names: string[]) =>
+          modules
+            .filter((m) => (selectable(m) ? names.includes(m.name) : m.enabled))
+            .map((m) => m.name);
+        function change(next: string[]) {
+          onChange(modules.some((m) => next.includes(m.name) !== m.enabled) ? next : undefined);
+        }
         function toggle(name: string, checked: boolean) {
           const next = modules
             .filter((m) => (m.name === name ? checked : selected.includes(m.name)))
             .map((m) => m.name);
-          onChange(modules.some((m) => next.includes(m.name) !== m.enabled) ? next : undefined);
+          change(next);
         }
         return (
           <>
+            <PresetPicker
+              value={selected}
+              onChange={change}
+              disabled={busy}
+              presets={[
+                { id: 'default', label: t('apps.selection.defaults'), values: normalize(defaults) },
+                {
+                  id: 'all',
+                  label: t('common.all'),
+                  values: normalize(modules.map((m) => m.name)),
+                },
+              ]}
+            />
             <div className="overflow-hidden rounded-lg border">
               <Table>
                 <TableHeader>
@@ -86,10 +111,7 @@ export function ModulesTab({
                           <Switch
                             aria-label={item.name}
                             checked={enabled}
-                            disabled={
-                              item.build_mode !== 'dynamic' ||
-                              (item.status !== 'ready' && !item.enabled)
-                            }
+                            disabled={busy || !selectable(item)}
                             onCheckedChange={(checked) => toggle(item.name, checked)}
                           />
                         </TableCell>
@@ -103,6 +125,13 @@ export function ModulesTab({
               </Table>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button
+                variant="ghost"
+                disabled={busy || !selected.length}
+                onClick={() => change(normalize([]))}
+              >
+                {t('apps.clearSelection')}
+              </Button>
               <Button variant="outline" disabled={!draft} onClick={() => onChange(undefined)}>
                 {t('common.cancel')}
               </Button>

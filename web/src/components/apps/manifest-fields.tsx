@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { Eye, EyeSlash as EyeOff, Sparkle as Sparkles, Warning } from '@phosphor-icons/react';
 import { CollapsibleSection } from '@/components/common/form-section';
+import { CredentialUsername } from '@/components/common/password-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -19,6 +20,7 @@ import { cn } from '@/lib/utils';
 
 interface ManifestFieldsProps {
   app: AppPackage;
+  accountLabel?: string;
   version?: string;
   portWarnings?: ReadonlyMap<string, number | undefined>;
   fields: AppActionField[];
@@ -30,9 +32,19 @@ interface ManifestFieldsProps {
 export function ManifestFields(props: ManifestFieldsProps) {
   const { t, locale } = useI18n();
   const extra = props.fields.filter((f) => f.advanced);
-  if (!extra.length) return <FieldGrid {...props} />;
+  const account = props.fields.some((field) => field.type === 'password') && (
+    <CredentialUsername value={props.values.username || props.accountLabel || props.app.name} />
+  );
+  if (!extra.length)
+    return (
+      <>
+        {account}
+        <FieldGrid {...props} />
+      </>
+    );
   return (
     <div className="space-y-4">
+      {account}
       <FieldGrid {...props} fields={props.fields.filter((f) => !f.advanced)} />
       <CollapsibleSection
         title={t('apps.advanced')}

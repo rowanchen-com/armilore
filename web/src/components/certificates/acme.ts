@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { api } from '@/lib/api';
 import type { Translate } from '@/lib/i18n';
 import { useI18n } from '@/hooks/use-i18n';
 import type { Website } from '@/components/websites/types';
@@ -45,6 +46,51 @@ export function acmeProviderName(provider: string, t: Translate) {
   }
 }
 
+export interface AcmeOrder {
+  id: number;
+  account_id: number;
+  dns_provider_id: number;
+  account_name: string;
+  dns_provider_name: string;
+  domains: string[];
+  challenge_type: string;
+  auto_renew: boolean;
+  renew_before_days: number;
+  next_renewal: number | null;
+  status: string;
+  last_error: string;
+  not_after: number;
+  last_attempt_at: number;
+  last_task_id: number;
+  task_id: number | null;
+  certificate_id: number;
+  staging: boolean;
+  can_deploy: boolean;
+  bound_sites: string[];
+  bound_panel: boolean;
+  pending_sites: string[];
+}
+
+export function running(order: AcmeOrder) {
+  return order.status === 'issuing' || order.status === 'deploying';
+}
+
+export function saveRenewal(
+  order: AcmeOrder,
+  auto: boolean,
+  days = order.renew_before_days,
+  clearPending = false,
+) {
+  return api.put(`/acme/orders/${order.id}`, {
+    auto_renew: auto,
+    renew_before_days: days,
+    previous_auto_renew: order.auto_renew,
+    previous_days: order.renew_before_days,
+    clear_pending: clearPending,
+    last_task_id: order.last_task_id,
+  });
+}
+
 export interface AcmeAccount {
   id: number;
   name: string;
@@ -87,6 +133,7 @@ export function useDeployment(
   const [candidates] = useState(() =>
     sites.filter(
       (site) =>
+        site.site_type !== 'stream' &&
         site.enabled &&
         !!site.config_path &&
         !site.custom_config &&

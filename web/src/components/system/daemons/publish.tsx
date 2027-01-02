@@ -199,6 +199,7 @@ export function ProjectPublish({ item, rollback, onClose, onSaved }: Props) {
             <fieldset className="grid min-w-0 gap-3" disabled={busy}>
               <label className="grid min-w-0 gap-1.5 text-sm">
                 {t('project.destination')}
+                {!sites && !loadError && <span role="status">{t('common.loading')}</span>}
                 <NativeSelect
                   value={selection}
                   onChange={(e) => {
@@ -207,9 +208,6 @@ export function ProjectPublish({ item, rollback, onClose, onSaved }: Props) {
                   }}
                 >
                   <NativeSelectOption value="">{t('web.addSite')}</NativeSelectOption>
-                  {!sites && !loadError && (
-                    <NativeSelectOption disabled>{t('common.loading')}</NativeSelectOption>
-                  )}
                   {sites?.map((s) => (
                     <NativeSelectOption value={s.id} key={s.id}>
                       {s.primary_domain} · {s.spec?.project?.name && s.spec.project.name + ' · '}

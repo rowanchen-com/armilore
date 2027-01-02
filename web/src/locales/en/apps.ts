@@ -312,7 +312,20 @@ export default {
   'apps.status.error': 'Error',
   'apps.openFolder': 'Open Directory',
   'apps.openLogs': 'View Logs',
-  'apps.openTerminal': 'Terminal',
+  'apps.selection.manualHint': 'Your selection is preserved. Edit or clear it below.',
+  'apps.selection.sequence':
+    'Changes run one at a time and stop on the first failure. Completed changes are kept.',
+  'apps.seriesRebuild':
+    'Every update requires a container rebuild, including patches. Create a separate runtime for a different major or minor version.',
+  'apps.rebuildRelease':
+    'The {version} image will be pulled and the container recreated. A configuration snapshot is saved first. Back up your data separately.',
+  'apps.runtimePinned': 'This instance is pinned to a rollback image. Rebuilding keeps that image.',
+  'apps.socket': 'Socket',
+  'apps.terminalUnavailable': 'Start the container to open a terminal',
+  'apps.locateContainer': 'Show in container list',
+  'apps.checkConfig': 'Check configuration',
+  'apps.hideHome': 'Remove from dashboard',
+  'apps.openTerminal': 'Container terminal',
   'apps.openWebUI': 'Open URL',
   'apps.webUI': 'Web UI URL',
   'apps.webUICustom': 'Customize',

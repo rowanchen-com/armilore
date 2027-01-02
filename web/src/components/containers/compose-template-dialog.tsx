@@ -1,6 +1,7 @@
 import { lazy, Suspense, useId, useMemo, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { ConfigEditorLoading } from '@/components/common/config-editor-loading';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -228,7 +229,7 @@ export function ComposeTemplateImport({ saving, onSave, close }: Props) {
             }}
           />
           <label className="mt-4 flex items-center gap-2 text-sm">
-            <input
+            <NativeInput
               type="checkbox"
               className="size-4 accent-primary"
               disabled={saving}

@@ -252,6 +252,7 @@ export function SecurityTab({
             </FormField>
             <FormField label={t('wb.authUser')}>
               <Input
+                autoComplete="username"
                 value={authUser}
                 onChange={(e) => setAuthUser(e.target.value)}
                 placeholder="admin"

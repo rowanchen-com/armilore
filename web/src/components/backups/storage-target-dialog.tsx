@@ -248,7 +248,7 @@ export function StorageTargetDialog({
                 <Input
                   required={kind !== 'webdav'}
                   disabled={locked && !object}
-                  autoComplete="off"
+                  autoComplete="username"
                   value={username}
                   onChange={(e) => change({ username: e.target.value })}
                 />

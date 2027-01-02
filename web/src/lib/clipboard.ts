@@ -27,6 +27,7 @@ function copyWithTextarea(text: string): boolean {
     : [];
 
   const textarea = document.createElement('textarea');
+  textarea.id = 'armilore-clipboard-fallback';
   textarea.value = text;
   textarea.setAttribute('readonly', '');
   textarea.setAttribute('aria-hidden', 'true');

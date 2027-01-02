@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 
 import { AsyncButton } from '@/components/common/async-button';
 import { CopyButton } from '@/components/common/copy-button';
+import { NativeInput } from '@/components/ui/native-input';
 import { Spinner } from '@/components/ui/spinner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -302,7 +303,7 @@ export function NodeAgentDialog({ node, onClose, onUpdated }: Props) {
                 </pre>
               </div>
               <label className="flex items-start gap-2 text-xs text-muted-foreground">
-                <input
+                <NativeInput
                   type="checkbox"
                   className="mt-0.5 accent-primary"
                   checked={terminal}

@@ -24,7 +24,7 @@ import type { DockerRow } from '@/lib/docker/resources';
 import { formatTimestamp } from '@/lib/format';
 
 export type RuntimeView = 'status' | 'logs' | 'extensions' | 'tune' | 'config';
-export type RuntimeDialog = 'edit' | 'uninstall' | 'upgrade';
+export type RuntimeDialog = 'edit' | 'uninstall' | 'upgrade' | 'rebuild';
 
 const serviceActions = [
   ['start', 'apps.start'],
@@ -161,6 +161,17 @@ export function RuntimeRow({ item, containers, onView, onDialog, onTerminal, onT
           >
             {t('common.edit')}
           </Button>
+          {supports('rebuild') && item.capabilities.includes('container.rebuild') && (
+            <Button
+              size="sm"
+              variant="link"
+              className="px-1.5"
+              disabled={busy}
+              onClick={() => onDialog('rebuild')}
+            >
+              {t('apps.rebuild')}
+            </Button>
+          )}
           {item.capabilities.includes('runtime.extensions') && (
             <Button
               size="sm"

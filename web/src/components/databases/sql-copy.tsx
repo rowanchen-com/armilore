@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -210,7 +211,7 @@ export function SqlCopy(props: TransferProps) {
           </DatabaseImpact>
         )}
         <label className="flex items-start gap-2">
-          <input
+          <NativeInput
             className="mt-1 accent-primary"
             type="checkbox"
             checked={verifyRows}

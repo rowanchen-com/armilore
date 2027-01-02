@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { TablePagination } from '@/components/common/table-pagination';
+import { NativeInput } from '@/components/ui/native-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -288,7 +289,7 @@ export function ImageCheckDialog({ rows, node, close, submit, pending, compose, 
             ))}
           {!!pageChoices.length && (
             <label className="ml-auto flex items-center gap-2 text-xs">
-              <input
+              <NativeInput
                 type="checkbox"
                 className="size-4 accent-primary"
                 checked={all}
@@ -320,7 +321,7 @@ export function ImageCheckDialog({ rows, node, close, submit, pending, compose, 
                   className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2.5 text-sm"
                 >
                   <label className="flex min-w-0 flex-1 basis-64 items-center gap-3">
-                    <input
+                    <NativeInput
                       type="checkbox"
                       className="size-4 shrink-0 accent-primary"
                       aria-label={row.Names || id}

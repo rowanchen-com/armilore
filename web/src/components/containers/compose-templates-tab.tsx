@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { AsyncButton } from '@/components/common/async-button';
 import { SearchField } from '@/components/common/search-field';
 import { TablePagination } from '@/components/common/table-pagination';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { DialogPresence } from '@/components/ui/dialog';
 import {
@@ -183,7 +184,7 @@ export function ComposeTemplatesTab({
             <TableHeader>
               <TableRow>
                 <TableHead className="w-10">
-                  <input
+                  <NativeInput
                     type="checkbox"
                     className="size-4 accent-primary"
                     aria-label={t('common.selectPage')}
@@ -212,7 +213,7 @@ export function ComposeTemplatesTab({
               {rows.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell>
-                    <input
+                    <NativeInput
                       type="checkbox"
                       className="size-4 accent-primary"
                       aria-label={item.name}

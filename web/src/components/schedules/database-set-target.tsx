@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { SqlProfileSelect } from '@/components/databases/database-target';
 import { useSqlProfiles } from '@/components/databases/use-sql-profiles';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -252,7 +253,7 @@ function DatabaseChoices<T extends DatabaseSelection | InstanceSelection>({
           />
           {visible.length > 0 && (
             <label className="flex items-center gap-2 text-xs text-muted-foreground">
-              <input
+              <NativeInput
                 type="checkbox"
                 className="accent-primary"
                 ref={(box) => {
@@ -277,7 +278,7 @@ function DatabaseChoices<T extends DatabaseSelection | InstanceSelection>({
                 key={name}
                 className="flex cursor-pointer items-center gap-2 px-2 py-1.5 hover:bg-muted"
               >
-                <input
+                <NativeInput
                   type="checkbox"
                   className="accent-primary"
                   checked={chosen.has(name)}

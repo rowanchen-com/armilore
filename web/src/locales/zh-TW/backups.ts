@@ -2,6 +2,12 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/backups';
 
 export default {
+  'bk.importApp': '匯入備份',
+  'bk.manageApp': '應用程式備份',
+  'bk.appArchiveHint':
+    '可從下方紀錄還原，或上傳可信任的 {name} 備份。若無原始紀錄，執行個體目錄名稱、Compose 檔案、.env 與掛載配置須和目前部署一致。驗證後仍須停機並確認還原。',
+  'bk.appArchiveLimit': '請選擇 .tar.gz、.tar.zst 或 .zip 檔案，最大 2 GiB。',
+  'bk.appArchiveReady': '備份 #{id} 已通過驗證，可在下方還原。',
   'backups.scope': '面板資料庫快照',
   'backups.scopeHint': '僅包含面板 SQLite 資料。網站檔案、資料庫內容和 Docker 卷需另外備份。',
   'backups.business': '管理應用資料庫備份',

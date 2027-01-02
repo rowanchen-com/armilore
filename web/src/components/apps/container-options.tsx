@@ -4,6 +4,7 @@ import {
   ArrowCounterClockwise as RotateCcw,
 } from '@phosphor-icons/react';
 import { CollapsibleSection, FormSection } from '@/components/common/form-section';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -75,7 +76,7 @@ export function ContainerAdvancedSection({
           {hasBind && (
             <div className="col-span-full min-w-0 space-y-1.5 rounded-md border border-border/80 bg-card px-3 py-2.5">
               <label className="inline-flex cursor-pointer items-center gap-2 select-none">
-                <input
+                <NativeInput
                   type="checkbox"
                   checked={config.allow_port}
                   disabled={disabled}
@@ -217,7 +218,7 @@ export function ContainerAdvancedSection({
           {showPullImage && (
             <div className="min-w-0 space-y-1 rounded-md border border-border/70 bg-muted/20 px-3 py-2.5 sm:col-span-2">
               <label className="inline-flex cursor-pointer items-center gap-2 select-none">
-                <input
+                <NativeInput
                   type="checkbox"
                   checked={config.pull_image}
                   disabled={disabled}
@@ -234,7 +235,7 @@ export function ContainerAdvancedSection({
           <div className="min-w-0 space-y-2 sm:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="inline-flex cursor-pointer items-center gap-2 select-none">
-                <input
+                <NativeInput
                   type="checkbox"
                   checked={config.edit_compose}
                   disabled={disabled}

@@ -23,6 +23,7 @@ import {
 import type { ContainerTools } from '@/lib/docker/mappings';
 import type { DockerOperationProps, DockerTask } from './use-docker-task';
 import { DockerTaskStatus } from './docker-task-status';
+import { CredentialUsername } from '@/components/common/password-input';
 import { ContainerReconfiguration } from './container-reconfiguration';
 
 type Props = DockerOperationProps & {
@@ -179,6 +180,7 @@ function ReplacementForm({
           }}
         >
           <fieldset disabled={pending} className="grid min-w-0 gap-4 pb-1">
+            {cfg && draft.env.some((row) => !row.unset) && <CredentialUsername value={plan.name} />}
             <div className="grid min-w-0 gap-2 rounded-lg border bg-muted/30 p-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                 <span className="break-all font-mono">{plan.image}</span>

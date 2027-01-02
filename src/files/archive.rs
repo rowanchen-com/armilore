@@ -14,7 +14,7 @@ use std::path::Path;
 const MAX_ARCHIVE_ENTRIES: usize = 5_000;
 
 /// Rejects absolute paths, drive prefixes, and `..` traversal components inside an archive.
-pub(super) fn validate_archive_member_path(member: &str) -> Result<()> {
+pub(crate) fn validate_archive_member_path(member: &str) -> Result<()> {
     let trimmed = member.trim();
     ensure!(!trimmed.is_empty(), "empty archive entry");
     ensure!(

@@ -1,5 +1,6 @@
 import { useCallback, useState, type FormEvent } from 'react';
 import { ArrowRight, Package, WarningCircle } from '@phosphor-icons/react';
+import { NativeInput } from '@/components/ui/native-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -250,7 +251,7 @@ export function ContainerCommit({ target, backup, node, pending, submit, close, 
                   </div>
                 )}
                 <label className="flex cursor-pointer items-start gap-2 font-medium">
-                  <input
+                  <NativeInput
                     type="checkbox"
                     className="mt-0.5"
                     checked={acknowledged}

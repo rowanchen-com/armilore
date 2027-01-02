@@ -101,6 +101,7 @@ export function AddAcmeAccount({ refresh }: { refresh: () => void }) {
                   <Input
                     id={`${fieldId}-email`}
                     type="email"
+                    autoComplete="username"
                     value={acctEmail}
                     onChange={(e) => setAcctEmail(e.target.value)}
                     placeholder={t('acme.email')}

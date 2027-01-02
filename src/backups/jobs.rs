@@ -96,6 +96,7 @@ pub struct CreateObjectBackupRequest {
 
 pub(crate) enum Job {
     Create(CreateObjectBackupRequest),
+    ImportApp(Box<super::app_import::Upload>),
     RemoveDatabase(Box<super::Removal>),
     ImportSql(Box<super::import::Import>),
     CopyDatabase(Box<super::import::copy::Request>),
@@ -316,6 +317,7 @@ impl Job {
             Self::CopyDatabase(request) => {
                 return Ok(("backup.database_copy", request.label()?, None));
             }
+            Self::ImportApp(request) => return Ok(("backup.import_app", request.label(), None)),
             Self::ImportSql(request) => return Ok(("backup.sql_import", request.label()?, None)),
             Self::RemoveDatabase(request) => {
                 return Ok(("backup.drop_database", request.label()?, None));
@@ -427,6 +429,7 @@ impl Job {
         append_stage(state, task, action.trim_start_matches("backup."), "")?;
         let message = match self {
             Self::Create(request) => return request.create(state, task).await,
+            Self::ImportApp(request) => request.execute(state, task).await?,
             Self::CopyDatabase(request) => request.execute(state, task).await?,
             Self::ImportSql(request) => request.execute(state, task).await?,
             Self::RemoveDatabase(request) => request.execute(state, task).await?,

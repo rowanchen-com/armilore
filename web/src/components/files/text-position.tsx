@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { TextWindow } from './use-text-window';
@@ -49,7 +50,7 @@ export function TextPosition({ start, page, disabled, pause, seek }: Props) {
       <span className="w-14 shrink-0 text-right font-mono text-muted-foreground">
         {(ratio * 100).toFixed(2)}%
       </span>
-      <input
+      <NativeInput
         type="range"
         min={1}
         max={total}

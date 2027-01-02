@@ -3,6 +3,7 @@
 //! apps, Compose projects and selected directories, with optional remote upload to S3 / OSS / COS / R2 / WebDAV / SFTP and verified
 //! one-click restore with pre-restore rollback protection.
 
+pub(crate) mod app_import;
 mod app_settings;
 mod archive;
 pub(crate) mod compose;
@@ -161,6 +162,15 @@ pub(crate) async fn backup_app(
 /// Object archives may be on a separate mount from panel snapshots.
 pub(crate) fn object_dir(state: &AppState) -> PathBuf {
     state.layout.backup_dir.join("objects")
+}
+
+fn prepare_objects(state: &AppState) -> Result<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = object_dir(state);
+    fs::create_dir_all(&dir)?;
+    ensure!(dir.symlink_metadata()?.is_dir(), "invalid backup directory");
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))?;
+    Ok(dir)
 }
 
 pub(crate) fn check_project_source(
@@ -398,16 +408,7 @@ async fn create_locked(
     let mut install_id = 0;
     let mut app_version = String::new();
     let mut app_settings = None;
-    let out_dir = object_dir(state);
-    fs::create_dir_all(&out_dir)?;
-    ensure!(
-        out_dir.symlink_metadata()?.is_dir(),
-        "invalid backup directory"
-    );
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&out_dir, fs::Permissions::from_mode(0o700))?;
-    }
+    let out_dir = prepare_objects(state)?;
 
     let (local_path, filename, label): (PathBuf, String, String) = match scope {
         "instance_database" => {

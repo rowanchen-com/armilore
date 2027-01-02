@@ -313,7 +313,21 @@ export default {
   'apps.status.error': 'Lỗi',
   'apps.openFolder': 'Mở thư mục',
   'apps.openLogs': 'Xem nhật ký',
-  'apps.openTerminal': 'Terminal',
+  'apps.selection.manualHint': 'Đã giữ nguyên lựa chọn. Bạn có thể sửa hoặc xóa lựa chọn bên dưới.',
+  'apps.selection.sequence':
+    'Áp dụng từng thay đổi và dừng khi gặp lỗi đầu tiên. Các thay đổi đã hoàn tất sẽ được giữ lại.',
+  'apps.seriesRebuild':
+    'Mọi cập nhật, kể cả bản vá, đều cần tạo lại vùng chứa. Hãy tạo môi trường chạy riêng khi đổi phiên bản chính hoặc phụ.',
+  'apps.rebuildRelease':
+    'Hệ thống sẽ lưu ảnh chụp cấu hình, tải ảnh {version} và tạo lại vùng chứa. Hãy sao lưu dữ liệu riêng.',
+  'apps.runtimePinned':
+    'Phiên bản này được ghim vào ảnh khôi phục. Ảnh sẽ được giữ lại khi tạo lại vùng chứa.',
+  'apps.socket': 'Socket',
+  'apps.terminalUnavailable': 'Khởi động vùng chứa để mở thiết bị đầu cuối',
+  'apps.locateContainer': 'Xem trong danh sách vùng chứa',
+  'apps.checkConfig': 'Kiểm tra cấu hình',
+  'apps.hideHome': 'Gỡ khỏi trang tổng quan',
+  'apps.openTerminal': 'Thiết bị đầu cuối của vùng chứa',
   'apps.openWebUI': 'Mở URL',
   'apps.webUI': 'URL giao diện web',
   'apps.webUICustom': 'Tùy chỉnh',

@@ -29,11 +29,12 @@ import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { useTablePage } from '@/hooks/use-table-page';
 import { api } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
-import { acmeProviderName, type AcmeAccount, type AcmeDns } from './acme';
+import { acmeProviderName, type AcmeAccount, type AcmeDns, type AcmeOrder } from './acme';
 import { AddAcmeAccount } from './acme-account-dialog';
 import { DnsAccountAction } from './acme-dns-dialog';
-import { OrderStatus, type AcmeOrder } from './acme-orders';
-import { CertificateDetails } from './certificate-list';
+import { OrderStatus } from './acme-orders';
+import { CertificateDetailDrawer } from './certificate-detail-drawer';
+import { primaryDomain } from './certificate';
 
 type Account = AcmeAccount | AcmeDns;
 
@@ -225,6 +226,7 @@ export function AccountsTab({ tab }: { tab: 'dns' | 'acme' }) {
             account={account}
             orders={related.get(account.id) ?? []}
             certs={certs}
+            reload={refreshSilent}
             close={() => setSelected(undefined)}
           />
         )}
@@ -237,11 +239,13 @@ function LinkedCertificates({
   account,
   orders,
   certs,
+  reload,
   close,
 }: {
   account: Account;
   orders: AcmeOrder[];
   certs: CertItem[];
+  reload: () => Promise<void>;
   close: () => void;
 }) {
   const { t } = useI18n();
@@ -282,7 +286,7 @@ function LinkedCertificates({
                           className="cursor-pointer text-left text-primary hover:underline"
                           onClick={() => setSelected(cert.id)}
                         >
-                          {cert.name}
+                          {primaryDomain(cert)}
                         </button>
                       )}
                       <div className="text-xs text-muted-foreground">
@@ -302,9 +306,11 @@ function LinkedCertificates({
           </Table>
           <DialogPresence>
             {detail && (
-              <CertificateDetails
-                detail={detail}
-                source="ACME"
+              <CertificateDetailDrawer
+                key={detail.id + ':' + detail.fingerprint}
+                cert={detail}
+                isAdmin
+                reload={reload}
                 onClose={() => setSelected(undefined)}
               />
             )}

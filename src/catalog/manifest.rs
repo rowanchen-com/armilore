@@ -376,9 +376,7 @@ impl CachedManifest {
         ensure!(has_runner, "{id}: missing run.sh");
         validate_recipe(&raw)?;
         let versions = super::releases::load_versions(dir, &raw)?;
-        let has_logo = super::LOGO_FILES
-            .iter()
-            .any(|p| dir.join(p).symlink_metadata().is_ok_and(|m| m.is_file()));
+        let has_logo = super::find_logo(dir).is_some();
         Ok(Self {
             raw,
             versions,

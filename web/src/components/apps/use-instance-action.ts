@@ -14,6 +14,7 @@ function running(id: number): TaskSnapshot {
 
 export type CapabilityAction =
   | { action: 'modules-apply'; modules: string[] }
+  | { action: 'extensions-apply'; install: string[]; remove: string[] }
   | { action: 'extension-install' | 'extension-uninstall'; extension: string };
 
 function queueInstanceAction(installId: number, action: string, params?: Record<string, string>) {
@@ -73,41 +74,57 @@ export function useInstanceAction(
 
   function runCapability(change: CapabilityAction) {
     const root = '/apps/installed/' + instance.install_id;
+    const extensionTask = async (operation: 'install' | 'uninstall', extension: string) =>
+      (await api.post<{ task_id: number }>(root + '/extensions/' + operation, { extension }))
+        .task_id;
+    if (change.action === 'extensions-apply') {
+      return runTask(change.action, [
+        ...change.install.map((name) => () => extensionTask('install', name)),
+        ...change.remove.map((name) => () => extensionTask('uninstall', name)),
+      ]);
+    }
     return runTask(change.action, async () => {
       const { task_id } =
         change.action === 'modules-apply'
           ? await api.post<{ task_id: number }>(root + '/modules', { modules: change.modules })
-          : await api.post<{ task_id: number }>(
-              root +
-                (change.action === 'extension-install'
-                  ? '/extensions/install'
-                  : '/extensions/uninstall'),
-              { extension: change.extension },
-            );
+          : {
+              task_id: await extensionTask(
+                change.action === 'extension-install' ? 'install' : 'uninstall',
+                change.extension,
+              ),
+            };
       return task_id;
     });
   }
 
-  async function runTask(action: string, queue: () => Promise<number>) {
+  type Enqueue = () => Promise<number>;
+  async function runTask(action: string, queue: Enqueue | Enqueue[]) {
     if (!isAdmin || pending.current || busy) return;
     pending.current = true;
     setRunningActionId(action);
     setTask(undefined);
     let queued = false;
     try {
-      const id = await queue();
-      queued = true;
-      if (!active.current) return;
-      setTask(running(id));
-      void refresh();
-      const done = await waitForTaskWithOutput(id, () => !active.current, setTask);
-      if (!done || !active.current) return;
-      if (done.status === 'success') {
-        if (claimTaskNotice(done, 'inline')) toast.success(t('apps.actionSuccess'));
-        onSuccess(action);
-      } else if (claimTaskNotice(done, 'inline')) {
-        toast.warning(taskFailure(done.status, t));
+      // The runner locks one instance per operation. Don't queue removals
+      // until all requested installs have completed and been verified.
+      for (const submit of Array.isArray(queue) ? queue : [queue]) {
+        if (!active.current) return;
+        const id = await submit();
+        queued = true;
+        if (!active.current) return;
+        setTask(running(id));
+        void refresh();
+        const done = await waitForTaskWithOutput(id, () => !active.current, setTask);
+        if (!done || !active.current) return;
+        if (done.status !== 'success') {
+          if (claimTaskNotice(done, 'inline')) toast.warning(taskFailure(done.status, t));
+          return;
+        }
+        const notify = claimTaskNotice(done, 'inline');
+        if (notify && (!Array.isArray(queue) || submit === queue.at(-1)))
+          toast.success(t('apps.actionSuccess'));
       }
+      onSuccess(action);
     } catch (error) {
       if (active.current) {
         if (queued)

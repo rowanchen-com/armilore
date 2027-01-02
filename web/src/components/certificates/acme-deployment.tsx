@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AsyncButton } from '@/components/common/async-button';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -33,7 +34,7 @@ export function DeploymentPicker({
   return (
     <details open={issued || undefined} className="rounded-md border px-3 py-2">
       <summary className="cursor-pointer text-sm font-medium">
-        {t(issued ? 'cert.sites' : 'acme.chooseSites')}{' '}
+        {t(issued ? 'cert.bind' : 'acme.chooseSites')}{' '}
         <span className="text-muted-foreground">· {selected.length}</span>
       </summary>
       <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
@@ -57,7 +58,7 @@ export function DeploymentPicker({
               key={site.id}
               className="flex cursor-pointer items-start gap-2 py-2 text-sm hover:bg-muted/50"
             >
-              <input
+              <NativeInput
                 type="checkbox"
                 className="mt-1 shrink-0"
                 checked={checked}
@@ -118,7 +119,7 @@ export function DeploymentDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {t('cert.sites')} · #{order.certificate_id}
+            {t('cert.bind')} · #{order.certificate_id}
           </DialogTitle>
         </DialogHeader>
         <p className="mb-3 text-sm wrap-anywhere">{order.domains.join(', ')}</p>
@@ -148,7 +149,7 @@ export function DeploymentDialog({
               }
             }}
           >
-            {t('cert.sites')}
+            {t('cert.bind')}
           </AsyncButton>
         </DialogFooter>
       </DialogContent>

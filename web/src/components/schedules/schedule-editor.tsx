@@ -4,6 +4,8 @@ import { ComposePreview, ComposeTarget } from '@/components/backups/compose-back
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
 import { FormSection } from '@/components/common/form-section';
+import { CredentialUsername } from '@/components/common/password-input';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
@@ -321,6 +323,7 @@ export function ScheduleEditor({
               )}
               {draft.action === 'http' && (
                 <FormSection>
+                  <CredentialUsername value={draft.name} />
                   <HttpRequests
                     calls={draft.http_requests ?? []}
                     onChange={(http_requests) => edit({ ...draft, http_requests })}
@@ -493,7 +496,7 @@ export function ScheduleEditor({
                   )}
                   {changedProject && (
                     <label className="flex cursor-pointer items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm select-none">
-                      <input
+                      <NativeInput
                         type="checkbox"
                         className="mt-0.5 size-4 shrink-0 accent-primary"
                         checked={confirmedRevision === loaded}
@@ -514,7 +517,7 @@ export function ScheduleEditor({
                         >
                           <p>{t('bk.directoryReplaced')}</p>
                           <label className="mt-2 flex cursor-pointer items-center gap-2 select-none">
-                            <input
+                            <NativeInput
                               className="size-4 accent-primary"
                               type="checkbox"
                               checked={accepted === plan.identity}

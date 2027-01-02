@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowsClockwise, CaretLeft, CaretRight } from '@phosphor-icons/react';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -193,7 +194,7 @@ export function SqlDiagnostics(props: Props) {
         {view === 'sessions' && (
           <>
             <label className="flex items-center gap-2">
-              <input
+              <NativeInput
                 className="accent-primary"
                 type="checkbox"
                 checked={active}

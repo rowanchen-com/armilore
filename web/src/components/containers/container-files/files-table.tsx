@@ -14,6 +14,7 @@ import {
   Trash,
 } from '@phosphor-icons/react';
 import { CopyButton } from '@/components/common/copy-button';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import {
@@ -70,7 +71,7 @@ export function FilesTable({ directory, open, remove, download }: Props) {
           <TableHeader className="sticky top-0 z-10">
             <TableRow>
               <TableHead className="w-8">
-                <input
+                <NativeInput
                   type="checkbox"
                   className="cursor-pointer accent-primary"
                   aria-label={t('fs.selectPage')}
@@ -126,7 +127,7 @@ export function FilesTable({ directory, open, remove, download }: Props) {
               return (
                 <TableRow key={entry.path} data-state={selected ? 'selected' : undefined}>
                   <TableCell>
-                    <input
+                    <NativeInput
                       type="checkbox"
                       checked={selected}
                       aria-label={entry.name}

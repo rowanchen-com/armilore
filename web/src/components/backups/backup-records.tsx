@@ -37,6 +37,8 @@ export function BackupRecords({
   onLeave,
   onShowService,
   linkedWebsiteId,
+  appImport,
+  exclusive = appImport,
   working,
   setWorking,
 }: {
@@ -48,6 +50,8 @@ export function BackupRecords({
   onLeave?: () => void;
   onShowService?: () => void;
   linkedWebsiteId?: number;
+  appImport?: boolean;
+  exclusive?: boolean;
   working: boolean;
   setWorking: (v: boolean) => void;
 }) {
@@ -87,9 +91,11 @@ export function BackupRecords({
   });
   function change(record: BackupRecord, action: () => Promise<void>) {
     return run(record.id, async () => {
+      if (exclusive) setWorking(true);
       try {
         await action();
       } finally {
+        if (exclusive) setWorking(false);
         refresh();
       }
     });
@@ -103,11 +109,13 @@ export function BackupRecords({
         safety,
         (app) => {
           if (onShowService) onShowService();
-          else
+          else {
+            onLeave?.();
             void navigate(
               '/apps?' +
                 new URLSearchParams({ focus: app.package, instance: String(app.install_id) }),
             );
+          }
         },
         linkedWebsiteId,
       );
@@ -195,19 +203,22 @@ export function BackupRecords({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{t('bk.scope')}</TableHead>
+              {!appImport && <TableHead>{t('bk.scope')}</TableHead>}
               <TableHead>{t('backups.fileName')}</TableHead>
-              <TableHead>{t('bk.storage')}</TableHead>
-              <TableHead>{t('backups.size')}</TableHead>
+              {!appImport && <TableHead>{t('bk.storage')}</TableHead>}
+              {!appImport && <TableHead>{t('backups.size')}</TableHead>}
               <TableHead>{t('common.status')}</TableHead>
-              <TableHead>{t('backups.time')}</TableHead>
+              {!appImport && <TableHead>{t('backups.time')}</TableHead>}
               <TableHead className="text-right">{t('common.actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {!records?.length ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                <TableCell
+                  colSpan={appImport ? 3 : 7}
+                  className="py-10 text-center text-muted-foreground"
+                >
                   {records
                     ? t(query.has('filename') ? 'common.noResults' : 'common.empty')
                     : loadError
@@ -220,12 +231,16 @@ export function BackupRecords({
                 <BackupRecordRow
                   key={r.id}
                   record={r}
+                  appImport={appImport}
                   currentDirectory={currentDirectory}
                   onShowTask={onShowTask}
                   onLeave={onLeave}
                   onSubmitted={onSubmitted}
-                  busy={pending.has(r.id)}
-                  onBusy={(value) => mark(r.id, value)}
+                  busy={pending.has(r.id) || (!!exclusive && working)}
+                  onBusy={(value) => {
+                    if (exclusive) setWorking(value);
+                    mark(r.id, value);
+                  }}
                   change={(action) => change(r, action)}
                   restore={(safety) => restore(r, safety)}
                   onRollback={() => {

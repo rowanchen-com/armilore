@@ -10,6 +10,7 @@ import { ConfigSnapshotsTab } from '@/components/backups/config-snapshots-tab';
 import { CloudStorageTab } from '@/components/backups/cloud-storage-tab';
 import { ObjectBackupsTab } from '@/components/backups/object-backups-tab';
 import { CopyButton } from '@/components/common/copy-button';
+import { NativeInput } from '@/components/ui/native-input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -52,7 +53,8 @@ export function BackupsPage() {
   const record = params.get('record');
   const compose = params.get('compose') || undefined;
   const directory = params.get('directory') ?? undefined;
-  const linkedObject = siteId !== null || record !== null || compose !== undefined || directory !== undefined;
+  const linkedObject =
+    siteId !== null || record !== null || compose !== undefined || directory !== undefined;
   const tab = usePanelTab(
     'backups',
     params.get('tab') ?? (linkedObject ? 'objects' : null),
@@ -309,7 +311,7 @@ export function BackupsPage() {
                 </AlertDescription>
               </Alert>
               <label className="flex items-start gap-2 rounded-md border p-3">
-                <input
+                <NativeInput
                   className="mt-1 accent-primary"
                   type="checkbox"
                   checked={keepAgents}

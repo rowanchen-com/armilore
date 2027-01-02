@@ -7,6 +7,7 @@ import { AsyncButton } from '@/components/common/async-button';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { SearchField } from '@/components/common/search-field';
 import { TablePagination } from '@/components/common/table-pagination';
+import { NativeInput } from '@/components/ui/native-input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -372,7 +373,7 @@ function CreateAccount({
                 />
               </div>
               <label className="flex items-center gap-2 text-sm">
-                <input
+                <NativeInput
                   type="checkbox"
                   className="size-4 accent-primary"
                   checked={system}

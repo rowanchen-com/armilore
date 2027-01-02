@@ -322,6 +322,7 @@ function AccessForm({ initial }: { initial: AccessState }) {
             {bindDomainEnabled && (
               <div className="space-y-1.5">
                 <Input
+                  id={`${fieldId}-bind-domain`}
                   value={bindDomain}
                   aria-label={t('set.bindDomain')}
                   aria-invalid={!validHost}

@@ -1,6 +1,7 @@
 import { apiUrl } from '@/lib/api';
 
-const logos = new Map<string, string>();
+// undefined = not requested, null = confirmed missing in this checkout.
+const logos = new Map<string, string | null>();
 const inFlight = new Map<string, Promise<string | null>>();
 const queued = new Set<string>();
 const listeners = new Set<() => void>();
@@ -24,6 +25,12 @@ export function getCachedAppLogo(appId: string) {
   return logos.get(appId);
 }
 
+export function markInvalidAppLogo(appId: string, url: string) {
+  if (logos.get(appId) !== url) return;
+  URL.revokeObjectURL(url);
+  logos.set(appId, null);
+}
+
 // Version the HTTP cache as well. A dashboard can request logos before the first
 // catalog read, in which case let the server validate its ETag once.
 export function setAppLogoVersion(value: string) {
@@ -36,7 +43,7 @@ export function loadAppLogo(
 ): Promise<string | null> {
   queued.delete(appId);
   const cached = logos.get(appId);
-  if (cached) return Promise.resolve(cached);
+  if (cached !== undefined) return Promise.resolve(cached);
   const pending = inFlight.get(appId);
   if (pending) return pending;
   const { signal } = controller;
@@ -48,9 +55,17 @@ export function loadAppLogo(
     signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
   })
     .then(async (response) => {
-      if (!response.ok) return null;
+      if (signal.aborted) return null;
+      if (!response.ok) {
+        if (response.status === 404) logos.set(appId, null);
+        return null;
+      }
       const image = await response.blob();
-      if (signal.aborted || !image.size || !image.type.startsWith('image/')) return null;
+      if (signal.aborted) return null;
+      if (!image.size || !image.type.startsWith('image/')) {
+        logos.set(appId, null);
+        return null;
+      }
       const src = URL.createObjectURL(image);
       logos.set(appId, src);
       return src;
@@ -95,7 +110,7 @@ export function clearAppLogoCache() {
   queued.clear();
   warming = false;
   inFlight.clear();
-  for (const url of logos.values()) URL.revokeObjectURL(url);
+  for (const url of logos.values()) if (url) URL.revokeObjectURL(url);
   logos.clear();
   version = '';
   generation++;

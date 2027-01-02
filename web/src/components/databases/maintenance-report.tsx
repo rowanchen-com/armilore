@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CopyButton } from '@/components/common/copy-button';
 import { StatusBadge } from '@/components/common/status-badge';
+import { NativeInput } from '@/components/ui/native-input';
 import { Badge } from '@/components/ui/badge';
 import {
   Table,
@@ -44,7 +45,7 @@ export function MaintenanceReport({
           {t('common.success')} {completed} / {items.length}
         </span>
         <label className="ml-auto flex items-center gap-2">
-          <input
+          <NativeInput
             type="checkbox"
             className="accent-primary"
             checked={unfinished}

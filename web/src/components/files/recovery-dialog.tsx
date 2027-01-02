@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowUUpLeft, File, Folder, FolderOpen, Trash } from '@phosphor-icons/react';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { SearchField } from '@/components/common/search-field';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import {
   DialogPresence,
@@ -154,7 +155,7 @@ export function RecoveryDialog({
           inert={busy || view.loading}
         >
           <label className="flex cursor-pointer items-center gap-2 px-1">
-            <input
+            <NativeInput
               type="checkbox"
               className="accent-primary"
               disabled={!rows.length}
@@ -233,7 +234,7 @@ export function RecoveryDialog({
                     )}
                   >
                     <label className="flex min-w-0 flex-1 basis-56 cursor-pointer items-center gap-3">
-                      <input
+                      <NativeInput
                         aria-label={row.path}
                         type="checkbox"
                         checked={picked}

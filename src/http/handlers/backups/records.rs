@@ -300,6 +300,7 @@ struct BackupRecord {
     app_version: String,
     database_name: String,
     active_task: Option<i64>,
+    import_task_id: Option<i64>,
     restore_task_id: Option<i64>,
     restore_task_status: Option<String>,
     restore_state: String,
@@ -397,6 +398,7 @@ fn read_record(state: &AppState, row: &rusqlite::Row<'_>) -> rusqlite::Result<Ba
         app_version: row.get("app_version")?,
         database_name: row.get("database_name")?,
         active_task: row.get("active_task")?,
+        import_task_id: row.get("import_task_id")?,
         restore_task_id: row.get("restore_task_id")?,
         restore_task_status: row.get("restore_task_status")?,
         restore_state: row.get("restore_state")?,
@@ -495,6 +497,10 @@ fn load_records(
                     w.primary_domain AS current_domain,r.source_ref,w.spec_json,w.site_type,r.website_id,t.id IS NOT NULL AS has_storage,
                     (SELECT b.task_id FROM backup_task_records b JOIN tasks j ON j.id=b.task_id
                      WHERE b.record_id=r.id AND j.status='running' ORDER BY b.task_id DESC LIMIT 1) AS active_task,
+                    CASE WHEN r.scope='app' THEN (
+                        SELECT b.task_id FROM backup_task_records b JOIN tasks j ON j.id=b.task_id
+                        WHERE b.record_id=r.id AND j.action='backup.import_app' ORDER BY b.task_id DESC LIMIT 1
+                    ) END AS import_task_id,
                     r.resume_failed, CASE WHEN r.resume_failed THEN (
                         SELECT b.task_id FROM backup_task_records b JOIN tasks j ON j.id=b.task_id
                         WHERE b.record_id=r.id AND j.action IN ('backup.create','object_backup')

@@ -12,6 +12,7 @@ import {
   type PanelCacheSettings,
 } from '@/lib/panel-cache';
 import { AsyncButton } from '@/components/common/async-button';
+import { NativeInput } from '@/components/ui/native-input';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -109,7 +110,7 @@ function PanelIdentity() {
         </Button>
       </div>
       <div className="flex flex-wrap gap-2 pl-[52px]">
-        <input
+        <NativeInput
           type="file"
           ref={upload}
           hidden

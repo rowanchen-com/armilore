@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -117,7 +118,7 @@ export function SiteSetTarget({
                         key={group.id}
                         className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 hover:bg-muted"
                       >
-                        <input
+                        <NativeInput
                           type="checkbox"
                           className="accent-primary"
                           checked={groups.has(group.id)}
@@ -143,7 +144,7 @@ export function SiteSetTarget({
                           key={site.id}
                           className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 hover:bg-muted"
                         >
-                          <input
+                          <NativeInput
                             type="checkbox"
                             className="accent-primary"
                             checked={sites.has(site.id)}
@@ -174,7 +175,7 @@ export function SiteSetTarget({
             </>
           )}
           <label className="flex items-center gap-2 text-sm font-medium">
-            <input
+            <NativeInput
               type="checkbox"
               className="size-4 shrink-0 accent-primary"
               checked={!!draft.include_site_databases}

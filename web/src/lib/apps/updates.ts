@@ -6,7 +6,11 @@ export type UpdateItem = InstalledAppInstance & {
 };
 
 export function hasUpdate(item: InstalledAppInstance): item is UpdateItem {
-  return !!item.update;
+  return (
+    !!item.update &&
+    !item.capabilities.includes('runtime.fastcgi') &&
+    item.versions.includes(item.update.version)
+  );
 }
 
 // A refreshed catalog or a different version must never inherit a checked row.

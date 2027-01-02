@@ -1,5 +1,6 @@
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
@@ -57,7 +58,7 @@ export function PendingUploads({
   return (
     <section className="min-w-0 rounded-md border bg-muted/25 px-3 py-2 text-sm">
       <h3 className="font-medium">{t('fs.pendingUploads')}</h3>
-      <input
+      <NativeInput
         type="file"
         hidden
         ref={picker}

@@ -144,6 +144,7 @@ pub async fn operate_installed(
             install_id,
             revision,
             req.pull_image.unwrap_or(false),
+            req.version.as_deref(),
         )
         .await
         .map_err(|e| ApiError {
@@ -229,7 +230,9 @@ fn prepare_instance(
         ));
     }
     let package_id = cfg.id.as_str();
-    let package = if action_id == "upgrade" {
+    let release_rebuild = action_id == "rebuild" && req.version.is_some();
+    let changes_release = action_id == "upgrade" || release_rebuild;
+    let package = if changes_release {
         state.catalog.package_for_upgrade(&cfg)
     } else {
         state
@@ -237,6 +240,33 @@ fn prepare_instance(
             .installed_package(package_id, &cfg.deployment, install_id)
     }
     .map_err(|e| ApiError::bad_request(format!("no usable local runner for {package_id}: {e}")))?;
+
+    if action_id == "upgrade" && !cfg.fastcgi_socket.is_empty() {
+        return Err(ApiError::bad_request(
+            "runtime updates require a reviewed rebuild",
+        ));
+    }
+    if release_rebuild
+        && (cfg.fastcgi_socket.is_empty()
+            || package.lifecycle.upgrade_scope != "series"
+            || !package
+                .capabilities
+                .iter()
+                .any(|c| c == "container.rebuild")
+            || package.actions.iter().any(|a| a.id == "upgrade")
+            || req.pull_image != Some(true)
+            || req.recommended.is_some()
+            || req.delete_image
+            || !req.params.is_empty()
+            || cfg.params.get("tag") != Some(&cfg.version)
+            || req.version.as_ref() == Some(&cfg.version)
+            || !package
+                .versions
+                .iter()
+                .any(|v| Some(v) == req.version.as_ref()))
+    {
+        return Err(ApiError::bad_request("invalid runtime rebuild release"));
+    }
 
     // Force is a container cleanup option, not approval to break live references.
     if action_id == "uninstall" {
@@ -282,7 +312,7 @@ fn prepare_instance(
             "installed version is unknown; cannot select a target version safely",
         ));
     }
-    let version = if action_id == "upgrade" {
+    let version = if changes_release {
         let target = req
             .version
             .as_deref()
@@ -324,13 +354,9 @@ fn prepare_instance(
     };
     let mut prepared: PreparedAction = prepare_action(&package, &action, version, &req.params)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    let (dir, _) = runner::app_paths(
-        &state,
-        &package,
-        (action_id != "upgrade").then_some(install_id),
-    )
-    .map_err(ApiError::bad_request)?;
-    if action_id == "upgrade" {
+    let (dir, _) = runner::app_paths(&state, &package, (!changes_release).then_some(install_id))
+        .map_err(ApiError::bad_request)?;
+    if changes_release {
         package
             .resolve_image_tag(&dir, &mut prepared)
             .map_err(|e| ApiError::bad_request(e.to_string()))?;
@@ -352,7 +378,7 @@ fn prepare_instance(
             if pull { "1" } else { "0" }.into(),
         );
     }
-    if req.backup && action_id == "upgrade" {
+    if release_rebuild || (req.backup && action_id == "upgrade") {
         extra_env.insert("ARMILORE_BACKUP".into(), "1".into());
     }
     if req.delete_image && action_id == "upgrade" {
@@ -370,7 +396,7 @@ fn prepare_instance(
         }
     }
 
-    if action_id == "upgrade" && !cfg.advanced.edit_compose {
+    if changes_release && !cfg.advanced.edit_compose {
         extra_env.insert("ARMILORE_REFRESH_TEMPLATE".into(), "1".into());
     }
     if !cfg.instance_name.trim().is_empty() {
@@ -394,6 +420,14 @@ fn prepare_instance(
                 .rollback_revision
                 .ok_or_else(|| ApiError::bad_request("review the previous deployment first"))?,
         },
+        "rebuild" if release_rebuild => PostRunState::Upgrade {
+            install_id,
+            backup_revision: None,
+            rebuild_revision: Some(
+                req.rebuild_revision
+                    .ok_or_else(|| ApiError::bad_request("review the deployment first"))?,
+            ),
+        },
         "rebuild" => PostRunState::Rebuild {
             install_id,
             revision: req
@@ -412,6 +446,7 @@ fn prepare_instance(
         "upgrade" => PostRunState::Upgrade {
             install_id,
             backup_revision: req.upgrade_backup_revision,
+            rebuild_revision: None,
         },
         "uninstall" => PostRunState::Uninstall {
             install_id,
@@ -441,7 +476,7 @@ fn prepare_instance(
             owner: req.operator_id.map(|id| (id, install_id)),
             replay: replay.as_ref(),
             retry_parent: req.retry_parent,
-            upgrade: (action_id == "upgrade").then_some(&cfg),
+            upgrade: changes_release.then_some(&cfg),
             recommended: req
                 .version
                 .as_deref()

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AsyncButton } from '@/components/common/async-button';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -189,7 +190,7 @@ function SiteList({
       </ul>
       {linked > 0 && (
         <label className="flex cursor-pointer items-center gap-2 font-medium select-none">
-          <input
+          <NativeInput
             type="checkbox"
             className="size-4 shrink-0 accent-primary"
             checked={include}

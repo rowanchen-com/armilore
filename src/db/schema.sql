@@ -176,6 +176,7 @@ CREATE UNIQUE INDEX idx_websites_fastcgi_pool
 CREATE TABLE certificates (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
     source TEXT NOT NULL DEFAULT 'manual',
     domains_json TEXT NOT NULL DEFAULT '[]',
     issuer TEXT NOT NULL DEFAULT '',

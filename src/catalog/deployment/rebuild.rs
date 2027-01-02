@@ -1,5 +1,5 @@
-//! A rebuild uses the installed recipe and the active files. Only an explicit
-//! pull may change the image. A missing container can be recreated from disk.
+//! Rebuild against the reviewed deployment. Replacing a pinned image requires
+//! an explicit release change. A missing container can be recreated from disk.
 use super::container::inspect;
 use crate::{catalog::instances::snapshots, state::AppState};
 use anyhow::{Context, Result, ensure};
@@ -80,7 +80,13 @@ pub(crate) async fn review(state: &AppState, id: i64) -> Result<Plan> {
     })
 }
 
-pub(crate) async fn verify(state: &AppState, id: i64, revision: &str, pull: bool) -> Result<Plan> {
+pub(crate) async fn verify(
+    state: &AppState,
+    id: i64,
+    revision: &str,
+    pull: bool,
+    release: Option<&str>,
+) -> Result<Plan> {
     let plan = review(state, id).await?;
     ensure!(
         plan.revision == revision,
@@ -90,10 +96,17 @@ pub(crate) async fn verify(state: &AppState, id: i64, revision: &str, pull: bool
         !plan.external,
         "review external Compose changes in application settings before rebuilding"
     );
-    ensure!(
-        !pull || !plan.pinned,
-        "use Upgrade to replace a pinned image"
-    );
+    if let Some(target) = release {
+        ensure!(
+            pull && target != plan.tag && plan.container_id.is_some(),
+            "a release rebuild needs a deployed container, a new release and an image pull"
+        );
+    } else {
+        ensure!(
+            !pull || !plan.pinned,
+            "a pinned image requires a release change"
+        );
+    }
     ensure!(
         matches!(
             plan.state.as_str(),
@@ -102,6 +115,18 @@ pub(crate) async fn verify(state: &AppState, id: i64, revision: &str, pull: bool
         "cannot rebuild the container in its current state"
     );
     Ok(plan)
+}
+
+impl Plan {
+    pub(in crate::catalog) fn expect_release(
+        &mut self,
+        dir: &std::path::Path,
+        target: &str,
+    ) -> Result<()> {
+        self.expected_tag =
+            crate::catalog::releases::Release::read(dir, target)?.deployment_tag(target)?;
+        Ok(())
+    }
 }
 
 /// Return true only if the rebuild replaced an existing image. An ordinary

@@ -360,7 +360,9 @@ impl AppPackage {
     }
 
     pub(crate) fn recommended_upgrade(&self, cfg: &InstalledAppConfig) -> Option<&str> {
-        if cfg.params.get("tag").is_some_and(|tag| tag != &cfg.version) {
+        if !self.fastcgi_socket.is_empty()
+            || cfg.params.get("tag").is_some_and(|tag| tag != &cfg.version)
+        {
             return None;
         }
         super::versions::recommended_release(
@@ -393,6 +395,7 @@ pub struct InstalledAppInstance {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sql_backup_engine: Option<String>,
     pub supports_upgrade_backup: bool,
+    pub upgrade_scope: String,
     pub image_tag: Option<String>,
     pub capabilities: Vec<String>,
     pub install_id: i64,
@@ -410,6 +413,8 @@ pub struct InstalledAppInstance {
     pub description: HashMap<String, String>,
     pub service_status: String,
     pub port: String,
+    pub ports: Vec<u16>,
+    pub container_name: String,
     pub web_ui: String,
     pub install_dir: String,
     pub home: bool,

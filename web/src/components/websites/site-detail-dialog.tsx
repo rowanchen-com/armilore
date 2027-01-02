@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { AsyncButton } from '@/components/common/async-button';
 import {
@@ -79,7 +80,7 @@ export function SiteDetailDialog({
             </p>
             {independent && (
               <label className="flex cursor-pointer items-start gap-2 rounded-md border border-border-strong p-3">
-                <input
+                <NativeInput
                   type="checkbox"
                   className="mt-0.5 size-4 shrink-0"
                   disabled={saving}

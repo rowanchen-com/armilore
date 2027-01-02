@@ -2,6 +2,12 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/backups';
 
 export default {
+  'bk.importApp': 'Импорт копии',
+  'bk.manageApp': 'Резервные копии приложения',
+  'bk.appArchiveHint':
+    'Выберите копию ниже или загрузите проверенный архив {name}. Если исходной записи нет, имя каталога экземпляра, файлы Compose, .env и схема монтирования должны совпадать с текущей конфигурацией. Остановите приложение и подтвердите восстановление.',
+  'bk.appArchiveLimit': 'Выберите файл .tar.gz, .tar.zst или .zip размером до 2 ГиБ.',
+  'bk.appArchiveReady': 'Копия № {id} проверена. Её можно восстановить ниже.',
   'backups.scope': 'Снимки базы панели',
   'backups.scopeHint':
     'Снимки содержат только SQLite панели. Файлы сайтов, базы приложений и тома Docker копируйте отдельно.',

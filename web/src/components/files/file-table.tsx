@@ -34,6 +34,7 @@ import {
   Scissors,
   Trash,
 } from '@phosphor-icons/react';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import {
@@ -362,7 +363,7 @@ export function FileTable({
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-9 pr-1">
-                    <input
+                    <NativeInput
                       type="checkbox"
                       className="cursor-pointer accent-primary"
                       aria-label={t('fs.selectPage')}
@@ -442,7 +443,7 @@ export function FileTable({
                           }}
                         >
                           <TableCell className="pr-1">
-                            <input
+                            <NativeInput
                               type="checkbox"
                               checked={checked}
                               className="cursor-pointer accent-primary"
@@ -596,7 +597,10 @@ export function FileTable({
                 })}
               </span>
               {directory && (
-                <CurrentDirectorySize key={JSON.stringify([view.sizeEpoch, directory])} path={directory} />
+                <CurrentDirectorySize
+                  key={JSON.stringify([view.sizeEpoch, directory])}
+                  path={directory}
+                />
               )}
               {!!selectedEntries.length && (previous || next) && (
                 <span className="text-foreground">

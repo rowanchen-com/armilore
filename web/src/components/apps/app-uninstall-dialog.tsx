@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 
 import { ManifestFields } from '@/components/apps/manifest-fields';
 import { AsyncButton } from '@/components/common/async-button';
+import { NativeInput } from '@/components/ui/native-input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -208,7 +209,7 @@ function AppUninstallDialogBody({
             <div className="space-y-3 rounded-[8px] border border-border bg-muted/35 p-3.5">
               <div className="space-y-0.5">
                 <label className="inline-flex cursor-pointer items-center gap-2 select-none">
-                  <input
+                  <NativeInput
                     type="checkbox"
                     checked={forceDelete}
                     disabled={submitting}
@@ -224,7 +225,7 @@ function AppUninstallDialogBody({
 
               <div className="space-y-0.5">
                 <label className="inline-flex cursor-pointer items-center gap-2 select-none">
-                  <input
+                  <NativeInput
                     type="checkbox"
                     checked={deleteImage}
                     disabled={submitting}
@@ -242,7 +243,7 @@ function AppUninstallDialogBody({
 
               <div className="space-y-0.5">
                 <label className="inline-flex cursor-pointer items-center gap-2 select-none">
-                  <input
+                  <NativeInput
                     type="checkbox"
                     checked={deleteData}
                     disabled={submitting}
@@ -264,7 +265,7 @@ function AppUninstallDialogBody({
             {!!history?.count && !history.unavailable && (
               <div className="space-y-1 rounded-lg border p-3">
                 <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium">
-                  <input
+                  <NativeInput
                     type="checkbox"
                     checked={purgeHistory}
                     disabled={submitting}

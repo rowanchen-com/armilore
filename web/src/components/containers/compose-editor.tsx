@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { TextDiff } from '@/components/common/text-diff';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -407,7 +408,7 @@ export default function ComposeEditor({
                 )}
                 {tab === 'env' && !dotenv && initial.env_revision !== undefined && (
                   <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <input
+                    <NativeInput
                       type="checkbox"
                       checked={needsEnv}
                       disabled={saving}
@@ -461,7 +462,7 @@ export default function ComposeEditor({
             <DialogFooter className="flex-wrap">
               {canApply && initial && (
                 <label className="mr-auto flex items-center gap-2 text-xs">
-                  <input
+                  <NativeInput
                     type="checkbox"
                     checked={pull}
                     disabled={saving}

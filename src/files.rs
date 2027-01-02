@@ -18,7 +18,9 @@ mod walk;
 
 use crate::state::AppState;
 use anyhow::{Context, Result, ensure};
-pub(crate) use archive::{Extraction, inspect_archive, validate_tar_verbose_line};
+pub(crate) use archive::{
+    Extraction, inspect_archive, validate_archive_member_path, validate_tar_verbose_line,
+};
 use archive::{ExtractionPlan, compress_entry};
 pub(crate) use batch::{BatchRequest, BatchResult};
 pub(crate) use editor::{EDIT_LIMIT, ReadText};

@@ -164,6 +164,9 @@ export interface AppPackage {
 }
 
 export interface InstalledAppInstance {
+  container_name: string;
+  ports: number[];
+  upgrade_scope: '' | 'major' | 'series';
   fastcgi_socket?: string;
   unavailable?: AppPackage['unavailable'];
   sql_copy_engine?: 'mysql' | 'postgres';

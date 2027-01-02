@@ -2,8 +2,12 @@ import { useState } from 'react';
 import { ArrowsClockwise, ArrowSquareOut } from '@phosphor-icons/react';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
+import { NativeInput } from '@/components/ui/native-input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { runtimePatches, seriesRuntime } from '@/lib/apps/instances';
+import type { InstalledAppInstance } from '@/lib/apps/types';
 import { Spinner } from '@/components/ui/spinner';
 import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
 import { AppDialog } from './app-dialog';
@@ -20,13 +24,21 @@ interface RebuildPlan {
 }
 
 interface RebuildProps {
-  installId: number;
+  instance: InstalledAppInstance;
+  suggestedRelease?: string;
   onClose: () => void;
   onUpdated: () => Promise<void>;
   onSettings?: () => void;
 }
 
-export function DeploymentRebuild({ installId, onClose, onUpdated, onSettings }: RebuildProps) {
+export function DeploymentRebuild({
+  instance,
+  suggestedRelease,
+  onClose,
+  onUpdated,
+  onSettings,
+}: RebuildProps) {
+  const installId = instance.install_id;
   const { t } = useI18n();
   const [task, setTask] = useState<number | null>(null);
   const {
@@ -40,11 +52,18 @@ export function DeploymentRebuild({ installId, onClose, onUpdated, onSettings }:
   const [failed, setFailed] = useState('');
   const title = t('apps.rebuild') + (plan ? ' · ' + plan.container : '');
   const missing = plan?.state === 'absent';
+  const [target, setTarget] = useState(suggestedRelease ?? '');
+  const runtime = seriesRuntime(instance);
+  const patches = !missing && plan?.tag === instance.version ? runtimePatches(instance) : [];
+  const patch = patches.includes(target) ? target : '';
   const stopped = plan?.state === 'created' || plan?.state === 'exited';
-  const blocked = !plan || plan.external || !(missing || stopped || plan.state === 'running');
+  const outdated = !!plan && !!target && !patch;
+  const blocked =
+    !plan || plan.external || outdated || !(missing || stopped || plan.state === 'running');
   function reload() {
     setFailed('');
     setPull(false);
+    setTarget('');
     refresh();
   }
 
@@ -56,7 +75,8 @@ export function DeploymentRebuild({ installId, onClose, onUpdated, onSettings }:
       const result = await api.post<{ id: number }>('/apps/installed/' + installId + '/operate', {
         action: 'rebuild',
         rebuild_revision: plan.revision,
-        pull_image: pull && !plan.pinned,
+        pull_image: !!patch || (pull && !plan.pinned),
+        ...(patch && { version: patch, expected_version: plan.tag, backup: true }),
       });
       setTask(result.id);
       void onUpdated();
@@ -125,6 +145,10 @@ export function DeploymentRebuild({ installId, onClose, onUpdated, onSettings }:
               <Alert variant="warning">
                 <AlertDescription>{t('apps.rebuildExternal')}</AlertDescription>
               </Alert>
+            ) : outdated ? (
+              <Alert variant="warning">
+                <AlertDescription>{t('apps.updateChanged')}</AlertDescription>
+              </Alert>
             ) : blocked ? (
               <Alert variant="warning">
                 <AlertDescription>
@@ -144,12 +168,38 @@ export function DeploymentRebuild({ installId, onClose, onUpdated, onSettings }:
                     )}
                   </AlertDescription>
                 </Alert>
-                {plan.pinned ? (
-                  <p className="text-sm text-muted-foreground">{t('apps.rebuildPinned')}</p>
+                {runtime && (
+                  <p className="text-sm text-muted-foreground">{t('apps.seriesRebuild')}</p>
+                )}
+                {patches.length > 0 && (
+                  <label className="grid gap-1.5 text-sm">
+                    {t('apps.version')}
+                    <NativeSelect
+                      value={patch}
+                      disabled={submitting}
+                      onChange={(event) => setTarget(event.target.value)}
+                    >
+                      <NativeSelectOption value="">{plan.tag}</NativeSelectOption>
+                      {patches.map((v) => (
+                        <NativeSelectOption key={v} value={v}>
+                          {v}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </label>
+                )}
+                {patch ? (
+                  <p role="status" className="text-sm">
+                    {t('apps.rebuildRelease', { version: patch })}
+                  </p>
+                ) : plan.pinned ? (
+                  <p className="text-sm text-muted-foreground">
+                    {t(runtime ? 'apps.runtimePinned' : 'apps.rebuildPinned')}
+                  </p>
                 ) : (
                   <div className="space-y-1">
                     <label className="inline-flex items-center gap-2 font-medium">
-                      <input
+                      <NativeInput
                         type="checkbox"
                         className="size-4 accent-primary"
                         disabled={submitting}

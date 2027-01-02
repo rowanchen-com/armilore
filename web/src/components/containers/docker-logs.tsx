@@ -3,7 +3,11 @@ import { dockerState, type ContainerMember } from '@/lib/docker/resources';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { LogTerminalViewer } from '@/components/logs/log-terminal-viewer';
 import { SearchField } from '@/components/common/search-field';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import {
+  NativeSelect,
+  NativeSelectOption,
+  NativeSelectOptGroup,
+} from '@/components/ui/native-select';
 import { CalendarBlank, Export } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { LogRangeDialog } from './log-range-dialog';
@@ -99,26 +103,26 @@ export function DockerLogs({
           >
             <NativeSelectOption value="">{t('sysx.allLogs')}</NativeSelectOption>
             {services.length > 0 && (
-              <optgroup label={t('containers.services')}>
+              <NativeSelectOptGroup label={t('containers.services')}>
                 {services.map((s) => (
                   <NativeSelectOption key={s} value={'service:' + s}>
                     {t('containers.services')} · {s}
                   </NativeSelectOption>
                 ))}
-              </optgroup>
+              </NativeSelectOptGroup>
             )}
             {!!member && !containers.some((c) => c.id === member) && (
               <NativeSelectOption value={member} disabled>
                 {member.slice(0, 12)} {missing && ' · ' + t('logs.memberGone')}
               </NativeSelectOption>
             )}
-            <optgroup label={t('containers.containers')}>
+            <NativeSelectOptGroup label={t('containers.containers')}>
               {containers.map((c) => (
                 <NativeSelectOption key={c.id} value={c.id}>
                   {c.name} · {dockerState(c.state, t)}
                 </NativeSelectOption>
               ))}
-            </optgroup>
+            </NativeSelectOptGroup>
           </NativeSelect>
         )}
         <NativeSelect

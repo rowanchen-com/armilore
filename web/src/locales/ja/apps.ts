@@ -331,7 +331,20 @@ export default {
   'apps.status.error': '異常',
   'apps.openFolder': 'ディレクトリを開く',
   'apps.openLogs': 'ログを表示',
-  'apps.openTerminal': 'ターミナルを開く',
+  'apps.selection.manualHint': '現在の選択を保持しています。下で変更またはクリアできます。',
+  'apps.selection.sequence': '順に実行し、最初の失敗で停止します。完了した変更は保持されます。',
+  'apps.seriesRebuild':
+    'パッチを含むすべての更新でコンテナの再構築が必要です。メジャーまたはマイナーバージョンを変更する場合は、別の実行環境を作成してください。',
+  'apps.rebuildRelease':
+    '{version} のイメージを取得し、コンテナを再作成します。事前に設定のスナップショットを保存します。データは別途バックアップしてください。',
+  'apps.runtimePinned':
+    'ロールバック用のイメージに固定されています。再構築後も同じイメージを使用します。',
+  'apps.socket': 'ソケット',
+  'apps.terminalUnavailable': 'コンテナを起動すると端末を開けます',
+  'apps.locateContainer': 'コンテナ一覧で表示',
+  'apps.checkConfig': '設定を検証',
+  'apps.hideHome': 'ダッシュボードから削除',
+  'apps.openTerminal': 'コンテナ端末',
   'apps.openWebUI': 'URL を開く',
   'apps.webUI': 'Web UI の URL',
   'apps.webUICustom': 'カスタム',

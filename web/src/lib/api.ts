@@ -154,6 +154,16 @@ const panelErrors = new Map<string, MessageKey>([
   ['certificate not found', 'cert.notFound'],
   ['invalid certificate ID', 'cert.notFound'],
   ['certificate is in use or does not exist', 'cert.cannotDelete'],
+  ['certificate is bound to the panel or websites', 'cert.inUse'],
+  ['certificate has an unconfirmed or active ACME order', 'cert.orderBusy'],
+  ['certificate fingerprint changed', 'cert.changed'],
+  ['certificate changed or no longer exists', 'cert.changed'],
+  ['certificate changed during panel deployment', 'cert.changed'],
+  ['panel certificate changed, refresh before replacing it', 'cert.changed'],
+  ['invalid local certificate path or file', 'cert.pathHint'],
+  ['invalid self-signed certificate options', 'cert.invalidSelfSigned'],
+  ['invalid certificate description', 'cert.invalidDescription'],
+  ['staging certificate cannot be used for the panel', 'cert.stagingPanel'],
   ['provide names for up to 100 sites with 64 aliases each', 'webErr.coverageLimit'],
   ['certificate changed; review the current certificate before deploying', 'siteBatch.changedCert'],
   ['HTTPS requires a certificate', 'cert.required'],
@@ -376,7 +386,7 @@ const backups = [
   '/config-snapshots',
   '/schedules',
 ];
-const certificates = ['/certificates', '/acme', '/websites', ...dashboard];
+const certificates = ['/certificates', '/acme', '/websites', '/panel/cert', ...dashboard];
 const runtimeResources = [
   '/apps/installed',
   '/apps/host-limits',
@@ -443,6 +453,7 @@ function afterWrite(path: string, method = 'POST') {
   }
   const segment = path.match(/^\/?([^/?#]+)/)?.[1];
   if (path === '/panel/access') invalidateQueryCache(['/panel', '/apps/host-limits', ...dashboard]);
+  else if (path === '/panel/cert') invalidateQueryCache([...certificates, '/panel']);
   else if (path.startsWith('/websites/engines/')) invalidateQueryCache(runtimeResources);
   else if (segment) invalidateQueryCache(related.get(segment) ?? ['/' + segment]);
   notifyTaskActivity();
@@ -483,6 +494,17 @@ export function attachmentHeaders(path: string) {
     redirect: 'error',
     signal: AbortSignal.timeout(30000),
   });
+}
+
+export async function postAttachment(path: string): Promise<Response> {
+  const response = await request(path, {
+    method: 'POST',
+    cache: 'no-store',
+    redirect: 'error',
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!response.ok) return decodeResponse<never>(response.status, await response.text());
+  return response;
 }
 
 export async function apiRequest<T>(

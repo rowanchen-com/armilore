@@ -47,6 +47,7 @@ import { InstanceTools } from '../instance-tools';
 import { SERVICE_ACTION_IDS, getTuneSchema, type WorkbenchTab } from './tune-schemas';
 import { WorkbenchTuneTab } from './tune-tab';
 import { ExtensionsTab } from './extensions-tab';
+import { splitSelection } from '@/lib/apps/extensions';
 import { ModulesTab } from './modules-tab';
 import { HttpsGuardTab } from './https-guard-tab';
 
@@ -147,6 +148,7 @@ function AppWorkbenchBody({
   const [savingGuard, setSavingGuard] = useState(false);
   const [guardDraft, setGuardDraft] = useState<HttpsGuard>();
   const [moduleDraft, setModuleDraft] = useState<string[]>();
+  const [extensionDraft, setExtensionDraft] = useState<string[]>();
 
   const [requestedTab, setTab] = useState<WorkbenchTab>(initialTab);
   const editor = useConfiguration(instance);
@@ -194,6 +196,7 @@ function AppWorkbenchBody({
     busy: actionBusy,
   } = useInstanceAction(instance, onUpdated, (action) => {
     setSelectedAction(null);
+    if (action === 'extensions-apply') setExtensionDraft(undefined);
     if (action === 'modules-apply') {
       setModuleDraft(undefined);
       if (hasDeepProfile) editor.reload();
@@ -203,12 +206,13 @@ function AppWorkbenchBody({
   const saving = savingConfig || savingTune || savingHome || clearingLog || savingGuard;
   const busy = actionBusy || saving;
   async function leaveEditor(change: () => void) {
-    if (saving || submitting) return;
+    if (saving || submitting || runningActionId === 'extensions-apply') return;
     if (
       primaryChanged ||
       secondaryChanged ||
       changedSettings.length ||
       guardDraft ||
+      extensionDraft ||
       (moduleDraft && runningActionId !== 'modules-apply')
     ) {
       if (
@@ -224,6 +228,7 @@ function AppWorkbenchBody({
       setGuardDraft(undefined);
     }
     setModuleDraft(undefined);
+    setExtensionDraft(undefined);
     change();
   }
 
@@ -330,7 +335,7 @@ function AppWorkbenchBody({
   if (rebuilding)
     return (
       <DeploymentRebuild
-        installId={instance.install_id}
+        instance={instance}
         onUpdated={onUpdated}
         onClose={() => setRebuilding(false)}
         onSettings={() => onOpenParams(instance)}
@@ -341,7 +346,7 @@ function AppWorkbenchBody({
     <AppDialog
       onClose={() => void leaveEditor(onClose)}
       title={displayName}
-      busy={submitting || saving}
+      busy={submitting || saving || runningActionId === 'extensions-apply'}
       drawer
       actions={
         <div className="flex flex-wrap items-center gap-1.5">
@@ -468,6 +473,11 @@ function AppWorkbenchBody({
             ) : tab === 'modules' ? (
               <ModulesTab
                 installId={instance.install_id}
+                defaults={splitSelection(
+                  instance.actions
+                    .find((a) => a.id === 'install')
+                    ?.fields?.find((f) => f.key === 'modules')?.default ?? '',
+                )}
                 busy={busy}
                 draft={moduleDraft}
                 onChange={setModuleDraft}
@@ -476,6 +486,9 @@ function AppWorkbenchBody({
             ) : tab === 'extensions' ? (
               <ExtensionsTab
                 installId={instance.install_id}
+                version={instance.version}
+                draft={extensionDraft}
+                onChange={setExtensionDraft}
                 catalog={pkg.extensions}
                 busy={busy}
                 onApply={(change) => void runCapability(change)}

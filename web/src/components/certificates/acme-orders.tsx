@@ -1,18 +1,12 @@
 import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
-import { type ReactNode, useCallback, useRef, useState } from 'react';
-import {
-  ArrowsClockwise,
-  DotsThree,
-  FileText,
-  Globe,
-  ShieldCheck,
-  Trash,
-} from '@phosphor-icons/react';
+import { useCallback, useRef, useState } from 'react';
+import { ArrowsClockwise, DotsThree, FileText, Globe, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { AsyncButton } from '@/components/common/async-button';
 import { CopyButton } from '@/components/common/copy-button';
 import { SearchField } from '@/components/common/search-field';
 import { TablePagination } from '@/components/common/table-pagination';
+import { NativeInput } from '@/components/ui/native-input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { StatusBadge } from '@/components/common/status-badge';
 import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
@@ -49,36 +43,19 @@ import { usePageSize } from '@/hooks/use-table-page';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { api, errorMessage } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
-import type { Website } from '@/components/websites/types';
+import type { CertItem, Website } from '@/components/websites/types';
 import { CertificateList, type CertificateListProps } from './certificate-list';
 import { AcmeOrderForm, RenewalFields } from './acme-order-form';
 import { DeploymentDialog } from './acme-deployment';
-import { siteSelection, validLead, type AcmeAccount, type AcmeDns } from './acme';
-
-export interface AcmeOrder {
-  id: number;
-  account_id: number;
-  dns_provider_id: number;
-  account_name: string;
-  dns_provider_name: string;
-  domains: string[];
-  challenge_type: string;
-  auto_renew: boolean;
-  renew_before_days: number;
-  next_renewal: number | null;
-  status: string;
-  last_error: string;
-  not_after: number;
-  last_attempt_at: number;
-  last_task_id: number;
-  task_id: number | null;
-  certificate_id: number;
-  staging: boolean;
-  can_deploy: boolean;
-  bound_sites: string[];
-  bound_panel: boolean;
-  pending_sites: string[];
-}
+import {
+  running,
+  saveRenewal,
+  siteSelection,
+  validLead,
+  type AcmeAccount,
+  type AcmeDns,
+  type AcmeOrder,
+} from './acme';
 
 const filters = {
   all: 'cert.allStatuses',
@@ -92,10 +69,6 @@ const filters = {
 } as const;
 function statusOf(o: AcmeOrder) {
   return o.status === 'valid' && !o.can_deploy ? 'expired' : o.status;
-}
-
-function running(order: AcmeOrder) {
-  return order.status === 'issuing' || order.status === 'deploying';
 }
 
 export function OrderStatus({ order }: { order: AcmeOrder }) {
@@ -143,14 +116,12 @@ function PolicyDialog({
   async function save() {
     setSaving(true);
     try {
-      await api.put(`/acme/orders/${order.id}`, {
-        auto_renew: policy.auto,
-        renew_before_days: validLead(policy.days) ? +policy.days : order.renew_before_days,
-        previous_auto_renew: order.auto_renew,
-        previous_days: order.renew_before_days,
-        clear_pending: clearPending,
-        last_task_id: order.last_task_id,
-      });
+      await saveRenewal(
+        order,
+        policy.auto,
+        validLead(policy.days) ? +policy.days : order.renew_before_days,
+        clearPending,
+      );
       toast.success(t('acme.saved'));
       onClose();
     } finally {
@@ -176,7 +147,7 @@ function PolicyDialog({
             <p className="text-xs text-muted-foreground">{t('acme.pendingSites')}</p>
             <p className="wrap-anywhere">{order.pending_sites.join(', ')}</p>
             <label className="flex cursor-pointer items-start gap-2">
-              <input
+              <NativeInput
                 className="mt-1"
                 type="checkbox"
                 checked={clearPending}
@@ -204,18 +175,10 @@ interface Props {
   accounts: AcmeAccount[];
   dnsList: AcmeDns[];
   list: CertificateListProps;
-  tools: ReactNode;
   onApplyWithoutAccount: () => void;
 }
 
-export function AcmeOrders({
-  sites,
-  accounts,
-  dnsList,
-  list,
-  tools,
-  onApplyWithoutAccount,
-}: Props) {
+export function AcmeOrders({ sites, accounts, dnsList, list, onApplyWithoutAccount }: Props) {
   const onCertificatesChanged = list.reload;
   const [managing, setManaging] = useState(false);
   const pendingOrders = useRef(0);
@@ -223,8 +186,8 @@ export function AcmeOrders({
   const confirm = useConfirm();
   const [orders, setOrders] = useState<AcmeOrder[]>();
   const [editing, setEditing] = useState<AcmeOrder>();
-  const [binding, setBinding] = useState<AcmeOrder>();
-  const [creating, setCreating] = useState(false);
+  const [binding, setBinding] = useState<AcmeOrder | CertItem>();
+  const [creating, setCreating] = useState<string[]>();
   const [log, setLog] = useState<{ id: number; title: string }>();
   const [search, setSearch] = usePanelCacheState('search', 'websites.acme', '');
   const [filter, setFilter] = useState('all');
@@ -297,20 +260,26 @@ export function AcmeOrders({
     }
   }
 
-  const byCert = new Map(orders?.filter((o) => o.certificate_id).map((o) => [o.certificate_id, o]));
+  async function deploy(target: AcmeOrder | CertItem, selected: Website[]) {
+    if ('certificate_id' in target) return start(target, 'deploy', selected);
+    const { task_id } = await api.post<{ task_id: number }>('/websites/batches', {
+      operation: {
+        action: 'certificate',
+        certificate_id: target.id,
+        fingerprint: target.fingerprint,
+      },
+      sites: selected.map(({ id, revision, primary_domain }) => ({
+        id,
+        revision,
+        domain: primary_domain,
+      })),
+      entries: [],
+    });
+    showTask(task_id, target.primary_domain);
+  }
+
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={() => (accounts.length ? setCreating(true) : onApplyWithoutAccount())}>
-          <ShieldCheck />
-          {t('acme.addOrder')}
-        </Button>
-        {tools}
-        <Button variant="outline" onClick={() => setManaging(true)}>
-          {t('acme.orders')}
-          {orders?.length ? ' (' + orders.length + ')' : ''}
-        </Button>
-      </div>
       {loadError && (
         <p role="alert" className="text-sm text-destructive">
           {loadError}
@@ -319,38 +288,24 @@ export function AcmeOrders({
       <CertificateList
         {...list}
         reload={async () => {
-          refresh();
-          await onCertificatesChanged();
+          await Promise.all([refreshSilent(), onCertificatesChanged()]);
         }}
-        deletableOrder={(id) => {
-          const order = byCert.get(id);
-          return order && !running(order) && !order.pending_sites.length ? order : undefined;
-        }}
-        orderActions={(id) => {
-          const order = byCert.get(id);
-          if (!order) return null;
-          const retry = order.status === 'deploy_error' && order.can_deploy;
-          return (
-            <>
-              <AsyncButton
-                size="sm"
-                variant="ghost"
-                disabled={running(order)}
-                onClick={() => start(order, retry ? 'deploy' : 'renew')}
-              >
-                {t(retry ? 'acme.deploy' : 'acme.renew')}
-              </AsyncButton>
-              {order.task_id && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => showTask(order.task_id, order.domains.join(', '))}
-                >
-                  {t('tasks.log')}
-                </Button>
-              )}
-            </>
-          );
+        admin={{
+          orders: orders ?? [],
+          create: (domains = []) =>
+            accounts.length ? setCreating(domains) : onApplyWithoutAccount(),
+          manage: (order) => {
+            if (order) {
+              setSearch(order.domains[0] ?? '');
+              setFilter('all');
+              setPage(1);
+            }
+            setManaging(true);
+          },
+          policy: setEditing,
+          bind: setBinding,
+          start,
+          showTask,
         }}
       />
       <Dialog
@@ -530,7 +485,7 @@ export function AcmeOrders({
                             {o.can_deploy && !busy && !o.pending_sites.length && (
                               <Button size="sm" variant="outline" onClick={() => setBinding(o)}>
                                 <Globe className="size-3.5" />
-                                {t('cert.sites')}
+                                {t('cert.bind')}
                               </Button>
                             )}
                             <DropdownMenu>
@@ -555,7 +510,11 @@ export function AcmeOrders({
                                         description: t('acme.issueAgain'),
                                       });
                                       if (!ok) return;
-                                      await start(o, 'renew');
+                                      try {
+                                        await start(o, 'renew');
+                                      } catch (error) {
+                                        toast.error(errorMessage(error));
+                                      }
                                     }}
                                   >
                                     <ArrowsClockwise className="size-4" />
@@ -579,7 +538,12 @@ export function AcmeOrders({
                                       destructive: true,
                                     });
                                     if (!ok) return;
-                                    await remove(o);
+                                    try {
+                                      await remove(o);
+                                      toast.success(t('common.selectionDeleted'));
+                                    } catch (error) {
+                                      toast.error(errorMessage(error));
+                                    }
                                   }}
                                 >
                                   <Trash className="size-4" />
@@ -611,22 +575,27 @@ export function AcmeOrders({
         {binding && (
           <DeploymentDialog
             sites={sites}
-            order={binding}
+            order={
+              'certificate_id' in binding
+                ? binding
+                : { certificate_id: binding.id, domains: binding.domains, staging: binding.staging }
+            }
             onClose={() => setBinding(undefined)}
-            onDeploy={(selected) => start(binding, 'deploy', selected)}
+            onDeploy={(selected) => deploy(binding, selected)}
           />
         )}
       </DialogPresence>
       <DialogPresence>
         {creating && (
           <AcmeOrderForm
+            initialDomains={creating}
             sites={sites}
             accounts={accounts}
             dnsList={dnsList}
             onDnsCreated={onCertificatesChanged}
-            onClose={() => setCreating(false)}
+            onClose={() => setCreating(undefined)}
             onCreated={(id, title) => {
-              setCreating(false);
+              setCreating(undefined);
               setSearch('');
               setFilter('all');
               setPage(1);
@@ -638,7 +607,14 @@ export function AcmeOrders({
       </DialogPresence>
       <DialogPresence>
         {editing && (
-          <PolicyDialog order={editing} onClose={() => setEditing(undefined)} onRefresh={refresh} />
+          <PolicyDialog
+            order={editing}
+            onClose={() => setEditing(undefined)}
+            onRefresh={() => {
+              refresh();
+              void onCertificatesChanged();
+            }}
+          />
         )}
       </DialogPresence>
       <TaskLogDialog

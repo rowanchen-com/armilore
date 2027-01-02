@@ -164,12 +164,8 @@ impl CatalogService {
             })
         })?;
         // No catalog read on a new host. A missing store must not hide existing pins.
-        if !apps.quick_apps.is_empty()
-            && let Ok(manifests) = self.load_cached_manifests()
-        {
-            for app in &mut apps.quick_apps {
-                app.has_logo = manifests.iter().any(|m| m.raw.id == app.id && m.has_logo);
-            }
+        for app in &mut apps.quick_apps {
+            app.has_logo = self.logo_path(&app.id).is_some();
         }
         Ok(apps)
     }

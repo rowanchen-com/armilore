@@ -1,4 +1,10 @@
 export default {
+  'bk.importApp': '导入备份',
+  'bk.manageApp': '应用备份',
+  'bk.appArchiveHint':
+    '可直接从下方记录恢复，或上传可信的 {name} 备份。没有原记录时，实例目录名、Compose 文件、.env 和挂载布局须与当前部署一致。校验后仍需停机并确认恢复。',
+  'bk.appArchiveLimit': '请选择 .tar.gz、.tar.zst 或 .zip 文件，最大 2 GiB。',
+  'bk.appArchiveReady': '已校验备份 #{id}，可在下方恢复。',
   'backups.scope': '面板数据库快照',
   'backups.scopeHint': '只包含面板 SQLite 数据。网站文件、数据库内容和 Docker 卷需要单独备份。',
   'backups.business': '管理业务数据库备份',

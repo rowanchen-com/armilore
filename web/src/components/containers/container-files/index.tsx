@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { FolderPlus, UploadSimple, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DialogPresence, Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -128,7 +129,7 @@ export function ContainerFiles({ target, name, node, close }: Props) {
               />
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <input
+              <NativeInput
                 type="file"
                 multiple
                 className="hidden"
@@ -171,7 +172,7 @@ export function ContainerFiles({ target, name, node, close }: Props) {
                 </Button>
               )}
               <label className="ml-auto flex items-center gap-2 text-sm">
-                <input
+                <NativeInput
                   type="checkbox"
                   className="accent-primary"
                   checked={directory.hidden}

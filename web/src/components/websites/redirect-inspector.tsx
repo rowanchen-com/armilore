@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowRight } from '@phosphor-icons/react';
 import { AsyncButton } from '@/components/common/async-button';
 import { CopyButton } from '@/components/common/copy-button';
+import { NativeInput } from '@/components/ui/native-input';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -75,7 +76,7 @@ export function RedirectInspector({ site, revision, domains, rules, invalid }: P
       </div>
       {fallback && (
         <label className="flex items-center gap-2">
-          <input
+          <NativeInput
             type="checkbox"
             checked={missing}
             onChange={(e) => setMissing(e.currentTarget.checked)}

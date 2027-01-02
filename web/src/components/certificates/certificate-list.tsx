@@ -1,30 +1,24 @@
-import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import {
   ArrowsClockwise,
   CaretDown,
   CaretUp,
   CaretUpDown,
-  DownloadSimple,
-  Trash,
+  PencilSimple,
+  ShieldCheck,
 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { AsyncButton } from '@/components/common/async-button';
-import { CopyButton } from '@/components/common/copy-button';
 import { SearchField } from '@/components/common/search-field';
 import { StatusBadge } from '@/components/common/status-badge';
 import { TablePagination } from '@/components/common/table-pagination';
+import { NativeInput } from '@/components/ui/native-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  DialogPresence,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { DialogPresence } from '@/components/ui/dialog';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Spinner } from '@/components/ui/spinner';
 import {
   Table,
   TableBody,
@@ -33,93 +27,206 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useI18n } from '@/hooks/use-i18n';
-import { usePageSize } from '@/hooks/use-table-page';
-import { api } from '@/lib/api';
-import { formatTimestamp } from '@/lib/format';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { CertItem } from '@/components/websites/types';
+import { useI18n } from '@/hooks/use-i18n';
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
+import { useTablePage } from '@/hooks/use-table-page';
+import { api, errorMessage } from '@/lib/api';
+import { formatTimestamp } from '@/lib/format';
+import { certificateMethod, daysLeft, day } from './certificate';
+import { CertificateActions, RenewalSwitch } from './certificate-actions';
+import { CertificateDetailDrawer } from './certificate-detail-drawer';
+import { CertificateEditor } from './certificate-editor';
+import {
+  certificateRows,
+  matches,
+  statuses,
+  usageLabels,
+  type CertificateRow,
+  type Editor,
+  type Management,
+} from './certificate-rows';
 
-import { certificateLabels as statuses, describeCertificate, day, isStaging } from './certificate';
-
-const usageLabels = {
-  website: 'cert.sites',
-  panel: 'cert.panel',
-  acme: 'cert.order',
-  unused: 'cert.unused',
-} as const;
-type Renewal = { id: number; last_task_id: number };
 export interface CertificateListProps {
-  deletableOrder?: (id: number) => Renewal | undefined;
-  orderActions?: (id: number) => ReactNode;
+  admin?: Management;
   certs: CertItem[];
   elapsed: number | null;
-  isAdmin: boolean;
   reload: () => Promise<void>;
 }
 
-export function CertificateList({
-  certs,
-  elapsed,
-  isAdmin,
-  reload,
-  orderActions,
-  deletableOrder,
-}: CertificateListProps) {
+interface BatchResult {
+  deleted: number[];
+  skipped: {
+    id: number;
+    reason: 'bound' | 'order' | 'missing';
+    bound_panel: boolean;
+    bound_sites: CertItem['bound_sites'];
+  }[];
+}
+
+function CertificateStatus({ item }: { item: CertificateRow }) {
+  const { t } = useI18n();
+  const { status, error, busy } = item;
+  if (status === 'valid' || status === 'expiring' || status === 'expired')
+    return <StatusBadge status={status} />;
+  const failed = status === 'deploy_error' || status === 'error';
+  return (
+    <Badge
+      variant={busy ? 'info' : failed ? 'destructive' : 'secondary'}
+      title={error ? errorMessage(error) : undefined}
+    >
+      {busy && <Spinner aria-hidden />}
+      {t(statuses[status])}
+    </Badge>
+  );
+}
+
+function SelectCertificate({
+  item,
+  checked,
+  onChange,
+}: {
+  item: CertificateRow;
+  checked: boolean;
+  onChange: () => void;
+}) {
+  const { t } = useI18n();
+  const { cert, order } = item;
+  if (!cert) return null;
+  const checkbox = (
+    <NativeInput
+      type="checkbox"
+      className="block size-4 disabled:pointer-events-none"
+      aria-label={item.primary}
+      checked={checked}
+      disabled={item.inUse}
+      onChange={onChange}
+    />
+  );
+  if (!item.inUse) return checkbox;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="block w-fit cursor-not-allowed" tabIndex={0}>
+          {checkbox}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="max-h-60 max-w-72 space-y-1 overflow-auto wrap-anywhere">
+        <p>{t('cert.inUse')}</p>
+        {cert.bound_panel && <p>{t('cert.panel')}</p>}
+        {!!cert.bound_sites.length && (
+          <p>
+            {t('cert.sites')} · {cert.bound_sites.map((site) => site.domain).join(', ')}
+          </p>
+        )}
+        {order && !!order.pending_sites.length && (
+          <p>
+            {t('acme.pendingSites')} · {order.pending_sites.join(', ')}
+          </p>
+        )}
+        {item.busy && <p>{t(statuses[item.status])}</p>}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function OtherDomains({ item, onOpen }: { item: CertificateRow; onOpen: () => void }) {
+  if (!item.others.length) return '—';
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          className="inline-flex max-w-full cursor-pointer items-center gap-1.5 hover:underline"
+          onClick={onOpen}
+        >
+          <span className="truncate">{item.others[0]}</span>
+          {item.others.length > 1 && <Badge variant="secondary">+{item.others.length - 1}</Badge>}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent className="max-h-60 max-w-xs overflow-auto wrap-anywhere">
+        {[item.primary, ...item.others].map((name) => (
+          <div key={name}>{name}</div>
+        ))}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+export function CertificateList({ certs, elapsed, admin, reload }: CertificateListProps) {
   const { t } = useI18n();
   const [query, setQuery] = usePanelCacheState('search', 'websites.certs', '');
   const [status, setStatus] = useState('');
+  const [source, setSource] = useState('');
   const [usage, setUsage] = useState<keyof typeof usageLabels | ''>('');
   const [sort, setSort] = useState<'none' | 'ascending' | 'descending'>('none');
-  const [pageSize, setPageSize] = usePageSize('websites.certificates');
-  const [current, setCurrent] = useState(1);
-  const [selected, setSelected] = useState<number>();
+  const [detailId, setDetailId] = useState<number>();
+  const [editing, setEditing] = useState<Editor>();
+  const [picked, setPicked] = useState(new Set<string>());
+  const [skipped, setSkipped] = useState<string[]>([]);
   const term = query.trim().toLowerCase();
-  const rows = certs
-    .map((c) => describeCertificate(c, elapsed ?? 0))
-    .filter((item) => {
-      if (status && status !== item.status) return false;
-      if (usage && !item.uses[usage]) return false;
-      if (!term) return true;
-      const c = item.cert;
-      return [
-        c.name,
-        c.issuer,
-        c.source,
-        c.fingerprint,
-        ...c.domains,
-        ...c.sites.flatMap((s) => [s.name, s.domain]),
-      ].some((value) => value.toLowerCase().includes(term));
-    });
-  const detail = certs.find((c) => c.id === selected);
+  const inventory = certificateRows(certs, admin?.orders ?? [], elapsed ?? 0);
+  const rows = inventory.filter(
+    (item) =>
+      (!status || item.status === status) &&
+      (!source || item.source === source) &&
+      (!usage || item.uses[usage]) &&
+      matches(item, term),
+  );
   if (sort !== 'none')
     rows.sort(({ cert: a }, { cert: b }) => {
-      if (!a.not_after || !b.not_after) return Number(!a.not_after) - Number(!b.not_after);
+      if (!a?.not_after || !b?.not_after) return Number(!a?.not_after) - Number(!b?.not_after);
       return sort === 'ascending' ? a.not_after - b.not_after : b.not_after - a.not_after;
     });
-  const page = Math.min(current, Math.max(1, Math.ceil(rows.length / pageSize)));
+  const page = useTablePage(
+    rows,
+    JSON.stringify([term, status, source, usage, sort]),
+    'websites.certificates',
+  );
   const SortIcon = sort === 'ascending' ? CaretUp : sort === 'descending' ? CaretDown : CaretUpDown;
+  const eligible = page.rows.filter((row) => row.cert && !row.inUse);
+  // Selection is confined to the current page. Never delete a filtered-out or newly bound item.
+  const selected = eligible.filter(({ key }) => picked.has(key));
+  const detail = certs.find((cert) => cert.id === detailId);
 
-  function source(c: CertItem) {
-    if (c.source === 'manual') return 'PEM';
-    if (c.source === 'self_signed') return t('cert.selfSigned');
-    return c.source === 'acme' ? 'ACME' : c.source;
-  }
-
-  async function download(cert: CertItem) {
-    const pem = await api.post<string>('/certificates/' + cert.id + '/download', {});
-    const url = URL.createObjectURL(new Blob([pem], { type: 'application/x-pem-file' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'certificate-' + cert.id + '.pem';
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
-  async function remove(cert: CertItem, order?: Renewal) {
-    const suffix = order ? `?order_id=${order.id}&last_task_id=${order.last_task_id}` : '';
+  // Use the same transaction checks and binding report for individual and bulk removals.
+  async function remove(candidates: CertificateRow[]) {
+    const items = candidates.flatMap(({ cert, order }) =>
+      cert ? [{ id: cert.id, order_id: order?.id, last_task_id: order?.last_task_id }] : [],
+    );
+    if (!items.length) return;
     try {
-      await api.delete('/certificates/' + cert.id + suffix);
-      toast.success(t('common.selectionDeleted'));
+      const result = await api.post<BatchResult>('/certificates/batch-delete', { items });
+      setPicked((current) => {
+        const next = new Set(current);
+        for (const { key } of candidates) next.delete(key);
+        return next;
+      });
+      setSkipped(
+        result.skipped.map(({ id, reason, bound_panel, bound_sites }) =>
+          [
+            candidates.find(({ cert }) => cert?.id === id)?.primary ?? '#' + id,
+            t(
+              reason === 'bound'
+                ? 'cert.inUse'
+                : reason === 'order'
+                  ? 'cert.orderBusy'
+                  : 'cert.notFound',
+            ),
+            bound_panel && t('cert.panel'),
+            ...bound_sites.map((site) => site.domain),
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        ),
+      );
+      const summary = t('cert.batchResult', {
+        deleted: result.deleted.length,
+        skipped: result.skipped.length,
+      });
+      if (result.skipped.length) toast.warning(summary);
+      else toast.success(summary);
     } finally {
       await reload();
     }
@@ -127,315 +234,341 @@ export function CertificateList({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <SearchField
-          label={t('cert.search')}
-          className="min-w-0 flex-1 basis-60 sm:w-auto"
-          value={query}
-          onChange={(value) => {
-            setQuery(value);
-            setCurrent(1);
-          }}
-        />
-        <NativeSelect
-          wrapperClassName="w-fit max-w-full"
-          aria-label={t('cert.allStatuses')}
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value);
-            setCurrent(1);
-          }}
-        >
-          <NativeSelectOption value="">{t('cert.allStatuses')}</NativeSelectOption>
-          {Object.entries(statuses).map(([key, label]) => (
-            <NativeSelectOption key={key} value={key}>
-              {t(label)}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-        <NativeSelect
-          wrapperClassName="w-fit max-w-full"
-          aria-label={t('cert.allBindings')}
-          value={usage}
-          onChange={(e) => {
-            setUsage(e.target.value as typeof usage);
-            setCurrent(1);
-          }}
-        >
-          <NativeSelectOption value="">{t('cert.allBindings')}</NativeSelectOption>
-          {Object.entries(usageLabels).map(([key, label]) => (
-            <NativeSelectOption key={key} value={key}>
-              {t(label)}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-        <AsyncButton
-          variant="outline"
-          size="icon"
-          title={t('common.refresh')}
-          aria-label={t('common.refresh')}
-          onClick={reload}
-        >
-          <ArrowsClockwise className="size-4" />
-        </AsyncButton>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {admin && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={() => admin.create()}>
+              <ShieldCheck />
+              {t('acme.addOrder')}
+            </Button>
+            <Button variant="outline" onClick={() => setEditing({ mode: 'upload' })}>
+              {t('web.addCert')}
+            </Button>
+            <Button variant="outline" onClick={() => setEditing({ mode: 'self_signed' })}>
+              {t('cert.createSelf')}
+            </Button>
+            <AsyncButton
+              variant="outline"
+              disabled={!selected.length}
+              className="enabled:text-destructive"
+              confirm={{
+                title: t('web.certDeleteTitle', {
+                  name: selected.map((row) => row.primary).join(', '),
+                }),
+                description: t(
+                  selected.some((item) => item.order) ? 'cert.deleteOrder' : 'web.certDeleteDesc',
+                ),
+                confirmText: t('common.delete'),
+                destructive: true,
+              }}
+              onClick={() => remove(selected)}
+            >
+              {t('cert.batchDelete')}
+              {selected.length ? ' (' + selected.length + ')' : ''}
+            </AsyncButton>
+            <Button variant="ghost" onClick={() => admin.manage()}>
+              {t('acme.orders')}
+              {admin.orders.length ? ' (' + admin.orders.length + ')' : ''}
+            </Button>
+          </div>
+        )}
+        <div className="ml-auto flex min-w-0 flex-1 basis-[36rem] flex-wrap items-center justify-end gap-2">
+          <SearchField
+            label={t('cert.search')}
+            className="flex-1 basis-56 sm:max-w-96"
+            value={query}
+            onChange={setQuery}
+          />
+          <NativeSelect
+            wrapperClassName="w-fit max-w-full"
+            aria-label={t('cert.allSources')}
+            value={source}
+            onChange={(e) => setSource(e.target.value)}
+          >
+            <NativeSelectOption value="">{t('cert.allSources')}</NativeSelectOption>
+            {(['manual', 'self_signed', 'acme'] as const).map((value) => (
+              <NativeSelectOption key={value} value={value}>
+                {certificateMethod(t, value)}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <NativeSelect
+            wrapperClassName="w-fit max-w-full"
+            aria-label={t('cert.allStatuses')}
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <NativeSelectOption value="">{t('cert.allStatuses')}</NativeSelectOption>
+            {Object.entries(statuses).map(([key, label]) => (
+              <NativeSelectOption value={key} key={key}>
+                {t(label)}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <NativeSelect
+            wrapperClassName="w-fit max-w-full"
+            aria-label={t('cert.allBindings')}
+            value={usage}
+            onChange={(e) => setUsage(e.target.value as typeof usage)}
+          >
+            <NativeSelectOption value="">{t('cert.allBindings')}</NativeSelectOption>
+            {Object.entries(usageLabels).map(([key, label]) => (
+              <NativeSelectOption key={key} value={key}>
+                {t(label)}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <AsyncButton
+            variant="outline"
+            size="icon"
+            title={t('common.refresh')}
+            aria-label={t('common.refresh')}
+            onClick={reload}
+          >
+            <ArrowsClockwise className="size-4" />
+          </AsyncButton>
+        </div>
       </div>
+      {skipped.length > 0 && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-3 rounded-md border p-3 text-sm"
+        >
+          <ul className="max-h-48 space-y-2 overflow-auto wrap-anywhere">
+            {skipped.map((reason, index) => (
+              <li key={index}>{reason}</li>
+            ))}
+          </ul>
+          <Button size="sm" variant="ghost" onClick={() => setSkipped([])}>
+            {t('common.close')}
+          </Button>
+        </div>
+      )}
       <div className="overflow-hidden rounded-md border">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{t('common.name')}</TableHead>
-              <TableHead>{t('web.certSource')}</TableHead>
-              <TableHead>{t('web.certSan')}</TableHead>
+              {admin && (
+                <TableHead className="w-10">
+                  <NativeInput
+                    type="checkbox"
+                    className="block size-4"
+                    aria-label={t('common.selectPage')}
+                    disabled={!eligible.length}
+                    checked={!!eligible.length && selected.length === eligible.length}
+                    ref={(element) => {
+                      if (element)
+                        element.indeterminate =
+                          !!selected.length && selected.length < eligible.length;
+                    }}
+                    onChange={(e) =>
+                      setPicked(new Set(e.target.checked ? eligible.map(({ key }) => key) : []))
+                    }
+                  />
+                </TableHead>
+              )}
+              <TableHead>{t('cert.primary')}</TableHead>
+              <TableHead>{t('cert.others')}</TableHead>
+              <TableHead>{t('cert.method')}</TableHead>
+              <TableHead>{t('acme.accounts')}</TableHead>
+              <TableHead>{t('common.status')}</TableHead>
+              <TableHead>{t('tasks.log')}</TableHead>
               <TableHead>{t('cert.issuer')}</TableHead>
-              <TableHead>{t('cert.bindings')}</TableHead>
+              <TableHead>{t('web.remark')}</TableHead>
+              <TableHead>{t('acme.autoRenew')}</TableHead>
               <TableHead aria-sort={sort}>
                 <button
-                  className="inline-flex cursor-pointer items-center gap-1 hover:text-foreground"
                   type="button"
-                  onClick={() => {
+                  className="inline-flex cursor-pointer items-center gap-1 hover:text-foreground"
+                  onClick={() =>
                     setSort(
                       sort === 'none' ? 'ascending' : sort === 'ascending' ? 'descending' : 'none',
-                    );
-                    setCurrent(1);
-                  }}
+                    )
+                  }
                 >
-                  {t('web.certExpires')}
+                  {t('common.expiresAt')}
                   <SortIcon className="size-3.5" />
                 </button>
               </TableHead>
-              <TableHead className="text-right">{t('common.actions')}</TableHead>
+              <TableHead className="right-0 bg-muted text-right md:sticky">
+                {t('common.actions')}
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {!rows.length && (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                <TableCell
+                  colSpan={admin ? 12 : 11}
+                  className="py-10 text-center text-muted-foreground"
+                >
                   {elapsed === null
                     ? t('common.loading')
-                    : t(certs.length ? 'cert.noMatch' : 'common.empty')}
+                    : t(inventory.length ? 'cert.noMatch' : 'common.empty')}
                 </TableCell>
               </TableRow>
             )}
-            {rows
-              .slice((page - 1) * pageSize, page * pageSize)
-              .map(({ cert: c, status: state, remaining, uses }) => {
-                const order = c.bound_acme ? deletableOrder?.(c.id) : undefined;
-                const protectedCert = uses.panel || uses.website || (uses.acme && !order);
-                const bindings = [
-                  c.sites[0]?.domain,
-                  c.sites.length > 1 && '+' + (c.sites.length - 1),
-                  c.bound_panel && t('cert.panel'),
-                  c.bound_acme && t('cert.order'),
-                ]
-                  .filter(Boolean)
-                  .join(' · ');
-                return (
-                  <TableRow key={c.id}>
-                    <TableCell className="max-w-52 break-all font-medium">
-                      <button
-                        type="button"
-                        onClick={() => setSelected(c.id)}
-                        className="cursor-pointer text-left hover:underline"
-                      >
-                        {c.name}
-                      </button>
-                    </TableCell>
+            {page.rows.map((item) => {
+              const { cert, order, primary, remaining, task, key } = item;
+              const checked = !item.inUse && picked.has(key);
+              const open = () => (cert ? setDetailId(cert.id) : admin?.manage(order));
+              return (
+                <TableRow key={key} data-state={checked ? 'selected' : undefined}>
+                  {admin && (
                     <TableCell>
-                      <Badge variant="outline">{source(c)}</Badge>
-                      {isStaging(c) && (
-                        <Badge className="ml-1" variant="secondary">
-                          {t('cert.staging')}
+                      <SelectCertificate
+                        item={item}
+                        checked={checked}
+                        onChange={() => {
+                          const next = new Set(selected.map((row) => row.key));
+                          if (checked) next.delete(key);
+                          else next.add(key);
+                          setPicked(next);
+                        }}
+                      />
+                    </TableCell>
+                  )}
+                  <TableCell className="min-w-36 max-w-60">
+                    <button
+                      className="cursor-pointer text-left font-medium wrap-anywhere text-(--link) hover:underline"
+                      onClick={open}
+                    >
+                      {primary}
+                    </button>
+                    <div className="flex flex-wrap gap-1 not-empty:mt-1">
+                      {cert?.bound_panel && <Badge variant="info">{t('cert.panel')}</Badge>}
+                      {item.staging && <Badge variant="warning">{t('cert.staging')}</Badge>}
+                      {!!cert?.bound_sites.length && (
+                        <Badge
+                          variant="outline"
+                          title={cert.bound_sites.map((site) => site.domain).join(', ')}
+                        >
+                          {t('cert.sites')} · {cert.bound_sites.length}
                         </Badge>
                       )}
-                    </TableCell>
-                    <TableCell className="max-w-60 text-xs whitespace-normal break-all">
-                      <button
-                        className="cursor-pointer text-left hover:underline"
-                        onClick={() => setSelected(c.id)}
+                    </div>
+                  </TableCell>
+                  <TableCell className="max-w-44 text-xs">
+                    <OtherDomains item={item} onOpen={open} />
+                  </TableCell>
+                  <TableCell className="text-xs whitespace-nowrap">
+                    {certificateMethod(
+                      t,
+                      item.source,
+                      order?.challenge_type ?? cert?.challenge_type,
+                    )}
+                  </TableCell>
+                  <TableCell className="max-w-36 text-xs">
+                    <div className="truncate" title={item.account ?? undefined}>
+                      {item.account || '—'}
+                    </div>
+                    {item.dns && (
+                      <div title={item.dns} className="mt-1 truncate text-muted-foreground">
+                        {item.dns}
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <CertificateStatus item={item} />
+                  </TableCell>
+                  <TableCell>
+                    {admin && task ? (
+                      <Button
+                        variant="link"
+                        size="sm"
+                        className="px-0"
+                        onClick={() => admin.showTask(task, primary)}
                       >
-                        {c.domains.slice(0, 2).join(', ') || '—'}
-                        {c.domains.length > 2 && ' +' + (c.domains.length - 2)}
-                      </button>
-                    </TableCell>
-                    <TableCell className="max-w-44 text-xs">
-                      <div className="truncate" title={c.issuer}>
-                        {c.issuer || '—'}
-                      </div>
-                    </TableCell>
-                    <TableCell className="max-w-60 text-xs break-all">
-                      {!uses.unused ? (
-                        <button
-                          type="button"
-                          className="cursor-pointer text-left hover:underline"
-                          onClick={() => setSelected(c.id)}
+                        {t('cert.view')}
+                      </Button>
+                    ) : (
+                      '—'
+                    )}
+                  </TableCell>
+                  <TableCell className="max-w-40 text-xs">
+                    <div className="truncate" title={cert?.issuer_dn}>
+                      {cert?.issuer_org || '—'}
+                    </div>
+                  </TableCell>
+                  <TableCell className="max-w-36">
+                    <div className="flex items-center gap-1 text-xs">
+                      <span className="truncate" title={cert?.description}>
+                        {cert?.description || '—'}
+                      </span>
+                      {cert && admin && (
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={t('cert.editNote') + ' · ' + primary}
+                          title={t('cert.editNote')}
+                          onClick={() => setEditing({ mode: 'note', cert })}
                         >
-                          {bindings}
-                        </button>
-                      ) : (
-                        <span className="text-muted-foreground">{t('cert.unused')}</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {state === 'future' || state === 'unknown' ? (
-                          <Badge variant="secondary">
-                            {t(state === 'future' ? 'cert.future' : 'cert.unknown')}
-                          </Badge>
-                        ) : (
-                          <StatusBadge status={state} />
-                        )}
-                        {state === 'expiring' && (
-                          <span className="text-xs tabular-nums">
-                            {remaining < day
-                              ? t('cert.lessThanDay')
-                              : t('cert.remaining', { days: Math.floor(remaining / day) })}
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-                        {formatTimestamp(c.not_after)}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="inline-flex items-center gap-1">
-                        {orderActions?.(c.id)}
-                        <Button variant="ghost" size="sm" onClick={() => setSelected(c.id)}>
-                          {t('cert.details')}
+                          <PencilSimple />
                         </Button>
-                        {isAdmin && (
-                          <AsyncButton
-                            size="icon-sm"
-                            variant="ghost"
-                            aria-label={t('fs.download') + ' · ' + c.name}
-                            title={t('fs.download')}
-                            confirm={{
-                              title: t('fs.download') + ' · ' + c.name,
-                              description: t('cert.exportHint'),
-                            }}
-                            onClick={() => download(c)}
-                          >
-                            <DownloadSimple />
-                          </AsyncButton>
-                        )}
-                        {isAdmin && (
-                          <span title={protectedCert ? t('cert.inUse') : t('common.delete')}>
-                            <AsyncButton
-                              variant="ghost"
-                              size="icon-sm"
-                              disabled={protectedCert}
-                              aria-label={protectedCert ? t('cert.inUse') : t('common.delete')}
-                              confirm={{
-                                title: t('web.certDeleteTitle', { name: c.name }),
-                                description: t(order ? 'cert.deleteOrder' : 'web.certDeleteDesc'),
-                                confirmText: t('common.delete'),
-                                destructive: true,
-                              }}
-                              onClick={() => remove(c, order)}
-                            >
-                              <Trash
-                                className={
-                                  protectedCert ? 'text-muted-foreground' : 'text-destructive'
-                                }
-                              />
-                            </AsyncButton>
-                          </span>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <RenewalSwitch item={item} admin={admin} reload={reload} />
+                  </TableCell>
+                  <TableCell className="text-xs whitespace-nowrap tabular-nums">
+                    <div title={formatTimestamp(cert?.not_after)}>
+                      {formatTimestamp(cert?.not_after).slice(0, 10)}
+                    </div>
+                    {!!cert?.not_after && (
+                      <Badge
+                        variant={
+                          remaining <= 0
+                            ? 'destructive'
+                            : remaining <= 30 * day
+                              ? 'warning'
+                              : 'secondary'
+                        }
+                        className="mt-1"
+                      >
+                        {daysLeft(t, remaining)}
+                      </Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="right-0 bg-card text-right md:sticky md:shadow-[-1px_0_0_var(--border)]">
+                    <CertificateActions
+                      item={item}
+                      admin={admin}
+                      elapsed={elapsed ?? 0}
+                      reload={reload}
+                      onDetail={open}
+                      onEdit={setEditing}
+                      onDelete={() => remove([item])}
+                    />
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
-        {rows.length > 20 && (
-          <TablePagination
-            total={rows.length}
-            page={page}
-            pageSize={pageSize}
-            onPageChange={setCurrent}
-            onPageSizeChange={setPageSize}
-          />
-        )}
+        {page.pagination && <TablePagination {...page.pagination} />}
       </div>
       <DialogPresence>
         {detail && (
-          <CertificateDetails
-            detail={detail}
-            source={source(detail)}
-            onClose={() => setSelected(undefined)}
+          <CertificateDetailDrawer
+            key={detail.id + ':' + detail.fingerprint}
+            cert={detail}
+            isAdmin={!!admin}
+            listElapsed={elapsed ?? 0}
+            reload={reload}
+            onClose={() => setDetailId(undefined)}
+            onUpdate={(cert) => {
+              setDetailId(undefined);
+              setEditing({ mode: 'upload', cert });
+            }}
           />
         )}
       </DialogPresence>
+      <DialogPresence>
+        {admin && editing && (
+          <CertificateEditor {...editing} onClose={() => setEditing(undefined)} reload={reload} />
+        )}
+      </DialogPresence>
     </>
-  );
-}
-
-export function CertificateDetails({
-  detail,
-  source,
-  onClose,
-}: {
-  detail: CertItem;
-  source: string;
-  onClose: () => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <DialogContent className="max-w-xl">
-        <DialogHeader>
-          <DialogTitle className="break-all">{detail.name}</DialogTitle>
-        </DialogHeader>
-        <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-5 gap-y-3 text-sm [&>dt]:text-muted-foreground">
-          <dt>{t('web.certSource')}</dt>
-          <dd className="break-words">
-            {source} · {detail.issuer}
-          </dd>
-          <dt>{t('web.certSan')}</dt>
-          <dd className="max-h-28 overflow-auto break-all">{detail.domains.join(', ') || '—'}</dd>
-          <dt>{t('cert.starts')}</dt>
-          <dd className="tabular-nums">{formatTimestamp(detail.not_before)}</dd>
-          <dt>{t('web.certExpires')}</dt>
-          <dd className="tabular-nums">{formatTimestamp(detail.not_after)}</dd>
-          <dt>{t('common.created')}</dt>
-          <dd className="tabular-nums">{formatTimestamp(detail.created_at)}</dd>
-          <dt>SHA-256</dt>
-          <dd className="flex items-center gap-2">
-            <code className="min-w-0 text-xs break-all">{detail.fingerprint || '—'}</code>
-            {detail.fingerprint && (
-              <CopyButton text={detail.fingerprint} size="icon-sm" variant="outline" />
-            )}
-          </dd>
-        </dl>
-        <section className="mt-4 space-y-2 border-t pt-4 text-sm">
-          <h3 className="font-medium">{t('cert.bindings')}</h3>
-          {detail.bound_panel && <Badge variant="outline">{t('cert.panel')}</Badge>}
-          {detail.bound_acme && <Badge variant="outline">{t('cert.order')}</Badge>}
-          {detail.sites.length > 0 && (
-            <ul className="max-h-48 divide-y overflow-y-auto">
-              {detail.sites.map((site) => (
-                <li key={site.domain} className="flex items-center justify-between gap-2 py-2">
-                  <span className="min-w-0 break-all">
-                    {site.domain}
-                    {site.name && site.name !== site.domain && ' · ' + site.name}
-                  </span>
-                  <StatusBadge status={site.enabled ? 'enabled' : 'disabled'} />
-                </li>
-              ))}
-            </ul>
-          )}
-          {(!detail.bound_acme || detail.bound_panel || detail.sites.length > 0) && (
-            <p className="text-xs text-muted-foreground">
-              {t(detail.bound_panel || detail.sites.length ? 'cert.inUse' : 'cert.unused')}
-            </p>
-          )}
-        </section>
-      </DialogContent>
-    </Dialog>
   );
 }

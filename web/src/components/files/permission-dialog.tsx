@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { AsyncButton } from '@/components/common/async-button';
 import { showBatchFailures } from '@/components/common/batch-failures';
 import { CollapsibleSection } from '@/components/common/form-section';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -96,7 +97,7 @@ function ModeField({
                 const bit = value << shift;
                 return (
                   <label key={value} className="flex cursor-pointer items-center gap-1.5">
-                    <input
+                    <NativeInput
                       type="checkbox"
                       className="accent-primary"
                       checked={(bits & bit) !== 0}

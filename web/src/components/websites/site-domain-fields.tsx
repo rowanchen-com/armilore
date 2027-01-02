@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import {
   DialogPresence,
@@ -93,7 +94,7 @@ export function SiteDomainFields({
           />
         </label>
         <label className="inline-flex min-h-control items-center gap-1.5 select-none">
-          <input
+          <NativeInput
             type="checkbox"
             className="size-4 accent-primary"
             checked={row.ssl}
@@ -111,7 +112,7 @@ export function SiteDomainFields({
         </label>
         {showFirewall && (
           <label className="inline-flex min-h-control items-center gap-1.5 select-none">
-            <input
+            <NativeInput
               type="checkbox"
               className="size-4 accent-primary"
               aria-label={t('web.allowFirewall') + ' ' + (index + 1)}
@@ -181,7 +182,7 @@ export function SiteDomainFields({
       )}
       {showFirewall && automatic443 && (
         <label className="inline-flex items-center gap-1.5 text-sm">
-          <input
+          <NativeInput
             type="checkbox"
             className="size-4 accent-primary"
             checked={openHttps}

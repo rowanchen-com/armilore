@@ -31,7 +31,7 @@ libc = "0.2"
 mime_guess = "2"
 percent-encoding = "2"
 rand = "0.10"
-rcgen = "0.14"
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 regex-automata = "0.4"
 ring = "0.17"
 rusqlite = { version = "0.44", features = ["bundled", "backup", "fallible_uint"] }
@@ -44,6 +44,7 @@ serde_json = "1"
 yaml_serde = "0.10"
 sha2 = "0.11"
 sysinfo = { version = "0.40", default-features = false, features = ["disk", "network", "system"] }
+tar = { version = "0.4", default-features = false }
 tokio = { version = "1", features = ["full"] }
 tokio-rustls = "0.26"
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
@@ -53,6 +54,9 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 url = "2"
 uuid = { version = "1", features = ["v4"] }
+# The bounded-memory ZipIterable reader requires an exact version.
+zip = { version = "=9.10.1", default-features = false, features = ["deflate-flate2"] }
+zstd = { version = "0.14", default-features = false }
 
 [profile.release]
 opt-level = "s"

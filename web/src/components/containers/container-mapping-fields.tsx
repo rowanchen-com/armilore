@@ -1,6 +1,7 @@
 import { Trash } from '@phosphor-icons/react';
 import { useI18n } from '@/hooks/use-i18n';
 import { ServerPathField } from '@/components/common/server-path-field';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -129,7 +130,7 @@ export function MountFields({
           </NativeSelect>
         )}
         <label className="inline-flex items-center gap-2">
-          <input
+          <NativeInput
             type="checkbox"
             className="accent-primary"
             checked={row.readonly}
@@ -139,7 +140,7 @@ export function MountFields({
         </label>
         {tools && row.type === 'volume' && (
           <label className="inline-flex items-center gap-2">
-            <input
+            <NativeInput
               type="checkbox"
               className="accent-primary"
               checked={row.noCopy}

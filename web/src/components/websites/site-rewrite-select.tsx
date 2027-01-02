@@ -72,6 +72,7 @@ export function SiteRewriteSelect({ kind, value, label, onChange, content, onEdi
       {onEdit && (snippet || content) && (
         <>
           <textarea
+            id={id + '-snippet'}
             className="min-h-52 w-full resize-y rounded-md border border-input bg-card p-3 font-mono text-sm"
             aria-label={t('web.rewrite')}
             spellCheck={false}

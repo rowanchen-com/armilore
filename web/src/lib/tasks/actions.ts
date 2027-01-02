@@ -11,6 +11,7 @@ export const ACTION_KEYS: Record<string, MessageKey> = {
   'image.check': 'containers.checkImages',
   'image.schedule': 'containers.checkSchedule',
   'backup.create': 'bk.createObject',
+  'backup.import_app': 'bk.importApp',
   'backup.database_copy': 'dbCopy.title',
   'backup.sql_import': 'sqlImport.title',
   'backup.drop_database': 'sql.drop',

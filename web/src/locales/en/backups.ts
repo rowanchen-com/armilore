@@ -2,6 +2,12 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/backups';
 
 export default {
+  'bk.importApp': 'Import backup',
+  'bk.manageApp': 'Application backups',
+  'bk.appArchiveHint':
+    'Restore a record below or upload a trusted backup of {name}. Without the original record, the instance directory name, Compose files, .env and mount layout must match this deployment. Stop the app and confirm before restoring.',
+  'bk.appArchiveLimit': 'Choose a .tar.gz, .tar.zst or .zip file up to 2 GiB.',
+  'bk.appArchiveReady': 'Backup #{id} is verified and ready to restore below.',
   'backups.scope': 'Panel database snapshots',
   'backups.scopeHint':
     'These snapshots cover panel SQLite data only. Back up site files, application databases and Docker volumes separately.',
@@ -180,7 +186,8 @@ export default {
     'The destination is older than the backup source. Choose the same version or a newer one.',
   'bk.instanceCase':
     'Table name case rules differ. Choose an instance with the same lower_case_table_names setting as the source.',
-  'bk.instanceGone': 'Database {name} was not found on this instance. Refresh or view all databases.',
+  'bk.instanceGone':
+    'Database {name} was not found on this instance. Refresh or view all databases.',
   'bk.instanceCheck': 'Checking database object counts by type',
   'bk.instanceChecked': 'Object counts match for each type',
   'bk.instanceFetch':

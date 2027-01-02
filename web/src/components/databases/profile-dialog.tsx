@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { AsyncButton } from '@/components/common/async-button';
 import { FormSection } from '@/components/common/form-section';
 import { PasswordInput } from '@/components/common/password-input';
+import { NativeInput } from '@/components/ui/native-input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -234,7 +235,7 @@ export function ProfileDialog({ editing, initial, onClose, onSaved, sqlOnly }: P
                   {t('runtime.username')}
                   <Input
                     {...fieldProps('username')}
-                    autoComplete="off"
+                    autoComplete="username"
                     value={connection.username}
                     maxLength={128}
                     placeholder={current.engine === 'redis' ? 'default' : undefined}
@@ -261,7 +262,7 @@ export function ProfileDialog({ editing, initial, onClose, onSaved, sqlOnly }: P
                 {editing && (
                   <div className="space-y-1.5 border-t border-border/70 pt-3 sm:col-span-2">
                     <label className="flex cursor-pointer items-center gap-2 font-medium select-none">
-                      <input
+                      <NativeInput
                         type="checkbox"
                         className="size-4 shrink-0 accent-primary"
                         checked={clear}

@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 
 import { AsyncButton } from '@/components/common/async-button';
 import { useSqlProfiles } from '@/components/databases/use-sql-profiles';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -307,7 +308,7 @@ export function SiteCloneDialog({ source, certs, elapsed, refresh, onClose, onQu
                         )}
                         {draft.account && (
                           <label className="flex items-center gap-2 text-xs">
-                            <input
+                            <NativeInput
                               type="checkbox"
                               checked={saved}
                               disabled={!db.valid || sameName}

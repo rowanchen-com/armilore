@@ -90,6 +90,14 @@ fn initialize(conn: &mut Connection) -> Result<()> {
     {
         require_panel_database(&tx)?;
         check_startup_schema(&tx)?;
+        if !tx
+            .prepare("SELECT 1 FROM pragma_table_info('certificates') WHERE name='description'")?
+            .exists([])?
+        {
+            tx.execute_batch(
+                "ALTER TABLE certificates ADD COLUMN description TEXT NOT NULL DEFAULT ''",
+            )?;
+        }
     } else {
         tx.execute_batch(SCHEMA)?;
         tx.pragma_update(None, "application_id", APPLICATION_ID)?;
@@ -266,6 +274,29 @@ pub fn classify_ip_location(ip_raw: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn existing_certificates_keep_their_ids_and_bindings_on_upgrade() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        initialize(&mut conn)?;
+        conn.execute_batch(
+            "ALTER TABLE certificates DROP COLUMN description;
+             INSERT INTO certificates(id,name,bound_panel,created_at) VALUES (9,'existing',1,0);",
+        )?;
+        initialize(&mut conn)?;
+        conn.execute(
+            "UPDATE certificates SET description='kept' WHERE id=9 AND description=''",
+            [],
+        )?;
+        initialize(&mut conn)?;
+        let note: String = conn.query_row(
+            "SELECT description FROM certificates WHERE id=9 AND bound_panel=1 AND name='existing'",
+            [],
+            |r| r.get(0),
+        )?;
+        assert_eq!(note, "kept");
+        Ok(())
+    }
 
     #[test]
     fn current_schema_reopens_and_missing_tables_are_not_recreated() -> Result<()> {

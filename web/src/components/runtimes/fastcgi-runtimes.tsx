@@ -7,6 +7,7 @@ import { AppInstallDialog } from '@/components/apps/app-install-dialog';
 import { AppParamsDialog } from '@/components/apps/app-params-dialog';
 import { AppUninstallDialog } from '@/components/apps/app-uninstall-dialog';
 import { AppUpgradeDialog } from '@/components/apps/app-upgrade-dialog';
+import { DeploymentRebuild } from '@/components/apps/deployment-rebuild';
 import { useAppCatalog } from '@/components/apps/use-app-catalog';
 import { AppWorkbench } from '@/components/apps/workbench';
 import { LoadStatus } from '@/components/common/load-status';
@@ -33,7 +34,7 @@ import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { useTablePage } from '@/hooks/use-table-page';
 import { api, errorMessage } from '@/lib/api';
-import { compatibilityMessage } from '@/lib/apps/instances';
+import { compatibilityMessage, seriesRuntime } from '@/lib/apps/instances';
 import type { InstalledAppInstance } from '@/lib/apps/types';
 import { dockerList, type DockerList } from '@/lib/docker/api';
 import type { DockerRow } from '@/lib/docker/resources';
@@ -160,6 +161,13 @@ export function FastCgiRuntimes() {
 
   return (
     <div className="space-y-grid">
+      {((source?.capabilities.includes('runtime.fastcgi') &&
+        source.lifecycle?.upgrade_scope === 'series') ||
+        runtimes.some(seriesRuntime)) && (
+        <Alert>
+          <AlertDescription>{t('apps.seriesRebuild')}</AlertDescription>
+        </Alert>
+      )}
       <LoadStatus
         ready={instancesLoaded}
         error={catalog.loadError}
@@ -318,6 +326,16 @@ export function FastCgiRuntimes() {
         instance={dialog?.kind === 'upgrade' ? (active ?? null) : null}
         storeSettings={storeSettings}
       />
+      <DialogPresence>
+        {dialog?.kind === 'rebuild' && active && (
+          <DeploymentRebuild
+            instance={active}
+            onClose={actionProps.onClose}
+            onUpdated={onUpdated}
+            onSettings={() => openDialog(active, 'edit')}
+          />
+        )}
+      </DialogPresence>
       <AppUninstallDialog
         {...actionProps}
         instance={dialog?.kind === 'uninstall' ? (active ?? null) : null}

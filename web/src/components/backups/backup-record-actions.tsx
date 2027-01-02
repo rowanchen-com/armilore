@@ -18,6 +18,7 @@ import { RetryUpload } from './retry-upload';
 import type { BackupRecord } from './backup-record';
 
 export interface RecordActionsProps {
+  restoreOnly?: boolean;
   record: BackupRecord;
   busy: boolean;
   onBusy: (busy: boolean) => void;
@@ -31,6 +32,7 @@ export interface RecordActionsProps {
 
 export function BackupRecordActions({
   record: r,
+  restoreOnly,
   busy,
   onBusy,
   onSubmitted,
@@ -82,7 +84,7 @@ export function BackupRecordActions({
       disabled={busy || !!r.active_task}
       className="inline-flex items-center justify-end gap-1.5"
     >
-      {r.local && r.has_storage && !r.remote_path && r.status === 'partial' && (
+      {!restoreOnly && r.local && r.has_storage && !r.remote_path && r.status === 'partial' && (
         <RetryUpload
           record={r}
           onSubmitted={onSubmitted}
@@ -152,53 +154,57 @@ export function BackupRecordActions({
           )}
         </AsyncButton>
       )}
-      {r.local && <LocalCopy key={[r.id, r.revision, r.sha256].join(':')} record={r} />}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t('common.actions')}
-            title={t('common.actions')}
-          >
-            <DotsThree weight="bold" className="size-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-40">
-          {showOverflowRetrieve && (
-            <>
-              <DropdownMenuItem disabled={busy} onSelect={() => void retrieve()}>
-                <CloudArrowDown className="size-4" />
-                {t('bk.retrieve')}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>
-          )}
-          <DropdownMenuItem
-            variant="destructive"
-            disabled={deleteDisabled}
-            onSelect={async () => {
-              const ok = await confirm({
-                title: t('common.delete'),
-                description: t(
-                  !r.local && r.remote_path ? 'bk.removeLastCloud' : 'bk.removeCopies',
-                  { name: r.filename },
-                ),
-                destructive: true,
-              });
-              if (!ok) return;
-              await change(async () => {
-                await api.delete(`/backup-records/${r.id}`);
-                toast.success(t('backups.deleted') + ' · ' + r.filename);
-              });
-            }}
-          >
-            <Trash className="size-4" />
-            {t('common.delete')}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {!restoreOnly && r.local && (
+        <LocalCopy key={[r.id, r.revision, r.sha256].join(':')} record={r} />
+      )}
+      {!restoreOnly && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label={t('common.actions')}
+              title={t('common.actions')}
+            >
+              <DotsThree weight="bold" className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-40">
+            {showOverflowRetrieve && (
+              <>
+                <DropdownMenuItem disabled={busy} onSelect={() => void retrieve()}>
+                  <CloudArrowDown className="size-4" />
+                  {t('bk.retrieve')}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={deleteDisabled}
+              onSelect={async () => {
+                const ok = await confirm({
+                  title: t('common.delete'),
+                  description: t(
+                    !r.local && r.remote_path ? 'bk.removeLastCloud' : 'bk.removeCopies',
+                    { name: r.filename },
+                  ),
+                  destructive: true,
+                });
+                if (!ok) return;
+                await change(async () => {
+                  await api.delete(`/backup-records/${r.id}`);
+                  toast.success(t('backups.deleted') + ' · ' + r.filename);
+                });
+              }}
+            >
+              <Trash className="size-4" />
+              {t('common.delete')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </fieldset>
   );
 }

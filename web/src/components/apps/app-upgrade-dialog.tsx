@@ -1,3 +1,4 @@
+import { NativeInput } from '@/components/ui/native-input';
 import { DialogPresence } from '@/components/ui/dialog';
 import {
   backupMountLabel,
@@ -34,6 +35,7 @@ import {
 import { type AppPackage, type InstalledAppInstance, type StoreSettings } from '@/lib/apps/types';
 
 interface AppUpgradeDialogProps {
+  rollback?: boolean;
   instance: InstalledAppInstance | null;
   pkg: AppPackage | null;
   storeSettings?: StoreSettings;
@@ -62,6 +64,7 @@ export function AppUpgradeDialog(props: AppUpgradeDialogProps) {
 
 function AppUpgradeDialogBody({
   instance,
+  rollback,
   pkg,
   storeSettings,
   onClose,
@@ -76,7 +79,7 @@ function AppUpgradeDialogBody({
   const formId = useId();
 
   const versionAction = instanceVersionAction(instance);
-  const rollbackOnly = versionAction === 'apps.rollback';
+  const rollbackOnly = rollback || versionAction === 'apps.rollback';
   const displayName =
     instance.name && instance.name !== instance.package
       ? `${instance.app_name} (${instance.name})`
@@ -237,7 +240,7 @@ function AppUpgradeDialogBody({
               ) : (
                 <div className="space-y-1">
                   <label className="inline-flex cursor-pointer items-center gap-2 select-none">
-                    <input
+                    <NativeInput
                       type="checkbox"
                       checked={backup}
                       disabled={submitting}
@@ -254,7 +257,7 @@ function AppUpgradeDialogBody({
 
               <div className="space-y-1">
                 <label className="inline-flex cursor-pointer items-center gap-2 select-none">
-                  <input
+                  <NativeInput
                     type="checkbox"
                     checked={pullImage}
                     disabled={submitting}
@@ -268,7 +271,7 @@ function AppUpgradeDialogBody({
               {!offline && (
                 <div className="space-y-1">
                   <label className="inline-flex cursor-pointer items-center gap-2 select-none">
-                    <input
+                    <NativeInput
                       type="checkbox"
                       checked={deleteImage}
                       disabled={submitting}

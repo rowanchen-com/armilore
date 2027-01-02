@@ -59,6 +59,7 @@ const backupStages: Record<string, MessageKey> = {
   dropped: 'dbRemoval.done',
   queued: 'jobs.queued',
   create: 'bk.createObject',
+  import_app: 'bk.importApp',
   restore: 'bk.restore',
   retrieve: 'bk.retrieve',
   upload: 'jobs.reupload',

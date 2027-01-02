@@ -8,7 +8,7 @@ pub(crate) mod queue;
 use crate::catalog::actions::PreparedAction;
 use crate::catalog::{ActionSpec, AppPackage, ContainerAdvancedConfig};
 use crate::state::AppState;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use jiff::Timestamp;
 use process::execute_action;
 pub(crate) use process::reported_recovery;
@@ -40,6 +40,7 @@ pub enum PostRunState {
     Upgrade {
         install_id: i64,
         backup_revision: Option<String>,
+        rebuild_revision: Option<String>,
     },
     Rebuild {
         install_id: i64,
@@ -244,7 +245,7 @@ pub fn spawn(state: AppState, run: Run) {
             use super::instances::snapshots::{self, Origin};
             match &post_state {
                 PostRunState::Rebuild { install_id, revision, pull } => {
-                    let plan = super::rebuild::verify(&state, *install_id, revision, *pull).await?;
+                    let plan = super::rebuild::verify(&state, *install_id, revision, *pull, None).await?;
                     prepared.env.insert("ARMILORE_REBUILD_CONTAINER".into(), plan.container_id.as_deref().unwrap_or("absent").to_owned());
                     prepared.env.insert("ARMILORE_REBUILD_TAG".into(), plan.tag.clone());
                     prepared.env.insert("ARMILORE_REBUILD_STATE".into(), plan.state.clone());
@@ -261,6 +262,18 @@ pub fn spawn(state: AppState, run: Run) {
                     prepared.env.insert("ARMILORE_ROLLBACK_NAME".into(), plan.container);
                     prepared.env.insert("ARMILORE_ROLLBACK_TAG".into(), plan.tag);
                     prepared.env.insert("ARMILORE_ROLLBACK_IMAGE".into(), plan.image_id);
+                }
+                PostRunState::Upgrade { install_id, rebuild_revision: Some(revision), .. } => {
+                    // Refresh the recipe and version receipt like a release change,
+                    // but run the reviewed, force-recreate path under the instance lock.
+                    let target = &prepared.selected_version;
+                    let mut plan = super::rebuild::verify(&state, *install_id, revision, true, Some(target)).await?;
+                    plan.expect_release(&resolved.0, target)?;
+                    prepared.env.insert("ARMILORE_REBUILD_CONTAINER".into(), plan.container_id.clone().context("missing deployment")?);
+                    prepared.env.insert("ARMILORE_REBUILD_TAG".into(), plan.tag.clone());
+                    prepared.env.insert("ARMILORE_REBUILD_STATE".into(), plan.state.clone());
+                    prepared.env.insert("ARMILORE_REBUILD_RELEASE".into(), "1".into());
+                    rebuild = Some((plan, true));
                 }
                 PostRunState::Upgrade { install_id, backup_revision: Some(revision), .. } => {
                     let plan = super::project_backup::review(&state, *install_id).await?;

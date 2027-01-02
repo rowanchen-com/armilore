@@ -1,15 +1,15 @@
 //! Panel HTTPS uses one live listener and a durable copy for the next restart.
 //! A library binding follows the certificate ID across ACME renewals.
-use super::{certificate_dates, check_site_pair, generate_self_signed_20y};
+use super::{CertificatePair, check_site_pair, generate_self_signed_20y, restrict_existing_key};
 use crate::{
     config::{Layout, PanelConfig},
+    db::Database,
     ops::FileBackup,
     state::AppState,
 };
 use anyhow::{Context, Result, ensure};
 use axum_server::tls_rustls::RustlsConfig;
-use jiff::Timestamp;
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use std::fs;
 
 fn panel_names(cfg: &PanelConfig) -> &[String] {
@@ -32,50 +32,106 @@ fn local_names(cfg: &PanelConfig, mut hosts: Vec<String>) -> Vec<String> {
     hosts
 }
 
-/// Earlier installations created keys with the service umask. Atomic writes
-/// preserve existing permissions, so restrict the old inode before replacing it.
-fn restrict_key(layout: &Layout) -> Result<()> {
-    {
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        let key = fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW)
-            .open(layout.panel_key_path())?;
-        if key.metadata()?.permissions().mode() & 0o777 != 0o600 {
-            key.set_permissions(fs::Permissions::from_mode(0o600))?;
+fn bind(c: &Connection, pair: &CertificatePair, binding: Option<i64>, mode: &str) -> Result<()> {
+    let source = if mode == "self_signed" {
+        "self_signed"
+    } else {
+        "manual"
+    };
+    let id = match binding {
+        Some(id) => id,
+        None => {
+            // Reuse the same uploaded pair, without changing a different chain
+            // that might already have been deployed to websites.
+            let existing = c
+                .query_row(
+                    "SELECT id FROM certificates WHERE fingerprint=?1 AND source=?2
+                     AND trim(cert_pem,char(9,10,13,32))=?3 AND trim(key_pem,char(9,10,13,32))=?4
+                     ORDER BY bound_panel DESC,id DESC LIMIT 1",
+                    params![
+                        pair.leaf.fingerprint,
+                        source,
+                        pair.cert_pem.trim(),
+                        pair.key_pem.trim()
+                    ],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            match existing {
+                Some(id) => id,
+                None => pair.insert(c, source, "", "")?,
+            }
         }
-    }
+    };
+    c.execute(
+        "UPDATE certificates SET bound_panel=0 WHERE bound_panel<>0 AND id<>?1",
+        [id],
+    )?;
+    let rows = c.execute(
+        "UPDATE certificates SET bound_panel=1 WHERE id=?1 AND fingerprint=?2
+           AND trim(cert_pem,char(9,10,13,32))=?3 AND trim(key_pem,char(9,10,13,32))=?4",
+        params![
+            id,
+            pair.leaf.fingerprint,
+            pair.cert_pem.trim(),
+            pair.key_pem.trim()
+        ],
+    )?;
+    ensure!(rows == 1, "certificate changed during panel deployment");
     Ok(())
 }
 
 pub(crate) async fn listener(
     layout: &Layout,
     cfg: &PanelConfig,
+    db: &Database,
     hosts: Vec<String>,
 ) -> Result<RustlsConfig> {
     let (cert, key) = (layout.panel_cert_path(), layout.panel_key_path());
+    restrict_existing_key(&key)?;
     if cert.try_exists()? && key.try_exists()? {
-        restrict_key(layout)?;
-        return Ok(RustlsConfig::from_pem_file(cert, key).await?);
+        let pair = CertificatePair::parse(fs::read_to_string(cert)?, fs::read_to_string(key)?)?;
+        let tls = tls_config(&pair).await?;
+        db.with_conn(|c| {
+            let tx = c.unchecked_transaction()?;
+            // A renewal can save the next leaf before an interrupted deployment.
+            // Retain its library binding so the ACME worker can resume on restart.
+            let current = tx.query_row(
+                "SELECT id FROM certificates c WHERE bound_panel=1 AND
+                   ((fingerprint=?1 AND trim(cert_pem,char(9,10,13,32))=?2 AND trim(key_pem,char(9,10,13,32))=?3)
+                    OR (source='acme' AND EXISTS(
+                     SELECT 1 FROM acme_orders WHERE certificate_id=c.id AND status IN ('deploying','deploy_error')
+                   ))) ORDER BY fingerprint=?1 DESC LIMIT 1",
+                params![pair.leaf.fingerprint, pair.cert_pem.trim(), pair.key_pem.trim()], |r| r.get::<_,i64>(0),
+            ).optional()?;
+            if let Some(id) = current {
+                tx.execute("UPDATE certificates SET bound_panel=0 WHERE bound_panel<>0 AND id<>?1", [id])?;
+            } else {
+                bind(&tx, &pair, None, &cfg.cert_mode)?;
+            }
+            tx.commit()?;
+            Ok(())
+        })?;
+        return Ok(tls);
     }
     ensure!(
         cfg.cert_mode == "self_signed",
         "custom panel certificate or private key is missing"
     );
     let generated = generate_self_signed_20y(&local_names(cfg, hosts))?;
-    let tls = RustlsConfig::from_pem(
-        generated.cert_pem.as_bytes().to_vec(),
-        generated.key_pem.as_bytes().to_vec(),
-    )
-    .await?;
+    let tls = tls_config(&generated).await?;
     let mut backup = FileBackup::capture_optional(&[&cert, &key])?;
-    if key.exists() {
-        restrict_key(layout)?;
-    }
-    if let Err(err) = backup.apply_writes(&[
-        (&cert, generated.cert_pem.as_bytes()),
-        (&key, generated.key_pem.as_bytes()),
-    ]) {
+    let result = db.with_conn(|c| {
+        let tx = c.unchecked_transaction()?;
+        bind(&tx, &generated, None, "self_signed")?;
+        backup.apply_writes(&[
+            (&cert, generated.cert_pem.as_bytes()),
+            (&key, generated.key_pem.as_bytes()),
+        ])?;
+        tx.commit()?;
+        Ok(())
+    });
+    if let Err(err) = result {
         backup
             .rollback()
             .with_context(|| format!("could not write panel certificate: {err}"))?;
@@ -84,15 +140,19 @@ pub(crate) async fn listener(
     Ok(tls)
 }
 
+async fn tls_config(pair: &CertificatePair) -> Result<RustlsConfig> {
+    Ok(RustlsConfig::from_pem(
+        pair.cert_pem.as_bytes().to_vec(),
+        pair.key_pem.as_bytes().to_vec(),
+    )
+    .await?)
+}
+
 pub(crate) struct Prepared {
-    cert: String,
-    key: String,
+    pub pair: CertificatePair,
     tls: RustlsConfig,
     binding: Option<i64>,
     pub mode: &'static str,
-    pub fingerprint: String,
-    pub not_after: i64,
-    pub sans: Vec<String>,
 }
 
 impl Prepared {
@@ -102,27 +162,18 @@ impl Prepared {
             "invalid certificate names"
         );
         hosts.extend(state.telemetry.snapshot().host.ips.iter().cloned());
-        let generated = {
+        let pair = {
             let cfg = state
                 .config
                 .read()
                 .map_err(|_| anyhow::anyhow!("config lock"))?;
             generate_self_signed_20y(&local_names(&cfg, hosts))?
         };
-        let tls = RustlsConfig::from_pem(
-            generated.cert_pem.as_bytes().to_vec(),
-            generated.key_pem.as_bytes().to_vec(),
-        )
-        .await?;
         Ok(Self {
-            cert: generated.cert_pem,
-            key: generated.key_pem,
-            tls,
+            tls: tls_config(&pair).await?,
+            pair,
             binding: None,
             mode: "self_signed",
-            fingerprint: generated.fingerprint,
-            not_after: generated.not_after,
-            sans: generated.sans,
         })
     }
 
@@ -131,55 +182,68 @@ impl Prepared {
             cert.len() <= 256 * 1024 && key.len() <= 64 * 1024,
             "panel certificate is too large"
         );
-        let fingerprint = {
+        Self::prepare(state, CertificatePair::parse(cert, key)?, None, false).await
+    }
+
+    pub async fn prepare(
+        state: &AppState,
+        pair: CertificatePair,
+        binding: Option<i64>,
+        self_signed: bool,
+    ) -> Result<Self> {
+        pair.ensure_current()?;
+        ensure!(
+            !pair.leaf.is_staging(),
+            "staging certificate cannot be used for the panel"
+        );
+        {
             let cfg = state
                 .config
                 .read()
                 .map_err(|_| anyhow::anyhow!("config lock"))?;
-            check_site_pair(&cert, &key, panel_names(&cfg))?
-        };
-        let (from, to) = certificate_dates(&cert).await?;
-        ensure!(
-            (from..to).contains(&Timestamp::now().as_second()),
-            "certificate is not currently valid"
-        );
-        let tls = RustlsConfig::from_pem(cert.as_bytes().to_vec(), key.as_bytes().to_vec()).await?;
+            if cfg.bind_domain_enabled {
+                check_site_pair(&pair.cert_pem, &pair.key_pem, panel_names(&cfg))?;
+            }
+        }
         Ok(Self {
-            cert,
-            key,
-            tls,
-            binding: None,
-            mode: "custom",
-            fingerprint,
-            not_after: to,
-            sans: Vec::new(),
+            tls: tls_config(&pair).await?,
+            pair,
+            binding,
+            mode: if self_signed { "self_signed" } else { "custom" },
         })
     }
 
-    pub async fn library(state: &AppState, id: i64, expected: &str) -> Result<Self> {
-        let (cert, key, staging): (String, String, bool) = state.db.with_conn(|c| {
+    pub async fn library(state: &AppState, id: i64, expected: Option<&str>) -> Result<Self> {
+        let (cert, key, fingerprint, staging, self_signed): (String, String, String, bool, bool) = state.db.with_conn(|c| {
             c.query_row(
-                "SELECT cert_pem,key_pem,source='acme' AND instr(lower(issuer),'letsencrypt_staging')>0
-                 FROM certificates WHERE id=?1 AND fingerprint=?2",
-                params![id, expected],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .optional()?
-            .context("certificate changed or no longer exists")
+                "SELECT cert_pem,key_pem,fingerprint,instr(lower(issuer),'letsencrypt_staging')>0 OR EXISTS(
+                   SELECT 1 FROM acme_orders o JOIN acme_accounts a ON a.id=o.account_id
+                   WHERE o.certificate_id=c.id AND a.provider='letsencrypt_staging'
+                 ),source='self_signed' FROM certificates c WHERE id=?1",
+                [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            ).optional()?.context("certificate changed or no longer exists")
         })?;
         ensure!(!staging, "staging certificate cannot be used for the panel");
-        let mut prepared = Self::upload(state, cert, key).await?;
+        let pair = CertificatePair::parse(cert, key)?;
         ensure!(
-            prepared.fingerprint == expected,
+            pair.leaf.fingerprint == fingerprint
+                && expected.is_none_or(|value| value == fingerprint),
             "certificate fingerprint changed"
         );
-        prepared.binding = Some(id);
-        Ok(prepared)
+        Self::prepare(state, pair, Some(id), self_signed).await
     }
 
     /// Caller holds the access lock. No await between writing the files,
     /// committing the binding and switching the listener for new connections.
     pub fn install(&self, state: &AppState) -> Result<()> {
+        self.install_with(state, |_| Ok(()))
+    }
+
+    pub fn install_with(
+        &self,
+        state: &AppState,
+        update: impl FnOnce(&Connection) -> Result<()>,
+    ) -> Result<()> {
         let layout = &state.layout;
         let mut guard = state
             .config
@@ -193,26 +257,15 @@ impl Prepared {
             layout.panel_key_path(),
             layout.config_path(),
         );
+        restrict_existing_key(&key)?;
         let mut backup = FileBackup::capture_optional(&[&cert, &key, &path])?;
-        if key.exists() {
-            restrict_key(layout)?;
-        }
         let result = state.db.with_conn(|c| {
             let tx = c.unchecked_transaction()?;
-            tx.execute(
-                "UPDATE certificates SET bound_panel=0 WHERE bound_panel<>0",
-                [],
-            )?;
-            if let Some(id) = self.binding {
-                let rows = tx.execute(
-                    "UPDATE certificates SET bound_panel=1 WHERE id=?1 AND fingerprint=?2",
-                    params![id, self.fingerprint],
-                )?;
-                ensure!(rows == 1, "certificate changed during panel deployment");
-            }
+            update(&tx)?;
+            bind(&tx, &self.pair, self.binding, self.mode)?;
             backup.apply_writes(&[
-                (&cert, self.cert.as_bytes()),
-                (&key, self.key.as_bytes()),
+                (&cert, self.pair.cert_pem.as_bytes()),
+                (&key, self.pair.key_pem.as_bytes()),
                 (&path, &config),
             ])?;
             tx.commit()?;
@@ -251,10 +304,16 @@ pub(crate) async fn renew(state: &AppState, id: i64) -> Result<bool> {
     let Some(expected) = bound()? else {
         return Ok(false);
     };
-    if current_pair(&state.layout, &[]).is_ok_and(|(_, fp)| fp == expected) {
+    let prepared = Prepared::library(state, id, Some(&expected)).await?;
+    // An issuer may change the intermediate chain without changing the leaf.
+    // Check both complete files, including the key, before skipping a retry.
+    if fs::read_to_string(state.layout.panel_cert_path())
+        .is_ok_and(|cert| cert == prepared.pair.cert_pem)
+        && fs::read_to_string(state.layout.panel_key_path())
+            .is_ok_and(|key| key == prepared.pair.key_pem)
+    {
         return Ok(false);
     }
-    let prepared = Prepared::library(state, id, &expected).await?;
     prepared.install(state)?;
     Ok(true)
 }

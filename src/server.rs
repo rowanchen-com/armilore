@@ -63,7 +63,7 @@ pub async fn serve(args: ServeArgs) -> Result<()> {
 
     let panel_tls = if cfg.tls_enabled {
         Some(
-            crate::tls::panel::listener(&layout, &cfg, telemetry.snapshot().host.ips.clone())
+            crate::tls::panel::listener(&layout, &cfg, &db, telemetry.snapshot().host.ips.clone())
                 .await?,
         )
     } else {

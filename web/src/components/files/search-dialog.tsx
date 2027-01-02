@@ -8,6 +8,7 @@ import {
   MagnifyingGlass,
   Stop,
 } from '@phosphor-icons/react';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -228,7 +229,7 @@ export function FileSearchDialog({
               placeholder={t('fs.searchExt')}
             />
             <label className="flex cursor-pointer items-center gap-1.5 text-xs">
-              <input
+              <NativeInput
                 type="checkbox"
                 className="accent-primary"
                 checked={options.recursive}

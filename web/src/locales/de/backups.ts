@@ -2,6 +2,13 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/backups';
 
 export default {
+  'bk.importApp': 'Backup importieren',
+  'bk.manageApp': 'Anwendungssicherungen',
+  'bk.appArchiveHint':
+    'Stellen Sie einen Eintrag unten wieder her oder laden Sie ein vertrauenswürdiges Backup von {name} hoch. Ohne den ursprünglichen Eintrag müssen Verzeichnisname, Compose-Dateien, .env und Einhängepunkte zur aktuellen Instanz passen. Stoppen Sie die App und bestätigen Sie die Wiederherstellung.',
+  'bk.appArchiveLimit':
+    'Wählen Sie eine Datei im Format .tar.gz, .tar.zst oder .zip mit bis zu 2 GiB.',
+  'bk.appArchiveReady': 'Backup #{id} wurde geprüft und kann unten wiederhergestellt werden.',
   'backups.scope': 'Snapshots der Paneldatenbank',
   'backups.scopeHint':
     'Diese Snapshots enthalten nur die SQLite-Daten des Panels. Sichern Sie Websitedateien, Anwendungsdatenbanken und Docker-Volumes separat.',

@@ -335,7 +335,22 @@ export default {
   'apps.status.error': 'Erreur',
   'apps.openFolder': 'Ouvrir le dossier',
   'apps.openLogs': 'Voir les journaux',
-  'apps.openTerminal': 'Terminal',
+  'apps.selection.manualHint':
+    'Votre sélection est conservée. Modifiez-la ou effacez-la ci-dessous.',
+  'apps.selection.sequence':
+    'Les modifications sont appliquées une par une. Le traitement s’arrête à la première erreur et conserve les modifications effectuées.',
+  'apps.seriesRebuild':
+    'Chaque mise à jour, même corrective, nécessite de reconstruire le conteneur. Pour changer de version majeure ou mineure, créez un environnement distinct.',
+  'apps.rebuildRelease':
+    'L’image {version} sera téléchargée et le conteneur recréé. Un instantané de la configuration sera enregistré au préalable. Sauvegardez vos données séparément.',
+  'apps.runtimePinned':
+    'Cette instance utilise une image de restauration fixe. La reconstruction conserve cette image.',
+  'apps.socket': 'Socket',
+  'apps.terminalUnavailable': 'Démarrez le conteneur pour ouvrir un terminal',
+  'apps.locateContainer': 'Afficher dans la liste des conteneurs',
+  'apps.checkConfig': 'Vérifier la configuration',
+  'apps.hideHome': 'Retirer du tableau de bord',
+  'apps.openTerminal': 'Terminal du conteneur',
   'apps.openWebUI': 'Ouvrir l’URL',
   'apps.webUI': 'URL de l’interface web',
   'apps.webUICustom': 'Personnaliser',

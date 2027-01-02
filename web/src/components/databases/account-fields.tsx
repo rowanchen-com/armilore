@@ -38,7 +38,7 @@ export function AccountFields({
       <label className="grid content-start gap-1.5 font-medium">
         {t('dbops.username')}
         <Input
-          autoComplete="off"
+          autoComplete="username"
           value={username}
           maxLength={max}
           onChange={(e) => onChange({ ...draft, username: e.target.value })}

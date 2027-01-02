@@ -36,6 +36,15 @@ const STATUS_META = new Map<string, StatusMeta>(
   Object.entries({
     // Tasks (`/tasks`, schedule runs) and operation log results
     running: { variant: 'info', labelKey: 'status.running', busy: true },
+    'app.running': { variant: 'success', labelKey: 'apps.status.running' },
+    'app.stopped': { variant: 'secondary', labelKey: 'apps.status.stopped' },
+    'app.error': { variant: 'destructive', labelKey: 'apps.status.error' },
+    'app.starting': { variant: 'info', labelKey: 'apps.status.starting', busy: true },
+    'app.paused': { variant: 'secondary', labelKey: 'apps.status.paused' },
+    'app.installed': { variant: 'secondary', labelKey: 'apps.status.installed' },
+    'app.absent': { variant: 'warning', labelKey: 'apps.status.absent' },
+    'app.busy': { variant: 'info', labelKey: 'apps.status.busy', busy: true },
+    'app.unknown': { variant: 'secondary', labelKey: 'apps.status.unknown' },
     pending: { variant: 'secondary', labelKey: 'status.pending' },
     queued: { variant: 'info', labelKey: 'status.queued', busy: true },
     uploading: { variant: 'info', labelKey: 'fs.uploading', busy: true },
@@ -72,7 +81,8 @@ interface StatusBadgeProps extends Omit<ComponentProps<'span'>, 'children'> {
 export function StatusBadge({ status, ...props }: StatusBadgeProps) {
   const { t } = useI18n();
   const key = status.toLowerCase();
-  const meta = STATUS_META.get(key);
+  const meta =
+    STATUS_META.get(key) ?? (key.startsWith('app.') ? STATUS_META.get('app.unknown') : undefined);
 
   if (!meta) {
     return (

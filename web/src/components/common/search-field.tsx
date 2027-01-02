@@ -4,6 +4,7 @@ import { useI18n } from '@/hooks/use-i18n';
 import { cn } from '@/lib/utils';
 
 export function SearchField({
+  id,
   value,
   onChange,
   label,
@@ -12,6 +13,7 @@ export function SearchField({
   maxLength,
   size = 'default',
 }: {
+  id?: string;
   value: string;
   onChange: (query: string) => void;
   label: string;
@@ -35,6 +37,7 @@ export function SearchField({
         )}
       />
       <Input
+        id={id}
         type="search"
         aria-label={label}
         placeholder={label}

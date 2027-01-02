@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
@@ -58,7 +59,7 @@ export function WebsiteDatabaseOption({
   return (
     <div className="min-w-0 basis-full space-y-1.5">
       <label className="flex items-start gap-2 text-sm">
-        <input
+        <NativeInput
           type="checkbox"
           className="mt-0.5 size-4 shrink-0 accent-primary"
           checked={!!value}

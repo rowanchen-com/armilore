@@ -6,7 +6,11 @@ import {
   DropdownMenuContent,
   DropdownMenuCheckboxItem,
 } from '@/components/ui/dropdown-menu';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import {
+  NativeSelect,
+  NativeSelectOption,
+  NativeSelectOptGroup,
+} from '@/components/ui/native-select';
 import { dockerState, healthFilters, type containerCounts } from '@/lib/docker/resources';
 import { useI18n } from '@/hooks/use-i18n';
 import { intervals, optional, type useContainerView } from './use-container-view';
@@ -60,7 +64,9 @@ export function ContainerListControls({
           .filter((key) => key && key !== 'issues' && !healthFilters.includes(key) && present(key))
           .map(option)}
         {health.length > 0 && (
-          <optgroup label={t('containers.health')}>{health.map(option)}</optgroup>
+          <NativeSelectOptGroup label={t('containers.health')}>
+            {health.map(option)}
+          </NativeSelectOptGroup>
         )}
       </NativeSelect>
       <NativeSelect

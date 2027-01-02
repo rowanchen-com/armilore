@@ -4,8 +4,8 @@ use crate::http::error::{ApiError, ApiResult, ok_value};
 use crate::http::extract::{AdminUser, client_ip};
 use crate::state::AppState;
 use crate::tls::{
-    certificate_dates,
     panel::{Prepared, current_pair},
+    site_certificate,
 };
 use axum::{Json, extract::State, http::HeaderMap};
 use jiff::Timestamp;
@@ -30,13 +30,13 @@ pub async fn current(State(state): State<AppState>, _: AdminUser) -> ApiResult {
         )
     };
     let (fingerprint, dates) = match pair {
-        Ok((cert, fp)) => (Some(fp), certificate_dates(&cert).await.ok()),
+        Ok((cert, fp)) => (Some(fp), site_certificate(&cert).ok()),
         Err(_) => (None, None),
     };
     ok_value(json!({
         "mode": mode, "binding": binding, "tls_active": state.panel_tls.is_some(),
-        "fingerprint": fingerprint, "not_before": dates.map(|d| d.0),
-        "not_after": dates.map(|d| d.1), "server_time": Timestamp::now().as_second(),
+        "fingerprint": fingerprint, "not_before": dates.as_ref().map(|d| d.not_before),
+        "not_after": dates.map(|d| d.not_after), "server_time": Timestamp::now().as_second(),
     }))
 }
 
@@ -94,7 +94,7 @@ pub async fn manage(
             fingerprint,
         } => (
             "cert_bind",
-            Prepared::library(&state, certificate_id, &fingerprint).await,
+            Prepared::library(&state, certificate_id, Some(&fingerprint)).await,
         ),
     };
     let result = result
@@ -108,7 +108,7 @@ pub async fn manage(
         operation,
         result
             .as_ref()
-            .map(|p| p.fingerprint.as_str())
+            .map(|p| p.pair.leaf.fingerprint.as_str())
             .unwrap_or("panel"),
         &user.username,
         &client_ip(&headers),
@@ -117,7 +117,7 @@ pub async fn manage(
     let prepared = result?;
     ok_value(json!({
         "mode":prepared.mode, "uploaded":prepared.mode=="custom",
-        "fingerprint":prepared.fingerprint,"not_after":prepared.not_after,"sans":prepared.sans,
+        "fingerprint":prepared.pair.leaf.fingerprint,"not_after":prepared.pair.leaf.not_after,"sans":prepared.pair.leaf.domains,
         "applied":state.panel_tls.is_some(),"restart_required":false,
     }))
 }

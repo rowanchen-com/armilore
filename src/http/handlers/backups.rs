@@ -28,6 +28,7 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
         .route("/backup-targets/{id}", delete(targets::delete_target))
         .route("/backup-targets/{id}/test", post(targets::test_target))
         .route("/backup-records/batch", post(records::backup_set))
+        .route("/backup-records/import-app", post(import::app))
         .route(
             "/backup-records/compose-plan",
             get(records::compose_names).post(records::compose_plan),

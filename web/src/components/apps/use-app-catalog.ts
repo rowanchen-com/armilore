@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAuth, type SessionState } from '@/hooks/use-auth';
-import { getCachedResponse } from '@/lib/query-cache';
+import { cacheWriter, getCachedResponse } from '@/lib/query-cache';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
-import { appLogoGeneration, prefetchAppLogos } from '@/lib/apps/logo-cache';
-import { observeStoreSync, watchStoreSync } from '@/lib/apps/store-sync';
+import { appLogoGeneration, getCachedAppLogo, prefetchAppLogos } from '@/lib/apps/logo-cache';
+import { observeStoreSync, onStoreSynced, watchStoreSync } from '@/lib/apps/store-sync';
 import { onTasksSettled } from '@/lib/tasks/activity';
 import type { AppPackage, HostLimits, InstalledAppInstance, StoreSettings } from '@/lib/apps/types';
 
@@ -14,6 +14,7 @@ interface Snapshot {
   hostLimits: HostLimits | null;
   loaded: boolean;
   instancesLoaded: boolean;
+  received?: { generation: number; revision: number };
 }
 
 const empty: Snapshot = {
@@ -24,13 +25,22 @@ const empty: Snapshot = {
   instancesLoaded: false,
 };
 
-// Use the same TTL, session boundary and write invalidations as the other pages.
+// Incomplete snapshots can reuse a blob, but cannot fetch a logo from an
+// unverified checkout. Keep installed apps usable if the store is unavailable.
+function cachedLogos<T extends AppPackage | InstalledAppInstance>(rows: T[]): T[] {
+  return rows.map((row) =>
+    row.has_logo && !getCachedAppLogo('package' in row ? row.package : row.id)
+      ? { ...row, has_logo: false }
+      : row,
+  );
+}
+
 function cachedCatalog(): Snapshot {
   const apps = getCachedResponse<AppPackage[]>('/apps');
   const installed = getCachedResponse<InstalledAppInstance[]>('/apps/installed');
   return {
-    apps: apps ?? [],
-    installed: installed ?? [],
+    apps: cachedLogos(apps ?? []),
+    installed: cachedLogos(installed ?? []),
     settings: getCachedResponse<StoreSettings>('/apps/settings'),
     hostLimits: getCachedResponse<HostLimits>('/apps/host-limits') ?? null,
     loaded: apps !== undefined,
@@ -53,12 +63,24 @@ export function useAppCatalog({ pollIdle = false, trackProgress = false } = {}) 
   const { apps, installed, settings: storeSettings, hostLimits, loaded } = current;
   const settingsRevision = useRef(0);
   const [readySession, setReadySession] = useState<SessionState | null>(null);
-  useEffect(() => {
+  // React may batch setPage. Only notify logo subscribers once the matching
+  // rows have committed and removed cards have unmounted.
+  useLayoutEffect(() => {
     latest.current = current;
+    const { received, settings, installed } = current;
+    if (
+      !received ||
+      !settings ||
+      received.revision !== settingsRevision.current ||
+      received.generation !== appLogoGeneration()
+    )
+      return;
+    if (observeStoreSync(settings)) {
+      prefetchAppLogos(
+        installed.filter((item) => item.has_logo === true).map((item) => item.package),
+      );
+    }
   }, [current]);
-  useEffect(() => {
-    prefetchAppLogos(installed.filter((item) => item.has_logo).map((item) => item.package));
-  }, [installed, storeSettings?.last_sync_success_at, storeSettings?.last_sync_commit]);
 
   const readCatalog = useCallback(
     async (read: PollFetcher, signal: AbortSignal, background: boolean) => {
@@ -66,61 +88,97 @@ export function useAppCatalog({ pollIdle = false, trackProgress = false } = {}) 
       const revision = settingsRevision.current;
       const previous = latest.current;
       const generation = appLogoGeneration();
-      const settings = read<StoreSettings>('/apps/settings').then((value) => {
+      // Hydration is handled by cachedCatalog. Never mix independent cache
+      // hits with fresh responses in the same checkout.
+      const settings = read<StoreSettings>('/apps/settings', null);
+      const waiting = previous.settings?.last_sync_status === 'syncing';
+      const checkFirst = waiting || !previous.settings || background;
+      if (checkFirst) {
+        const status = await settings.catch(() => undefined);
         signal.throwIfAborted();
-        if (revision === settingsRevision.current && generation === appLogoGeneration()) {
-          observeStoreSync(value);
+        if (revision !== settingsRevision.current || generation !== appLogoGeneration()) return;
+        if (background && status?.last_sync_status === 'syncing') {
+          if (!waiting)
+            setPage({ session, data: { ...previous, settings: status, received: undefined } });
+          watchStoreSync();
+          return;
         }
-        return value;
-      });
-      // Sync can take minutes. Only fetch both lists again once the new checkout is ready.
-      if (
-        background &&
-        previous.settings?.last_sync_status === 'syncing' &&
-        !hasRunningApp(previous)
-      ) {
-        const status = await settings;
-        if (status.last_sync_status === 'syncing') return;
       }
-      // Installed instances carry their own actions and mounts. A workbench can
-      // paint from this list before the store, preferences and limits arrive.
-      const installedList = read<InstalledAppInstance[]>('/apps/installed').then((installed) => {
+      const readApps = () => read<AppPackage[]>('/apps', null);
+      const readInstalled = () => read<InstalledAppInstance[]>('/apps/installed', null);
+      const writers = ['/apps', '/apps/installed', '/apps/settings'].map((path) =>
+        cacheWriter(path, signal),
+      );
+      try {
+        const [catalog, instances, preferences, limits] = await Promise.allSettled([
+          readApps(),
+          readInstalled(),
+          settings,
+          background && previous.hostLimits
+            ? Promise.resolve(previous.hostLimits)
+            : read<HostLimits>('/apps/host-limits'),
+        ]);
         signal.throwIfAborted();
-        setPage((old) => {
-          const prior = old.session === session ? old.data : previous;
-          if (prior.instancesLoaded && prior.installed === installed) return old;
-          return { session, data: { ...prior, installed, instancesLoaded: true } };
-        });
-      });
-      const [catalog, instances, preferences, limits] = await Promise.allSettled([
-        read<AppPackage[]>('/apps'),
-        installedList,
-        settings,
-        background && previous.hostLimits
-          ? Promise.resolve(previous.hostLimits)
-          : read<HostLimits>('/apps/host-limits'),
-      ]);
-      signal.throwIfAborted();
-      const acceptSettings = revision === settingsRevision.current;
-      setPage((old) => {
-        const prior = old.session === session ? old.data : previous;
-        return {
+        if (revision !== settingsRevision.current || generation !== appLogoGeneration()) return;
+        if (
+          catalog.status === 'rejected' ||
+          instances.status === 'rejected' ||
+          preferences.status === 'rejected'
+        ) {
+          setPage({
+            session,
+            data: {
+              ...previous,
+              received: undefined,
+              apps: catalog.status === 'fulfilled' ? cachedLogos(catalog.value) : previous.apps,
+              installed:
+                instances.status === 'fulfilled'
+                  ? cachedLogos(instances.value)
+                  : previous.installed,
+              loaded: previous.loaded || catalog.status === 'fulfilled',
+              instancesLoaded: previous.instancesLoaded || instances.status === 'fulfilled',
+              hostLimits: limits.status === 'fulfilled' ? limits.value : previous.hostLimits,
+            },
+          });
+          if (instances.status === 'fulfilled') setReadySession(session);
+          if (catalog.status === 'rejected') throw catalog.reason;
+          if (instances.status === 'rejected') throw instances.reason;
+          if (preferences.status === 'rejected') throw preferences.reason;
+        }
+        const next = preferences.value;
+        let apps = catalog.value;
+        let installed = instances.value;
+        // An automatic sync may have completed between the parallel reads.
+        // On this rare transition, re-read both lists after the new commit.
+        if (
+          !checkFirst &&
+          previous.settings &&
+          (next.last_sync_commit !== previous.settings.last_sync_commit ||
+            next.last_sync_success_at !== previous.settings.last_sync_success_at)
+        ) {
+          [apps, installed] = await Promise.all([readApps(), readInstalled()]);
+          signal.throwIfAborted();
+          if (revision !== settingsRevision.current || generation !== appLogoGeneration()) return;
+        }
+        writers[0].save(apps);
+        writers[1].save(installed);
+        writers[2].save(next);
+        setPage({
           session,
           data: {
-            ...prior,
-            apps: catalog.status === 'fulfilled' ? catalog.value : prior.apps,
-            settings:
-              acceptSettings && preferences.status === 'fulfilled'
-                ? preferences.value
-                : prior.settings,
-            hostLimits: limits.status === 'fulfilled' ? limits.value : prior.hostLimits,
-            loaded: prior.loaded || catalog.status === 'fulfilled',
+            apps,
+            installed,
+            settings: next,
+            loaded: true,
+            instancesLoaded: true,
+            hostLimits: limits.status === 'fulfilled' ? limits.value : previous.hostLimits,
+            received: { revision, generation },
           },
-        };
-      });
-      if (instances.status === 'fulfilled') setReadySession(session);
-      for (const item of [instances, catalog, preferences, limits]) {
-        if (item.status === 'rejected') throw item.reason;
+        });
+        setReadySession(session);
+        if (limits.status === 'rejected') throw limits.reason;
+      } finally {
+        for (const writer of writers) writer.dispose();
       }
     },
     [session],
@@ -138,6 +196,10 @@ export function useAppCatalog({ pollIdle = false, trackProgress = false } = {}) 
     timeoutMs: 30000,
     pollMs: syncing || hasRunningApp(current) ? 3000 : pollIdle ? 30000 : 0,
   });
+  useEffect(() => {
+    if (!session) return;
+    return onStoreSynced(() => void loadAll());
+  }, [session, loadAll]);
   useEffect(() => {
     if (!session) return;
     return onTasksSettled((tasks) => {

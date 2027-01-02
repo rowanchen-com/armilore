@@ -1,9 +1,27 @@
-import { useState, type ComponentProps } from 'react';
+import { useId, useState, type ComponentProps } from 'react';
 import { Eye, EyeSlash } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useI18n } from '@/hooks/use-i18n';
 import { cn } from '@/lib/utils';
+
+// For forms that edit a credential without an editable account field.
+export function CredentialUsername({ id, value }: { id?: string; value: string }) {
+  const fallbackId = useId();
+  return (
+    <input
+      type="text"
+      id={id ?? fallbackId}
+      name="username"
+      autoComplete="username"
+      value={value}
+      readOnly
+      tabIndex={-1}
+      aria-hidden="true"
+      className="sr-only"
+    />
+  );
+}
 
 export function PasswordInput({
   className,

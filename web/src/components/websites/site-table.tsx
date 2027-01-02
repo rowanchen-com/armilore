@@ -12,6 +12,7 @@ import { Link } from 'react-router';
 import { ActionMenu } from '@/components/common/action-menu';
 import { StatusBadge } from '@/components/common/status-badge';
 import { TablePagination } from '@/components/common/table-pagination';
+import { NativeInput } from '@/components/ui/native-input';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -104,7 +105,7 @@ export function SiteTable({
           <TableRow>
             {isAdmin && (
               <TableHead className="w-10">
-                <input
+                <NativeInput
                   type="checkbox"
                   className="size-4 align-middle accent-primary"
                   aria-label={t('common.selectPage')}
@@ -171,7 +172,7 @@ export function SiteTable({
                 <TableRow key={s.id} data-state={picked ? 'selected' : undefined}>
                   {isAdmin && (
                     <TableCell>
-                      <input
+                      <NativeInput
                         type="checkbox"
                         className="size-4 align-middle accent-primary"
                         aria-label={s.primary_domain}

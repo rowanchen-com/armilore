@@ -330,7 +330,22 @@ export default {
   'apps.status.error': 'Fehler',
   'apps.openFolder': 'Verzeichnis öffnen',
   'apps.openLogs': 'Protokolle anzeigen',
-  'apps.openTerminal': 'Terminal',
+  'apps.selection.manualHint':
+    'Die Auswahl bleibt erhalten. Sie können sie unten ändern oder löschen.',
+  'apps.selection.sequence':
+    'Änderungen werden einzeln ausgeführt. Beim ersten Fehler wird abgebrochen. Bereits ausgeführte Änderungen bleiben erhalten.',
+  'apps.seriesRebuild':
+    'Jedes Update erfordert einen neuen Container, auch ein Patch. Für eine andere Haupt- oder Nebenversion erstellen Sie eine separate Laufzeitumgebung.',
+  'apps.rebuildRelease':
+    'Das Image {version} wird abgerufen und der Container neu erstellt. Zuvor wird die Konfiguration gesichert. Sichern Sie Ihre Daten separat.',
+  'apps.runtimePinned':
+    'Diese Instanz verwendet ein festgelegtes Rollback-Image. Es bleibt beim Neuerstellen erhalten.',
+  'apps.socket': 'Socket',
+  'apps.terminalUnavailable': 'Starten Sie den Container, um ein Terminal zu öffnen',
+  'apps.locateContainer': 'In der Containerliste anzeigen',
+  'apps.checkConfig': 'Konfiguration prüfen',
+  'apps.hideHome': 'Vom Dashboard entfernen',
+  'apps.openTerminal': 'Container-Terminal',
   'apps.openWebUI': 'URL öffnen',
   'apps.webUI': 'URL der Weboberfläche',
   'apps.webUICustom': 'Benutzerdefiniert',

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { NativeInput } from '@/components/ui/native-input';
 import { Input } from '@/components/ui/input';
 import { ArrowRight } from '@phosphor-icons/react';
 import { Badge } from '@/components/ui/badge';
@@ -143,7 +144,7 @@ export function ReplacementReview({
           />
           {choices.length > 0 && (
             <label className="flex items-center gap-2">
-              <input
+              <NativeInput
                 type="checkbox"
                 className="size-4 accent-primary"
                 disabled={pending || choices.length > 100}
@@ -194,7 +195,7 @@ export function ReplacementReview({
           return (
             <div className="flex flex-wrap items-center gap-3 px-card py-2.5" key={ticket.revision}>
               {eligible(ticket) && (
-                <input
+                <NativeInput
                   type="checkbox"
                   aria-label={ticket.name}
                   className="size-4 accent-primary"

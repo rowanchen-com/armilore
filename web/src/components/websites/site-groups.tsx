@@ -29,7 +29,7 @@ export function GroupSelect({ groups, value, onChange, filter }: SelectProps) {
     >
       {filter && <NativeSelectOption value={-1}>{t('siteGroup.all')}</NativeSelectOption>}
       {!filter && value === -1 && (
-        <NativeSelectOption value={-1} disabled>
+        <NativeSelectOption value={-1} hidden>
           {t('siteGroup.choose')}
         </NativeSelectOption>
       )}

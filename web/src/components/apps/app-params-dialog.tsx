@@ -29,6 +29,7 @@ import { AppDialog } from '@/components/apps/app-dialog';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
+import { seriesRuntime } from '@/lib/apps/instances';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import {
   buildActionParams,
@@ -535,9 +536,11 @@ function AppParamsDialogBody({
             )}
             {installFields.some(releaseField) && (
               <p className="text-sm text-muted-foreground">
-                {t('apps.managedImage', {
-                  tag: config?.params.tag || instance.image_tag || instance.version,
-                })}
+                {seriesRuntime(instance)
+                  ? t('apps.seriesRebuild')
+                  : t('apps.managedImage', {
+                      tag: config?.params.tag || instance.image_tag || instance.version,
+                    })}
               </p>
             )}
             {!!initialFields.length && (

@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { NativeInput } from '@/components/ui/native-input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -228,7 +229,7 @@ export function VolumeSnapshots({
                     </label>
                     {onRestored && source?.Revision && (
                       <label className="flex items-center gap-2">
-                        <input
+                        <NativeInput
                           type="checkbox"
                           className="size-4 accent-primary"
                           checked={review}

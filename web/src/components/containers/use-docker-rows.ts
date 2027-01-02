@@ -41,6 +41,8 @@ export function useDockerRows(
     const matches = rows.filter((row) => {
       if (!matchesResource(row, filter)) return false;
       if (!search) return true;
+      if (tab === 'containers' && initialQuery && query === initialQuery)
+        return resourceName(row, tab).replace(/^\//, '') === initialQuery;
       // Search displayed values, not timestamps and internal flags. Matching IDs
       // by prefix avoids random matches inside long digests for port numbers.
       if (row.ID?.startsWith(search) || row.ID?.replace(/^sha256:/, '').startsWith(search))
@@ -66,7 +68,7 @@ export function useDockerRows(
       return row.Ports && containerPorts(row.Ports).some((port) => matchesPort(port, search));
     });
     return sortResources(matches, tab, order);
-  }, [rows, filter, search, tab, order, t]);
+  }, [rows, filter, search, tab, order, t, initialQuery, query]);
   const current = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
   const visible = filtered.slice((current - 1) * pageSize, current * pageSize);
   const selectedIds = new Set(checked);

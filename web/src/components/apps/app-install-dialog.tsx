@@ -464,6 +464,7 @@ function AppInstallDialogBody({
 
                 <ManifestFields
                   app={app}
+                  accountLabel={instanceName}
                   version={selectedVersion}
                   portWarnings={portWarnings}
                   fields={primaryFields}

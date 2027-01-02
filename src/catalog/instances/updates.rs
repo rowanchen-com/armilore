@@ -1,5 +1,4 @@
-//! Resolve the release list separately from installed controls. Only the upgrade
-//! action may come from a different bundle than the running instance.
+//! Use live releases for upgrades and reviewed rebuilds, installed controls otherwise.
 use super::inventory::Record;
 use crate::catalog::{CachedManifest, types::AvailableUpdate, versions::recommended_release};
 use crate::host::distro::DistroProfile;
@@ -20,6 +19,7 @@ impl Record {
         let releases = update.unwrap_or(installed);
         let raw = &releases.raw;
         let scope = &raw.lifecycle;
+        item.upgrade_scope.clone_from(&scope.upgrade_scope);
         let scoped = !scope.upgrade_scope.is_empty();
         let current = self.params.get("tag").unwrap_or(version);
         item.versions.clone_from(&releases.versions);
@@ -34,6 +34,21 @@ impl Record {
         };
 
         item.actions.retain(|action| action.id != "upgrade");
+        // Even a cached recipe from before the rebuild policy must not
+        // advertise an in-place or batch upgrade for a FastCGI runtime.
+        if !self.fastcgi_socket.is_empty() {
+            if update.is_none()
+                || scope.upgrade_scope != "series"
+                || raw.actions.iter().any(|a| a.id == "upgrade")
+                || !raw.actions.iter().any(|a| a.id == "rebuild")
+                || raw.compatibility.unavailable(host).is_some()
+                || current != version
+            {
+                item.latest_version.clone_from(version);
+                item.versions = vec![version.clone()];
+            }
+            return;
+        }
         if update.is_some()
             && raw.compatibility.unavailable(host).is_none()
             && (!scoped || !item.versions.is_empty())

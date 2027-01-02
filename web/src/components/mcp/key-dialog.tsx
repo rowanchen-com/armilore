@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { CopyButton } from '@/components/common/copy-button';
 import { OneTimeSecret } from '@/components/common/one-time-secret';
+import { NativeInput } from '@/components/ui/native-input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -202,7 +203,7 @@ export function McpKeyDialog({
                                   : 'border-primary/50 bg-primary/5',
                             )}
                           >
-                            <input
+                            <NativeInput
                               type="checkbox"
                               checked={checked}
                               className={cn(

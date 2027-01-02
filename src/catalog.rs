@@ -68,6 +68,17 @@ pub struct CatalogService {
 
 const LOGO_FILES: [&str; 2] = ["logo.svg", "logo.png"];
 
+fn find_logo(dir: &std::path::Path) -> Option<PathBuf> {
+    LOGO_FILES
+        .into_iter()
+        .map(|name| dir.join(name))
+        .find(|path| {
+            path.symlink_metadata()
+                .is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+                && std::fs::File::open(path).is_ok()
+        })
+}
+
 impl CachedManifest {
     fn fastcgi_socket(&self) -> &str {
         self.raw
@@ -106,26 +117,26 @@ impl CatalogService {
         if !valid_app_id(id) {
             return None;
         }
-        let find = |dir: PathBuf| {
-            LOGO_FILES
-                .into_iter()
-                .map(|name| dir.join(name))
-                .find(|path| path.symlink_metadata().is_ok_and(|meta| meta.is_file()))
-        };
-        if let Some(logo) = find(self.catalog_dir().join(id)) {
+        if let Some(logo) = find_logo(&self.catalog_dir().join(id)) {
             return Some(logo);
         }
-        let instance: i64 = self
+        // The newest instance may lack a logo or its bundle may be unavailable.
+        // Release the database connection before verifying any archives.
+        let digests = self
             .db
             .with_conn(|conn| {
-                Ok(conn.query_row(
-                    "SELECT id FROM app_installs WHERE package=?1 ORDER BY id DESC LIMIT 1",
-                    [id],
-                    |row| row.get(0),
-                )?)
+                let mut stmt = conn.prepare(
+                    "SELECT bundle_digest FROM app_installs WHERE package=?1
+                     GROUP BY bundle_digest ORDER BY MAX(id) DESC",
+                )?;
+                let rows = stmt.query_map([id], |row| row.get::<_, String>(0))?;
+                Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
             })
             .ok()?;
-        find(self.management_dir(id, instance).ok()?)
+        digests.iter().find_map(|digest| {
+            let dir = self.verified_dir(id, digest).ok()?;
+            find_logo(&dir)
+        })
     }
 
     fn manifests_for_installs(&self) -> Arc<Vec<CachedManifest>> {
@@ -204,7 +215,7 @@ impl CatalogService {
         for entry in manifests.iter() {
             let raw = &entry.raw;
             let versions = entry.versions.clone();
-            let has_logo = entry.has_logo;
+            let has_logo = entry.has_logo && find_logo(&self.catalog_dir().join(&raw.id)).is_some();
 
             let stored = states.remove(&raw.id).unwrap_or_default();
             let running_task_id = running_tasks.get(&raw.id).copied();

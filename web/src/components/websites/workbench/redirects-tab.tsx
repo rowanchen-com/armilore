@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { CaretDown, Plus, Trash } from '@phosphor-icons/react';
+import { NativeInput } from '@/components/ui/native-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -78,7 +79,7 @@ function RuleFields({
                     unbound && 'text-destructive',
                   )}
                 >
-                  <input
+                  <NativeInput
                     type="checkbox"
                     checked={rule.domains.includes(host)}
                     onChange={(e) =>
@@ -150,7 +151,7 @@ function RuleFields({
       </label>
       {missing && (
         <label className="flex items-center gap-2 sm:col-span-2">
-          <input
+          <NativeInput
             type="checkbox"
             checked={rule.intercept}
             onChange={(e) => patch({ intercept: e.currentTarget.checked })}

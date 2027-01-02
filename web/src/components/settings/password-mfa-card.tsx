@@ -4,11 +4,12 @@ import { toast } from 'sonner';
 import { AsyncButton } from '@/components/common/async-button';
 import { CopyButton } from '@/components/common/copy-button';
 import { FormField } from '@/components/common/form-section';
-import { PasswordInput } from '@/components/common/password-input';
+import { CredentialUsername, PasswordInput } from '@/components/common/password-input';
 import { VerificationCodeInput } from '@/components/common/verification-code-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, ApiRequestError, errorMessage, getBasePath } from '@/lib/api';
 import { NEW_PASSWORD, validPassword } from '@/lib/auth/credentials';
@@ -21,6 +22,7 @@ interface MfaSetup {
 export function PasswordMfaCard({ isAdmin }: { isAdmin: boolean }) {
   const { t } = useI18n();
   const fieldId = useId();
+  const username = useAuth().session?.user.username ?? '';
   const passwordButton = useRef<HTMLButtonElement>(null);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -112,6 +114,7 @@ export function PasswordMfaCard({ isAdmin }: { isAdmin: boolean }) {
             passwordButton.current?.click();
           }}
         >
+          <CredentialUsername id={`${fieldId}-username`} value={username} />
           <FormField label={t('set.currentPassword')} htmlFor={`${fieldId}-current`}>
             <PasswordInput
               id={`${fieldId}-current`}

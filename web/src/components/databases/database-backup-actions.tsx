@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { NativeInput } from '@/components/ui/native-input';
 import { DialogPresence } from '@/components/ui/dialog';
 import { AsyncButton } from '@/components/common/async-button';
 import {
@@ -41,7 +42,7 @@ export function DatabaseBackupActions(props: Props) {
     <>
       <div className="flex flex-wrap items-center gap-2">
         <label className="mr-auto flex items-center gap-2 text-sm">
-          <input
+          <NativeInput
             type="checkbox"
             className="accent-primary"
             ref={(box) => {

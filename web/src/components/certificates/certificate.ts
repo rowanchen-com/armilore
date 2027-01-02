@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { canonicalIp } from '@/lib/network';
+import { api, postAttachment } from '@/lib/api';
+import type { Translate } from '@/lib/i18n';
 import type { CertItem } from '@/components/websites/types';
 
 export const certificateLabels = {
@@ -24,10 +26,10 @@ export function describeCertificate(cert: CertItem, elapsed: number) {
             ? 'expiring'
             : 'valid';
   const uses = {
-    website: !!cert.sites.length,
+    website: !!cert.bound_sites.length,
     panel: cert.bound_panel,
     acme: cert.bound_acme,
-    unused: !cert.sites.length && !cert.bound_panel && !cert.bound_acme,
+    unused: !cert.bound_sites.length && !cert.bound_panel && !cert.bound_acme,
   };
   return { cert, status, remaining, uses };
 }
@@ -53,7 +55,55 @@ export function useCertificateElapsed(loadedAt: number) {
 }
 
 export function isStaging(cert: CertItem) {
-  return cert.source === 'acme' && cert.staging;
+  return cert.staging;
+}
+
+export function primaryDomain(cert: CertItem) {
+  return cert.primary_domain || cert.domains[0] || cert.name;
+}
+
+export function certificateMethod(
+  t: Translate,
+  source: CertItem['source'],
+  challenge?: string | null,
+) {
+  if (source === 'manual') return t('cert.manual');
+  if (source === 'self_signed') return t('cert.selfSigned');
+  return challenge ? 'ACME (' + (challenge === 'dns01' ? 'DNS-01' : 'HTTP-01') + ')' : 'ACME';
+}
+
+export function daysLeft(t: Translate, remaining: number) {
+  if (remaining <= 0) return t('status.expired');
+  return remaining < day
+    ? t('cert.lessThanDay')
+    : t('cert.remaining', { days: Math.floor(remaining / day) });
+}
+
+export function canApplyPanel(cert: CertItem, elapsed: number) {
+  const { status } = describeCertificate(cert, elapsed);
+  return !cert.bound_panel && !isStaging(cert) && (status === 'valid' || status === 'expiring');
+}
+
+export async function applyPanel(id: number, fingerprint: string) {
+  return api.post<{ applied: boolean }>(`/certificates/${id}/apply-panel`, { fingerprint });
+}
+
+export async function downloadCertificate(cert: CertItem, part?: 'cert' | 'key') {
+  const suffix = part ? '?part=' + part : '';
+  const response = await postAttachment(`/certificates/${cert.id}/download` + suffix);
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const archive = /filename="?([\w.-]+\.zip)"?/i.exec(disposition)?.[1];
+  const file =
+    part === 'cert'
+      ? 'fullchain.pem'
+      : part === 'key'
+        ? 'privkey.pem'
+        : (archive ?? primaryDomain(cert).replace(/[^\w.-]/g, '_') + '.zip');
+  const link = document.createElement('a');
+  link.download = file;
+  link.href = URL.createObjectURL(await response.blob());
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
 export function normalizeCertificateName(name: string) {

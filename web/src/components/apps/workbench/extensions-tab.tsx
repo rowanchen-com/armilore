@@ -17,13 +17,17 @@ import { useI18n } from '@/hooks/use-i18n';
 import { useConfirm } from '@/hooks/use-confirm';
 import {
   categoryLabel,
+  extensionSelection,
+  findExtension,
   extensionOrigin,
   loadedExtensions,
+  validExtensionSelection,
   validPiePackage,
 } from '@/lib/apps/extensions';
 import { pickLocalized } from '@/lib/apps/fields';
 import type { ExtensionCatalog, ExtensionInventory, RuntimeExtension } from '@/lib/apps/types';
 import { ExtensionBadge } from '../extension-badges';
+import { ExtensionSelector } from '../extension-selector';
 import type { CapabilityAction } from '../use-instance-action';
 import { CapabilityPanel } from './capability-panel';
 
@@ -82,12 +86,18 @@ function matchesFilter(item: RuntimeExtension, filter: string) {
 
 export function ExtensionsTab({
   installId,
+  version,
   catalog,
   busy,
+  draft,
+  onChange,
   onApply,
 }: {
   installId: number;
+  version: string;
   catalog?: ExtensionCatalog;
+  draft?: string[];
+  onChange: (selection?: string[]) => void;
   busy: boolean;
   onApply: (change: CapabilityAction) => void;
 }) {
@@ -123,6 +133,7 @@ export function ExtensionsTab({
       title={t('apps.tab.extensions')}
       path={`/apps/installed/${installId}/extensions`}
       busy={busy}
+      dirty={!!draft}
     >
       {(inventory) => {
         const { core, extensions } = inventory;
@@ -149,14 +160,88 @@ export function ExtensionsTab({
         const known = extensions.find((item) => item.pie === packageName);
         const validPackage = validPiePackage(packageName);
         const blocked = known && (known.installed || !known.supported || isLocked(known));
+        const token = (item: RuntimeExtension) =>
+          item.kind === 'pie' && item.pie ? item.pie : item.name;
+        const editable = extensions.filter((item) => !isLocked(item) && item.removable);
+        const current = editable.map(token);
+        const selected =
+          catalog && draft ? extensionSelection(draft, catalog, version).selected : current;
+        const desired = new Set(
+          selected.map((name) => (catalog ? (findExtension(catalog, name)?.name ?? name) : name)),
+        );
+        const install = [...desired].filter(
+          (name) =>
+            !extensions.some(
+              (item) =>
+                (item.name === name || item.pie === name) &&
+                (item.installed || item.removable || !item.supported || isLocked(item)),
+            ),
+        );
+        const remove = editable
+          .filter((item) => !desired.has(item.name) && !desired.has(token(item)))
+          .map(token);
+        async function applySelection() {
+          if (busy || !draft || (!install.length && !remove.length)) return;
+          const description = [
+            install.length ? t('apps.install') + ' · ' + install.join(', ') : '',
+            remove.length ? t('apps.uninstall') + ' · ' + remove.join(', ') : '',
+            t('apps.selection.sequence'),
+          ]
+            .filter(Boolean)
+            .join('\n');
+          if (
+            await confirm({
+              title: t('apps.tab.extensions'),
+              description,
+              confirmText: t('common.confirm'),
+              destructive: !!remove.length,
+            })
+          ) {
+            onApply({ action: 'extensions-apply', install, remove });
+          }
+        }
         return (
           <>
             <LoadedExtensions inventory={inventory} />
+            {catalog && (
+              <details className="space-y-3 rounded-lg border p-3" open={!!draft || undefined}>
+                <summary className="cursor-pointer text-sm font-medium">
+                  {t('apps.selection.preset')}
+                </summary>
+                <ExtensionSelector
+                  catalog={catalog}
+                  version={version}
+                  value={draft ?? current}
+                  onChange={onChange}
+                  disabled={busy}
+                />
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button
+                    variant="outline"
+                    disabled={busy || !draft}
+                    onClick={() => onChange(undefined)}
+                  >
+                    {t('common.cancel')}
+                  </Button>
+                  <Button
+                    disabled={
+                      busy ||
+                      !draft ||
+                      (!install.length && !remove.length) ||
+                      !validExtensionSelection(selected, catalog)
+                    }
+                    onClick={() => void applySelection()}
+                  >
+                    {t('common.save')}
+                  </Button>
+                </div>
+              </details>
+            )}
             <form
               className="space-y-2 rounded-lg border bg-muted/25 p-3"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (validPackage && !blocked) void apply(packageName, false);
+                if (!draft && validPackage && !blocked) void apply(packageName, false);
               }}
             >
               <Label htmlFor="custom-pie">{t('apps.extensions.custom')}</Label>
@@ -171,7 +256,7 @@ export function ExtensionsTab({
                   spellCheck={false}
                   onChange={(event) => setPie(event.target.value)}
                 />
-                <Button type="submit" disabled={busy || !validPackage || blocked}>
+                <Button type="submit" disabled={busy || !!draft || !validPackage || blocked}>
                   {t('apps.install')}
                 </Button>
               </div>
@@ -262,7 +347,9 @@ export function ExtensionsTab({
                             <Button
                               size="sm"
                               variant="outline"
-                              disabled={busy || (remove ? !item.removable : !item.supported)}
+                              disabled={
+                                busy || !!draft || (remove ? !item.removable : !item.supported)
+                              }
                               onClick={() => void apply(extension, remove)}
                             >
                               {t(remove ? 'apps.uninstall' : 'apps.install')}

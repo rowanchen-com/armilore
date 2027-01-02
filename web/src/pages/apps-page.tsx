@@ -2,7 +2,7 @@ import { DialogPresence } from '@/components/ui/dialog';
 import { useAppNavigation } from '@/components/apps/use-app-navigation';
 import { LoadStatus } from '@/components/common/load-status';
 import { useInstanceOrder } from '@/components/apps/use-instance-order';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CloudArrowDown as CloudDownload,
   ArrowCircleUp,
@@ -21,7 +21,12 @@ import { AppParamsDialog } from '@/components/apps/app-params-dialog';
 import { AppStoreSettings } from '@/components/apps/app-store-settings';
 import { AppUninstallDialog } from '@/components/apps/app-uninstall-dialog';
 import { AppUpgradeDialog } from '@/components/apps/app-upgrade-dialog';
-import { InstalledAppCard } from '@/components/apps/installed-app-card';
+import {
+  InstalledAppCard,
+  type CardAction,
+  type CardDialog,
+} from '@/components/apps/installed-app-card';
+import { AppBackupDialog } from '@/components/apps/app-backup-dialog';
 import { InstalledUpdates } from '@/components/apps/installed-updates';
 import { AppWorkbench } from '@/components/apps/workbench';
 import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
@@ -34,12 +39,17 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
-import { appLogoGeneration, prefetchAppLogos } from '@/lib/apps/logo-cache';
-import { packageVersionLabel } from '@/lib/apps/instances';
+import { appLogoGeneration } from '@/lib/apps/logo-cache';
+import { packageVersionLabel, runtimePatches } from '@/lib/apps/instances';
+import { hasUpdate, setIgnored } from '@/lib/apps/updates';
 import { pickLocalized } from '@/lib/apps/fields';
 import { type InstalledAppInstance } from '@/lib/apps/types';
 import type { MessageKey } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+
+const ContainerExecDialog = lazy(async () => ({
+  default: (await import('@/components/containers/container-exec-dialog')).ContainerExecDialog,
+}));
 
 const GROUP_LABEL_KEYS: Record<string, MessageKey> = {
   cert: 'apps.group.cert',
@@ -106,11 +116,13 @@ export function AppsPage() {
   const [paramsState, setParamsState] = useState<{ installId: number; edit?: boolean } | null>(
     null,
   );
-  const [rebuildId, setRebuildId] = useState<number | null>(null);
+  const [rebuild, setRebuild] = useState<{ id: number; release?: string }>();
   const [upgradeInstallId, setUpgradeInstallId] = useState<number | null>(null);
   const [updatesOpen, setUpdatesOpen] = useState(false);
-  const updateCount = installed.filter((item) => item.update && !item.update.ignored).length;
-  const hasUpdates = updateCount > 0 || installed.some((item) => item.update?.ignored);
+  const [cardDialog, setCardDialog] = useState<{ id: number; kind: CardDialog }>();
+  const updates = installed.filter(hasUpdate);
+  const updateCount = updates.filter((item) => !item.update.ignored).length;
+  const hasUpdates = updates.length > 0;
   const [uninstallInstallId, setUninstallInstallId] = useState<number | null>(null);
   const [activeTask, setActiveTask] = useState<{ id: number; title: string } | null>(null);
 
@@ -118,6 +130,14 @@ export function AppsPage() {
   const showInstalledActions = tab === 'installed' && isAdmin && installed.length > 0;
   const sortActive = showInstalledActions && canSort && sortMode && !focus;
   const focusedId = selected?.install_id ?? navigation.install?.id;
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  useEffect(() => {
+    if (tab !== 'installed') return;
+    const tick = () => setNow(Date.now() / 1000);
+    tick();
+    const timer = window.setInterval(tick, 60_000);
+    return () => window.clearInterval(timer);
+  }, [tab]);
 
   useEffect(() => {
     if (focusedId) focusedCardRef.current?.scrollIntoView({ block: 'nearest' });
@@ -145,12 +165,6 @@ export function AppsPage() {
       );
     });
   }, [apps, group, query, locale]);
-
-  useEffect(() => {
-    if (tab === 'container') {
-      prefetchAppLogos(filteredCatalog.filter((app) => app.has_logo).map((app) => app.id));
-    }
-  }, [tab, filteredCatalog]);
 
   const filteredInstalled = useMemo(() => {
     if (sortActive) return sortDraft;
@@ -191,28 +205,38 @@ export function AppsPage() {
     }
   }
 
-  async function quickOperate(
-    inst: InstalledAppInstance,
-    action: 'start' | 'stop' | 'restart' | 'reload' | 'rebuild',
-  ) {
-    if (operating.has(inst.install_id) || (!isAdmin && (!inst.can_operate || action === 'rebuild')))
+  async function quickOperate(inst: InstalledAppInstance, action: CardAction) {
+    if (
+      operating.has(inst.install_id) ||
+      (!isAdmin && (!inst.can_operate || !['start', 'stop', 'restart', 'reload'].includes(action)))
+    )
       return;
     if (action === 'rebuild') {
-      setRebuildId(inst.install_id);
+      setRebuild({
+        id: inst.install_id,
+        release: runtimePatches(inst).find((v) => v === inst.latest_version),
+      });
       return;
     }
-    const labelMap: Record<typeof action, MessageKey> = {
-      start: 'apps.start',
-      stop: 'apps.stop',
-      restart: 'apps.restart',
-      reload: 'apps.reload',
-    };
-    const label = t(labelMap[action]);
-    const displayName =
-      inst.name && inst.name !== inst.package ? `${inst.app_name} (${inst.name})` : inst.app_name;
-
     setOperating((prev) => new Set(prev).add(inst.install_id));
     try {
+      if (action === 'home' || action === 'ignore') {
+        if (action === 'home')
+          await api.put('/apps/installed/' + inst.install_id + '/home', { home: !inst.home });
+        else if (hasUpdate(inst)) await setIgnored(inst);
+        await loadAll();
+        return;
+      }
+      const labelMap: Record<typeof action, MessageKey> = {
+        start: 'apps.start',
+        stop: 'apps.stop',
+        restart: 'apps.restart',
+        reload: 'apps.reload',
+        test: 'apps.checkConfig',
+      };
+      const label = t(labelMap[action]);
+      const displayName =
+        inst.name && inst.name !== inst.package ? `${inst.app_name} (${inst.name})` : inst.app_name;
       const res = await api.post<{ id: number; status: string }>(
         `/apps/installed/${inst.install_id}/operate`,
         { action },
@@ -232,7 +256,10 @@ export function AppsPage() {
 
   const activeParamsInst = instById(paramsState?.installId ?? null);
   const activeWorkbenchInst = isAdmin && selected ? selected : null;
-  const activeUpgradeInst = instById(upgradeInstallId);
+  const dialogInst = isAdmin ? instById(cardDialog?.id ?? null) : null;
+  const activeRebuildInst = isAdmin ? instById(rebuild?.id ?? null) : null;
+  const activeUpgradeInst =
+    cardDialog?.kind === 'rollback' ? dialogInst : instById(upgradeInstallId);
   const activeUninstallInst = instById(uninstallInstallId);
   const showFilters =
     showInstalledActions || groups.length > 2 || (group !== 'all' && groups.length > 1);
@@ -558,36 +585,40 @@ export function AppsPage() {
         (!instancesLoaded ? null : filteredInstalled.length === 0 ? (
           emptyList()
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-grid">
-            {filteredInstalled.map((inst, idx) => (
-              <InstalledAppCard
-                key={inst.install_id}
-                instance={inst}
-                hostLimits={hostLimits}
-                isAdmin={isAdmin}
-                sortMode={sortActive}
-                index={idx}
-                total={filteredInstalled.length}
-                busy={operating.has(inst.install_id)}
-                focused={inst.install_id === focusedId}
-                cardRef={inst.install_id === focusedId ? focusedCardRef : undefined}
-                onDragStart={() => setDragInstallId(inst.install_id)}
-                onDrop={() => dropSortItem(inst.install_id)}
-                onMove={(delta) => moveSortItem(idx, delta)}
-                onOpenDetail={() => setDetailId(inst.package)}
-                onOpenParams={() => setParamsState({ installId: inst.install_id, edit: false })}
-                onOpenInstance={(view) => navigation.openInstance(inst, view)}
-                onOpenUpgrade={() => setUpgradeInstallId(inst.install_id)}
-                onOpenUninstall={() => setUninstallInstallId(inst.install_id)}
-                onOpenTaskLog={(taskId) =>
-                  setActiveTask({
-                    id: taskId,
-                    title: `${t('apps.taskLogTitle')} · ${inst.app_name}`,
-                  })
-                }
-                onQuickOperate={(act) => void quickOperate(inst, act)}
-              />
-            ))}
+          <div className="@container">
+            <div className="grid grid-cols-1 gap-grid @min-[62rem]:grid-cols-2">
+              {filteredInstalled.map((inst, idx) => (
+                <InstalledAppCard
+                  key={inst.install_id}
+                  now={now}
+                  instance={inst}
+                  hostLimits={hostLimits}
+                  isAdmin={isAdmin}
+                  sortMode={sortActive}
+                  index={idx}
+                  total={filteredInstalled.length}
+                  busy={operating.has(inst.install_id)}
+                  focused={inst.install_id === focusedId}
+                  cardRef={inst.install_id === focusedId ? focusedCardRef : undefined}
+                  onDragStart={() => setDragInstallId(inst.install_id)}
+                  onDrop={() => dropSortItem(inst.install_id)}
+                  onMove={(delta) => moveSortItem(idx, delta)}
+                  onOpenDetail={() => setDetailId(inst.package)}
+                  onOpenParams={() => setParamsState({ installId: inst.install_id, edit: false })}
+                  onOpenInstance={(view) => navigation.openInstance(inst, view)}
+                  onOpenUpgrade={() => setUpgradeInstallId(inst.install_id)}
+                  onDialog={(kind) => setCardDialog({ id: inst.install_id, kind })}
+                  onOpenUninstall={() => setUninstallInstallId(inst.install_id)}
+                  onOpenTaskLog={(taskId) =>
+                    setActiveTask({
+                      id: taskId,
+                      title: `${t('apps.taskLogTitle')} · ${inst.app_name}`,
+                    })
+                  }
+                  onQuickOperate={(act) => void quickOperate(inst, act)}
+                />
+              ))}
+            </div>
           </div>
         ))}
 
@@ -662,15 +693,36 @@ export function AppsPage() {
       />
 
       <DialogPresence>
-        {rebuildId !== null && (
+        {dialogInst && cardDialog?.kind === 'terminal' && dialogInst.container_name && (
+          <Suspense fallback={null}>
+            <ContainerExecDialog
+              name={dialogInst.container_name}
+              target={dialogInst.container_name}
+              onClose={() => setCardDialog(undefined)}
+            />
+          </Suspense>
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {dialogInst && (cardDialog?.kind === 'backup' || cardDialog?.kind === 'import') && (
+          <AppBackupDialog
+            instance={dialogInst}
+            mode={cardDialog.kind}
+            onClose={() => setCardDialog(undefined)}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {activeRebuildInst && (
           <DeploymentRebuild
-            key={rebuildId}
-            installId={rebuildId}
-            onClose={() => setRebuildId(null)}
+            key={activeRebuildInst.install_id}
+            instance={activeRebuildInst}
+            suggestedRelease={rebuild?.release}
+            onClose={() => setRebuild(undefined)}
             onUpdated={loadAll}
             onSettings={() => {
-              setRebuildId(null);
-              setParamsState({ installId: rebuildId, edit: true });
+              setRebuild(undefined);
+              setParamsState({ installId: activeRebuildInst.install_id, edit: true });
             }}
           />
         )}
@@ -690,9 +742,13 @@ export function AppsPage() {
       </DialogPresence>
       <AppUpgradeDialog
         instance={activeUpgradeInst}
+        rollback={cardDialog?.kind === 'rollback'}
         pkg={pkgById(activeUpgradeInst?.package ?? null)}
         storeSettings={storeSettings}
-        onClose={() => setUpgradeInstallId(null)}
+        onClose={() => {
+          setUpgradeInstallId(null);
+          if (cardDialog?.kind === 'rollback') setCardDialog(undefined);
+        }}
         onTaskStarted={(id, title) => {
           void loadAll();
           setActiveTask({ id, title });

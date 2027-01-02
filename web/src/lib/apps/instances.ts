@@ -22,12 +22,35 @@ export function instanceLink(packageId: string, installId: number) {
   return '/apps?tab=installed&focus=' + encodeURIComponent(packageId) + '&instance=' + installId;
 }
 
+export function seriesRuntime(instance: InstalledAppInstance) {
+  return instance.capabilities.includes('runtime.fastcgi') && instance.upgrade_scope === 'series';
+}
+
+// The server filters and sorts eligible releases. Keep old inventory and
+// mismatched image tags out of the rebuild picker as well.
+export function runtimePatches(instance: InstalledAppInstance) {
+  if (
+    !seriesRuntime(instance) ||
+    instance.catalog_missing ||
+    instance.image_tag !== instance.version
+  )
+    return [];
+  const series = instance.version.match(/^\d+\.\d+\./)?.[0];
+  return series
+    ? instance.versions.filter((v) => v.startsWith(series) && v !== instance.version)
+    : [];
+}
+
 /** Recovery uses the saved deployment even if the catalog no longer offers upgrades. */
 export function instanceVersionAction(
   instance: InstalledAppInstance,
 ): 'apps.upgrade' | 'apps.rollback' | null {
   if (!instance.runner_available) return null;
-  if (!instance.catalog_missing && instance.actions.some((action) => action.id === 'upgrade'))
+  if (
+    !instance.capabilities.includes('runtime.fastcgi') &&
+    !instance.catalog_missing &&
+    instance.actions.some((action) => action.id === 'upgrade')
+  )
     return 'apps.upgrade';
   if (instance.actions.some((action) => action.id === 'rollback')) return 'apps.rollback';
   return null;

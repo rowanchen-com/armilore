@@ -339,7 +339,7 @@ function RegistryEditor({
                     <Input
                       value={username}
                       required
-                      autoComplete="off"
+                      autoComplete="username"
                       maxLength={256}
                       onChange={(e) => setUsername(e.target.value)}
                     />

@@ -1,4 +1,5 @@
 import { TablePagination } from '@/components/common/table-pagination';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import {
   Table,
@@ -60,7 +61,7 @@ export function LocalInventoryTable({ inventory }: { inventory: LocalInventory }
               {batch && (
                 <TableCell>
                   {choices.has(row[0]) && (
-                    <input
+                    <NativeInput
                       type="checkbox"
                       className="accent-primary"
                       aria-label={row[0]}

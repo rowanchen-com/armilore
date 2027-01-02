@@ -75,10 +75,12 @@ const createActions = {
 
 export function DockerWorkspace({
   initialProject = '',
+  initialContainer = '',
   node,
   lock,
 }: {
   initialProject?: string;
+  initialContainer?: string;
   node?: AgentTarget;
   lock?: (busy: boolean) => void;
 }) {
@@ -111,7 +113,7 @@ export function DockerWorkspace({
     tab,
     tab === 'volumes' ? volumeSizes.items : tab && result?.[tab],
     view.hidden,
-    tab === 'compose' ? initialProject : '',
+    tab === 'compose' ? initialProject : tab === 'containers' ? initialContainer : '',
   );
   const { rows, visible, selected, clear, changeFilter, selectFailed, retainFailures } = list;
   const selectable = tab === 'containers' && !!result?.writable && !warning;
@@ -126,6 +128,7 @@ export function DockerWorkspace({
     const next = new URLSearchParams(params);
     next.set('tab', kind);
     if (kind !== 'compose') next.delete('compose');
+    if (kind !== 'containers') next.delete('q');
     if (next.toString() !== params.toString()) setParams(next, { replace: true });
     setActionMenu(false);
     changeFilter(filter);

@@ -375,13 +375,11 @@ html[lang^='ko'] {
   --border-radius: 12px;
   --toast-svg-margin-start: 0;
   --toast-svg-margin-end: 0;
-  --toast-shadow:
-    0 10px 28px -6px rgb(16 18 24 / 12%), 0 2px 8px -2px rgb(16 18 24 / 6%);
+  --toast-shadow: 0 10px 28px -6px rgb(16 18 24 / 12%), 0 2px 8px -2px rgb(16 18 24 / 6%);
 }
 
 .toaster[data-sonner-toaster][data-sonner-theme='dark'] {
-  --toast-shadow:
-    0 12px 32px -6px rgb(0 0 0 / 45%), 0 0 0 1px rgb(255 255 255 / 6%);
+  --toast-shadow: 0 12px 32px -6px rgb(0 0 0 / 45%), 0 0 0 1px rgb(255 255 255 / 6%);
 }
 
 /* Radix disables pointer events on the body while a modal is open. Keep visible
@@ -498,22 +496,6 @@ html[lang^='ko'] {
   }
 }
 
-/* Suppress duplicate native picker triangles across modern Chromium/WebKit/Gecko */
-select[data-slot='native-select'] {
-  -webkit-appearance: none !important;
-  -moz-appearance: none !important;
-  appearance: none !important;
-  background-image: none !important;
-}
-
-select[data-slot='native-select']::picker-icon {
-  display: none !important;
-}
-
-select[data-slot='native-select']::-ms-expand {
-  display: none;
-}
-
 /* Login page backdrop: subtle dot grid */
 @utility bg-dot-grid {
   background-image: radial-gradient(var(--border-strong) 1px, transparent 1px);
@@ -526,7 +508,7 @@ select[data-slot='native-select']::-ms-expand {
  */
 @media (width < 640px) {
   input,
-  select,
+  [data-slot='select-trigger'],
   textarea {
     font-size: 16px;
   }

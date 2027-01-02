@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -290,7 +291,7 @@ export function AlertRuleEditor({
                         key={channel.id}
                         className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-muted/60"
                       >
-                        <input
+                        <NativeInput
                           type="checkbox"
                           className="size-4 shrink-0 accent-primary"
                           checked={!!ref}

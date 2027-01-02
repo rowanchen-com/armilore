@@ -60,6 +60,7 @@ impl CatalogService {
         let now = jiff::Timestamp::now().as_second();
         let mut next = None;
         let mut web_ui = None;
+        let changes_release = matches!(&change, PostRunState::Upgrade { .. });
         let id = match change {
             PostRunState::Install(mut install) => {
                 if let Some(tag) = observed.tag {
@@ -131,7 +132,7 @@ impl CatalogService {
                     backup_record: None,
                 }),
             )?;
-            if matches!(action, "upgrade" | "reconfigure" | "rollback") || (action == "rebuild" && observed.archive_revision.is_some()) {
+            if changes_release || matches!(action, "reconfigure" | "rollback") || (action == "rebuild" && observed.archive_revision.is_some()) {
                 if !observed.verified {
                     tx.execute(
                         "UPDATE app_installs SET service_status=?2,last_probed_at=?3,updated_at=?3 WHERE id=?1",
@@ -161,10 +162,10 @@ impl CatalogService {
             if let Some(config) = next {
                 current = config;
             }
-            if action == "upgrade" && observed.verified {
+            if changes_release && observed.verified {
                 observed.version.clone_into(&mut current.version);
             }
-            if matches!(action, "upgrade" | "reconfigure") {
+            if changes_release || action == "reconfigure" {
                 current.set_tag(observed.tag.unwrap_or_default())?;
             }
             let changed = tx.execute(

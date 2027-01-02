@@ -1,100 +1,169 @@
-//! Stored site certificates: inventory, PEM import, export and deletion.
+//! Certificate inventory, administrator-only exports and binding management.
+
+mod export;
+mod import;
+mod manage;
+mod remove;
 
 use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
-use crate::http::extract::{AdminSession, AdminUser, AuthUser, client_ip};
+use crate::http::extract::{AdminUser, AuthUser, client_ip};
 use crate::state::AppState;
-use crate::tls::site_certificate;
+use crate::tls::{SiteCertificate, site_certificate};
 use axum::Json;
-use axum::extract::{Path, Query, State};
-use axum::http::HeaderMap;
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, HeaderValue, header};
 use jiff::Timestamp;
 use rusqlite::params;
-use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
-pub(super) fn routes() -> axum::Router<crate::state::AppState> {
+pub(super) fn routes() -> axum::Router<AppState> {
     use axum::routing::{delete, get, post};
 
     axum::Router::new()
-        .route(
-            "/certificates",
-            get(list_certificates).post(create_certificate),
-        )
+        .route("/certificates", get(list_certificates).post(manage::create))
+        .route("/certificates/self-signed", post(manage::self_signed))
+        .route("/certificates/batch-delete", post(remove::batch))
         .route("/certificates/{id}/coverage", post(coverage))
-        .route("/certificates/{id}/download", post(download_certificate))
-        .route("/certificates/{id}", delete(delete_certificate))
+        .route("/certificates/{id}/detail", post(detail))
+        .route("/certificates/{id}/download", post(export::download))
+        .route("/certificates/{id}/apply-panel", post(manage::apply_panel))
+        .route("/certificates/{id}/reissue", post(manage::reissue))
+        .route(
+            "/certificates/{id}",
+            delete(remove::single).put(manage::update),
+        )
 }
 
-pub async fn list_certificates(
+async fn list_certificates(State(state): State<AppState>, AuthUser(user): AuthUser) -> ApiResult {
+    ok_json(inventory(&state, user.is_admin(), None)?)
+}
+
+async fn detail(
     State(state): State<AppState>,
-    AuthUser(user): AuthUser,
+    Path((_entrance, id)): Path<(String, i64)>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
 ) -> ApiResult {
+    let item = inventory(&state, true, Some(id))?
+        .pop()
+        .ok_or_else(|| ApiError::not_found("certificate not found"))?;
+    state.db.try_log_operation(
+        "certificate",
+        "detail",
+        &id.to_string(),
+        &user.username,
+        &client_ip(&headers),
+        "success",
+    )?;
+    let mut response = ok_value(item)?;
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
+}
+
+/// The leaf is authoritative, including for historical DN strings and uploads
+/// whose stored domains were user labels. Never select keys on a list request.
+fn inventory(state: &AppState, admin: bool, detail: Option<i64>) -> anyhow::Result<Vec<Value>> {
     let now = Timestamp::now().as_second();
-    let items = state.db.with_conn(|c| {
-        // Include disabled sites. Their configurations still reference the certificate.
+    state.db.with_conn(|c| {
         let mut stmt = c.prepare(
             "WITH bindings AS (
                 SELECT json_extract(spec_json,'$.certificate_id') AS cert_id,
-                       json_group_array(json_object('name',name,'domain',primary_domain,'enabled',enabled)) AS sites
+                       json_group_array(json_object('id',id,'name',name,'domain',primary_domain,'enabled',enabled)) AS sites
                 FROM websites GROUP BY cert_id
              ), issued AS (
-                SELECT certificate_id, max(id) AS order_id FROM acme_orders
-                WHERE certificate_id > 0 GROUP BY certificate_id
+                SELECT certificate_id,max(id) AS order_id FROM acme_orders
+                WHERE certificate_id>0 GROUP BY certificate_id
              )
-             SELECT c.id,c.name,c.source,c.domains_json,c.issuer,c.fingerprint,c.not_before,c.not_after,
-                    c.bound_panel,c.created_at,coalesce(b.sites,'[]'),
-                    i.order_id IS NOT NULL, a.id, a.name, a.provider,
-                    CASE WHEN c.issuer='Manual PEM Upload' OR c.issuer LIKE 'ACME (%)'
-                         THEN c.cert_pem END
+             SELECT c.id,c.name,c.source,c.description,c.issuer,c.fingerprint,c.not_before,c.not_after,c.domains_json,
+                    c.bound_panel,c.created_at,c.cert_pem,CASE WHEN ?1 AND ?2 IS NOT NULL THEN c.key_pem END AS private_key,
+                    coalesce(b.sites,'[]') AS sites,i.order_id IS NOT NULL AS bound_acme,
+                    a.id AS account_id,a.name AS account_name,a.provider,d.name AS dns_provider_name,
+                    o.id AS acme_order_id,o.challenge_type,o.auto_renew,o.status,o.last_error,o.last_task_id
              FROM certificates c LEFT JOIN bindings b ON b.cert_id=c.id
              LEFT JOIN issued i ON i.certificate_id=c.id
              LEFT JOIN acme_orders o ON ?1 AND o.id=i.order_id
              LEFT JOIN acme_accounts a ON a.id=o.account_id
-             ORDER BY c.id DESC",
+             LEFT JOIN acme_dns_providers d ON d.id=o.dns_provider_id
+             WHERE ?2 IS NULL OR c.id=?2 ORDER BY c.id DESC",
         )?;
-        let mut rows = stmt.query([user.is_admin()])?;
+        let mut rows = stmt.query(params![admin,detail])?;
         let mut items = Vec::new();
         while let Some(r) = rows.next()? {
-            let domains_raw: String = r.get(3)?;
-            let mut issuer: String = r.get(4)?;
-            let staging = issuer.contains("letsencrypt_staging");
-            // Older uploads stored user-entered labels instead of SANs. Never
-            // offer those labels as proof of coverage, even if parsing fails.
-            let domains: Vec<String> = if let Some(pem) = r.get::<_, Option<String>>(15)? {
-                if let Ok(leaf) = site_certificate(&pem) {
-                    issuer = leaf.issuer;
-                    leaf.domains
-                } else {
-                    Vec::new()
-                }
-            } else {
-                serde_json::from_str(&domains_raw).unwrap_or_default()
+            let id: i64 = r.get("id")?;
+            let pem: String = r.get("cert_pem")?;
+            let issuer: String = r.get("issuer")?;
+            let leaf = match site_certificate(&pem) {
+                Ok(leaf) => leaf,
+                Err(_) => {
+                    // Legacy imports could store user-entered labels. Preserve
+                    // them for display, never as the SANs used by site selection.
+                    let mut labels: Vec<String> = serde_json::from_str(&r.get::<_, String>("domains_json")?)
+                        .unwrap_or_default();
+                    let mut seen = std::collections::HashSet::new();
+                    labels.retain(|name| !name.is_empty() && seen.insert(name.to_ascii_lowercase()));
+                    let primary_domain = if labels.is_empty() {
+                        String::new()
+                    } else {
+                        let first_dns = labels.iter().position(|name| name.parse::<std::net::IpAddr>().is_err());
+                        labels.remove(first_dns.unwrap_or(0))
+                    };
+                    SiteCertificate {
+                        primary_domain,
+                        other_domains: labels,
+                        issuer: issuer.clone(),
+                        issuer_org: issuer.clone(),
+                        fingerprint: r.get("fingerprint")?,
+                        not_before: r.get("not_before")?,
+                        not_after: r.get("not_after")?,
+                        ..SiteCertificate::default()
+                    }
+                },
             };
-            let sites: serde_json::Value = serde_json::from_str(&r.get::<_, String>(10)?)?;
-            let account = if let Some(id) = r.get::<_,Option<i64>>(12)? {
-                Some(json!({"id":id, "name":r.get::<_,String>(13)?, "provider":r.get::<_,String>(14)?}))
-            } else { None };
-            items.push(json!({
-                "id": r.get::<_, i64>(0)?,
-                "name": r.get::<_, String>(1)?,
-                "source": r.get::<_, String>(2)?,
-                "domains": domains,
-                "issuer": issuer,
-                "staging": staging,
-                "fingerprint": r.get::<_, String>(5)?,
-                "not_before": r.get::<_, i64>(6)?,
-                "not_after": r.get::<_, i64>(7)?,
-                "bound_panel": r.get::<_, i64>(8)? != 0,
-                "created_at": r.get::<_, i64>(9)?,
-                "sites": sites,
-                "bound_acme": r.get::<_, bool>(11)?,
-                "acme_account":account,
-                "server_time": now,
-            }));
+            let sites: Vec<Value> = serde_json::from_str(&r.get::<_, String>("sites")?)?;
+            let panel: bool = r.get("bound_panel")?;
+            let account_name: Option<String> = r.get("account_name")?;
+            let provider: Option<String> = r.get("provider")?;
+            let account = r.get::<_,Option<i64>>("account_id")?
+                .map(|id| json!({"id":id,"name":account_name,"provider":provider}));
+            let staging = issuer.to_ascii_lowercase().contains("letsencrypt_staging")
+                || provider.as_deref() == Some("letsencrypt_staging") || leaf.is_staging();
+            let mut item = json!({
+                "id": id, "name": r.get::<_,String>("name")?, "source": r.get::<_,String>("source")?,
+                "description": r.get::<_,String>("description")?,
+                "primary_domain":leaf.primary_domain,"other_domains":leaf.other_domains,"domains":leaf.domains,
+                "issuer":leaf.issuer_org,"issuer_org":leaf.issuer_org,"issuer_dn":leaf.issuer,
+                "issuer_cn":leaf.issuer_cn,"subject_cn":leaf.subject_cn,"subject_org":leaf.subject_org,
+                "key_algorithm":leaf.key_algorithm,"fingerprint":leaf.fingerprint,
+                "not_before":leaf.not_before,"not_after":leaf.not_after,"created_at":r.get::<_,i64>("created_at")?,
+                "bound_panel":panel,"bound_sites":sites,"sites":sites,
+                "bound_acme":r.get::<_,bool>("bound_acme")?, "acme_account":account,
+                "acme_order_id":r.get::<_,Option<i64>>("acme_order_id")?,
+                "challenge_type":r.get::<_,Option<String>>("challenge_type")?,
+                "account_name":account_name, "dns_provider_name":r.get::<_,Option<String>>("dns_provider_name")?,
+                "auto_renew":r.get::<_,Option<bool>>("auto_renew")?.unwrap_or_default(),
+                "order_status":r.get::<_,Option<String>>("status")?,
+                "last_error":r.get::<_,Option<String>>("last_error")?,
+                "last_task_id":r.get::<_,Option<i64>>("last_task_id")?,
+                "staging": staging,"server_time":now,
+            });
+            if admin && detail.is_some() {
+                let paths = &state.layout;
+                let path = |bound: bool, p: std::path::PathBuf| {
+                    if bound { json!(p) } else { json!("") }
+                };
+                item["cert_pem"] = pem.into();
+                item["key_pem"] = r.get::<_, String>("private_key")?.into();
+                item["panel_cert_path"] = path(panel, paths.panel_cert_path());
+                item["panel_key_path"] = path(panel, paths.panel_key_path());
+                item["site_cert_path"] = path(!sites.is_empty(), paths.site_cert_dir().join(format!("site-{id}.pem")));
+                item["site_key_path"] = path(!sites.is_empty(), paths.site_cert_dir().join(format!("site-{id}.key")));
+            }
+            items.push(item);
         }
         Ok(items)
-    })?;
-    ok_json(items)
+    })
 }
 
 /// Return only the unmatched names and the fingerprint of the actual leaf.
@@ -135,178 +204,4 @@ pub async fn coverage(
             .map_err(|e| ApiError::internal(e.to_string()))?
             .map_err(|e| ApiError::bad_request(e.to_string()))?;
     ok_value(json!({"fingerprint":fingerprint,"missing":missing}))
-}
-
-#[derive(Deserialize)]
-pub struct CreateCertificateRequest {
-    #[serde(default)]
-    name: String,
-    #[serde(default)]
-    cert_pem: String,
-    #[serde(default)]
-    key_pem: String,
-}
-
-/// Manual imports use the supplied certificate's actual validity period.
-pub async fn create_certificate(
-    State(state): State<AppState>,
-    AdminUser(user): AdminUser,
-    headers: HeaderMap,
-    Json(req): Json<CreateCertificateRequest>,
-) -> ApiResult {
-    let cert_pem = req.cert_pem.trim();
-    let key_pem = req.key_pem.trim();
-    if cert_pem.contains("PRIVATE KEY") {
-        return Err(ApiError::bad_request(
-            "private key supplied in certificate chain",
-        ));
-    }
-    let invalid = || ApiError::bad_request("valid PEM certificate and private key required");
-    let fingerprint = crate::tls::check_site_pair(cert_pem, key_pem, &[]).map_err(|_| invalid())?;
-    let leaf = site_certificate(cert_pem).map_err(|_| invalid())?;
-    if leaf.domains.is_empty() {
-        return Err(ApiError::bad_request("certificate has no DNS or IP name"));
-    }
-    let name = match req.name.trim() {
-        "" => leaf.name.as_str(),
-        label => label,
-    };
-    let now = Timestamp::now().as_second();
-    let domains_json = serde_json::to_string(&leaf.domains)?;
-    let id = state.db.with_conn(|c| {
-        c.execute(
-            "INSERT INTO certificates (name, source, domains_json, issuer, fingerprint, not_before, not_after, cert_pem, key_pem, bound_panel, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?10)",
-            params![name, "manual", domains_json, leaf.issuer, fingerprint, leaf.not_before, leaf.not_after, cert_pem, key_pem, now],
-        )?;
-        Ok(c.last_insert_rowid())
-    })?;
-
-    state.db.log_operation(
-        "certificate",
-        "create",
-        name,
-        &user.username,
-        &client_ip(&headers),
-        "success",
-    );
-    ok_value(json!({ "id": id }))
-}
-
-/// Private keys are only returned on an explicit, audited administrator export.
-async fn download_certificate(
-    State(state): State<AppState>,
-    Path((_entrance, id)): Path<(String, i64)>,
-    AdminSession(user): AdminSession,
-    headers: HeaderMap,
-) -> ApiResult {
-    use rusqlite::OptionalExtension;
-    let (cert, key): (String, String) = state
-        .db
-        .with_conn(|c| {
-            Ok(c.query_row(
-                "SELECT cert_pem,key_pem FROM certificates WHERE id=?1",
-                [id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional()?)
-        })?
-        .ok_or_else(|| ApiError::not_found("certificate not found"))?;
-    state.db.log_operation(
-        "certificate",
-        "download",
-        &id.to_string(),
-        &user.username,
-        &client_ip(&headers),
-        "success",
-    );
-    let mut response = ok_json(format!("{}\n{}\n", cert.trim(), key.trim()))?;
-    response.headers_mut().insert(
-        axum::http::header::CACHE_CONTROL,
-        axum::http::HeaderValue::from_static("no-store"),
-    );
-    Ok(response)
-}
-
-#[derive(Deserialize)]
-pub struct DeleteCertificate {
-    order_id: Option<i64>,
-    last_task_id: Option<i64>,
-}
-
-/// Only remove a renewal order when the administrator confirmed that specific
-/// idle attempt. Roll both deletions back if any binding appeared meanwhile.
-pub async fn delete_certificate(
-    State(state): State<AppState>,
-    Path((_entrance, id)): Path<(String, i64)>,
-    AdminUser(user): AdminUser,
-    headers: HeaderMap,
-    Query(request): Query<DeleteCertificate>,
-) -> ApiResult {
-    let _guard = crate::sites::apply::lock().await;
-    let deleted = state.db.with_conn(|c| {
-        let tx = c.unchecked_transaction()?;
-        if let Some(order) = request.order_id {
-            let removed = tx.execute(
-                "DELETE FROM acme_orders WHERE id=?1 AND certificate_id=?2 AND last_task_id=?3
-                 AND status NOT IN ('issuing', 'deploying') AND json_array_length(pending_sites)=0",
-                params![order, id, request.last_task_id],
-            )?;
-            if removed == 0 {
-                return Ok(0);
-            }
-        }
-        let deleted = tx.execute(
-            "DELETE FROM certificates WHERE id=?1 AND bound_panel=0
-             AND NOT EXISTS(SELECT 1 FROM websites WHERE json_extract(spec_json,'$.certificate_id')=?1)
-             AND NOT EXISTS(SELECT 1 FROM acme_orders WHERE certificate_id=?1)",
-            [id],
-        )?;
-        if deleted != 0 {
-            tx.commit()?;
-        }
-        Ok(deleted)
-    })?;
-    if deleted == 0 {
-        return Err(ApiError::bad_request(
-            "certificate is in use or does not exist",
-        ));
-    }
-    if let Some(order) = request.order_id {
-        state.db.log_operation(
-            "certificate",
-            "delete",
-            &format!("acme-order#{order}"),
-            &user.username,
-            &client_ip(&headers),
-            "success",
-        );
-    }
-    for extension in ["pem", "key"] {
-        for file in [
-            state
-                .layout
-                .site_cert_dir()
-                .join(format!("site-{id}.{extension}")),
-            state
-                .layout
-                .root
-                .join(format!("panel/cert/site-{id}.{extension}")),
-        ] {
-            if let Err(err) = std::fs::remove_file(file)
-                && err.kind() != std::io::ErrorKind::NotFound
-            {
-                tracing::warn!("certificate file cleanup: {err}");
-            }
-        }
-    }
-    state.db.log_operation(
-        "certificate",
-        "delete",
-        &id.to_string(),
-        &user.username,
-        &client_ip(&headers),
-        "success",
-    );
-    ok_value(json!({ "deleted": id }))
 }

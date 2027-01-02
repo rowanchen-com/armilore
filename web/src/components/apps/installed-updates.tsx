@@ -16,6 +16,7 @@ import { AppDialog } from './app-dialog';
 import { useUpdateTasks } from './use-update-tasks';
 import { StatusBadge } from '@/components/common/status-badge';
 import { TaskActions } from '@/components/tasks/task-actions';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
@@ -162,7 +163,7 @@ export function InstalledUpdates({
               className="flex flex-wrap items-center gap-3 border-b py-3 last:border-0"
             >
               <label className="flex min-w-0 flex-1 basis-52 items-center gap-3">
-                <input
+                <NativeInput
                   type="checkbox"
                   className="size-4 shrink-0 accent-primary"
                   checked={selectedKey === key}
@@ -284,7 +285,7 @@ export function InstalledUpdates({
         {eligible.length > 0 && (
           <div className="space-y-1.5 border-t py-3">
             <label className="flex items-center gap-2 font-medium">
-              <input
+              <NativeInput
                 className="size-4 accent-primary"
                 type="checkbox"
                 checked={backup}

@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -39,7 +40,7 @@ interface Preset {
   values: string[];
 }
 
-function PresetPicker({
+export function PresetPicker({
   id,
   presets,
   value,
@@ -49,29 +50,45 @@ function PresetPicker({
   presets: Preset[];
 }) {
   const { t } = useI18n();
-  const current = presets.find(
-    (p) => p.values.length === value.length && p.values.every((item) => value.includes(item)),
-  );
+  // Two presets may contain the same choices. Remember the user's explicit
+  // choice, including manual mode, until the selection itself changes.
+  const [picked, setPicked] = useState<{ id: string; selection: string }>();
+  const signature = (values: string[]) => JSON.stringify([...values].sort());
+  const selection = signature(value);
+  const matches = presets.filter((p) => signature(p.values) === selection);
+  const current =
+    picked?.selection === selection && (!picked.id || matches.some((p) => p.id === picked.id))
+      ? picked.id
+      : (matches[0]?.id ?? '');
   return (
-    <NativeSelect
-      id={id}
-      aria-label={t('apps.selection.preset')}
-      value={current?.id ?? ''}
-      disabled={disabled}
-      onChange={(event) => {
-        const preset = presets.find((p) => p.id === event.target.value);
-        if (preset) onChange(preset.values);
-      }}
-    >
-      <NativeSelectOption value="" disabled>
-        {t('apps.selection.manual')}
-      </NativeSelectOption>
-      {presets.map((preset) => (
-        <NativeSelectOption key={preset.id} value={preset.id}>
-          {preset.label}
-        </NativeSelectOption>
-      ))}
-    </NativeSelect>
+    <>
+      <NativeSelect
+        id={id}
+        aria-label={t('apps.selection.preset')}
+        value={current}
+        disabled={disabled}
+        onChange={(event) => {
+          const preset = presets.find((p) => p.id === event.target.value);
+          setPicked({
+            id: event.target.value,
+            selection: preset ? signature(preset.values) : selection,
+          });
+          if (preset) onChange([...preset.values]);
+        }}
+      >
+        <NativeSelectOption value="">{t('apps.selection.manual')}</NativeSelectOption>
+        {presets.map((preset) => (
+          <NativeSelectOption key={preset.id} value={preset.id}>
+            {preset.label}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      {!current && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t('apps.selection.manualHint')}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -154,7 +171,7 @@ function ChoiceList({
                 checked && 'border-primary/40 bg-primary/5',
               )}
             >
-              <input
+              <NativeInput
                 type="checkbox"
                 checked={checked}
                 disabled={disabled}
@@ -232,6 +249,13 @@ export function ExtensionSelector({
       label: pickLocalized(p.label, locale, p.id),
       values: p.extensions,
     })),
+    {
+      id: 'catalog:all',
+      label: t('common.all'),
+      values: catalog.optional
+        .filter((item) => supportedOn(item, version))
+        .map((item) => item.name),
+    },
     ...(review ?? []).map((p) => ({
       id: 'user:' + p.id,
       label: t('apps.selection.user', { name: p.name }),

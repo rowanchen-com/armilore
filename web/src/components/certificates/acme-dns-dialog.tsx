@@ -3,7 +3,7 @@ import { Plus } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { AsyncButton } from '@/components/common/async-button';
 import { FormField } from '@/components/common/form-section';
-import { PasswordInput } from '@/components/common/password-input';
+import { CredentialUsername, PasswordInput } from '@/components/common/password-input';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -111,6 +111,7 @@ function DnsAccountDialog({
         >
           <DialogBody>
             <fieldset disabled={saving} className="min-w-0 space-y-5">
+              <CredentialUsername value={name} />
               <FormField label={t('common.name')} htmlFor={fieldId + '-name'} required>
                 <Input
                   id={fieldId + '-name'}

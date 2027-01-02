@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { useI18n } from '@/hooks/use-i18n';
+import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -150,7 +151,7 @@ export function LogRangeDialog({ tools, node, request, filename, exporting, appl
                   })}
                 </p>
                 <label className="flex items-center gap-2">
-                  <input
+                  <NativeInput
                     type="checkbox"
                     checked={fixed}
                     onChange={(e) => setFixed(e.target.checked)}
