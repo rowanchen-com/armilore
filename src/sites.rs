@@ -24,6 +24,8 @@ pub(crate) fn dependent_domains(
              JOIN app_installs i ON i.id=?1 AND i.package=?2
              WHERE (w.provider=i.package AND json_extract(w.spec_json,'$.provider_install_id')=i.id)
                 OR (w.site_type='php' AND json_extract(w.spec_json,'$.php')=i.fastcgi_binding)
+                OR (w.site_type='proxy' AND json_extract(w.spec_json,'$.deployment_target_key')
+                    GLOB ('app:' || i.id || ':*'))
              ORDER BY w.primary_domain",
         )?;
         let rows = stmt.query_map(rusqlite::params![cfg.install_id, cfg.id], |r| r.get(0))?;

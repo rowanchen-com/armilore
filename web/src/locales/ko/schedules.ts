@@ -2,6 +2,18 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/schedules';
 
 export default {
+  'notice.test': '테스트 전송',
+  'notice.recipient': '수신자',
+  'notice.sender': '발신자 (로그인 이메일)',
+  'notice.signing': '서명 키 (선택)',
+  'notice.template': 'JSON 템플릿 (선택)',
+  'jobs.mirrors': '추가 클라우드 복사본',
+  'jobs.uploadRetries': '업로드 재시도 횟수',
+  'jobs.library': '스크립트 보관함',
+  'jobs.template': '템플릿에서 삽입',
+  'jobs.dropCaches': '시스템 캐시 비우기',
+  'jobs.tmpfiles': '만료된 임시 파일 정리',
+  'jobs.syncTime': '시스템 시각 동기화(NTP)',
   'jobs.hint': '작업마다 설정한 시간대에 따라 실행됩니다.',
   'jobs.next': '다음 실행',
   'jobs.last': '마지막 실행',

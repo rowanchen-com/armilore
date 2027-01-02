@@ -2,15 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/backups';
 
 export default {
+  'backups.scope': 'パネルのスナップショット',
+  'backups.scopeHint': 'SQLite、設定と証明書の秘密鍵を含むため安全に保管してください。サイト、業務 DB、ボリュームは別途保存します。',
+  'backups.trust': '信頼できるスナップショットのみ（最大 1 GiB）。インポート後の復元は手動です。',
+  'backups.restartRestore': '復元してパネルを再起動',
+  'bk.ftpWarning': 'FTP はパスワードとバックアップを平文で送信します。SFTP を推奨します。',
   'bk.importApp': 'バックアップをインポート',
   'bk.manageApp': 'アプリのバックアップ',
   'bk.appArchiveHint':
     '下の履歴から復元するか、信頼できる {name} のバックアップをアップロードしてください。元の記録がない場合、インスタンスのディレクトリ名、Compose ファイル、.env、マウント構成が現在の環境と一致する必要があります。復元前にアプリを停止し、復元を確定してください。',
   'bk.appArchiveLimit': '2 GiB 以下の .tar.gz、.tar.zst、.zip ファイルを選択してください。',
   'bk.appArchiveReady': 'バックアップ #{id} の検証が完了しました。下の一覧から復元できます。',
-  'backups.scope': 'パネルのデータベーススナップショット',
-  'backups.scopeHint':
-    'このスナップショットに含まれるのはパネルの SQLite データのみです。サイトのファイル、アプリのデータベース、Docker ボリュームは別途バックアップしてください。',
   'backups.business': 'アプリのデータベースバックアップ',
   'backups.verified': 'スナップショットを検証しました',
   'backups.unregistered': 'チェックサム未登録',

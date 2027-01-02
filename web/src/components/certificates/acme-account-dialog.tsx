@@ -28,6 +28,8 @@ export function AddAcmeAccount({ refresh }: { refresh: () => void }) {
   const [acctName, setAcctName] = useState('');
   const [acctEmail, setAcctEmail] = useState('');
   const [acctProvider, setAcctProvider] = useState('letsencrypt');
+  const [directory, setDirectory] = useState('');
+  const eabRequired = ['google', 'zerossl'].includes(acctProvider);
   const [eabKid, setEabKid] = useState('');
   const [eabHmac, setEabHmac] = useState('');
 
@@ -50,6 +52,7 @@ export function AddAcmeAccount({ refresh }: { refresh: () => void }) {
         name: acctName.trim(),
         email: acctEmail.trim(),
         provider: acctProvider,
+        directory_url: acctProvider === 'custom' ? directory.trim() : '',
         eab_kid: eabKid.trim(),
         eab_hmac: eabHmac.trim(),
       });
@@ -117,15 +120,35 @@ export function AddAcmeAccount({ refresh }: { refresh: () => void }) {
                     }}
                   >
                     {ACME_PROVIDERS.map((provider) => (
-                      <NativeSelectOption value={provider} key={provider}>
+                      <NativeSelectOption
+                        value={provider}
+                        key={provider}
+                        disabled={provider === 'buypass'}
+                      >
                         {acmeProviderName(provider, t)}
                       </NativeSelectOption>
                     ))}
                   </NativeSelect>
                 </FormField>
-                {acctProvider === 'zerossl' && (
+                {acctProvider === 'custom' && (
+                  <FormField label={t('acme.custom')} htmlFor={fieldId + '-directory'} required>
+                    <Input
+                      type="url"
+                      required
+                      id={fieldId + '-directory'}
+                      placeholder="https://ca.example.org/directory"
+                      value={directory}
+                      onChange={(e) => setDirectory(e.target.value)}
+                    />
+                  </FormField>
+                )}
+                {(eabRequired || acctProvider === 'custom') && (
                   <>
-                    <FormField label={t('acme.eabKid')} htmlFor={`${fieldId}-kid`} required>
+                    <FormField
+                      label={t('acme.eabKid')}
+                      htmlFor={`${fieldId}-kid`}
+                      required={eabRequired}
+                    >
                       <Input
                         id={`${fieldId}-kid`}
                         className="font-mono"
@@ -134,7 +157,11 @@ export function AddAcmeAccount({ refresh }: { refresh: () => void }) {
                         placeholder={t('acme.eabKid')}
                       />
                     </FormField>
-                    <FormField label={t('acme.eabHmac')} htmlFor={`${fieldId}-hmac`} required>
+                    <FormField
+                      label={t('acme.eabHmac')}
+                      htmlFor={`${fieldId}-hmac`}
+                      required={eabRequired}
+                    >
                       <PasswordInput
                         id={`${fieldId}-hmac`}
                         autoComplete="new-password"
@@ -161,7 +188,9 @@ export function AddAcmeAccount({ refresh }: { refresh: () => void }) {
                 disabled={
                   !acctName.trim() ||
                   !acctEmail.includes('@') ||
-                  (acctProvider === 'zerossl' && (!eabHmac.trim() || !eabKid.trim()))
+                  (acctProvider === 'custom' && !directory.startsWith('https://')) ||
+                  ((eabRequired || !!eabHmac.trim() || !!eabKid.trim()) &&
+                    (!eabHmac.trim() || !eabKid.trim()))
                 }
                 onClick={createAccount}
               >

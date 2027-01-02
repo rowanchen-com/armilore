@@ -14,6 +14,33 @@ pub(super) struct Readings {
 const MIB: f64 = 1048576.0;
 
 impl Readings {
+    // Sample a rolling minute, just like rate alerts. Do not copy usernames,
+    // user agents, client addresses or task output into delivery payloads.
+    pub(super) fn recent_events(
+        &mut self,
+        c: &rusqlite::Connection,
+        time: i64,
+    ) -> anyhow::Result<()> {
+        let counts=c.query_row("SELECT
+          (SELECT count(*) FROM panel_login_logs WHERE created_at>?1 AND created_at<=?2 AND status='success'),
+          (SELECT count(*) FROM panel_login_logs WHERE created_at>?1 AND created_at<=?2 AND status<>'success'),
+          (SELECT count(*) FROM operation_logs WHERE created_at>?1 AND created_at<=?2 AND resource='auth' AND action='password' AND status='success'),
+          (SELECT count(*) FROM tasks WHERE finished_at>?1 AND finished_at<=?2 AND status IN ('failed','partial','interrupted')
+              AND action IN ('backup','object_backup','backup.create','database.backup','website.backup','volume.backup','mongo.dump'))",
+          [time-60,time],|r|Ok([r.get::<_,i64>(0)?,r.get(1)?,r.get(2)?,r.get(3)?]))?;
+        for (metric, n) in [
+            "panel_login",
+            "login_failure",
+            "password_change",
+            "backup_failure",
+        ]
+        .into_iter()
+        .zip(counts)
+        {
+            self.insert(metric, String::new(), n as f64);
+        }
+        Ok(())
+    }
     pub(super) fn retain(&mut self, metric: &str, targets: &std::collections::BTreeSet<String>) {
         if let Some(values) = self.values.get_mut(metric) {
             values.retain(|k, _| targets.contains(k));
@@ -64,8 +91,8 @@ impl Readings {
         }
         for disk in &snap.disks {
             add("disk", &disk.path, disk.percent);
-            if inodes && let Some(value) = inode_percent(&disk.path) {
-                add("disk_inode", &disk.path, value);
+            if inodes && let Some((used, total)) = disk.inodes {
+                add("disk_inode", &disk.path, 100.0 * used as f64 / total as f64);
             }
         }
         for (target, rate) in &snap.io.network {
@@ -88,19 +115,4 @@ impl Readings {
             .flatten()
             .filter(move |(key, _)| target.is_empty() || key.as_str() == target)
     }
-}
-
-fn inode_percent(path: &str) -> Option<f64> {
-    let path = std::ffi::CString::new(path).ok()?;
-    let mut stats = std::mem::MaybeUninit::<libc::statvfs>::uninit();
-    // SAFETY: the NUL-terminated path lives through statvfs, which fills the
-    // output structure on success. Never access the structure on failure.
-    let stat = unsafe {
-        if libc::statvfs(path.as_ptr(), stats.as_mut_ptr()) != 0 {
-            return None;
-        }
-        stats.assume_init()
-    };
-    (stat.f_files > 0)
-        .then(|| 100.0 * stat.f_files.saturating_sub(stat.f_ffree) as f64 / stat.f_files as f64)
 }

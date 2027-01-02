@@ -2,6 +2,16 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/monitor';
 
 export default {
+  'mon.loginMinute': '面板登入次數（近 1 分鐘）',
+  'mon.badLoginMinute': '異常登入嘗試（近 1 分鐘）',
+  'mon.passwordMinute': '密碼變更次數（近 1 分鐘）',
+  'mon.backupMinute': '備份失敗次數（近 1 分鐘）',
+  'mon.recording': '監控設定',
+  'mon.collect': '收集歷史資料',
+  'mon.collectHint': '每分鐘彙整取樣值。暫停歷史收集不影響即時監控與警報。',
+  'mon.period': '取樣間隔',
+  'mon.clearMetrics': '清空監控資料',
+  'mon.clearMetricsHint': '永久刪除主機和所有裝置的歷史取樣。警報記錄將保留。',
   'mon.allMetrics': '全部指標',
   'mon.ruleChanged': '規則已被其他人修改，本次修改未儲存。請核對最新設定。',
   'mon.history': '歷史監控',

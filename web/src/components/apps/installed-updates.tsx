@@ -22,6 +22,7 @@ import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
 
 type Props = {
+  ignoredOnly: boolean;
   installed: InstalledAppInstance[];
   apps: AppPackage[];
   backupDefault: boolean;
@@ -45,6 +46,7 @@ function UpdateLabel({ item }: { item: UpdateItem }) {
 }
 
 export function InstalledUpdates({
+  ignoredOnly,
   installed,
   apps,
   backupDefault,
@@ -62,7 +64,9 @@ export function InstalledUpdates({
   const tasks = useUpdateTasks();
   const { receipts } = tasks;
   const submitted = new Set(receipts.map((r) => updateKey(r.item)));
-  const rows = installed.filter(hasUpdate).filter((item) => !submitted.has(updateKey(item)));
+  const rows = installed
+    .filter(hasUpdate)
+    .filter((item) => item.update.ignored === ignoredOnly && !submitted.has(updateKey(item)));
   const active = rows.filter((item) => !item.update.ignored);
   const ignored = rows.filter((item) => item.update.ignored);
   const busy = new Set([
@@ -72,6 +76,7 @@ export function InstalledUpdates({
   const eligible = active.filter(
     (item) => item.update.batch && item.can_operate && !busy.has(item.package),
   );
+  const restorable = ignored.filter((item) => !busy.has(item.package));
   const selected = eligible.filter((item) => checked.includes(updateKey(item)));
   // The backend reserves a package for the duration of a task, even with multiple instances.
   const selectedByPackage = new Map(selected.map((item) => [item.package, updateKey(item)]));
@@ -82,17 +87,24 @@ export function InstalledUpdates({
   const allChecked = firstByPackage.size > 0 && firstByPackage.size === selected.length;
   const submitting = !!pending;
 
-  async function toggleIgnored(item: UpdateItem) {
-    const key = updateKey(item);
-    setPending(key);
+  async function toggleIgnored(items: UpdateItem[]) {
+    if (submitting || !items.length) return;
+    setPending(items.length === 1 ? updateKey(items[0]) : 'restore');
     try {
-      await setIgnored(item);
-      setChecked((prev) => prev.filter((k) => k !== key));
-      setFailed((prev) => ({ ...prev, [key]: '' }));
-    } catch (err) {
-      setFailed((prev) => ({ ...prev, [key]: errorMessage(err) }));
-    } finally {
+      const results: Record<string, string> = {};
+      for (const item of items) {
+        const key = updateKey(item);
+        try {
+          await setIgnored(item);
+          results[key] = '';
+        } catch (err) {
+          results[key] = errorMessage(err);
+        }
+      }
+      setChecked((prev) => prev.filter((k) => results[k] !== ''));
+      setFailed((prev) => ({ ...prev, ...results }));
       await onUpdated();
+    } finally {
       setPending('');
     }
   }
@@ -128,7 +140,11 @@ export function InstalledUpdates({
   }
 
   return (
-    <AppDialog title={t('apps.updates')} busy={submitting} onClose={onClose}>
+    <AppDialog
+      title={t(ignoredOnly ? 'apps.ignoredUpdates' : 'apps.updates')}
+      busy={submitting}
+      onClose={onClose}
+    >
       <div className="min-h-0 overflow-y-auto overscroll-contain px-5 py-2">
         {active.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 py-1">
@@ -163,21 +179,21 @@ export function InstalledUpdates({
               className="flex flex-wrap items-center gap-3 border-b py-3 last:border-0"
             >
               <label className="flex min-w-0 flex-1 basis-52 items-center gap-3">
-                <NativeInput
-                  type="checkbox"
-                  className="size-4 shrink-0 accent-primary"
-                  checked={selectedKey === key}
-                  disabled={
-                    disabled || manual || isIgnored || (!!selectedKey && selectedKey !== key)
-                  }
-                  onChange={(e) =>
-                    setChecked(
-                      e.target.checked
-                        ? [...selected.map(updateKey), key]
-                        : checked.filter((k) => k !== key),
-                    )
-                  }
-                />
+                {!isIgnored && (
+                  <NativeInput
+                    type="checkbox"
+                    className="size-4 shrink-0 accent-primary"
+                    checked={selectedKey === key}
+                    disabled={disabled || manual || (!!selectedKey && selectedKey !== key)}
+                    onChange={(e) =>
+                      setChecked(
+                        e.target.checked
+                          ? [...selected.map(updateKey), key]
+                          : checked.filter((k) => k !== key),
+                      )
+                    }
+                  />
+                )}
                 <UpdateLabel item={item} />
               </label>
               <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
@@ -193,7 +209,7 @@ export function InstalledUpdates({
                       variant="ghost"
                       size="sm"
                       disabled={submitting}
-                      onClick={() => void toggleIgnored(item)}
+                      onClick={() => void toggleIgnored([item])}
                     >
                       {pending === key && <Spinner />}
                       {t(isIgnored ? 'apps.showUpdate' : 'apps.ignoreUpdate')}
@@ -304,6 +320,12 @@ export function InstalledUpdates({
         <Button variant="outline" disabled={submitting} onClick={onClose}>
           {t('common.close')}
         </Button>
+        {restorable.length > 1 && (
+          <Button disabled={submitting} onClick={() => void toggleIgnored(restorable)}>
+            {pending === 'restore' && <Spinner />}
+            {t('apps.restoreReminders', { count: restorable.length })}
+          </Button>
+        )}
         {eligible.length > 0 && (
           <Button disabled={submitting || !selected.length} onClick={() => void submit()}>
             {pending === 'batch' && <Spinner />}

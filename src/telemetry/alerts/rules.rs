@@ -63,7 +63,9 @@ impl Source {
 pub(crate) fn unit(metric: &str) -> Option<&'static str> {
     match metric {
         "cpu" | "memory" | "swap" | "disk" | "disk_inode" | "website_error" => Some("%"),
-        "website_5xx" => Some("count"),
+        "website_5xx" | "panel_login" | "login_failure" | "password_change" | "backup_failure" => {
+            Some("count")
+        }
         "load1" | "load5" | "load15" => Some(""),
         "service" | "container" | "app" | "project" | "database" => Some("up"),
         "cert_expire" | "website_expire" => Some("days"),

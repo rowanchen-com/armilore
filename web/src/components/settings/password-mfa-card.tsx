@@ -14,7 +14,17 @@ import { useI18n } from '@/hooks/use-i18n';
 import { api, ApiRequestError, errorMessage, getBasePath } from '@/lib/api';
 import { NEW_PASSWORD, validPassword } from '@/lib/auth/credentials';
 
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 interface MfaSetup {
+  recovery_codes?: string[];
   secret: string;
   qr_data_url: string;
 }
@@ -30,6 +40,8 @@ export function PasswordMfaCard({ isAdmin }: { isAdmin: boolean }) {
   const [readError, setReadError] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [mfa, setMfa] = useState<MfaSetup | null>(null);
+  const [codes, setCodes] = useState<string[]>([]);
+  const [recovery, setRecovery] = useState(false);
   const [code, setCode] = useState('');
 
   useEffect(() => {
@@ -62,6 +74,8 @@ export function PasswordMfaCard({ isAdmin }: { isAdmin: boolean }) {
         setMfa(null);
         setCode('');
         setCurrentPassword('');
+        setRecovery(false);
+        setCodes(result.recovery_codes ?? []);
         setMfaEnabled(action === 'enable');
         toast.success(t('common.changesSaved'));
       }
@@ -98,6 +112,27 @@ export function PasswordMfaCard({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <Card>
+      <Dialog open={codes.length > 0}>
+        <DialogContent
+          showCloseButton={false}
+          allowOutsideInteraction={false}
+          onEscapeKeyDown={(e) => e.preventDefault()}
+        >
+          <DialogHeader>
+            <DialogTitle>{t('set.recoveryCode')}</DialogTitle>
+            <DialogDescription>{t('set.recoveryHint')}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2 rounded-md bg-muted p-3 font-mono text-sm select-all sm:grid-cols-2">
+            {codes.map((c) => (
+              <code key={c}>{c}</code>
+            ))}
+          </div>
+          <DialogFooter>
+            <CopyButton text={codes.join('\n')} />
+            <Button onClick={() => setCodes([])}>{t('common.close')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <CardHeader>
         <CardTitle>{isAdmin ? t('set.password') : t('set.accountPassword')}</CardTitle>
         {mfaEnabled !== undefined && (
@@ -156,13 +191,40 @@ export function PasswordMfaCard({ isAdmin }: { isAdmin: boolean }) {
             </div>
           )}
           {(mfa || mfaEnabled) && (
-            <FormField label={t('factor.code')} htmlFor={`${fieldId}-mfa`}>
-              <VerificationCodeInput
-                id={`${fieldId}-mfa`}
-                placeholder={t('factor.code')}
-                value={code}
-                onValueChange={setCode}
-              />
+            <FormField
+              label={t(recovery ? 'set.recoveryCode' : 'factor.code')}
+              htmlFor={`${fieldId}-mfa`}
+            >
+              {mfaEnabled && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => {
+                    setRecovery(!recovery);
+                    setCode('');
+                  }}
+                >
+                  {t(recovery ? 'factor.code' : 'set.recoveryCode')}
+                </Button>
+              )}
+              {recovery ? (
+                <Input
+                  type="password"
+                  autoComplete="one-time-code"
+                  id={`${fieldId}-mfa`}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.trim())}
+                  maxLength={20}
+                />
+              ) : (
+                <VerificationCodeInput
+                  id={`${fieldId}-mfa`}
+                  placeholder={t('factor.code')}
+                  value={code}
+                  onValueChange={setCode}
+                />
+              )}
             </FormField>
           )}
           {readError ? (
@@ -189,7 +251,9 @@ export function PasswordMfaCard({ isAdmin }: { isAdmin: boolean }) {
             <div className="flex flex-wrap gap-2">
               <AsyncButton
                 variant="outline"
-                disabled={!currentPassword || ((!!mfa || mfaEnabled) && code.length !== 6)}
+                disabled={
+                  !currentPassword || ((!!mfa || mfaEnabled) && code.length !== (recovery ? 20 : 6))
+                }
                 onClick={factor}
               >
                 {t(mfaEnabled ? 'factor.off' : mfa ? 'factor.enable' : 'factor.setup')}

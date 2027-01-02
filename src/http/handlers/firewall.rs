@@ -18,6 +18,8 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
 
     axum::Router::new()
         .route("/firewall", get(firewall_status))
+        .route("/firewall/docker", get(exposures).post(expose))
+        .route("/firewall/reload", post(reload))
         .route("/firewall/toggle", post(toggle_firewall))
         .route("/firewall/pending", get(pending).post(decide))
         .route("/firewall/rules", post(create_rule))
@@ -63,6 +65,26 @@ pub struct TogglePingRequest {
 
 pub async fn firewall_status(State(state): State<AppState>, _: AdminUser) -> ApiResult {
     ok_value(firewall::collect_firewall_status(&state).await?)
+}
+async fn exposures(_: AdminUser) -> ApiResult {
+    ok_value(firewall::exposure::list().await?)
+}
+async fn expose(
+    State(state): State<AppState>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Json(req): Json<firewall::exposure::Exposure>,
+) -> ApiResult {
+    change(Operator::new(state, user.username, client_ip(&headers)).expose(req)).await?;
+    ok_value(json!(true))
+}
+async fn reload(
+    State(state): State<AppState>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+) -> ApiResult {
+    change(Operator::new(state, user.username, client_ip(&headers)).reload()).await?;
+    ok_value(json!(true))
 }
 
 pub async fn toggle_firewall(

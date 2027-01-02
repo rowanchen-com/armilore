@@ -100,7 +100,7 @@ pub(super) async fn check(
         for entry in &mut entries {
             ensure!(entry.line > last, "invalid or duplicate import line");
             last = entry.line;
-            if let Err(issue) = entry.validate(&state, &existing, &names, &folders, proxy) {
+            if let Err(issue) = entry.validate(&existing, &names, &folders, proxy) {
                 issues.push(issue);
                 continue;
             }
@@ -128,7 +128,6 @@ impl NewSite {
 
     fn validate(
         &mut self,
-        state: &AppState,
         owners: &Owners,
         names: &HashMap<String, usize>,
         folders: &HashMap<String, usize>,
@@ -178,7 +177,7 @@ impl NewSite {
         if let Some(previous) = folders.get(folder) {
             return Err(issue("duplicate", &format!("{folder} · #{previous}")));
         }
-        let root = state.layout.sites_dir.join(folder);
+        let root = owners.sites_dir.join(folder);
         if let Some(owner) = owners.directory(&root) {
             return Err(issue("in_use", &format!("{folder} → {owner}")));
         }
@@ -199,7 +198,10 @@ impl NewSite {
         if kind == "proxy" {
             spec["proxy_pass"] = json!(self.destination);
         } else {
-            let root = state.layout.sites_dir.join(self.folder());
+            let root =
+                crate::sites::engine::managed_paths(state, &engine.package, engine.install_id)?
+                    .site_dir
+                    .join(self.folder());
             check_import_directory(&root)?;
             spec["root"] = json!(root);
         }

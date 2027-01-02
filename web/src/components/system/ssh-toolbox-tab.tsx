@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Key, LockKey, Plus, Trash } from '@phosphor-icons/react';
+import { SshAccess } from './ssh-access';
 import { toast } from 'sonner';
 
 import { AsyncButton } from '@/components/common/async-button';
@@ -16,6 +17,8 @@ import { api, apiRequest, errorMessage } from '@/lib/api';
 import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
 
 interface SshView {
+  listen_address: string;
+  use_dns: boolean;
   port: number;
   permit_root_login: string;
   password_auth: boolean;
@@ -27,6 +30,8 @@ interface SshView {
 export function SshToolboxTab() {
   const { t } = useI18n();
   const warm = getCachedResponse<SshView>('/toolbox/ssh');
+  const [listen, setListen] = useState(warm?.listen_address ?? '');
+  const [dns, setDns] = useState(warm?.use_dns ?? false);
   const [port, setPort] = useState(() => (warm ? String(warm.port) : ''));
   const [rootLogin, setRootLogin] = useState(() => warm?.permit_root_login ?? '');
   const [passAuth, setPassAuth] = useState(() => warm?.password_auth ?? true);
@@ -48,6 +53,8 @@ export function SshToolboxTab() {
       const res = await api.get<SshView>('/toolbox/ssh', silent);
       setCachedResponse('/toolbox/ssh', res);
       setPort(String(res.port));
+      setListen(res.listen_address ?? '');
+      setDns(res.use_dns);
       setRootLogin(res.permit_root_login);
       setPassAuth(res.password_auth);
       setPubAuth(res.pubkey_auth);
@@ -74,6 +81,8 @@ export function SshToolboxTab() {
     try {
       await api.put('/toolbox/ssh', {
         port: Number(port),
+        use_dns: dns,
+        listen_address: listen.trim(),
         permit_root_login: rootLogin,
         password_auth: passAuth,
         pubkey_auth: pubAuth,
@@ -100,6 +109,7 @@ export function SshToolboxTab() {
 
   return (
     <div className="space-y-grid">
+      <SshAccess onPublic={setNewKey} onSaved={() => void load()} />
       {loadError && (
         <Alert variant="destructive">
           <AlertDescription className="flex flex-wrap items-center gap-2">
@@ -116,11 +126,29 @@ export function SshToolboxTab() {
             <LockKey className="size-4 text-primary" />
             {t('sysx.sshConfig')}
           </CardTitle>
-          <AsyncButton size="sm" disabled={!canSave} onClick={saveSsh}>
+          <AsyncButton
+            size="sm"
+            disabled={!canSave}
+            confirm={{ title: t('common.save'), description: t('sysx.sshRisk') }}
+            onClick={saveSsh}
+          >
             {t('common.save')}
           </AsyncButton>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="space-y-1.5">
+            <Label>ListenAddress</Label>
+            <Input
+              disabled={!editable}
+              placeholder="0.0.0.0,::"
+              value={listen}
+              onChange={(e) => setListen(e.target.value)}
+            />
+          </div>
+          <label className="flex items-center gap-3">
+            UseDNS
+            <Switch disabled={!editable} checked={dns} onCheckedChange={setDns} />
+          </label>
           <div className="space-y-1.5">
             <Label>{t('sysx.sshPort')}</Label>
             <Input

@@ -2,6 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/databases';
 
 export default {
+  'sql.rdbSeconds': '間隔（秒）',
+  'sql.rdbWrites': '最小書き込み回数',
+  'sql.connectionInfo': '接続情報',
+  'sql.containerEndpoint': 'コンテナのアドレス',
+  'sql.controlWarning': '既存の接続に影響し、サービスが再起動する場合があります。先にバックアップしてください。',
+  'sql.roleWarning': 'SUPERUSER は全管理権限を付与します。信頼できるログインロールにのみ許可してください。',
+  'sql.clearSlow': 'スローログを消去',
+  'sql.passwordRule': '英数字と _!@%+=.:- で 12～100 文字',
+  'sql.restoreArchive': 'バックアップを復元',
+  'sql.restoreHint': '現在のデータベースをバックアップしてから、同名のコレクションをアーカイブから置き換えます。',
+  'sql.template': 'テンプレートデータベース',
   'sql.searchConnections': '名前・エンジン・ホスト・ユーザーで検索',
   'sql.invalidConnectionName':
     '接続名は128バイト以内で、スラッシュ、単独の . と .. は使用できません。',

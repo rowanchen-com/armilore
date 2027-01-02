@@ -10,7 +10,6 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use axum_server::tls_rustls::RustlsConfig;
 use rusqlite::{Connection, OptionalExtension, params};
-use std::fs;
 
 fn panel_names(cfg: &PanelConfig) -> &[String] {
     if cfg.bind_domain_enabled {
@@ -90,7 +89,10 @@ pub(crate) async fn listener(
     let (cert, key) = (layout.panel_cert_path(), layout.panel_key_path());
     restrict_existing_key(&key)?;
     if cert.try_exists()? && key.try_exists()? {
-        let pair = CertificatePair::parse(fs::read_to_string(cert)?, fs::read_to_string(key)?)?;
+        let pair = CertificatePair::parse(
+            crate::ops::reader::text(cert)?,
+            crate::ops::reader::text(key)?,
+        )?;
         let tls = tls_config(&pair).await?;
         db.with_conn(|c| {
             let tx = c.unchecked_transaction()?;
@@ -307,9 +309,9 @@ pub(crate) async fn renew(state: &AppState, id: i64) -> Result<bool> {
     let prepared = Prepared::library(state, id, Some(&expected)).await?;
     // An issuer may change the intermediate chain without changing the leaf.
     // Check both complete files, including the key, before skipping a retry.
-    if fs::read_to_string(state.layout.panel_cert_path())
+    if crate::ops::reader::text(state.layout.panel_cert_path())
         .is_ok_and(|cert| cert == prepared.pair.cert_pem)
-        && fs::read_to_string(state.layout.panel_key_path())
+        && crate::ops::reader::text(state.layout.panel_key_path())
             .is_ok_and(|key| key == prepared.pair.key_pem)
     {
         return Ok(false);
@@ -320,8 +322,8 @@ pub(crate) async fn renew(state: &AppState, id: i64) -> Result<bool> {
 
 /// Never return a stored private key to an API caller.
 pub(crate) fn current_pair(layout: &Layout, names: &[String]) -> Result<(String, String)> {
-    let cert = fs::read_to_string(layout.panel_cert_path())?;
-    let key = fs::read_to_string(layout.panel_key_path())?;
+    let cert = crate::ops::reader::text(layout.panel_cert_path())?;
+    let key = crate::ops::reader::text(layout.panel_key_path())?;
     let fingerprint = check_site_pair(&cert, &key, names)?;
     Ok((cert, fingerprint))
 }

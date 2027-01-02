@@ -1,123 +1,129 @@
-import { useEffect, useState } from 'react';
-import { ArrowsClockwise, Trash } from '@phosphor-icons/react';
-import { CopyButton } from '@/components/common/copy-button';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { ArrowsClockwise } from '@phosphor-icons/react';
+import { LogTerminalViewer } from '@/components/logs/log-terminal-viewer';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
-import { api, errorMessage } from '@/lib/api';
+import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 
 interface Props {
   installId: number;
+  fastcgi: boolean;
   errorPath?: string;
   isAdmin: boolean;
   busy: boolean;
   onClearErrorLog: () => Promise<boolean | undefined>;
 }
 
-export function WorkbenchLogsTab({ installId, errorPath, isAdmin, busy, onClearErrorLog }: Props) {
+export function WorkbenchLogsTab({
+  installId,
+  fastcgi,
+  errorPath,
+  isAdmin,
+  busy,
+  onClearErrorLog,
+}: Props) {
   const { t } = useI18n();
   const [mode, setMode] = useState('runtime');
-  const [log, setLog] = useState<{ text: string; source: string }>();
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [live, setLive] = usePanelCacheState('refresh', 'apps.logs', false);
-  const [revision, refresh] = useState(0);
   const runtime = mode === 'runtime' || !errorPath;
-  useEffect(() => {
-    if (!isAdmin) return;
-    let active = true;
-    let timer: number | undefined;
-    async function load(initial = false) {
-      if (initial || !document.hidden) {
-        setLoading(true);
-        try {
-          const result = await api.get<{ text: string; source: string }>(
-            `/apps/installed/${installId}/logs?file=${!runtime}`,
-            true,
-          );
-          if (active) {
-            setLog(result);
-            setError('');
-          }
-        } catch (err) {
-          if (active) setError(errorMessage(err));
-        } finally {
-          if (active) setLoading(false);
-        }
-      }
-      if (active && live) timer = window.setTimeout(load, 5000);
-    }
-    void load(true);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [installId, runtime, revision, live, isAdmin]);
-
-  const text = log?.text ?? '';
   if (!isAdmin) return <p>{t('auth.adminRequired')}</p>;
+  return (
+    <LogReader
+      key={mode}
+      path={`/apps/installed/${installId}/logs?file=${!runtime}`}
+      file={runtime ? undefined : errorPath}
+      busy={busy}
+      onClear={runtime ? undefined : onClearErrorLog}
+    >
+      {errorPath && (
+        <Tabs value={mode} onValueChange={setMode}>
+          <TabsList className="h-auto max-w-full flex-wrap">
+            <TabsTrigger value="runtime">
+              {t(fastcgi ? 'apps.fpm.containerLog' : 'apps.workbench.runtimeLog')}
+            </TabsTrigger>
+            <TabsTrigger value="error">
+              {t(fastcgi ? 'apps.fpm.errorLog' : 'apps.workbench.fileLog')}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      )}
+    </LogReader>
+  );
+}
+
+export function LogReader({
+  path,
+  file,
+  busy,
+  onClear,
+  children,
+}: {
+  path: string;
+  file?: string;
+  busy: boolean;
+  onClear?: () => Promise<boolean | undefined>;
+  children?: ReactNode;
+}) {
+  const { t } = useI18n();
+  const [log, setLog] = useState<{ text: string; source: string }>();
+  const [live, setLive] = usePanelCacheState('refresh', 'apps.logs', false);
+  const [revision, resetViewer] = useState(0);
+  const { loading, loadError, refresh } = usePolling(
+    useCallback(
+      async (read: PollFetcher) => {
+        setLog(await read<{ text: string; source: string }>(path, null));
+      },
+      [path],
+    ),
+    { pollMs: 5000, paused: !live || busy, timeoutMs: 20000 },
+  );
+  const text = log?.text ?? '';
+  const lines = useMemo(() => (text ? text.split('\n') : []), [text]);
+  const size = useMemo(() => new TextEncoder().encode(text).length, [text]);
+  async function clear() {
+    if (busy || loading || loadError || !text || !(await onClear?.())) return;
+    setLog(undefined);
+    resetViewer((v) => v + 1);
+    refresh();
+  }
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {errorPath && (
-          <Tabs
-            value={mode}
-            onValueChange={(v) => {
-              setLog(undefined);
-              setError('');
-              setMode(v);
-            }}
-          >
-            <TabsList>
-              <TabsTrigger value="runtime">{t('apps.workbench.runtimeLog')}</TabsTrigger>
-              <TabsTrigger value="error">{t('apps.workbench.fileLog')}</TabsTrigger>
-            </TabsList>
-          </Tabs>
-        )}
+        {children}
         <div className="flex flex-wrap items-center gap-2">
           <label className="inline-flex items-center gap-2">
             <Switch checked={live} onCheckedChange={setLive} />
             {t('containers.live')}
           </label>
-          <Button
-            type="button"
-            variant="outline"
-            size="default"
-            disabled={loading}
-            onClick={() => refresh((v) => v + 1)}
-          >
+          <Button type="button" variant="outline" disabled={loading} onClick={refresh}>
             {loading ? <Spinner /> : <ArrowsClockwise />}
             {t('apps.refreshLogs')}
           </Button>
-          {!runtime && (
-            <Button
-              type="button"
-              variant="outline"
-              size="default"
-              disabled={busy || loading || !text || !!error}
-              onClick={async () => {
-                if (await onClearErrorLog()) refresh((v) => v + 1);
-              }}
-            >
-              <Trash />
-              {t('apps.clearLogs')}
-            </Button>
-          )}
-          <CopyButton text={text} variant="outline" size="default" showLabel />
         </div>
       </div>
-      <div className="break-all text-muted-foreground">{runtime ? log?.source : errorPath}</div>
-      {error && (
+      <div className="break-all font-mono text-xs text-muted-foreground">{file || log?.source}</div>
+      {loadError && (
         <p role="alert" className="text-destructive">
-          {error}
+          {loadError}
         </p>
       )}
-      <pre className="h-[clamp(14rem,48dvh,640px)] overflow-auto rounded-lg border bg-muted p-4 font-mono text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
-        {text || (loading ? t('common.loading') : t('tasks.noOutput'))}
-      </pre>
+      <LogTerminalViewer
+        key={revision}
+        lines={lines}
+        size={size}
+        copyContent={text}
+        filename={file?.split('/').at(-1) || 'container.log'}
+        mode="plain"
+        follow={live}
+        loading={loading}
+        emptyText={loading ? t('common.loading') : t('tasks.noOutput')}
+        heightClass="h-[clamp(14rem,48dvh,640px)]"
+        onClear={onClear && text && !loadError ? () => void clear() : undefined}
+        clearing={busy}
+      />
     </div>
   );
 }

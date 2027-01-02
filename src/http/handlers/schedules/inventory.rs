@@ -27,7 +27,9 @@ pub(super) async fn list_schedules(State(state): State<AppState>, _: AdminUser) 
                       OR json_extract(w.spec_json,'$.database.name') IS NOT json_extract(s.website_database,'$.name')
                     ) AS website_database_changed,
                     n.mode AS notice_mode,n.threshold,n.streak,n.channel_id,nc.name AS channel_name,nc.revision AS channel_revision,
-                    (SELECT count(*) FROM notification_deliveries d WHERE d.schedule_id=s.id AND d.state='failed') AS notice_errors,s.local_retain
+                    (SELECT count(*) FROM notification_deliveries d WHERE d.schedule_id=s.id AND d.state='failed') AS notice_errors,s.local_retain,
+                    (SELECT json_group_array(target_id) FROM schedule_mirrors WHERE schedule_id=s.id) AS mirrors,
+                    coalesce((SELECT retries FROM schedule_delivery WHERE schedule_id=s.id),0) AS retries
              FROM schedules s
              LEFT JOIN schedule_notices n ON n.schedule_id=s.id
              LEFT JOIN notification_channels nc ON nc.id=n.channel_id
@@ -114,6 +116,8 @@ pub(super) async fn list_schedules(State(state): State<AppState>, _: AdminUser) 
                 "revision": r.get::<_, i64>(11)?,
                 "backup_scope": scope,
                 "storage_id": r.get::<_, i64>(13)?,
+                "mirrors": serde_json::from_str::<Vec<i64>>(&r.get::<_,String>("mirrors")?).unwrap_or_default(),
+                "retries": r.get::<_,i64>("retries")?,
                 "database_name": database,
                 "website_id": r.get::<_, i64>(15)?
             }))

@@ -21,17 +21,20 @@ pub(crate) async fn verify(state: &AppState, domains: &[String]) -> Result<()> {
             site.site_type != "stream",
             "HTTP-01 is unavailable for stream sites"
         );
+        let paths = site.paths(state)?;
         if site.custom_config.is_empty() {
             let opts =
                 super::SiteOptions::parse(&site.spec, &site.primary_domain, &site.site_type)?;
-            let plan = crate::sites::nginx::listeners::Plan::from_options(&opts)?;
-            ensure!(
-                plan.listens(80),
-                "HTTP-01 requires port 80 on {}. Add an HTTP binding or use DNS-01",
-                site.primary_domain
-            );
+            let plan = crate::sites::nginx::listeners::Plan::for_engine(&opts, paths.listeners)?;
+            for domain in std::iter::once(&site.primary_domain).chain(&opts.aliases) {
+                if domains.contains(domain) {
+                    ensure!(
+                        plan.listens_http(&opts, domain, 80),
+                        "HTTP-01 requires port 80 on {domain}. Add an HTTP binding or use DNS-01"
+                    );
+                }
+            }
         }
-        let paths = site.paths(state)?;
         let (current, enabled) =
             read_owned_config(&paths, id, &site.site_type).map_err(anyhow::Error::msg)?;
         let current = current.filter(|_| enabled).with_context(|| {

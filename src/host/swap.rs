@@ -34,9 +34,9 @@ async fn allocate_swap(path: &str, size: u32) -> Result<()> {
 pub(crate) async fn replace_swap(size: u32) -> Result<()> {
     let path = FsPath::new("/swapfile");
     let fstab = FsPath::new("/etc/fstab");
-    let raw = fs::read_to_string(fstab)?;
+    let raw = crate::ops::reader::text(fstab)?;
     ensure!(fstab.symlink_metadata()?.is_file(), "invalid fstab");
-    let active = fs::read_to_string("/proc/swaps")?
+    let active = crate::ops::reader::text("/proc/swaps")?
         .lines()
         .any(|line| line.split_whitespace().next() == Some("/swapfile"));
     ensure!(!path.is_symlink(), "unexpected swap path");
@@ -75,7 +75,7 @@ pub(crate) async fn replace_swap(size: u32) -> Result<()> {
             checked_host("mkswap", &[&temp]).await?;
         }
         ensure!(
-            fs::read_to_string(fstab)? == raw,
+            crate::ops::reader::text(fstab)? == raw,
             "fstab changed during allocation"
         );
         if active {
@@ -93,7 +93,7 @@ pub(crate) async fn replace_swap(size: u32) -> Result<()> {
             checked_host("swapon", &["/swapfile"]).await?;
         }
         ensure!(
-            fs::read_to_string(fstab)? == raw,
+            crate::ops::reader::text(fstab)? == raw,
             "fstab changed during swap update"
         );
         crate::ops::write_atomic(fstab, updated.as_bytes())?;
@@ -107,7 +107,7 @@ pub(crate) async fn replace_swap(size: u32) -> Result<()> {
         }
         let rollback = async {
             if installed {
-                if fs::read_to_string("/proc/swaps")?
+                if crate::ops::reader::text("/proc/swaps")?
                     .lines()
                     .any(|line| line.split_whitespace().next() == Some("/swapfile"))
                 {
@@ -123,7 +123,7 @@ pub(crate) async fn replace_swap(size: u32) -> Result<()> {
             }
             if wrote {
                 ensure!(
-                    fs::read_to_string(fstab)? == updated,
+                    crate::ops::reader::text(fstab)? == updated,
                     "fstab changed during rollback"
                 );
                 crate::ops::write_atomic(fstab, raw.as_bytes())?;

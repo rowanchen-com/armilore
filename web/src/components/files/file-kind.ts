@@ -5,7 +5,7 @@ export function fileKind(entry: FileEntry) {
   if (/\.(?:tar(?:\.(?:gz|xz|bz2|zst))?|tgz|zip|gz|7z)$/i.test(entry.name)) return 'archive';
   if (/\.(?:png|jpe?g|webp|gif|ico|avif|bmp)$/i.test(entry.name)) return 'image';
   if (
-    /\.(?:rar|bz2|xz|zst|bin|pdf|woff2?|ttf|otf|sqlite3?|db|deb|rpm|exe|dll|so|o|jar|class|pyc|wasm|mp[34]|mov|webm|wav|flac|avi|docx?|pptx?|xlsx?)$/i.test(
+    /\.(?:rar|bz2|xz|zst|bin|pdf|woff2?|ttf|otf|sqlite3?|db|deb|rpm|exe|dll|so|o|jar|class|pyc|wasm|mp[34]|mov|webm|wav|flac|avi|m4v|ogv|ogg|oga|m4a|aac|opus|docx?|pptx?|xlsx?)$/i.test(
       entry.name,
     )
   )

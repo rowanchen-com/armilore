@@ -16,6 +16,8 @@ pub struct StorageOptions {
     pub(super) port: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) identity_file: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) password_auth: Option<bool>,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -117,9 +119,9 @@ pub fn list(db: &Database) -> Result<Vec<TargetSummary>> {
         let mut stmt = c.prepare(
             "SELECT t.id,t.revision,t.name,t.kind,t.endpoint,t.bucket,t.region,t.prefix,t.username,t.extra_json,
                     t.secret<>'',
-                    (SELECT count(*) FROM schedules WHERE storage_id=t.id),
+                    (SELECT count(*) FROM schedules WHERE storage_id=t.id)+(SELECT count(*) FROM schedule_mirrors WHERE target_id=t.id),
                     (SELECT count(*) FROM backup_records WHERE storage_id=t.id
-                        AND (remote_path<>'' OR status IN ('partial','uploading')))
+                        AND (remote_path<>'' OR status IN ('partial','uploading')))+(SELECT count(*) FROM backup_mirrors WHERE target_id=t.id)
              FROM backup_targets t ORDER BY t.id DESC"
         )?;
         let rows = stmt.query_map([], |r| Ok(TargetSummary {
@@ -135,6 +137,8 @@ pub fn list(db: &Database) -> Result<Vec<TargetSummary>> {
 fn ensure_unlinked(c: &Connection, id: i64) -> Result<()> {
     let used: bool = c.query_row(
         "SELECT EXISTS(SELECT 1 FROM schedules WHERE storage_id=?1
+           UNION ALL SELECT 1 FROM schedule_mirrors WHERE target_id=?1
+           UNION ALL SELECT 1 FROM backup_mirrors WHERE target_id=?1
            UNION ALL SELECT 1 FROM backup_records WHERE storage_id=?1
              AND (remote_path<>'' OR status IN ('partial','uploading')))",
         [id],
@@ -191,6 +195,18 @@ impl StorageTarget {
                 && !self.prefix.contains(['?', '#', '\\']),
             "invalid remote directory"
         );
+        if self.kind != "sftp" {
+            self.extra.password_auth = None;
+        }
+        if self.kind == "ftp" {
+            self.bucket.clear();
+            self.region.clear();
+            self.extra.identity_file = None;
+            self.extra.virtual_host = None;
+            self.prefix = self.prefix.trim_matches('/').to_owned();
+            self.extra.port.get_or_insert(21);
+            return super::ftp::validate(self);
+        }
         if self.kind == "sftp" {
             self.bucket.clear();
             self.region.clear();
@@ -201,7 +217,9 @@ impl StorageTarget {
                 .take()
                 .map(|p| p.trim().to_owned())
                 .filter(|p| !p.is_empty());
-            self.secret = self.secret.trim().to_owned();
+            if self.extra.password_auth != Some(true) {
+                self.secret = self.secret.trim().to_owned();
+            }
             self.prefix = sftp::remote_dir(&self.prefix)?;
             self.extra.port.get_or_insert(22);
             return sftp::validate(self);
@@ -218,7 +236,7 @@ impl StorageTarget {
                 self.extra.virtual_host = None;
                 webdav::validate(&self.endpoint, &self.username)?;
             }
-            "s3" | "oss" | "cos" | "r2" => {
+            "s3" | "oss" | "cos" | "r2" | "obs" | "b2" | "kodo" | "minio" => {
                 let virtual_host = matches!(self.kind.as_str(), "oss" | "cos")
                     || self.extra.virtual_host.unwrap_or(false);
                 self.extra.virtual_host = Some(virtual_host);
@@ -237,7 +255,8 @@ impl StorageTarget {
             && self.prefix == other.prefix
             && self.extra.port == other.extra.port
             && self.extra.virtual_host == other.extra.virtual_host
-            && (!matches!(self.kind.as_str(), "sftp" | "webdav") || self.username == other.username)
+            && (!matches!(self.kind.as_str(), "sftp" | "ftp" | "webdav")
+                || self.username == other.username)
     }
 
     pub fn save(mut self, db: &Database) -> Result<i64> {
@@ -255,12 +274,12 @@ impl StorageTarget {
                 }
                 if self.secret.is_empty() && self.extra.identity_file.is_none() {
                     ensure!(same && self.username == saved.username, "provide credentials for the new destination");
-                    ensure!(saved.extra.identity_file.is_none(), "select a private key for SFTP");
+                    ensure!(saved.extra.identity_file.is_none() && saved.extra.password_auth.unwrap_or(false)==self.extra.password_auth.unwrap_or(false), "provide new credentials");
                     self.secret = saved.secret;
                 }
             }
-            if !matches!(self.kind.as_str(), "sftp" | "webdav") {
-                ensure!(!self.secret.trim().is_empty(), "S3 secret key required");
+            if !matches!(self.kind.as_str(), "sftp" | "webdav") || self.extra.password_auth==Some(true) {
+                ensure!(!self.secret.trim().is_empty(), "storage credential required");
             }
             let id: i64 = tx.query_row(
                 "INSERT INTO backup_targets(id,name,kind,endpoint,bucket,region,prefix,username,secret,extra_json,created_at,updated_at)

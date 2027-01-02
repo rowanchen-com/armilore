@@ -7,6 +7,8 @@ import { DistroTab } from '@/components/system/distro-tab';
 import { KernelSwapTab } from '@/components/system/kernel-swap-tab';
 import { OverviewTab } from '@/components/system/overview-tab';
 import { SshToolboxTab } from '@/components/system/ssh-toolbox-tab';
+import { ProcessTab } from '@/components/system/process-tab';
+import { HostTools } from '@/components/system/host-tools';
 import { StorageTab } from '@/components/system/storage-tab';
 import { SystemServicesTab } from '@/components/system/system-services-tab';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -15,6 +17,8 @@ import { useAuth } from '@/hooks/use-auth';
 
 const tabs = [
   ['overview', 'sysx.tabOverview', OverviewTab, false],
+  ['processes', 'sysx.processes', ProcessTab, true],
+  ['tools', 'sysx.tools', HostTools, true],
   ['distro', 'sysx.tabDistro', DistroTab, true],
   ['ssh', 'sysx.tabSsh', SshToolboxTab, true],
   ['kernel', 'sysx.tabKernel', KernelSwapTab, true],
@@ -30,7 +34,12 @@ export function SystemPage() {
   const { isAdmin } = useAuth();
   const [params, setParams] = useSearchParams();
   const visibleTabs = tabs.filter(([, , , adminOnly]) => !adminOnly || isAdmin);
-  const tab = usePanelTab('system', params.get('tab'), visibleTabs.map(([name]) => name), 'overview');
+  const tab = usePanelTab(
+    'system',
+    params.get('tab'),
+    visibleTabs.map(([name]) => name),
+    'overview',
+  );
   return (
     <Tabs
       value={tab}

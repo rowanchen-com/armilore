@@ -41,6 +41,10 @@ import { useConfiguration } from './use-configuration';
 import { ConfigurationReview } from './configuration-review';
 import { ConfigHistory } from '../config-history';
 import { WorkbenchConfigTab } from './config-tab';
+import { WorkbenchContainerTab } from './container-tab';
+import { DisabledFunctions } from './disabled-functions';
+import { FpmSlowLog, FpmStatus } from './fpm-monitor';
+import { fpmIssue, fpmSections } from './fpm-tuning';
 import { WorkbenchLogsTab } from './logs-tab';
 import { WorkbenchStatusTab } from './status-tab';
 import { InstanceTools } from '../instance-tools';
@@ -135,7 +139,9 @@ function AppWorkbenchBody({
     instance.name && instance.name !== instance.package
       ? instance.app_name + ' (' + instance.name + ')'
       : instance.app_name;
-  const hasDeepProfile = instance.deep_manage;
+  const hasDeepProfile = isAdmin && instance.deep_manage;
+  const fastcgi = hasDeepProfile && instance.capabilities.includes('runtime.fastcgi');
+  const stopped = fastcgi && ['stopped', 'paused', 'absent'].includes(instance.service_status);
   const allowBackup = isAdmin && canBackUpApp(instance);
   const canManage = isAdmin && instance.runner_available;
   const hasModules = canManage && instance.capabilities.includes('web.modules');
@@ -151,38 +157,40 @@ function AppWorkbenchBody({
   const [extensionDraft, setExtensionDraft] = useState<string[]>();
 
   const [requestedTab, setTab] = useState<WorkbenchTab>(initialTab);
-  const editor = useConfiguration(instance);
+  const editor = useConfiguration({ ...instance, deep_manage: hasDeepProfile });
   const {
     profile,
     loadingProfile,
     tuneValues,
     setTuneValues,
     changedSettings,
-    rawPrimary,
-    rawSecondary,
-    primaryChanged,
-    secondaryChanged,
+    rawChanged,
     savingTune,
     savingConfig,
   } = editor;
 
-  const tuneGroups = useMemo(
+  const schema = useMemo(
     () => getTuneSchema(profile, locale, t('apps.tab.tune')),
     [profile, locale, t],
   );
+  const monitoring = canManage && !!profile?.global_config_path;
+  const runtimeTabs = fastcgi
+    ? fpmSections(schema, hasExtensions, monitoring, isAdmin, t)
+    : undefined;
   const [tuneGroupId, setTuneGroupId] = useState('');
   const [scenario, setScenario] = useState('');
   const preset = profile?.tuning_form?.preset;
   const canRecommend =
-    !!preset && !!hostLimits && hostLimits.cpu_cores > 0 && hostLimits.memory_mb > 0;
+    (!fastcgi || requestedTab === 'pool') &&
+    !!preset &&
+    !!hostLimits &&
+    hostLimits.cpu_cores > 0 &&
+    hostLimits.memory_mb > 0;
   const scenarios = (canRecommend ? (preset.scenarios ?? []) : []).map((s) => ({
     id: s.id,
     label: pickLocalized(s.label, locale, s.id),
   }));
   const selectedScenario = scenarios.find((s) => s.id === scenario)?.id ?? scenarios[0]?.id ?? '';
-
-  const [selectedConfig, setConfigTarget] = useState<'primary' | 'secondary'>('primary');
-  const configTarget = profile?.secondary_config_path ? selectedConfig : 'primary';
 
   const [selectedAction, setSelectedAction] = useState<AppAction | null>(null);
   const [viewingTaskId, setViewingTaskId] = useState<number | null>(null);
@@ -205,14 +213,14 @@ function AppWorkbenchBody({
   const inlineOutput = task?.output ?? '';
   const saving = savingConfig || savingTune || savingHome || clearingLog || savingGuard;
   const busy = actionBusy || saving;
+  const locked = saving || submitting;
   async function leaveEditor(change: () => void) {
-    if (saving || submitting || runningActionId === 'extensions-apply') return;
+    if (locked) return;
     if (
-      primaryChanged ||
-      secondaryChanged ||
+      rawChanged ||
       changedSettings.length ||
       guardDraft ||
-      extensionDraft ||
+      (extensionDraft && runningActionId !== 'extensions-apply') ||
       (moduleDraft && runningActionId !== 'modules-apply')
     ) {
       if (
@@ -243,17 +251,46 @@ function AppWorkbenchBody({
   const versionAction = instanceVersionAction(instance);
   const toolActions = instanceTools(instance, SERVICE_ACTION_IDS);
 
+  const tabs = new Map<WorkbenchTab, string>([['status', t('apps.tab.status')]]);
+  if (!fastcgi && hasDeepProfile && (loadingProfile || schema.length))
+    tabs.set('tune', t('apps.tab.tune'));
+  if (hasDeepProfile) tabs.set('config', t(fastcgi ? 'containers.settings' : 'apps.tab.config'));
+  if (hasModules) tabs.set('modules', t('apps.tab.modules'));
+  if (!fastcgi && hasExtensions) tabs.set('extensions', t('apps.tab.extensions'));
+  if (hasGuard) tabs.set('https-guard', t('apps.tab.guard'));
+  if (toolActions.length || selectedAction) tabs.set('tools', t('apps.tab.tools'));
+  if (allowBackup) tabs.set('backups', t('nav.backups'));
+  if (hasLogs) tabs.set('logs', t('apps.tab.logs'));
+  tabs.set('readme', t('apps.tab.readme'));
+
   const tab =
-    (requestedTab === 'modules' && !hasModules) ||
-    (requestedTab === 'extensions' && !hasExtensions) ||
-    (requestedTab === 'https-guard' && !hasGuard) ||
-    (requestedTab === 'config' && !hasDeepProfile) ||
-    (requestedTab === 'tune' && !loadingProfile && !tuneGroups.length) ||
-    (requestedTab === 'tools' && !toolActions.length && !selectedAction) ||
-    (requestedTab === 'backups' && !allowBackup) ||
-    (requestedTab === 'logs' && !hasLogs)
-      ? 'status'
-      : requestedTab;
+    tabs.has(requestedTab) || runtimeTabs?.has(requestedTab)
+      ? requestedTab
+      : fastcgi
+        ? 'config'
+        : 'status';
+  const section = runtimeTabs?.get(tab);
+  const tuneGroups = section?.groups ?? (tab === 'tune' ? schema : []);
+  const tuning = tuneGroups.length > 0;
+  const usesEditor = tuning || tab === 'config';
+  const issue = fastcgi && tuning ? fpmIssue(tuneValues, changedSettings, t) : '';
+  const generated = canRecommend
+    ? recommend(
+        preset,
+        selectedScenario,
+        Math.round(hostLimits.memory_mb),
+        hostLimits.cpu_cores,
+        new Set(tuneGroups.flatMap((group) => group.fields.map((field) => field.key))),
+      )
+    : undefined;
+  function navigate(next: WorkbenchTab) {
+    if (next === tab) return;
+    void leaveEditor(() => {
+      setTab(next);
+      setTuneGroupId('');
+      setSelectedAction(null);
+    });
+  }
 
   async function toggleHome(home: boolean) {
     if (busy || !isAdmin) return;
@@ -269,32 +306,32 @@ function AppWorkbenchBody({
   }
 
   function applyRecommendedPreset() {
-    if (!canRecommend || !profile?.editable || !isAdmin || savingTune) return;
+    if (!canRecommend || !generated || !profile?.editable || !isAdmin || busy || stopped) return;
     const cpu = hostLimits.cpu_cores;
     const mem = Math.round(hostLimits.memory_mb);
-    const activeFields = new Set(
-      tuneGroups.flatMap((group) => group.fields.map((field) => field.key)),
-    );
-    const generated = recommend(preset, selectedScenario, mem, cpu, activeFields);
+    if (fastcgi) setTuneGroupId('');
     setTuneValues((prev) => ({ ...prev, ...generated }));
     toast.success(t('apps.workbench.presetApplied', { cpu, mem }));
   }
 
-  async function handleClearErrorLog() {
+  async function clearLog(slow = false) {
+    const file = slow ? profile?.slow_log_path : profile?.error_log_path;
     if (
       !isAdmin ||
-      clearingLog ||
-      !profile?.error_log_path ||
+      busy ||
+      !profile ||
+      !file ||
       !(await confirm({
         title: t('apps.clearLogs') + ' / ' + instance.app_name,
-        description: profile.error_log_path,
+        description: file,
         destructive: true,
       }))
     )
       return;
     setClearingLog(true);
     try {
-      await api.post(`/apps/installed/${instance.install_id}/workbench/clear-log`, {
+      const path = slow ? 'slow-log/clear' : 'workbench/clear-log';
+      await api.post(`/apps/installed/${instance.install_id}/${path}`, {
         version: profile.version,
       });
       toast.success(t('common.logsCleared'));
@@ -346,7 +383,7 @@ function AppWorkbenchBody({
     <AppDialog
       onClose={() => void leaveEditor(onClose)}
       title={displayName}
-      busy={submitting || saving || runningActionId === 'extensions-apply'}
+      busy={locked}
       drawer
       actions={
         <div className="flex flex-wrap items-center gap-1.5">
@@ -372,34 +409,24 @@ function AppWorkbenchBody({
           {/* Top Tab Strip */}
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/80 bg-muted/30 px-5 py-2.5 [&_[data-slot=tabs]]:min-w-0">
             <Tabs
-              value={tab}
+              value={section ? 'config' : tab}
               onValueChange={(v) => {
-                if (v !== tab)
-                  void leaveEditor(() => {
-                    setTab(v as WorkbenchTab);
-                    setSelectedAction(null);
-                  });
+                if (v === 'config' && runtimeTabs) {
+                  if (!section)
+                    navigate(runtimeTabs.has('tune') || loadingProfile ? 'tune' : 'config');
+                } else navigate(v as WorkbenchTab);
               }}
             >
               <TabsList className="h-auto max-w-full flex-wrap justify-start [&>button]:min-h-8 [&>button]:flex-none">
-                <TabsTrigger value="status">{t('apps.tab.status')}</TabsTrigger>
-                {hasDeepProfile && (loadingProfile || tuneGroups.length > 0) && (
-                  <TabsTrigger value="tune" disabled={loadingProfile}>
-                    {t('apps.tab.tune')}
+                {[...tabs].map(([value, label]) => (
+                  <TabsTrigger
+                    key={value}
+                    value={value}
+                    disabled={locked || (value === 'tune' && loadingProfile)}
+                  >
+                    {label}
                   </TabsTrigger>
-                )}
-                {hasDeepProfile && <TabsTrigger value="config">{t('apps.tab.config')}</TabsTrigger>}
-                {hasModules && <TabsTrigger value="modules">{t('apps.tab.modules')}</TabsTrigger>}
-                {hasExtensions && (
-                  <TabsTrigger value="extensions">{t('apps.tab.extensions')}</TabsTrigger>
-                )}
-                {hasGuard && <TabsTrigger value="https-guard">{t('apps.tab.guard')}</TabsTrigger>}
-                {(toolActions.length > 0 || selectedAction) && (
-                  <TabsTrigger value="tools">{t('apps.tab.tools')}</TabsTrigger>
-                )}
-                {allowBackup && <TabsTrigger value="backups">{t('nav.backups')}</TabsTrigger>}
-                {hasLogs && <TabsTrigger value="logs">{t('apps.tab.logs')}</TabsTrigger>}
-                <TabsTrigger value="readme">{t('apps.tab.readme')}</TabsTrigger>
+                ))}
               </TabsList>
             </Tabs>
 
@@ -433,20 +460,46 @@ function AppWorkbenchBody({
 
           <div className="min-h-0 min-w-0 flex-auto space-y-5 overflow-y-auto px-5 py-4 [scrollbar-gutter:stable] sm:px-6">
             <ConfigurationReview editor={editor} />
-            {editor.error && (tab === 'config' || tab === 'tune') && (
-              <p
+            {section && runtimeTabs && !loadingProfile && (
+              <Tabs value={tab} onValueChange={(v) => navigate(v as WorkbenchTab)}>
+                <TabsList
+                  aria-label={t('containers.settings')}
+                  className="h-auto max-w-full flex-wrap [&>button]:min-h-8 [&>button]:flex-none"
+                >
+                  {[...runtimeTabs].map(([value, { label }]) => (
+                    <TabsTrigger key={value} value={value} disabled={locked}>
+                      {label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            )}
+            {editor.error && usesEditor && (
+              <div
                 role="alert"
-                className="whitespace-pre-wrap wrap-anywhere rounded-md border border-destructive/40 p-3 text-sm text-destructive"
+                className="flex flex-wrap items-center justify-between gap-2 whitespace-pre-wrap wrap-anywhere rounded-md border border-destructive/40 p-3 text-sm text-destructive"
               >
                 {editor.error}
-              </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy || loadingProfile}
+                  onClick={() => void leaveEditor(editor.reload)}
+                >
+                  {t('common.refresh')}
+                </Button>
+              </div>
             )}
-            {profile && !profile.editable && (tab === 'config' || tab === 'tune') && (
+            {profile && (!profile.editable || stopped) && usesEditor && (
               <p
                 role="status"
                 className="rounded-lg border bg-muted p-3 text-sm text-muted-foreground"
               >
-                {t('apps.workbench.readOnlyConfig')} {profile.config_error ?? profile.config_path}
+                {stopped
+                  ? t('apps.fpm.startFirst')
+                  : t('apps.workbench.readOnlyConfig') +
+                    ' ' +
+                    (profile.config_error ?? profile.config_path)}
               </p>
             )}
             {tab === 'backups' && allowBackup ? (
@@ -456,8 +509,15 @@ function AppWorkbenchBody({
                 onLeave={onClose}
                 onShowService={() => setTab('status')}
               />
-            ) : loadingProfile && (tab === 'tune' || tab === 'config') ? (
+            ) : loadingProfile && usesEditor ? (
               <ConfigEditorLoading />
+            ) : stopped && (tab === 'extensions' || tab === 'fpm-status') ? (
+              <p
+                role="status"
+                className="rounded-lg border bg-muted p-3 text-sm text-muted-foreground"
+              >
+                {t('apps.fpm.startFirst')}
+              </p>
             ) : tab === 'status' ? (
               <WorkbenchStatusTab
                 instance={instance}
@@ -486,6 +546,7 @@ function AppWorkbenchBody({
             ) : tab === 'extensions' ? (
               <ExtensionsTab
                 installId={instance.install_id}
+                canApplyPreset={instance.actions.some((action) => action.id === 'extensions-apply')}
                 version={instance.version}
                 draft={extensionDraft}
                 onChange={setExtensionDraft}
@@ -502,59 +563,91 @@ function AppWorkbenchBody({
                 onSaving={setSavingGuard}
                 onChange={setGuardDraft}
               />
-            ) : tab === 'tune' && activeTuneGroup ? (
+            ) : tab === 'fpm-status' ? (
+              <FpmStatus installId={instance.install_id} busy={busy} />
+            ) : tab === 'container' ? (
+              <WorkbenchContainerTab
+                instance={instance}
+                busy={busy}
+                onEdit={() => void leaveEditor(() => onOpenParams(instance))}
+              />
+            ) : activeTuneGroup ? (
               <WorkbenchTuneTab
                 restartRequired={!!profile?.restart_required}
                 scenarios={scenarios}
-                canRecommend={canRecommend}
+                canRecommend={canRecommend && !!generated && Object.keys(generated).length > 0}
+                recommendation={
+                  fastcgi && generated?.pm_max_children
+                    ? t('apps.fpm.recommendedChildren', { count: generated.pm_max_children })
+                    : undefined
+                }
+                issue={issue}
                 changed={changedSettings.length > 0}
                 tuneGroups={tuneGroups}
                 activeTuneGroup={activeTuneGroup}
                 tuneValues={tuneValues}
                 sources={profile?.tune_sources ?? {}}
                 scenario={selectedScenario}
-                editable={Boolean(profile?.editable) && !actionBusy}
+                editable={Boolean(profile?.editable) && !busy && !stopped}
                 isAdmin={isAdmin}
                 savingTune={savingTune}
                 onScenarioChange={setScenario}
                 onApplyPreset={applyRecommendedPreset}
-                onSaveTune={() => void editor.save('tune')}
+                onSaveTune={() => {
+                  if (!issue && !busy && !stopped) void editor.save('tune');
+                }}
                 onSelectGroup={setTuneGroupId}
                 onChangeValue={(key, value) => setTuneValues((prev) => ({ ...prev, [key]: value }))}
-              />
+              >
+                {tab === 'functions' ? (
+                  <DisabledFunctions
+                    value={tuneValues.disable_functions ?? ''}
+                    disabled={!isAdmin || !profile?.editable || busy || stopped}
+                    onChange={(value) =>
+                      setTuneValues((prev) => ({ ...prev, disable_functions: value }))
+                    }
+                  />
+                ) : tab === 'slow-log' ? (
+                  <FpmSlowLog
+                    installId={instance.install_id}
+                    file={profile?.slow_log_path}
+                    value={tuneValues.request_slowlog_timeout ?? ''}
+                    disabled={!isAdmin || !profile?.editable || busy || stopped}
+                    busy={busy}
+                    onChange={(value) =>
+                      setTuneValues((prev) => ({ ...prev, request_slowlog_timeout: value }))
+                    }
+                    onClear={() => clearLog(true)}
+                  />
+                ) : null}
+              </WorkbenchTuneTab>
             ) : tab === 'config' ? (
-              <WorkbenchConfigTab
-                history={
-                  isAdmin &&
-                  profile?.editable && (
-                    <ConfigHistory
-                      mode="workbench"
-                      instance={instance}
-                      disabled={
-                        busy ||
-                        loadingProfile ||
-                        primaryChanged ||
-                        secondaryChanged ||
-                        !!changedSettings.length
-                      }
-                      revision={profile.config_revision}
-                      onApplied={editor.reload}
-                    />
-                  )
-                }
-                profile={profile}
-                configTarget={configTarget}
-                rawPrimary={rawPrimary}
-                rawSecondary={rawSecondary}
-                isAdmin={isAdmin}
-                savingConfig={savingConfig || actionBusy}
-                onTargetChange={setConfigTarget}
-                onChangeContent={
-                  configTarget === 'secondary' ? editor.setRawSecondary : editor.setRawPrimary
-                }
-                onReload={() => void leaveEditor(editor.reload)}
-                onSave={() => void editor.save('config')}
-              />
+              profile && (
+                <WorkbenchConfigTab
+                  history={
+                    isAdmin &&
+                    profile?.editable && (
+                      <ConfigHistory
+                        mode="workbench"
+                        instance={instance}
+                        disabled={
+                          busy ||
+                          stopped ||
+                          loadingProfile ||
+                          rawChanged ||
+                          !!changedSettings.length
+                        }
+                        revision={profile.config_revision}
+                        onApplied={editor.reload}
+                      />
+                    )
+                  }
+                  editor={editor}
+                  isAdmin={isAdmin && !stopped}
+                  savingConfig={savingConfig || actionBusy || !!editor.latest}
+                  onReload={() => void leaveEditor(editor.reload)}
+                />
+              )
             ) : tab === 'readme' ? (
               <AppReadme id={instance.package} />
             ) : tab === 'tools' ? (
@@ -575,10 +668,11 @@ function AppWorkbenchBody({
               <WorkbenchLogsTab
                 key={instance.install_id}
                 installId={instance.install_id}
+                fastcgi={fastcgi}
                 errorPath={profile?.error_log_path}
                 isAdmin={isAdmin}
                 busy={busy}
-                onClearErrorLog={handleClearErrorLog}
+                onClearErrorLog={() => clearLog()}
               />
             )}
             {(tab === 'status' || tab === 'tools') && inlineOutput && (
@@ -633,7 +727,7 @@ function AppWorkbenchBody({
             <Button
               type="button"
               variant="outline"
-              disabled={submitting || saving}
+              disabled={locked}
               onClick={() => void leaveEditor(onClose)}
             >
               {t('common.close')}

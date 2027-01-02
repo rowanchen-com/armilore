@@ -19,6 +19,17 @@ function invalidateStore() {
   invalidateQueryCache(['/apps', '/websites/engines', '/dashboard', '/overview', 'site-proxy:']);
 }
 
+// Bust immutable HTTP logo URLs as well as revoking the in-memory blobs.
+let manualRevision = '';
+export async function refreshStoreCache() {
+  const signal = AbortSignal.timeout(30_000);
+  await apiRequest('/apps?refresh=1', { cache: 'no-store', signal });
+  invalidateStore();
+  manualRevision = '-' + Date.now();
+  clearAppLogoCache();
+  for (const refresh of readers) refresh();
+}
+
 function stopWatching() {
   watcher?.abort();
   watcher = undefined;
@@ -70,7 +81,7 @@ export function observeStoreSync(settings: StoreSettings) {
   }
   lastSuccess = at;
   lastCommit = commit;
-  setAppLogoVersion(`${at}-${commit}`);
+  setAppLogoVersion(`${at}-${commit}${manualRevision}`);
   if (status === 'syncing') watchStoreSync();
   else stopWatching();
   return status !== 'syncing';

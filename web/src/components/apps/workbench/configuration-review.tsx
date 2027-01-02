@@ -28,14 +28,17 @@ function ReviewBody({ editor }: { editor: Configuration }) {
     changedSettings,
     primaryChanged,
     secondaryChanged,
+    globalChanged,
     rawPrimary,
     rawSecondary,
+    rawGlobal,
     resolve,
     cancelReview,
   } = editor;
   if (!latest || !profile) return null;
   const sameFiles =
     latest.config_path === profile.config_path &&
+    latest.global_config_path === profile.global_config_path &&
     latest.secondary_config_path === profile.secondary_config_path;
   const changedSource = changedSettings.some(
     ([key]) => latest.tune_sources[key] !== profile.tune_sources[key],
@@ -50,6 +53,15 @@ function ReviewBody({ editor }: { editor: Configuration }) {
     ...(primaryChanged ? [[latest.config_path, latest.config_content, rawPrimary]] : []),
     ...(secondaryChanged
       ? [[latest.secondary_config_path, latest.secondary_config_content, rawSecondary]]
+      : []),
+    ...(globalChanged
+      ? [
+          [
+            latest.global_config_path || profile.global_config_path || '',
+            latest.global_config_content ?? '',
+            rawGlobal,
+          ],
+        ]
       : []),
     ...(changedSettings.length
       ? [

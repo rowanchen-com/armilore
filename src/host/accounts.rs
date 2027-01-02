@@ -3,7 +3,6 @@ use super::run_host_timeout;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
-use std::fs;
 use std::path::{Component, Path};
 
 #[derive(Serialize, Clone, Copy, PartialEq, Eq)]
@@ -41,7 +40,7 @@ pub(crate) struct Inventory {
 }
 
 fn password_states() -> HashMap<String, PasswordState> {
-    let Ok(raw) = fs::read_to_string("/etc/shadow") else {
+    let Ok(raw) = crate::ops::reader::text("/etc/shadow") else {
         return HashMap::new();
     };
     raw.lines()
@@ -83,7 +82,7 @@ fn valid_shell(shell: &str) -> bool {
     let allowed = matches!(
         shell,
         "/bin/sh" | "/bin/bash" | "/bin/false" | "/usr/sbin/nologin" | "/sbin/nologin"
-    ) || fs::read_to_string("/etc/shells")
+    ) || crate::ops::reader::text("/etc/shells")
         .is_ok_and(|list| list.lines().any(|v| v.trim() == shell));
     allowed && shell.starts_with('/') && !shell.contains(':') && Path::new(shell).is_file()
 }
@@ -107,7 +106,7 @@ fn check_home(value: &str) -> Result<()> {
 }
 
 pub(crate) fn inventory() -> Result<Inventory> {
-    let defs = fs::read_to_string("/etc/login.defs").unwrap_or_default();
+    let defs = crate::ops::reader::text("/etc/login.defs").unwrap_or_default();
     let limit = |key: &str, default: u32| {
         defs.lines()
             .find_map(|line| {
@@ -123,7 +122,7 @@ pub(crate) fn inventory() -> Result<Inventory> {
     let gids = limit("GID_MIN", 1000).max(1)..=limit("GID_MAX", 60000);
     let states = password_states();
     let mut primary = HashMap::<u32, BTreeSet<String>>::new();
-    let passwd = fs::read_to_string("/etc/passwd").context("cannot read local users")?;
+    let passwd = crate::ops::reader::text("/etc/passwd").context("cannot read local users")?;
     let mut users = Vec::new();
     for line in passwd
         .lines()
@@ -145,7 +144,7 @@ pub(crate) fn inventory() -> Result<Inventory> {
             password: states.get(name).copied().unwrap_or(PasswordState::Unknown),
         });
     }
-    let contents = fs::read_to_string("/etc/group").context("cannot read local groups")?;
+    let contents = crate::ops::reader::text("/etc/group").context("cannot read local groups")?;
     let mut groups = Vec::new();
     for line in contents
         .lines()

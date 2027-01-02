@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import {
   ArrowsClockwise,
   CaretDown,
@@ -161,7 +162,10 @@ export function CertificateList({ certs, elapsed, admin, reload }: CertificateLi
   const [source, setSource] = useState('');
   const [usage, setUsage] = useState<keyof typeof usageLabels | ''>('');
   const [sort, setSort] = useState<'none' | 'ascending' | 'descending'>('none');
-  const [detailId, setDetailId] = useState<number>();
+  const [params] = useSearchParams();
+  const [detailId, setDetailId] = useState<number | undefined>(
+    () => Number(params.get('detail')) || undefined,
+  );
   const [editing, setEditing] = useState<Editor>();
   const [picked, setPicked] = useState(new Set<string>());
   const [skipped, setSkipped] = useState<string[]>([]);

@@ -2,6 +2,31 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/settings';
 
 export default {
+  'set.offlineCheck': '오프라인 검증',
+  'set.offlineHint':
+    '보안 연결에서 공식 Linux 파일(최대 256 MiB)을 선택하고 별도로 확인한 SHA-256을 입력하세요. 브라우저는 아키텍처와 해시만 확인합니다. 업그레이드 명령은 서버에서 실행하세요.',
+  'set.binaryMismatch': '파일 형식, 아키텍처 또는 SHA-256 불일치',
+  'set.restartHost': '서버 재부팅',
+  'set.restartPanel': '패널 재시작',
+  'set.restartHint': '연결이 끊깁니다. 작업을 저장하고 실행 중인 작업이 없는지 확인하세요.',
+  'set.scheduled': '재시작이 예약되었습니다. 서비스 복구 후 새로고침하세요.',
+  'set.followSystem': '시스템 설정',
+  'set.recoveryCode': '복구 코드',
+  'set.recoveryHint':
+    '코드를 오프라인에 보관하세요. 각 코드는 한 번만 사용할 수 있으며 닫으면 다시 볼 수 없습니다.',
+  'set.rotateToken': '저장 시 토큰 교체',
+  'set.sessions': '활성 세션',
+  'set.thisSession': '현재 기기',
+  'set.endOthers': '다른 모든 세션 로그아웃',
+  'set.connection': '세션 및 프록시',
+  'set.sessionMinutes': '세션 유효 시간(5~10080분)',
+  'set.outboundProxy': '스토어 동기화 및 업데이트 확인용 HTTP/HTTPS 프록시(인증 정보 제외)',
+  'set.ipPolicy': '접근 정책',
+  'set.trustedProxies': '신뢰할 역방향 프록시',
+  'set.proxyHint':
+    '한 줄에 IP 또는 CIDR 하나를 입력하세요. 전달 헤더를 덮어쓰는 프록시만 신뢰하세요. 비워 두면 헤더를 무시합니다.',
+  'set.entranceResponse': '보안 진입점 미통과 시 응답',
+  'set.decoy': '기본 위장 페이지',
   'set.scopeMetrics': '모니터링 지표만',
   'set.metricsHint': 'Prometheus 지표 수집 전용입니다. 토큰을 Bearer 인증에 사용하세요.',
   'set.editToken': 'API 토큰 편집',

@@ -2,6 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/terminal';
 
 export default {
+  'term.appearance': 'Apparence du terminal',
+  'term.font': 'Police',
+  'term.height': 'Hauteur de ligne',
+  'term.cursor': 'Curseur',
+  'term.blink': 'Curseur clignotant',
+  'term.lines': 'Lignes d’historique',
+  'term.full': 'Basculer en plein écran',
+  'term.clear': 'Effacer l’écran',
+  'term.hostKey': 'Clé publique de l’hôte SSH (à vérifier sur le serveur)',
+  'term.invalid': 'Sélectionnez un fichier JSON de commandes valide de 512 Kio maximum.',
+  'term.paste': 'Confirmer le collage multiligne',
   'term.sessionClosed': '[session fermée]',
   'term.newTab': 'Nouvel onglet',
   'term.closeTab': 'Fermer l’onglet',

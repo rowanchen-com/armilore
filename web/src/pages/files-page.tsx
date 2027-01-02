@@ -20,7 +20,9 @@ import { UploadSettingsDialog } from '@/components/files/upload-settings-dialog'
 import { UploadStatus } from '@/components/files/upload-status';
 import { useFileUpload } from '@/components/files/use-file-upload';
 import { toast } from 'sonner';
-import { useConfirm } from '@/hooks/use-confirm';
+import { useRecycleSetting } from '@/hooks/use-recycle-setting';
+import { FileSharesDialog } from '@/components/files/file-shares-dialog';
+import { DeleteFilesDialog } from '@/components/files/delete-files-dialog';
 import { NameActionDialog } from '@/components/files/name-action-dialog';
 import { RecoveryDialog } from '@/components/files/recovery-dialog';
 import { PermissionDialog } from '@/components/files/permission-dialog';
@@ -33,7 +35,6 @@ import type { FileEntry, NameAction, TransferAction } from '@/components/files/t
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import type { ConfirmOptions } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { copyText } from '@/lib/clipboard';
 import { api, errorMessage } from '@/lib/api';
@@ -92,7 +93,9 @@ export function FilesPage() {
   const [batch, setBatch] = useState<FileTransfer | null>(null);
   const [clipboard, setClipboard] = useState<FileTransfer | null>(null);
   const [deleting, setDeleting] = useState<string[]>([]);
-  const confirm = useConfirm();
+  const [share, setShare] = useState<FileEntry | null>();
+  const recycle = useRecycleSetting();
+  const [deletion, setDeletion] = useState<FileEntry[]>();
   const pendingPaths = new Set(deleting);
   const selected = listView.selectedEntries.filter((item) => !pendingPaths.has(item.path));
   const single = selected.length === 1 ? selected[0] : undefined;
@@ -115,19 +118,11 @@ export function FilesPage() {
     });
   }
 
-  async function remove(items: FileEntry[]) {
-    if (busy || !items.length || items.some((item) => pendingPaths.has(item.path))) return;
-    const options =
-      items.length === 1
-        ? deleteConfirm(items[0])
-        : {
-            title: t('fsx.batchDelete'),
-            description:
-              t('fsx.batchSelected', { count: items.length }) + ' · ' + t('fs.deleteDesc'),
-            confirmText: t('fs.delete'),
-            destructive: true,
-          };
-    if (!(await confirm(options))) return;
+  function remove(items: FileEntry[]) {
+    if (!busy && items.length && !items.some((item) => pendingPaths.has(item.path)))
+      setDeletion(items);
+  }
+  async function confirmRemoval(items: FileEntry[], permanent: boolean) {
     setDeleting((prev) => [...prev, ...items.map((i) => i.path)]);
     try {
       const res = await api.post<{
@@ -135,7 +130,7 @@ export function FilesPage() {
         failed: number;
         failures?: { path: string; error: string }[];
       }>('/files/batch', {
-        action: 'delete',
+        action: permanent ? 'purge' : 'delete',
         paths: items.map((row) => row.path),
         revisions: Object.fromEntries(items.map((row) => [row.path, row.revision])),
         confirm: true,
@@ -169,15 +164,6 @@ export function FilesPage() {
 
   function openCompress(items: FileEntry[]) {
     setArchive({ items, dir: directory });
-  }
-
-  function deleteConfirm(entry: FileEntry): ConfirmOptions {
-    return {
-      title: t('fs.deleteTitle', { name: entry.name }),
-      description: t('fs.deleteDesc'),
-      confirmText: t('fs.delete'),
-      destructive: true,
-    };
   }
 
   async function submitNameAction() {
@@ -342,6 +328,7 @@ export function FilesPage() {
           {tabs.items.length > 1 && <DirectoryTabBar tabs={tabs} disabled={busy} />}
           <CardHeader className="@container flex-col flex-nowrap items-stretch gap-3">
             <FileToolbar
+              recycle={recycle}
               browser={browser}
               queue={queue}
               favorites={favorites}
@@ -350,6 +337,7 @@ export function FilesPage() {
               onUploadSettings={() => setUploadSettings(true)}
               onFetch={() => setFetchOpen(true)}
               onSearch={() => setSearchOpen(true)}
+              onShares={() => setShare(null)}
               onRecovery={() => setRecoveryOpen(true)}
             />
             <DialogPresence>
@@ -422,6 +410,7 @@ export function FilesPage() {
                 compress: openCompress,
                 extract: setPreview,
                 permissions: supportsChmod ? setPermissionItems : undefined,
+                share: setShare,
                 details: setDetailEntry,
               }}
             />
@@ -429,6 +418,21 @@ export function FilesPage() {
         </Card>
       )}
 
+      <DialogPresence>
+        {share !== undefined && (
+          <FileSharesDialog entry={share} close={() => setShare(undefined)} />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {deletion && (
+          <DeleteFilesDialog
+            items={deletion}
+            recycle={recycle.enabled}
+            close={() => setDeletion(undefined)}
+            submit={(permanent) => confirmRemoval(deletion, permanent)}
+          />
+        )}
+      </DialogPresence>
       <DialogPresence>
         {recoveryOpen && (
           <RecoveryDialog onClose={() => setRecoveryOpen(false)} onRestore={refreshBackground} />

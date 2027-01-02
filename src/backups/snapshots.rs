@@ -41,7 +41,13 @@ pub fn valid_name(name: &str) -> bool {
 pub(crate) fn digest(path: &Path) -> Result<String> {
     let metadata = fs::symlink_metadata(path)?;
     ensure!(metadata.is_file(), "not a regular file");
-    digest_reader(fs::File::open(path)?)
+    use std::os::unix::fs::OpenOptionsExt;
+    digest_reader(
+        fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path)?,
+    )
 }
 
 pub(crate) fn digest_reader(mut file: impl Read) -> Result<String> {
@@ -178,6 +184,13 @@ pub(crate) fn import_snapshot(
         "retrieved panel snapshot checksum mismatch"
     );
     check_snapshot_file(path)?;
+    super::panel_files::extract(
+        &state.layout,
+        &Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?,
+    )?;
     let existed = dest.try_exists()?;
     if existed {
         ensure!(
@@ -255,7 +268,12 @@ fn verify_locked(state: &AppState, name: &str, revision: Option<&str>) -> Result
 }
 
 fn check_snapshot_file(path: &Path) -> Result<()> {
-    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )?;
+    conn.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;")?;
+    crate::db::require_panel_database(&conn)?;
     let result: String = conn.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
     ensure!(result == "ok", "SQLite integrity check failed");
     let tables: i64 = conn.query_row(
@@ -294,18 +312,25 @@ pub(crate) fn snapshot(
     }
     drop(opts.open(&temp)?);
     let result = (|| -> Result<String> {
-        let db = Connection::open_with_flags(layout.db_path(), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let db = Connection::open_with_flags(
+            layout.db_path(),
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
         db.busy_timeout(Duration::from_secs(5))?;
         db.execute(
             "VACUUM INTO ?1",
             [temp.to_str().context("invalid backup path")?],
         )?;
-        let copy = Connection::open(&temp)?;
+        let copy = Connection::open_with_flags(
+            &temp,
+            rusqlite::OpenFlags::default() | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
         copy.execute_batch(
             "PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; DELETE FROM sessions; DELETE FROM pending_mfa;
              DELETE FROM settings WHERE key IN ('firewall_pending_toggle','project_backup_resume','compose_backup_resume');
              DELETE FROM node_agent_tokens;",
         )?;
+        super::panel_files::include(layout, &copy)?;
         let check: String = copy.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
         ensure!(check == "ok", "snapshot integrity check failed");
         drop(copy);

@@ -91,7 +91,25 @@ pub fn detect_git_commit(catalog_dir: &Path) -> Option<String> {
 }
 
 pub(super) async fn run_git(repo: Option<&Path>, args: &[&str]) -> Result<(bool, String)> {
+    run_with_proxy(repo, args, "").await
+}
+
+pub(super) async fn run_remote(
+    state: &crate::state::AppState,
+    repo: Option<&Path>,
+    args: &[&str],
+) -> Result<(bool, String)> {
+    run_with_proxy(repo, args, &state.outbound_proxy()?).await
+}
+
+async fn run_with_proxy(repo: Option<&Path>, args: &[&str], proxy: &str) -> Result<(bool, String)> {
     let mut cmd = Command::new("git");
+    if !proxy.is_empty() {
+        cmd.arg("-c")
+            .arg(format!("http.proxy={proxy}"))
+            .env("NO_PROXY", "")
+            .env("no_proxy", "");
+    }
     cmd.env("GIT_TERMINAL_PROMPT", "0");
     if let Some(dir) = repo {
         cmd.arg("-C").arg(dir);

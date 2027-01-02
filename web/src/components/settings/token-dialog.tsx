@@ -19,6 +19,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { useConfirm } from '@/hooks/use-confirm';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
@@ -54,6 +55,8 @@ export function TokenDialog({
   const { session } = useAuth();
   const [name, setName] = useState(token?.name ?? '');
   const [scope, setScope] = useState<TokenScope>(token?.scope ?? 'read');
+  const confirm = useConfirm();
+  const [rotate, setRotate] = useState(false);
   const [enabled, setEnabled] = useState(token?.enabled ?? true);
   const [permanent, setPermanent] = useState(token?.expires_at === 0);
   const [expiry, setExpiry] = useState(() =>
@@ -84,8 +87,23 @@ export function TokenDialog({
     try {
       const body = { name: name.trim(), expires_at: expires, allowed_ips: ips };
       if (token) {
-        await api.put(`/tokens/${token.id}`, { ...body, revision: token.revision, enabled });
-        onClose();
+        if (
+          rotate &&
+          !(await confirm({
+            title: t('set.rotateToken'),
+            description: t('set.tokenDeleteDesc'),
+            destructive: true,
+          }))
+        )
+          return;
+        const result = await api.put<{ token?: string }>(`/tokens/${token.id}`, {
+          ...body,
+          revision: token.revision,
+          enabled,
+          rotate,
+        });
+        if (result.token) setSecret(result.token);
+        else onClose();
       } else {
         const result = await api.post<{ token: string }>('/tokens', { ...body, scope });
         setSecret(result.token);
@@ -106,11 +124,12 @@ export function TokenDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !saving) onClose();
+        if (!open && !saving && !secret) onClose();
       }}
     >
       <DialogContent
-        showCloseButton={!saving}
+        showCloseButton={!saving && !secret}
+        allowOutsideInteraction={!saving && !secret}
         onInteractOutside={(event) => {
           if (secret || saving) event.preventDefault();
         }}
@@ -238,6 +257,12 @@ export function TokenDialog({
                   {t('set.tokenIpsHint')}
                 </p>
               </div>
+              {token && (
+                <label className="flex items-center gap-2 text-sm">
+                  <Switch checked={rotate} onCheckedChange={setRotate} />
+                  {t('set.rotateToken')}
+                </label>
+              )}
             </fieldset>
             {error && (
               <Alert variant="destructive" className="mt-3">

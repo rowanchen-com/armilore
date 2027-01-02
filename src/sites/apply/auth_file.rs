@@ -89,7 +89,12 @@ pub(super) fn publish(dir: &Path, site: i64, entry: &str, group: Option<u32>) ->
                 meta.nlink() == 1 && (group.is_none() || meta.uid() == 0),
                 "unsafe site password file"
             );
-            Some((fs::read(&path)?, meta))
+            let bytes = crate::catalog::instances::snapshots::read_file(&path, 65536)?;
+            ensure!(
+                crate::ops::metadata_unchanged(&meta, &path.symlink_metadata()?)?,
+                "site password file changed while reading"
+            );
+            Some((bytes, meta))
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => return Err(e.into()),

@@ -18,6 +18,7 @@ interface DomainRowsProps {
   rowHint?: (index: number) => ReactNode;
   removeRow?: (index: number) => void;
   issues: (MessageKey | undefined)[];
+  issueParams?: Record<string, string | number>;
   limit?: number;
   limitMessage?: string;
   fixedPrimary?: boolean;
@@ -38,6 +39,7 @@ export function DomainRows({
   rowHint,
   removeRow,
   issues,
+  issueParams,
   limit = Infinity,
   fixedPrimary,
   limitMessage,
@@ -186,7 +188,7 @@ export function DomainRows({
               {!error && rowHint?.(index)}
               {error && (
                 <p id={field + '-error'} className="text-xs wrap-anywhere text-destructive">
-                  {t(error)}
+                  {t(error, issueParams)}
                 </p>
               )}
             </div>

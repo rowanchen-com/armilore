@@ -2,6 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/terminal';
 
 export default {
+  'term.appearance': '終端外觀',
+  'term.font': '字型',
+  'term.height': '行高',
+  'term.cursor': '游標',
+  'term.blink': '游標閃爍',
+  'term.lines': '回捲行數',
+  'term.full': '切換全螢幕',
+  'term.clear': '清除畫面',
+  'term.hostKey': 'SSH 主機公鑰（從伺服器核實後貼上）',
+  'term.invalid': '請選擇有效的指令庫 JSON 檔案，最大 512 KiB。',
+  'term.paste': '確認貼上多行指令',
   'term.sessionClosed': '[工作階段已關閉]',
   'term.newTab': '新增分頁',
   'term.closeTab': '關閉分頁',

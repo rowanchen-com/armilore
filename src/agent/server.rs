@@ -498,7 +498,7 @@ async fn terminal(
     q.validate().map_err(|_| StatusCode::BAD_REQUEST)?;
     let target = if q.kind == "container" {
         let shell = crate::pty::allowed_shell(&q.shell).ok_or(StatusCode::BAD_REQUEST)?;
-        crate::pty::Target::Container(q.container, shell)
+        crate::pty::Target::Container(q.container, shell, q.user)
     } else {
         crate::pty::Target::Host(state.layout.root.clone())
     };
@@ -589,9 +589,9 @@ pub async fn run_agent_cli(
     let layout = Layout::new(root);
     ensure!(!token.trim().is_empty(), "empty agent token file");
     let addr: SocketAddr = listen.parse().context("invalid --listen address")?;
-    let ca_pem = std::fs::read_to_string(ca_path).context("read --ca")?;
-    let cert_pem = std::fs::read_to_string(cert_path).context("read --cert")?;
-    let key_pem = std::fs::read_to_string(key_path).context("read --key")?;
+    let ca_pem = crate::ops::reader::text(ca_path).context("read --ca")?;
+    let cert_pem = crate::ops::reader::text(cert_path).context("read --cert")?;
+    let key_pem = crate::ops::reader::text(key_path).context("read --key")?;
     let acceptor = build_mtls_acceptor(&ca_pem, &cert_pem, &key_pem)?;
     // Check the supplied credentials before creating any agent directories.
     if !layout.sites_dir.try_exists()? {

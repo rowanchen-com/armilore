@@ -20,6 +20,72 @@ pub(crate) async fn bounded<T>(work: impl Future<Output = Result<T>>) -> Result<
 pub(crate) async fn ping(p: &ProfileCreds) -> Result<String> {
     bounded(async { Wire::open(p, 0).await?.command(&["PING"]).await?.text() }).await
 }
+pub(super) async fn rotate(p: &ProfileCreds, next: &str) -> Result<()> {
+    ensure!(
+        matches!(p.connection.username.as_str(), "" | "default"),
+        "only the default Redis account supports requirepass"
+    );
+    bounded(async {
+        let mut wire = Wire::open(p, 0).await?;
+        wire.command(&["CONFIG", "SET", "requirepass", next])
+            .await?
+            .ok()?;
+        if wire
+            .command(&["CONFIG", "REWRITE"])
+            .await
+            .and_then(Reply::ok)
+            .is_err()
+        {
+            wire.command(&["CONFIG", "SET", "requirepass", &p.password])
+                .await?
+                .ok()?;
+            anyhow::bail!("could not persist the new Redis password")
+        }
+        Ok(())
+    })
+    .await
+}
+
+pub(super) async fn metrics(p: &ProfileCreds) -> Result<serde_json::Value> {
+    use serde_json::json;
+    bounded(async {
+        let output = Wire::open(p, 0).await?.command(&["INFO"]).await?.text()?;
+        let mut report = json!({});
+        for line in output.lines() {
+            let Some((key, value)) = line.split_once(':') else {
+                continue;
+            };
+            if matches!(
+                key,
+                "used_memory"
+                    | "mem_fragmentation_ratio"
+                    | "keyspace_hits"
+                    | "keyspace_misses"
+                    | "connected_clients"
+                    | "instantaneous_ops_per_sec"
+                    | "uptime_in_seconds"
+            ) {
+                report[key] = json!(value.parse::<f64>()?);
+            } else if key
+                .strip_prefix("db")
+                .is_some_and(|db| db.parse::<u16>().is_ok())
+                && let Some(n) = value
+                    .strip_prefix("keys=")
+                    .and_then(|v| v.split(',').next())
+            {
+                report[key] = json!(n.parse::<u64>()?);
+            }
+        }
+        let hits = report["keyspace_hits"].as_f64().unwrap_or_default();
+        let requests = hits + report["keyspace_misses"].as_f64().unwrap_or_default();
+        if requests > 0.0 {
+            report["hit_pct"] = json!(100.0 * hits / requests);
+        }
+        Ok(report)
+    })
+    .await
+}
+
 #[derive(Serialize)]
 pub(crate) struct Keyspace {
     db: u16,
@@ -105,6 +171,8 @@ pub(crate) async fn slow_log(p: &ProfileCreds) -> Result<String> {
 
 #[derive(Deserialize)]
 pub(crate) struct Scan {
+    #[serde(default)]
+    kind: String,
     cursor: String,
     pattern: String,
 }
@@ -169,6 +237,13 @@ pub(crate) async fn scan(p: &ProfileCreds, db: u16, request: Scan) -> Result<Pag
         .parse::<u64>()
         .context("invalid scan cursor")?;
     ensure!(request.pattern.len() <= 512, "Redis filter too long");
+    ensure!(
+        matches!(
+            request.kind.as_str(),
+            "" | "string" | "hash" | "set" | "zset" | "list" | "stream"
+        ),
+        "unknown type"
+    );
     let pattern = if request.pattern.is_empty() {
         "*".to_owned()
     } else if request.pattern.contains(['*', '?', '[']) {
@@ -242,7 +317,7 @@ pub(crate) async fn scan(p: &ProfileCreds, db: u16, request: Scan) -> Result<Pag
         let kind = wire.reply().await?.text()?;
         let ttl_ms = wire.reply().await?.number()?;
         let bytes = wire.reply().await?.number().ok();
-        if kind != "none" && ttl_ms != -2 {
+        if kind != "none" && ttl_ms != -2 && (request.kind.is_empty() || request.kind == kind) {
             keys.push(Row {
                 key,
                 kind,

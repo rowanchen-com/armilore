@@ -6,6 +6,7 @@ mod addresses;
 pub(crate) mod agent;
 mod backend;
 mod commands;
+pub(crate) mod exposure;
 mod fail2ban;
 mod forwarding;
 mod management;

@@ -7,7 +7,11 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/hooks/use-i18n';
 import { formatTimestamp } from '@/lib/format';
-import { certificateLabels, isStaging, type siteCertificate } from '@/components/certificates/certificate';
+import {
+  certificateLabels,
+  isStaging,
+  type siteCertificate,
+} from '@/components/certificates/certificate';
 
 type Props = {
   selection: ReturnType<typeof siteCertificate>;
@@ -23,6 +27,7 @@ type Props = {
       sources: Map<string, string>;
       selectSource: (value: string) => void;
       https: boolean;
+      httpsPort: number;
       locked?: boolean;
       hasHttp?: boolean;
       setHttps: (enabled: boolean) => void;
@@ -55,7 +60,7 @@ export function SiteCertificateFields(props: Props) {
       )}
       {!batch && props.locked && (
         <p role="status" className="text-xs text-muted-foreground">
-          {t('web.https443')}
+          {t('web.https443', { https: props.httpsPort })}
         </p>
       )}
       {enabled && (

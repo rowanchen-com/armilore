@@ -44,7 +44,7 @@ pub(crate) fn definition_text(name: &str) -> Result<String> {
         path.symlink_metadata()?.is_file(),
         "invalid managed service definition"
     );
-    Ok(fs::read_to_string(path)?)
+    Ok(crate::ops::reader::text(path)?)
 }
 
 /// Never turn a directory error or partial listing into mass removals.

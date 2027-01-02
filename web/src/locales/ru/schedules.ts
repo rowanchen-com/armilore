@@ -2,6 +2,18 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/schedules';
 
 export default {
+  'notice.test': 'Тест отправки',
+  'notice.recipient': 'Получатель',
+  'notice.sender': 'Отправитель (почта для входа)',
+  'notice.signing': 'Ключ подписи (необязательно)',
+  'notice.template': 'Шаблон JSON (необязательно)',
+  'jobs.mirrors': 'Дополнительные облачные копии',
+  'jobs.uploadRetries': 'Повторы при ошибке загрузки',
+  'jobs.library': 'Библиотека скриптов',
+  'jobs.template': 'Вставить из шаблона',
+  'jobs.dropCaches': 'Освободить системный кэш',
+  'jobs.tmpfiles': 'Удалить устаревшие временные файлы',
+  'jobs.syncTime': 'Синхронизация времени (NTP)',
   'jobs.hint': 'У каждого задания свой часовой пояс.',
   'jobs.next': 'Следующий запуск',
   'jobs.last': 'Последний запуск',

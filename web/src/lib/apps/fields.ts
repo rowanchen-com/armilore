@@ -1,19 +1,23 @@
-import type { Translate } from '@/lib/i18n';
+import { instancePorts } from './instances';
 import type {
   AppAction,
   AppActionField,
   AppPackage,
   ContainerAdvancedConfig,
+  InstalledAppInstance,
   LocalizedText,
 } from './types';
 
 export function defaultContainerAdvanced(allowPort = false): ContainerAdvancedConfig {
   return {
     container_name: '',
+    remark: '',
     allow_port: allowPort,
     specify_ip: '',
     restart_policy: 'unless-stopped',
     cpu_quota: 0,
+    cpu_shares: 0,
+    blkio_weight: 0,
     memory_limit: 0,
     memory_unit: 'M',
     pull_image: true,
@@ -85,7 +89,29 @@ export function buildInitialFieldValues(
   return initial;
 }
 
-const portField = /(?:^|_)port$/i;
+export function isPortField(key: string) {
+  return /(?:^|_)port$/i.test(key);
+}
+
+export function defaultExternalAccess(fields: AppActionField[], allow = false) {
+  return fields.some((f) => f.key === 'bind' && (allow || f.default === '0.0.0.0'));
+}
+
+export function occupiedPorts(
+  installed: readonly InstalledAppInstance[],
+  listening: readonly number[] = [],
+  current?: InstalledAppInstance,
+) {
+  const reserved = new Set(listening);
+  // An unchanged mapping belongs to this project, not to a competing service.
+  if (current) for (const port of instancePorts(current)) reserved.delete(port);
+  for (const instance of installed) {
+    if (instance.install_id !== current?.install_id)
+      for (const port of instancePorts(instance)) reserved.add(port);
+  }
+  return reserved;
+}
+
 const validPort = (v: string) => /^[1-9]\d{0,4}$/.test(v) && Number(v) <= 65535;
 
 function nextFreePort(port: number, reserved: ReadonlySet<number>, field: AppActionField) {
@@ -102,64 +128,80 @@ function nextFreePort(port: number, reserved: ReadonlySet<number>, field: AppAct
   for (let p = port - 1; p >= 1024; p--) if (!reserved.has(p)) return p;
 }
 
+export type PortNotice =
+  | { kind: 'range' }
+  | { kind: 'suggested'; original: number }
+  | { kind: 'duplicate' | 'busy'; next?: number };
+
 /** Derive recommendations from the original defaults, even when a newer host snapshot arrives. */
 export function suggestPorts(
   fields: AppActionField[],
   defaults: Record<string, string>,
   edits: Record<string, string>,
-  installed: string[],
-  listening: readonly number[] = [],
+  occupied: ReadonlySet<number>,
+  extraPorts: ContainerAdvancedConfig['extra_ports'] = [],
+  runtime?: string,
 ) {
   const values = { ...defaults, ...edits };
   const ports = fields.filter(
-    (f) =>
-      (f.type === 'text' || f.type === 'select') &&
-      portField.test(f.key) &&
-      validPort(values[f.key]),
+    (f) => (f.type === 'text' || f.type === 'select') && isPortField(f.key),
   );
-  const warnings = new Map<string, number | undefined>();
-  if (!ports.length) return { values, warnings };
-  const reserved = new Set(listening);
-  for (const port of installed) if (validPort(port)) reserved.add(Number(port));
-  // An explicit edit wins even if it restores the original value.
+  const warnings = new Map<string, PortNotice>();
+  let issue: 'apps.portRange' | 'apps.portConflict' | 'runtime.fpmTargetReserved' | undefined;
+  // Extra TCP bindings share the host port space with all primary fields.
+  // Keep them out of automatic and one-click suggestions, but don't include
+  // them in the occupied set returned to the extra mapping editor itself.
+  const counts = new Map<number, number>();
+  for (const { host, target, protocol } of extraPorts) {
+    if (protocol !== 'tcp') continue;
+    if (runtime === 'runtime.fastcgi' && target === 9000) issue = 'runtime.fpmTargetReserved';
+    if (host > 0) counts.set(host, (counts.get(host) ?? 0) + 1);
+  }
+  // Keep suggestions stable when editing a sibling. A duplicate typed by the
+  // user should produce a conflict, never silently change the other binding.
+  const reserved = new Set([...occupied, ...counts.keys()]);
   for (const { key } of ports) {
-    if (Object.hasOwn(edits, key)) reserved.add(Number(values[key]));
+    if (validPort(defaults[key])) reserved.add(Number(defaults[key]));
   }
-  // Reserve all free defaults before assigning replacements to siblings.
-  const conflicts: AppActionField[] = [];
   for (const field of ports) {
-    const { key } = field;
-    if (Object.hasOwn(edits, key)) continue;
-    const port = Number(values[key]);
-    if (reserved.has(port)) conflicts.push(field);
-    else reserved.add(port);
-  }
-  for (const field of conflicts) {
-    const next = nextFreePort(Number(values[field.key]), reserved, field);
+    if (!validPort(defaults[field.key]) || !occupied.has(Number(defaults[field.key]))) continue;
+    const original = Number(defaults[field.key]);
+    const next = nextFreePort(original, reserved, field);
     if (next !== undefined) {
-      values[field.key] = String(next);
+      if (!Object.hasOwn(edits, field.key)) {
+        values[field.key] = String(next);
+        warnings.set(field.key, { kind: 'suggested', original });
+      }
       reserved.add(next);
     }
   }
 
-  // An installed instance can reserve a port without actually listening on it.
+  const mapped = new Set(occupied);
+  for (const { key, required } of ports) {
+    if (!validPort(values[key])) {
+      if (required || values[key]) {
+        issue = 'apps.portRange';
+        warnings.set(key, { kind: 'range' });
+      }
+      continue;
+    }
+    const port = Number(values[key]);
+    mapped.add(port);
+    counts.set(port, (counts.get(port) ?? 0) + 1);
+  }
+  const taken = new Set([...mapped, ...counts.keys()]);
   for (const field of ports) {
+    if (!validPort(values[field.key])) continue;
     const port = Number(values[field.key]);
-    if (listening.includes(port)) warnings.set(field.key, nextFreePort(port, reserved, field));
+    const duplicate = (counts.get(port) ?? 0) > 1;
+    if (duplicate) issue ??= 'apps.portConflict';
+    if (duplicate || occupied.has(port)) {
+      const next = nextFreePort(port, taken, field);
+      warnings.set(field.key, { kind: duplicate ? 'duplicate' : 'busy', next });
+      if (next !== undefined) taken.add(next);
+    }
   }
-  return { values, warnings };
-}
-
-/** Install and Compose templates use port / *_port for host TCP bindings. */
-export function portError(values: Record<string, string>, t: Translate): string {
-  const seen = new Set<string>();
-  for (const [key, value] of Object.entries(values)) {
-    if (!value || !portField.test(key)) continue;
-    if (!validPort(value)) return t('apps.portRange');
-    if (seen.has(value)) return t('apps.portConflict');
-    seen.add(value);
-  }
-  return '';
+  return { values, warnings, issue, occupied: mapped };
 }
 
 export function generateStrongPassword(length = 16): string {

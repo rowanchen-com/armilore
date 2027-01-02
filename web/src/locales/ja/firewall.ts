@@ -2,6 +2,9 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/firewall';
 
 export default {
+  'fw.inputPolicy': '既定の受信ポリシー',
+  'fw.dockerHint': 'DOCKER-USER 経由の転送のみ制限します。同じプロトコルとポートの全マッピングが対象です。再起動後に再確認してください。',
+  'fw.whitelist': '永続許可リスト',
   'fw.searchRules': 'ポート、アドレス、メモを検索',
   'fw.searchAddress': 'ブロック中のアドレスを検索',
   'fw.noMatch': '一致するルールはありません',

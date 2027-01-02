@@ -17,8 +17,12 @@ export function useConfiguration(
   const [tuneValues, setTuneValues] = useState<Record<string, string>>({});
   const [rawPrimary, setRawPrimary] = useState('');
   const [rawSecondary, setRawSecondary] = useState('');
+  const [rawGlobal, setRawGlobal] = useState('');
   const primaryChanged = !!profile && rawPrimary !== profile.config_content;
   const secondaryChanged = !!profile && rawSecondary !== profile.secondary_config_content;
+  const globalChanged =
+    !!profile?.global_config_path && rawGlobal !== (profile.global_config_content ?? '');
+  const rawChanged = primaryChanged || secondaryChanged || globalChanged;
   const changedSettings = Object.entries(tuneValues).filter(
     ([key, value]) => profile?.tune[key] !== value,
   );
@@ -36,6 +40,7 @@ export function useConfiguration(
     setProfile(next);
     setRawPrimary(next.config_content);
     setRawSecondary(next.secondary_config_content);
+    setRawGlobal(next.global_config_content ?? '');
     setTuneValues(next.tune);
     setLatest(undefined);
     setError('');
@@ -54,7 +59,7 @@ export function useConfiguration(
   }, [accept, read, deep_manage]);
 
   const receive = useEffectEvent((next: WorkbenchProfile) => {
-    if (primaryChanged || secondaryChanged || changedSettings.length) {
+    if (rawChanged || changedSettings.length) {
       setLatest(next);
     } else {
       accept(next);
@@ -87,6 +92,7 @@ export function useConfiguration(
     if (keepDraft) {
       if (primaryChanged) setRawPrimary(rawPrimary);
       if (secondaryChanged) setRawSecondary(rawSecondary);
+      if (globalChanged) setRawGlobal(rawGlobal);
       if (changedSettings.length)
         setTuneValues({ ...latest.tune, ...Object.fromEntries(changedSettings) });
     }
@@ -108,6 +114,7 @@ export function useConfiguration(
         : {
             primary: primaryChanged ? rawPrimary : undefined,
             secondary: secondaryChanged ? rawSecondary : undefined,
+            global: globalChanged ? rawGlobal : undefined,
           };
     const n = ++request.current;
     setError('');
@@ -159,13 +166,17 @@ export function useConfiguration(
     },
     primaryChanged,
     secondaryChanged,
+    globalChanged,
+    rawChanged,
     changedSettings,
     tuneValues,
     setTuneValues,
     rawPrimary,
     rawSecondary,
+    rawGlobal,
     setRawPrimary,
     setRawSecondary,
+    setRawGlobal,
   };
 }
 

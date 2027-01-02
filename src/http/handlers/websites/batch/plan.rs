@@ -93,6 +93,16 @@ pub(super) struct Row {
     entry: Option<NewSite>,
 }
 
+fn set_redirect(site: &mut Site, enabled: bool) {
+    site.spec["force_https"] = json!(enabled);
+    if let Some(policy) = site.spec["ssl_policy"].as_object_mut() {
+        policy.insert(
+            if enabled { "disable_http" } else { "preload" }.to_owned(),
+            json!(false),
+        );
+    }
+}
+
 impl Row {
     fn pending(domain: String, target: Option<Target>, entry: Option<NewSite>) -> Self {
         Self {
@@ -435,7 +445,7 @@ impl Operation {
                             .is_some_and(|id| id > 0),
                     "no certificate bound to this website"
                 );
-                site.spec["force_https"] = json!(enabled);
+                set_redirect(&mut site, *enabled);
             }
             Self::Certificate {
                 certificate_id,
@@ -444,7 +454,7 @@ impl Operation {
             } => {
                 site.spec["certificate_id"] = json!(certificate_id);
                 if let Some(force_https) = force_https {
-                    site.spec["force_https"] = json!(force_https);
+                    set_redirect(&mut site, *force_https);
                 }
                 apply::bind_certificate(state, &site, fingerprint)
                     .await
@@ -461,6 +471,10 @@ impl Operation {
             }
             Self::Delete => {
                 super::super::ownership::ensure_no_children(state, site.id)?;
+                ensure!(
+                    super::super::details::plans(state, &site)?.is_empty(),
+                    "website has backup schedules, review it individually"
+                );
                 return apply::remove_site(state, &site)
                     .await
                     .map_err(anyhow::Error::msg);

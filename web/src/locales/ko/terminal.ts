@@ -2,6 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/terminal';
 
 export default {
+  'term.appearance': '터미널 모양',
+  'term.font': '글꼴',
+  'term.height': '줄 높이',
+  'term.cursor': '커서',
+  'term.blink': '커서 깜박임',
+  'term.lines': '스크롤백 줄 수',
+  'term.full': '전체 화면 전환',
+  'term.clear': '화면 지우기',
+  'term.hostKey': 'SSH 호스트 공개 키 (서버에서 확인 후 붙여넣기)',
+  'term.invalid': '512 KiB 이하의 올바른 명령 JSON 파일을 선택하세요.',
+  'term.paste': '여러 줄 붙여넣기 확인',
   'term.sessionClosed': '[세션 종료됨]',
   'term.newTab': '새 탭',
   'term.closeTab': '탭 닫기',

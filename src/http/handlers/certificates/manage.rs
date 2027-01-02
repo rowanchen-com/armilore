@@ -134,16 +134,30 @@ async fn save(
         );
         return ok_value(json!({"id":id}));
     }
+    let ca_id = match &input {
+        Input::Generate(req) => req.ca_id,
+        _ => None,
+    };
+    let context = state.clone();
     let pair = tokio::task::spawn_blocking(move || match input {
         Input::Manual(req) => req.parse(),
-        Input::Generate(req) => req.generate(),
+        Input::Generate(req) => req.generate(&context),
     })
     .await
     .map_err(|e| ApiError::internal(e.to_string()))??;
     let Some(id) = id else {
-        let id = state
-            .db
-            .with_conn(|c| pair.insert(c, source, &name, description.unwrap_or_default()))?;
+        let id = state.db.with_conn(|c| {
+            let tx = c.unchecked_transaction()?;
+            let id = pair.insert(&tx, source, &name, description.unwrap_or_default())?;
+            if let Some(ca_id) = ca_id {
+                tx.execute(
+                    "UPDATE certificates SET ca_id=?2 WHERE id=?1",
+                    params![id, ca_id],
+                )?;
+            }
+            tx.commit()?;
+            Ok(id)
+        })?;
         state.db.log_operation(
             "certificate",
             "create",
@@ -155,6 +169,7 @@ async fn save(
         return ok_value(json!({"id":id, "fingerprint":pair.leaf.fingerprint}));
     };
     let change = Replacement {
+        ca_id,
         id,
         source,
         expected,
@@ -162,8 +177,11 @@ async fn save(
     };
     let fingerprint = pair.leaf.fingerprint.clone();
     // Finish or roll back even if the request disconnects during a reload.
-    tokio::spawn(async move {
-        let result = change.apply(&state, pair).await;
+    let task = tokio::spawn(async move {
+        let result = change
+            .apply(&state, pair)
+            .await
+            .and_then(|_| crate::tls::publish::enqueue(&state, id));
         state.db.log_operation(
             "certificate",
             "update",
@@ -177,10 +195,64 @@ async fn save(
     .await
     .map_err(|e| ApiError::internal(e.to_string()))?
     .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    ok_value(json!({"id":id, "fingerprint":fingerprint}))
+    ok_value(json!({"id":id, "fingerprint":fingerprint, "task_id":task}))
+}
+
+#[derive(Deserialize)]
+pub(super) struct Publication {
+    fingerprint: String,
+    push_dir: String,
+    post_hook: String,
+    #[serde(default)]
+    confirmed: bool,
+}
+
+pub(super) async fn publish(
+    State(state): State<AppState>,
+    Path((_, id)): Path<(String, i64)>,
+    crate::http::extract::AdminSession(user): crate::http::extract::AdminSession,
+    headers: HeaderMap,
+    Json(req): Json<Publication>,
+) -> ApiResult {
+    let dir = req.push_dir.trim();
+    let hook = req.post_hook.trim();
+    if !(hook.is_empty() && dir.is_empty()) && !req.confirmed {
+        return Err(ApiError::bad_request(
+            "explicit publication confirmation required",
+        ));
+    }
+    let _lease = crate::ops::lock_resource("certificate-push").await;
+    crate::tls::publish::validate(&state, dir, hook)
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    state.db.try_log_operation(
+        "certificate",
+        "configure_publish",
+        &format!("#{id} {dir} {hook}"),
+        &user.username,
+        &client_ip(&headers),
+        "requested",
+    )?;
+    let changed=state.db.with_conn(|c|Ok(c.execute("UPDATE certificates SET push_dir=?2,post_hook=?3 WHERE id=?1 AND fingerprint=?4 AND (?2='' OR NOT EXISTS(SELECT 1 FROM certificates WHERE id<>?1 AND push_dir=?2))",
+        params![id,dir,hook,req.fingerprint])?))?;
+    state.db.log_operation(
+        "certificate",
+        "configure_publish",
+        &id.to_string(),
+        &user.username,
+        &client_ip(&headers),
+        if changed == 1 { "success" } else { "failed" },
+    );
+    if changed != 1 {
+        return Err(ApiError::conflict(
+            "certificate changed or push directory already in use",
+        ));
+    }
+    let task = crate::tls::publish::enqueue(&state, id)?;
+    ok_value(json!({"id":id,"task_id":task}))
 }
 
 struct Replacement {
+    ca_id: Option<i64>,
     id: i64,
     source: &'static str,
     expected: Option<String>,
@@ -244,7 +316,7 @@ impl Replacement {
         let rows = c.execute(
             "UPDATE certificates SET domains_json=?2,issuer=?3,fingerprint=?4,
              not_before=?5,not_after=?6,cert_pem=?7,key_pem=?8,description=coalesce(?9,description),
-             name=CASE WHEN source='self_signed' OR name=?14 THEN ?10 ELSE name END
+             ca_id=?15, name=CASE WHEN source='self_signed' OR name=?14 THEN ?10 ELSE name END
              WHERE id=?1 AND source=?11 AND bound_panel=?12 AND fingerprint=?13",
             params![
                 self.id,
@@ -260,7 +332,8 @@ impl Replacement {
                 self.source,
                 bound,
                 previous,
-                old_domain
+                old_domain,
+                self.ca_id
             ],
         )?;
         ensure!(rows == 1, "certificate fingerprint changed");

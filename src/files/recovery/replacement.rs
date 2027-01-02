@@ -36,9 +36,9 @@ impl Replacement {
         );
         let id = uuid::Uuid::new_v4().to_string();
         let stage = Staging::new(bin)?;
-        let time = write_record(stage.path(), &id, path, Kind::Replaced)?;
+        let time = write_record(stage.path(), &id, path, Kind::Replaced, "")?;
         copy_regular_with_progress(path, &stage.path().join("data"), original, progress)?;
-        fs::File::open(stage.path())?.sync_all()?;
+        crate::ops::reader::directory(stage.path())?.sync_all()?;
         Ok(Self {
             stage,
             destination: bin.join(&id),
@@ -50,7 +50,8 @@ impl Replacement {
     pub(in crate::files) fn publish(self) -> Result<(String, i64)> {
         self.stage.check()?;
         ops::rename_exclusive(self.stage.path(), &self.destination)?;
-        fs::File::open(self.destination.parent().ok_or(RevisionConflict)?)?.sync_all()?;
+        crate::ops::reader::directory(self.destination.parent().ok_or(RevisionConflict)?)?
+            .sync_all()?;
         Ok((self.id, self.time))
     }
 }

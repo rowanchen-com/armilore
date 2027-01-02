@@ -100,6 +100,15 @@ export function SiteEngineField({ environment }: { environment: Environment }) {
           <RefreshCw className={engineLoading ? 'motion-safe:animate-spin' : undefined} />
         </Button>
       </div>
+      {selectedEngine?.bind_host && (
+        <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums">
+          <span className="min-w-0 wrap-anywhere">
+            {t('containers.bindAddress')} · {selectedEngine.bind_host}
+          </span>
+          <span>HTTP {selectedEngine.http_port}</span>
+          <span>HTTPS {selectedEngine.https_port}</span>
+        </p>
+      )}
       {(engineError || (missingEngine && selectedEngine)) && (
         <p role="alert" className="text-sm text-destructive wrap-anywhere">
           {engineError || t(reason)}
@@ -248,8 +257,8 @@ export function SiteDirectoryField({
 }) {
   const { t } = useI18n();
   const id = useId();
-  const { directory, setDirectory, prefix, validDirectory, customDirectory, resetDirectory } =
-    environment;
+  const { setDirectory, prefix, validDirectory, customDirectory, resetDirectory } = environment;
+  const { directory, newRoot } = environment.siteDirectory(domain);
   return (
     <div className="min-w-0 space-y-1.5">
       <div className="flex flex-wrap items-center justify-between gap-1">
@@ -287,8 +296,8 @@ export function SiteDirectoryField({
           onChange={(e) => setDirectory(e.target.value)}
         />
       </div>
-      {validDirectory && environment.newRoot && (
-        <code className="block break-all text-xs text-muted-foreground">{environment.newRoot}</code>
+      {validDirectory && newRoot && (
+        <code className="block break-all text-xs text-muted-foreground">{newRoot}</code>
       )}
       {!validDirectory && (
         <p role="alert" id={id + '-invalid'} className="text-xs text-destructive">

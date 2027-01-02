@@ -13,7 +13,7 @@ pub(super) struct Release {
     version: String,
     #[serde(default)]
     files: Vec<String>,
-    image: String,
+    pub(super) image: String,
 }
 
 impl Release {
@@ -28,8 +28,9 @@ impl Release {
                 && path.symlink_metadata()?.is_file(),
             "invalid release metadata location"
         );
-        let data: Self = yaml_serde::from_slice(&fs::read(&path)?)
-            .with_context(|| format!("invalid release metadata: {}", path.display()))?;
+        let data: Self =
+            yaml_serde::from_slice(&super::instances::snapshots::read_file(&path, 256 * 1024)?)
+                .with_context(|| format!("invalid release metadata: {}", path.display()))?;
         ensure!(
             data.version == version,
             "version mismatch for {}",
@@ -69,7 +70,10 @@ impl Release {
             path.symlink_metadata()?.is_file(),
             "expected a regular Compose template"
         );
-        Ok(fs::read_to_string(path)?)
+        Ok(String::from_utf8(super::instances::snapshots::read_file(
+            &path,
+            256 * 1024,
+        )?)?)
     }
 
     pub(super) fn compose_revision(&self, template: &str) -> Result<String> {

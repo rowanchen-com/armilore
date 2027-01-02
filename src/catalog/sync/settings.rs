@@ -259,6 +259,7 @@ pub(crate) fn queue_sync(
         write(&tx, &s)?;
         tx.commit()?;
         Ok(Some(SyncJob {
+            archive: None,
             task_id,
             kind,
             repo_url: s.sync_repo_url,
@@ -284,7 +285,7 @@ pub(super) fn finish(
         s.last_sync_mode = job.kind.mode().into();
         // Local rescans and one-off repository overrides cannot prove that the
         // scheduled remote recovered, nor should they postpone its next run.
-        let configured_remote = job.kind != SyncKind::Local
+        let configured_remote = matches!(job.kind, SyncKind::Scheduled | SyncKind::Remote)
             && s.sync_branch == job.branch
             && s.sync_repo_url == job.repo_url;
         let automatic = configured_remote && scheduled && s.auto_sync_interval_hours > 0;

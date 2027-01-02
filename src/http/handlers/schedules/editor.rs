@@ -33,6 +33,10 @@ pub(super) struct SaveScheduleRequest {
     storage_id: i64,
     storage_revision: i64,
     #[serde(default)]
+    mirrors: Vec<(i64, i64)>,
+    #[serde(default)]
+    retries: u8,
+    #[serde(default)]
     backup_scope: String,
     #[serde(default)]
     directory_excludes: String,
@@ -433,6 +437,14 @@ pub(super) async fn create_schedule(
         database_targets::save(c,id,scope=="databases" && !is_instance,&req.database_targets)?;
         http_requests::save(c,&state.layout,id,calls.as_deref())?;
         maintenance::save(c,&state.layout,id,body.as_deref())?;
+        anyhow::ensure!(req.mirrors.len() <= 7 && req.retries <= 5 && (storage>0 || (req.mirrors.is_empty() && req.retries==0)), "invalid backup delivery policy");
+        c.execute("DELETE FROM schedule_mirrors WHERE schedule_id=?1",[id])?;
+        for &(target,revision) in &req.mirrors {
+            anyhow::ensure!(target>0 && target!=storage,"invalid mirror");
+            crate::storage::targets::verify(c,target,revision)?;
+            c.execute("INSERT INTO schedule_mirrors(schedule_id,target_id) VALUES(?1,?2)",params![id,target])?;
+        }
+        c.execute("INSERT INTO schedule_delivery(schedule_id,retries) VALUES(?1,?2) ON CONFLICT(schedule_id) DO UPDATE SET retries=excluded.retries",params![id,req.retries])?;
         if let Some(rule) = &req.notice {
             rule.apply(c,&state.layout,id)?;
         }

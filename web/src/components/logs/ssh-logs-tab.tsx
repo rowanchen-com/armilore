@@ -21,7 +21,9 @@ import {
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePageSize } from '@/hooks/use-table-page';
-import { apiUrl } from '@/lib/api';
+import { api, apiUrl } from '@/lib/api';
+import { AsyncButton } from '@/components/common/async-button';
+import { toast } from 'sonner';
 import { AutoRefreshSelect } from '@/components/common/auto-refresh-select';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { formatLocation } from '@/lib/log-utils';
@@ -192,6 +194,24 @@ export function SshLogsTab({
                   <TableRow key={`${row.ip}-${row.time}-${idx}`}>
                     <TableCell className="text-xs font-medium text-foreground tabular-nums">
                       {row.ip}
+                      {row.status === 'failed' && row.ip && (
+                        <AsyncButton
+                          size="xs"
+                          variant="ghost"
+                          className="ml-1 text-destructive"
+                          confirm={{ title: t('fwx.f2bBanIp') + ' · ' + row.ip, destructive: true }}
+                          onClick={async () => {
+                            await api.post('/security/fail2ban', {
+                              action: 'ban',
+                              jail: 'sshd',
+                              ip: row.ip,
+                            });
+                            toast.success(t('common.actionCompleted'));
+                          }}
+                        >
+                          {t('fwx.f2bBanIp')}
+                        </AsyncButton>
+                      )}
                     </TableCell>
                     <TableCell className="text-subtle-foreground">
                       {formatLocation(row.location, t)}

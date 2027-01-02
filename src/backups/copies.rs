@@ -159,7 +159,7 @@ impl RemoteCopy {
     }
 
     pub async fn verify(&self, state: &AppState, task: i64) -> Result<()> {
-        let check = if self.target.kind == "sftp" {
+        let check = if matches!(self.target.kind.as_str(), "sftp" | "ftp") {
             self.stage(state).await.map(drop)
         } else {
             self.read(state, Download::Verify(&self.sha)).await
@@ -201,7 +201,7 @@ pub(super) async fn retrieve(state: &AppState, id: i64) -> Result<()> {
         "UPDATE backup_records SET local_released_at=0 WHERE id=?1 AND sha256=?2 AND filename=?3";
     tokio::task::spawn_blocking(move || {
         let path = stage.0.join("payload");
-        fs::File::open(&path)?.sync_all()?;
+        crate::ops::reader::open(&path)?.sync_all()?;
         if copy.scope == "panel" {
             snapshots::import_snapshot(&state, &copy.name, &path, &copy.sha)?;
         } else {

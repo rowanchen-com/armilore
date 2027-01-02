@@ -97,7 +97,9 @@ export function RealtimeChartCard({
   dark,
   chartTab,
   onTabChange,
+  defaults,
 }: {
+  defaults?: { network: string; disk: string };
   error?: ReactNode;
   history?: MetricSample[];
   snap?: OverviewSnapshot;
@@ -111,7 +113,8 @@ export function RealtimeChartCard({
 }) {
   const { t } = useI18n();
   const latestSample = history?.at(-1);
-  const [selected, setSelected] = useState({ network: '', disk: '' });
+  const [overrides, setSelected] = useState<Partial<Record<'network' | 'disk', string>>>({});
+  const selected = { network: defaults?.network ?? '', disk: defaults?.disk ?? '', ...overrides };
   const kind = chartTab === 'network' || chartTab === 'disk' ? chartTab : undefined;
   const target: Device | undefined =
     kind && selected[kind] ? { kind, name: selected[kind] } : undefined;
@@ -204,7 +207,7 @@ export function RealtimeChartCard({
               size="sm"
               wrapperClassName="ml-auto max-w-40 w-auto"
               value={selected[kind]}
-              onChange={(e) => setSelected({ ...selected, [kind]: e.target.value })}
+              onChange={(e) => setSelected({ ...overrides, [kind]: e.target.value })}
             >
               <NativeSelectOption value="">{t('mon.hostTotal')}</NativeSelectOption>
               {Array.from(new Set([...Object.keys(snap?.io[kind] ?? {}), selected[kind]]))

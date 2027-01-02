@@ -4,9 +4,10 @@ use super::common::default_page_usize;
 use super::common::read_log_tail;
 use crate::db::classify_ip_location;
 use crate::http::error::{ApiError, ApiResult, ok_value};
-use crate::http::extract::AdminUser;
-use axum::extract::Query;
-use axum::http::{StatusCode, header};
+use crate::http::extract::{AdminUser, client_ip};
+use crate::state::AppState;
+use axum::extract::{Query, State};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::Response;
 use jiff::{SignedDuration, Timestamp, ZonedDateTime, civil::DateTime, tz::TimeZone};
 use serde::{Deserialize, Serialize};
@@ -274,10 +275,20 @@ fn csv_escape(s: &str) -> String {
 }
 
 pub async fn export_ssh_logs(
+    State(state): State<AppState>,
     Query(q): Query<SshLogsQuery>,
-    _: AdminUser,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let (available, all) = collect_ssh_entries().await;
+    state.db.try_log_operation(
+        "logs",
+        "export",
+        "ssh",
+        &user.username,
+        &client_ip(&headers),
+        if available { "success" } else { "failed" },
+    )?;
     if !available {
         return Err(ApiError::bad_request("SSH login logs unavailable"));
     }

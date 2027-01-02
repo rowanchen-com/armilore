@@ -2,6 +2,22 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/files';
 
 export default {
+  'fs.share': '임시 공유',
+  'fs.shares': '공유 파일',
+  'fs.shareHint': '로그인한 패널 구성원만 다운로드할 수 있습니다. 링크는 한 번만 표시되며 파일이 변경되거나 코드를 5회 잘못 입력하면 만료됩니다.',
+  'fs.shareCode': '접근 코드(선택 사항, 영문자 또는 숫자 6~64자)',
+  'fs.revokeShare': '링크 해지',
+  'fs.invalidShare': '링크가 만료되었거나 코드가 틀렸습니다. 원래 링크를 다시 여세요.',
+  'fs.moveToBin': '휴지통으로 이동',
+  'fs.recycleDefault': '삭제 시 기본적으로 휴지통 사용',
+  'fs.disableRecycle': '휴지통을 사용하지 않을까요?',
+  'fs.disableRecycleHint': '모든 관리자의 기본값이 영구 삭제로 바뀝니다. 기존 기록은 유지됩니다.',
+  'fs.noUndo': '영구 삭제 후 복구할 수 없습니다.',
+  'fs.fontSize': '편집기 글자 크기',
+  'fs.reopenEncoding': '이 인코딩으로 다시 열기',
+  'fs.saveEncoding': '저장 인코딩',
+  'fs.encodingError': '텍스트를 읽을 수 없습니다. 파일 형식과 인코딩을 확인하세요.',
+  'fs.unrepresentable': '이 인코딩으로 일부 문자를 저장할 수 없습니다. UTF-8을 사용하세요.',
   'fs.openFailed': '지정한 경로를 열 수 없습니다',
   'fs.defaultDirectory': '기본 폴더 열기',
   'fs.favoriteLabel': '즐겨찾기 이름',

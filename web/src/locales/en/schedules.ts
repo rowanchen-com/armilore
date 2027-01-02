@@ -2,6 +2,18 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/schedules';
 
 export default {
+  'notice.test': 'Send test',
+  'notice.recipient': 'Recipient',
+  'notice.sender': 'From (login email)',
+  'notice.signing': 'Signing secret (optional)',
+  'notice.template': 'JSON template (optional)',
+  'jobs.mirrors': 'Additional cloud copies',
+  'jobs.uploadRetries': 'Retries per failed upload',
+  'jobs.library': 'Script library',
+  'jobs.template': 'Insert script from template',
+  'jobs.dropCaches': 'Release system caches',
+  'jobs.tmpfiles': 'Clean expired temporary files',
+  'jobs.syncTime': 'Sync system clock (NTP)',
   'jobs.hint': 'Each job runs in its own time zone.',
   'jobs.next': 'Next Run',
   'jobs.last': 'Last Run',

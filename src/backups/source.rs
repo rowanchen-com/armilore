@@ -150,7 +150,7 @@ fn website_path(state: &AppState, name: &str) -> Result<(PathBuf, PathBuf, i64)>
         "a proxy website has no managed document root"
     );
     let spec: Value = serde_json::from_str(&raw)?;
-    let base = state.layout.sites_dir.clone();
+    let base = catalog::web::shared_site_dir(state)?;
     let path = crate::sites::nginx::resolve_docroot(
         spec["root"].as_str(),
         &base.join(crate::sites::nginx::site_folder(&domain)),
@@ -218,6 +218,7 @@ impl Source {
             id > 0 && self.website_id == id,
             "original website was removed or replaced"
         );
+        let sites_dir = catalog::web::shared_site_dir(state)?;
         state.db.with_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT primary_domain,spec_json FROM websites WHERE id<>?1 AND site_type IN ('static','php')",
@@ -228,10 +229,7 @@ impl Source {
                 let spec: Value = serde_json::from_str(&row.get::<_, String>(1)?)?;
                 let root = crate::sites::nginx::resolve_docroot(
                     spec["root"].as_str(),
-                    &state
-                        .layout
-                        .sites_dir
-                        .join(crate::sites::nginx::site_folder(&domain)),
+                    &sites_dir.join(crate::sites::nginx::site_folder(&domain)),
                 )?;
                 ensure!(
                     !root.starts_with(&self.path) && !self.path.starts_with(&root),

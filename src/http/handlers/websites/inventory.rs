@@ -10,6 +10,10 @@ pub(super) async fn list_websites(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
 ) -> ApiResult {
+    let engines = crate::catalog::web::providers(&state, None, None)?
+        .into_iter()
+        .map(|e| (e.id, e))
+        .collect::<std::collections::HashMap<_, _>>();
     let (runtimes, mut items) = state.db.with_conn(|c| {
         let runtimes = if user.is_admin() { fastcgi::Registry::load(c)? } else { Default::default() };
         let mut stmt = c.prepare(
@@ -57,12 +61,18 @@ pub(super) async fn list_websites(
             let runtime = spec["php"].as_str().filter(|_| site_type == "php").and_then(|s| runtimes.get(s));
             let pool = spec["fastcgi_pool"].as_str().filter(|s| !s.is_empty());
             let domain: String = r.get(2)?;
+            let engine = spec["provider_install_id"].as_i64().and_then(|id| engines.get(&id));
+            let listeners = engine.map(|e| e.listeners).unwrap_or_default();
+            let site_dir = engine.map(|e| &e.site_dir).unwrap_or(&state.layout.sites_dir);
             let root = spec["root"]
                 .as_str()
                 .map(std::path::PathBuf::from)
-                .unwrap_or_else(|| state.layout.sites_dir.join(crate::sites::nginx::site_folder(&domain)));
+                .unwrap_or_else(|| site_dir.join(crate::sites::nginx::site_folder(&domain)));
             Ok(json!({
                 "document_root":root,
+                "http_port":listeners.http_port,
+                "https_port":listeners.https_port,
+                "bind_host":listeners.bind_host,
                 "backup_count":r.get::<_,Option<i64>>(16)?,
                 "php_install_id":runtime.map(|item| item.install_id), "php_package":runtime.map(|item| &item.package), "php_label":runtime.map(|item| format!("{} {}", item.name, item.version)), "php_pool":pool,
                 "certificate_fingerprint": r.get::<_,String>(17)?,

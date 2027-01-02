@@ -2,6 +2,31 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/settings';
 
 export default {
+  'set.offlineCheck': 'オフライン検証',
+  'set.offlineHint':
+    '安全な接続で公式 Linux バイナリ（最大 256 MiB）を選び、別の信頼できる経路で取得した SHA-256 を入力してください。ブラウザで構成とハッシュのみを確認します。更新コマンドはサーバーで実行します。',
+  'set.binaryMismatch': 'ファイル形式、アーキテクチャまたは SHA-256 が一致しません',
+  'set.restartHost': 'サーバーを再起動',
+  'set.restartPanel': 'パネルを再起動',
+  'set.restartHint': '接続が切れます。作業を保存し、実行中のタスクがないことを確認してください。',
+  'set.scheduled': '再起動を予約しました。復旧後に再読み込みしてください。',
+  'set.followSystem': 'システムに合わせる',
+  'set.recoveryCode': 'リカバリーコード',
+  'set.recoveryHint':
+    'コードをオフラインで保管してください。各コードは一度だけ使用でき、閉じると再表示できません。',
+  'set.rotateToken': '保存時にトークンを再発行',
+  'set.sessions': '有効なセッション',
+  'set.thisSession': 'この端末',
+  'set.endOthers': '他のすべてのセッションを終了',
+  'set.connection': 'セッションとプロキシ',
+  'set.sessionMinutes': 'セッション有効期間（5～10080 分）',
+  'set.outboundProxy': 'ストア同期と更新確認用の HTTP/HTTPS プロキシ（認証情報なし）',
+  'set.ipPolicy': 'アクセス制御',
+  'set.trustedProxies': '信頼するリバースプロキシ',
+  'set.proxyHint':
+    'IP または CIDR を 1 行に 1 つ指定します。転送ヘッダーを上書きするプロキシのみを指定し、無視するには空欄にします。',
+  'set.entranceResponse': 'セキュリティ入口を経由しない場合の応答',
+  'set.decoy': '簡易ダミーページ',
   'set.scopeMetrics': '監視指標のみ',
   'set.metricsHint':
     'Prometheus のメトリクス収集専用です。トークンを Bearer 認証に使用してください。',

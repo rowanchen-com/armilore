@@ -1,4 +1,5 @@
 import { FormField, FormSection } from '@/components/common/form-section';
+import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { SiteMaintenance } from '../site-maintenance';
@@ -7,6 +8,8 @@ import { useI18n } from '@/hooks/use-i18n';
 import type { WorkbenchForm } from './use-workbench-form';
 
 export function GeneralTab({
+  advanced,
+  change,
   site,
   spec,
   maintenance,
@@ -47,16 +50,35 @@ export function GeneralTab({
                 <Input
                   className="font-mono"
                   value={runDir}
-                  onChange={(event) => setRunDir(event.target.value)}
+                  onChange={(event) => setRunDir(event.target.value.replace(/^\/+/, ''))}
                 />
               </FormField>
               <FormField label={t('web.indexes')}>
-                <Input
+                <Textarea
+                  rows={5}
                   className="font-mono"
                   value={indexes}
                   onChange={(event) => setIndexes(event.target.value)}
                 />
               </FormField>
+            </div>
+            <div className="flex flex-wrap gap-5 text-sm">
+              <label className="flex items-center gap-2">
+                <Switch
+                  checked={advanced.autoindex}
+                  onCheckedChange={(autoindex) => change({ autoindex })}
+                />
+                {t('wb.autoindex')}
+              </label>
+              {site.site_type === 'php' && (
+                <label className="flex items-center gap-2">
+                  <Switch
+                    checked={advanced.open_basedir}
+                    onCheckedChange={(open_basedir) => change({ open_basedir })}
+                  />
+                  {t('wb.isolate')} · open_basedir
+                </label>
+              )}
             </div>
             <SiteRewriteSelect
               content={rewriteContent}

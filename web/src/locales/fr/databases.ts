@@ -2,6 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/databases';
 
 export default {
+  'sql.rdbSeconds': 'Intervalle (secondes)',
+  'sql.rdbWrites': 'Écritures minimales',
+  'sql.connectionInfo': 'Informations de connexion',
+  'sql.containerEndpoint': 'Adresse du conteneur',
+  'sql.controlWarning': 'Ces changements affectent les connexions et peuvent redémarrer des services. Faites une sauvegarde au préalable.',
+  'sql.roleWarning': 'SUPERUSER donne tous les droits. Réservez ce privilège aux rôles de connexion fiables.',
+  'sql.clearSlow': 'Vider le journal des requêtes lentes',
+  'sql.passwordRule': '12 à 100 caractères parmi lettres, chiffres et _!@%+=.:-',
+  'sql.restoreArchive': 'Restaurer la sauvegarde',
+  'sql.restoreHint': 'La base actuelle est sauvegardée avant le remplacement des collections de même nom par celles de l’archive.',
+  'sql.template': 'Base modèle',
   'sql.searchConnections': 'Nom, moteur, hôte ou utilisateur',
   'sql.invalidConnectionName':
     'Saisissez un nom de 128 octets maximum, sans barres obliques. Évitez . et ..',

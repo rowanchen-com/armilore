@@ -5,7 +5,6 @@ use crate::sites::apply::{self, Site};
 use crate::sites::nginx;
 use crate::state::AppState;
 use anyhow::{Result, ensure};
-use std::fs;
 
 pub fn has_rollback_snapshot(state: &AppState, site_id: i64) -> bool {
     let path = apply::site_snapshot_path(state, site_id);
@@ -53,7 +52,10 @@ pub fn read_snapshot(state: &AppState, site: &Site) -> Result<String> {
         has_rollback_snapshot(state, site.id),
         "no valid previous snapshot"
     );
-    let prev_text = fs::read_to_string(&snap)?;
+    let prev_text = String::from_utf8(crate::catalog::instances::snapshots::read_file(
+        &snap,
+        512 * 1024,
+    )?)?;
     ensure!(
         prev_text.starts_with(&format!("# Managed by Armilore. site_id={};", site.id)),
         "snapshot belongs to another site"
@@ -84,6 +86,7 @@ mod tests {
     use crate::config::{Layout, PanelConfig};
     use crate::db::Database;
     use crate::telemetry::TelemetryService;
+    use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::sync::{Arc, RwLock};
 

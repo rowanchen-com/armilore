@@ -7,42 +7,44 @@ use std::path::{Path, PathBuf};
 
 /// Only accept paths under the declared instance's configuration and log mounts.
 /// Check every existing component, including nested configuration directories.
+fn mounted_path(base: &Path, version: &str, raw: &str, mount: &str) -> Result<PathBuf> {
+    const PREFIX: &str = "${ARMILORE_ROOT}/docker/apps/${ARMILORE_INSTANCE_NAME}/";
+    let relative = raw.strip_prefix(PREFIX).context("invalid workbench path")?;
+    ensure!(relative.starts_with(mount), "unexpected workbench mount");
+    if relative.contains("${VERSION}") {
+        ensure!(
+            crate::catalog::valid_release_version(version),
+            "invalid installed version"
+        );
+    }
+    let mut path = base.to_owned();
+    for part in relative.replace("${VERSION}", version).split('/') {
+        ensure!(
+            !part.is_empty()
+                && !part.starts_with('.')
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
+            "invalid workbench path component"
+        );
+        path.push(part);
+        ensure!(
+            !path.is_symlink(),
+            "symlink in workbench path: {}",
+            path.display()
+        );
+    }
+    Ok(path)
+}
+
 pub(in crate::catalog) fn resolve_paths(
     state: &AppState,
     instance: &str,
     version: &str,
     wb: &WorkbenchSpec,
 ) -> Result<(PathBuf, Option<PathBuf>, PathBuf)> {
-    const PREFIX: &str = "${ARMILORE_ROOT}/docker/apps/${ARMILORE_INSTANCE_NAME}/";
     let base = snapshots::instance_dir(state, instance)?;
-    let resolve = |raw: &str, mount: &str| -> Result<PathBuf> {
-        let relative = raw.strip_prefix(PREFIX).context("invalid workbench path")?;
-        ensure!(relative.starts_with(mount), "unexpected workbench mount");
-        if relative.contains("${VERSION}") {
-            ensure!(
-                crate::catalog::valid_release_version(version),
-                "invalid installed version"
-            );
-        }
-        let mut path = base.clone();
-        for part in relative.replace("${VERSION}", version).split('/') {
-            ensure!(
-                !part.is_empty()
-                    && !part.starts_with('.')
-                    && part
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
-                "invalid workbench path component"
-            );
-            path.push(part);
-            ensure!(
-                !path.is_symlink(),
-                "symlink in workbench path: {}",
-                path.display()
-            );
-        }
-        Ok(path)
-    };
+    let resolve = |raw: &str, mount: &str| mounted_path(&base, version, raw, mount);
     let primary = resolve(&wb.config_path, "conf/")?;
     let secondary = (!wb.secondary_config_path.is_empty())
         .then(|| resolve(&wb.secondary_config_path, "conf/"))
@@ -64,6 +66,7 @@ pub(super) struct Target {
     pub name: String,
     pub container_name: String,
     pub version: String,
+    pub applies_presets: bool,
 }
 
 pub(super) fn resolve(state: &AppState, app_id: &str, id: i64) -> Result<Option<Target>> {
@@ -110,6 +113,7 @@ pub(super) fn resolve(state: &AppState, app_id: &str, id: i64) -> Result<Option<
         }
     }
     Ok(Some(Target {
+        applies_presets: raw.actions.iter().any(|a| a.id == "extensions-apply"),
         capabilities: raw.capabilities,
         id,
         spec,
@@ -121,6 +125,33 @@ pub(super) fn resolve(state: &AppState, app_id: &str, id: i64) -> Result<Option<
 }
 
 impl Target {
+    pub async fn inspect(&self) -> Result<crate::catalog::deployment::container::Live> {
+        crate::catalog::deployment::container::inspect(&self.container_name, &self.name)
+            .await?
+            .context("missing workbench container")
+    }
+
+    pub fn fastcgi(&self) -> bool {
+        self.capabilities.iter().any(|c| c == "runtime.fastcgi")
+    }
+
+    pub fn slow_log(&self, state: &AppState) -> Result<PathBuf> {
+        ensure!(
+            self.fastcgi() && !self.spec.slow_log_path.is_empty(),
+            "no slow log available"
+        );
+        let base = snapshots::instance_dir(state, &self.name)?;
+        mounted_path(&base, &self.version, &self.spec.slow_log_path, "logs/")
+    }
+
+    pub fn global_config(&self, state: &AppState) -> Result<Option<PathBuf>> {
+        if self.spec.global_config_path.is_empty() {
+            return Ok(None);
+        }
+        let base = snapshots::instance_dir(state, &self.name)?;
+        mounted_path(&base, &self.version, &self.spec.global_config_path, "conf/").map(Some)
+    }
+
     pub fn paths(&self, state: &AppState) -> Result<(PathBuf, Option<PathBuf>, PathBuf)> {
         resolve_paths(state, &self.name, &self.version, &self.spec)
     }

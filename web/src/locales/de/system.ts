@@ -2,6 +2,25 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/system';
 
 export default {
+  'sysx.processes': 'Prozesse',
+  'sysx.sockets': 'Verbindungen',
+  'sysx.local': 'Lokale Adresse',
+  'sysx.remote': 'Gegenstelle',
+  'sysx.openFiles': 'Offene Dateien',
+  'sysx.procSearch': 'Prozess, Port, Adresse oder Status suchen',
+  'sysx.partial': 'Zu viele Ergebnisse, nur ein Teil wird angezeigt',
+  'sysx.tools': 'Systemwerkzeuge',
+  'sysx.diag': 'Verbindungsdiagnose',
+  'sysx.scan': 'Scannen',
+  'sysx.clean': 'Bereinigen',
+  'sysx.packages': 'Paketcache',
+  'sysx.expiredLogs': 'Journal älter als 14 Tage',
+  'sysx.dockerCache': 'Ungenutzter Build-Cache älter als 7 Tage',
+  'sysx.connected': 'Aktive SSH-Sitzungen',
+  'sysx.disconnect': 'Sitzung trennen',
+  'sysx.keypair': 'Schlüsselpaar erzeugen',
+  'sysx.keyDownload': 'Privaten Schlüssel herunterladen und öffentlichen eintragen',
+  'sysx.sshRisk': 'SSH-Zugriff kann ausfallen. Alternativen Zugang bereithalten.',
   'runtimes.auto': 'Am Startbefehl erkennen',
   'runtimes.assignHint':
     'Die Laufzeitumgebung lässt sich beim Bearbeiten eines Projekts oder Prozesses manuell festlegen.',

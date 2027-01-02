@@ -154,6 +154,9 @@ pub(super) async fn deploy(
         }
     }
     drop(_site_lock);
+    if let Err(e) = crate::tls::publish::run(state, certificate, task).await {
+        errors.push(e.to_string());
+    }
     match crate::tls::panel::renew(state, certificate).await {
         Ok(true) => stage(state, task, "applied", "panel"),
         Ok(false) => {}

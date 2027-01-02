@@ -1,5 +1,10 @@
 export const storageKinds = {
-  s3: 'S3 / MinIO',
+  s3: 'S3',
+  minio: 'MinIO',
+  obs: 'Huawei OBS',
+  b2: 'Backblaze B2',
+  kodo: 'Qiniu Kodo',
+  ftp: 'FTP',
   oss: 'Aliyun OSS',
   cos: 'Tencent COS',
   r2: 'Cloudflare R2',
@@ -19,7 +24,7 @@ export interface StorageTarget {
   region: string;
   prefix: string;
   username: string;
-  extra: { port?: number; identity_file?: string; virtual_host?: boolean };
+  extra: { port?: number; identity_file?: string; virtual_host?: boolean; password_auth?: boolean };
   has_secret: boolean;
   schedules: number;
   copies: number;
@@ -30,7 +35,7 @@ export function linkedTarget(target: StorageTarget) {
 }
 
 export function targetAddress(target: StorageTarget) {
-  if (target.kind !== 'sftp') return target.endpoint;
+  if (target.kind !== 'sftp' && target.kind !== 'ftp') return target.endpoint;
   const host = target.endpoint.includes(':') ? `[${target.endpoint}]` : target.endpoint;
   return `${target.username}@${host}:${target.extra.port ?? 22}`;
 }
@@ -57,7 +62,8 @@ export function newStorage(kind: StorageKind) {
     prefix: kind === 'sftp' ? '/var/backups/armilore' : 'armilore',
     username: '',
     secret: '',
-    port: '22',
+    port: kind === 'ftp' ? '21' : '22',
+    passwordAuth: false,
     keyFile: '',
     virtualHost: kind === 'oss' || kind === 'cos',
   };
@@ -74,6 +80,7 @@ export function editStorage(target: StorageTarget) {
     username: target.username,
     secret: '',
     port: String(target.extra.port ?? 22),
+    passwordAuth: !!target.extra.password_auth,
     keyFile: target.extra.identity_file ?? '',
     virtualHost: !!target.extra.virtual_host,
   };

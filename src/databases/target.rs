@@ -64,9 +64,10 @@ pub(crate) fn instance_id(state: &AppState, id: i64) -> Result<String> {
 pub(crate) fn instance_package(state: &AppState, package: &str, id: i64) -> Result<AppPackage> {
     let pkg = state.catalog.installed_package(package, "container", id)?;
     ensure!(
-        pkg.capabilities
-            .iter()
-            .any(|c| c == "database.sql" || c == "database.redis"),
+        pkg.capabilities.iter().any(|c| matches!(
+            c.as_str(),
+            "database.sql" | "database.redis" | "database.mongo"
+        )),
         "select a managed database container"
     );
     Ok(pkg)
@@ -78,7 +79,13 @@ fn project_secret(dir: &Path, key: &str) -> Result<String> {
     let file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(dir.join(".env"))
+        .open(
+            crate::sites::defaults::pinned(&crate::sites::defaults::open_root(
+                Path::new("/"),
+                dir,
+            )?)
+            .join(".env"),
+        )
         .context("database credentials unavailable")?;
     let meta = file.metadata()?;
     ensure!(
@@ -97,14 +104,25 @@ fn project_secret(dir: &Path, key: &str) -> Result<String> {
     Ok(value.to_owned())
 }
 
-fn credentials(cfg: &InstalledAppConfig, client: &str) -> Result<ProfileCreds> {
-    let (engine, username, field, key) = match client {
+pub(super) fn credentials(cfg: &InstalledAppConfig, client: &str) -> Result<ProfileCreds> {
+    let (engine, mut username, field, key) = match client {
+        "mongodb" => (
+            "mongodb",
+            "root",
+            "root_password",
+            "MONGO_INITDB_ROOT_PASSWORD",
+        ),
         "mysql" => ("mysql", "root", "root_password", "MYSQL_ROOT_PASSWORD"),
         "mariadb" => ("mysql", "root", "root_password", "MARIADB_ROOT_PASSWORD"),
         "postgres" => ("postgres", "postgres", "root_password", "POSTGRES_PASSWORD"),
         "redis" => ("redis", "default", "password", "REDIS_PASSWORD"),
         _ => anyhow::bail!("unsupported database client"),
     };
+    let mongo_user;
+    if client == "mongodb" {
+        mongo_user = project_secret(Path::new(&cfg.install_dir), "MONGO_INITDB_ROOT_USERNAME")?;
+        username = &mongo_user;
+    }
     let client = super::tools::Client::instance(cfg, client)?;
     let port = cfg
         .params

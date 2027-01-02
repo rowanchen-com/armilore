@@ -36,6 +36,7 @@ interface PendingSwitch {
 }
 
 export interface FirewallData {
+  input_policy?: string;
   reports: { tool: string; error: boolean; text: string; truncated?: boolean }[];
   backend: string;
   enabled: boolean;

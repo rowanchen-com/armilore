@@ -67,6 +67,14 @@ pub(crate) fn save(
         "huaweicloud" => &["access_key", "secret_key"],
         "route53" => &["access_key_id", "secret_access_key"],
         "godaddy" => &["api_token"],
+        "namecheap" => &["api_user", "api_key", "client_ip", "zone"],
+        "porkbun" => &["api_key", "secret_api_key", "zone"],
+        "clouddns" => &["client_id", "email", "password", "zone"],
+        "baidu" => &["access_key", "secret_key", "zone"],
+        "volcengine" => &["access_key", "secret_key", "zone", "zid"],
+        "powerdns" => &["endpoint", "api_key", "server_id", "zone"],
+        "westcn" => &["username", "api_password", "zone"],
+        "webhook" => &["endpoint", "api_token", "zone"],
         _ => bail!("unsupported DNS provider"),
     };
     let fields = input
@@ -114,10 +122,21 @@ pub(crate) fn save(
                     "invalid zone ID"
                 );
             }
+            if key == "endpoint" && credentials[key].as_str() != Some(value) {
+                let secret = if provider == "webhook" {
+                    "api_token"
+                } else {
+                    "api_key"
+                };
+                credential(input, secret)?;
+            }
             credentials[key] = Value::String(value.to_owned());
         }
         for field in required {
             credential(&credentials, field)?;
+        }
+        if super::external::PROVIDERS.contains(&provider) {
+            super::external::validate(provider, &credentials)?;
         }
         let sealed = Store::Dns.seal(
             &state.layout,

@@ -3,8 +3,9 @@ import {
   GitDiff as GitCompareArrows,
   ArrowCounterClockwise as RotateCcw,
 } from '@phosphor-icons/react';
-import { CollapsibleSection, FormSection } from '@/components/common/form-section';
-import { NativeInput } from '@/components/ui/native-input';
+import { CollapsibleSection, FormField, FormSection } from '@/components/common/form-section';
+import { SettingSwitch } from '@/components/common/setting-switch';
+import { canonicalIp } from '@/lib/network';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,6 +13,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea';
 import { useI18n } from '@/hooks/use-i18n';
 import { type ContainerAdvancedConfig, type HostLimits } from '@/lib/apps/types';
+import { RuntimeMappings } from './runtime-mappings';
 
 interface ContainerAdvancedSectionProps {
   hasBind: boolean;
@@ -25,7 +27,9 @@ interface ContainerAdvancedSectionProps {
   composeNotice?: ReactNode;
   onShowDiff?: () => void;
   hostLimits: HostLimits | null;
-  showPullImage?: boolean;
+  showRemark: boolean;
+  runtime?: boolean;
+  occupied?: ReadonlySet<number>;
   disabled?: boolean;
 }
 
@@ -41,17 +45,24 @@ export function ContainerAdvancedSection({
   composeNotice,
   onShowDiff,
   hostLimits,
-  showPullImage = true,
+  showRemark,
+  runtime,
+  occupied,
   disabled = false,
 }: ContainerAdvancedSectionProps) {
   const { t } = useI18n();
   const idPrefix = useId();
 
-  const maxCpu = hostLimits?.cpu_cores ?? 4;
-  const maxMemMb = hostLimits?.memory_mb ?? 4096;
-  const maxMemDisplay =
-    config.memory_unit === 'G' ? Number((maxMemMb / 1024).toFixed(2)) : Number(maxMemMb.toFixed(2));
-
+  const maxCpu = hostLimits?.cpu_cores || undefined;
+  const maxMemMb = hostLimits?.memory_mb || undefined;
+  const maxMem = maxMemMb && (config.memory_unit === 'G' ? maxMemMb / 1024 : maxMemMb);
+  const ipError =
+    hasBind &&
+    config.allow_port &&
+    config.specify_ip.trim() &&
+    !canonicalIp(config.specify_ip.trim())
+      ? t('containers.invalidBindAddress')
+      : '';
   function patch(partial: Partial<ContainerAdvancedConfig>) {
     onChange({ ...config, ...partial });
   }
@@ -66,6 +77,7 @@ export function ContainerAdvancedSection({
             <Input
               id={`${idPrefix}-cname`}
               value={config.container_name}
+              maxLength={128}
               className="w-full"
               disabled={disabled}
               placeholder={containerNamePlaceholder}
@@ -73,50 +85,70 @@ export function ContainerAdvancedSection({
             />
           </div>
 
-          {hasBind && (
-            <div className="col-span-full min-w-0 space-y-1.5 rounded-md border border-border/80 bg-card px-3 py-2.5">
-              <label className="inline-flex cursor-pointer items-center gap-2 select-none">
-                <NativeInput
-                  type="checkbox"
-                  checked={config.allow_port}
-                  disabled={disabled}
-                  onChange={(e) =>
-                    patch({
-                      allow_port: e.target.checked,
-                      specify_ip: e.target.checked ? config.specify_ip : '',
-                    })
-                  }
-                  className="size-4 shrink-0 rounded border-border accent-primary"
-                />
-                <span className="text-sm font-medium text-foreground">{t('apps.allowPort')}</span>
-              </label>
-              <p className="pl-6 text-xs leading-relaxed text-muted-foreground">
-                {t('apps.allowPortHint')}
-              </p>
-            </div>
-          )}
-          {hasBind && config.allow_port && (
-            <div className="min-w-0 space-y-1.5 sm:col-span-2">
-              <Label htmlFor={`${idPrefix}-specip`}>{t('apps.specifyIP')}</Label>
+          {showRemark && (
+            <FormField
+              className="col-span-full"
+              htmlFor={idPrefix + '-remark'}
+              label={t('apps.remark')}
+            >
               <Input
-                id={`${idPrefix}-specip`}
-                value={config.specify_ip}
+                id={idPrefix + '-remark'}
+                value={config.remark ?? ''}
+                maxLength={255}
                 disabled={disabled}
-                placeholder={t('apps.specifyIPPlaceholder')}
-                className="font-mono"
-                onChange={(e) => patch({ specify_ip: e.target.value })}
+                onChange={(e) => patch({ remark: e.target.value })}
               />
-            </div>
+            </FormField>
           )}
         </div>
       </FormSection>
-
       <CollapsibleSection
         title={t('apps.advanced')}
-        summary={[t('apps.restartPolicy'), t('apps.cpuQuota'), t('apps.memoryLimit')].join(' · ')}
+        summary={[
+          hasBind && t('apps.allowPort'),
+          t('apps.restartPolicy'),
+          t('apps.cpuQuota'),
+          t('apps.memoryLimit'),
+        ]
+          .filter(Boolean)
+          .join(' · ')}
       >
+        {hasBind && (
+          <div className="space-y-3">
+            <SettingSwitch
+              label={t('apps.allowPort')}
+              description={t('apps.allowPortHint')}
+              checked={config.allow_port}
+              disabled={disabled}
+              onCheckedChange={(checked) =>
+                patch({
+                  allow_port: checked,
+                  specify_ip: checked ? config.specify_ip : '',
+                })
+              }
+            />
+            <FormField
+              label={t('apps.specifyIP')}
+              htmlFor={idPrefix + '-specip'}
+              hint={t('apps.specifyIPPlaceholder')}
+              error={ipError}
+            >
+              <Input
+                id={idPrefix + '-specip'}
+                value={config.specify_ip}
+                className="font-mono"
+                disabled={!config.allow_port || disabled}
+                placeholder={config.allow_port ? '0.0.0.0' : '127.0.0.1'}
+                aria-invalid={!!ipError}
+                ref={(el) => {
+                  el?.setCustomValidity(ipError);
+                }}
+                onChange={(e) => patch({ specify_ip: e.target.value })}
+              />
+            </FormField>
+          </div>
+        )}
         <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-          {/* Restart Policy */}
           <div className="min-w-0 space-y-1.5 sm:col-span-2">
             <Label htmlFor={`${idPrefix}-restart`}>
               <span className="text-destructive" aria-hidden="true">
@@ -159,7 +191,7 @@ export function ContainerAdvancedSection({
                 type="number"
                 min={0}
                 max={maxCpu}
-                step="0.5"
+                step="0.01"
                 disabled={disabled}
                 value={config.cpu_quota}
                 onChange={(e) => patch({ cpu_quota: Math.max(0, Number(e.target.value) || 0) })}
@@ -170,7 +202,7 @@ export function ContainerAdvancedSection({
               </span>
             </div>
             <p className="text-xs text-muted-foreground">
-              {t('apps.cpuLimitHint', { max: maxCpu })}
+              {maxCpu ? t('apps.cpuLimitHint', { max: maxCpu }) : t('apps.unlimitedHint')}
             </p>
           </div>
 
@@ -187,8 +219,8 @@ export function ContainerAdvancedSection({
                 id={`${idPrefix}-mem`}
                 type="number"
                 min={0}
-                max={maxMemDisplay}
-                step="1"
+                max={maxMem}
+                step="0.01"
                 disabled={disabled}
                 value={config.memory_limit}
                 onChange={(e) => patch({ memory_limit: Math.max(0, Number(e.target.value) || 0) })}
@@ -207,88 +239,115 @@ export function ContainerAdvancedSection({
               </NativeSelect>
             </div>
             <p className="text-xs text-muted-foreground">
-              {t('apps.memoryLimitHint', {
-                max: maxMemDisplay,
-                unit: config.memory_unit === 'G' ? 'GB' : 'MB',
-              })}
+              {maxMemMb
+                ? t('apps.memoryLimitHint', { max: maxMemMb, unit: 'MB' })
+                : t('apps.unlimitedHint')}
             </p>
           </div>
-
-          {/* Pull Image */}
-          {showPullImage && (
-            <div className="min-w-0 space-y-1 rounded-md border border-border/70 bg-muted/20 px-3 py-2.5 sm:col-span-2">
-              <label className="inline-flex cursor-pointer items-center gap-2 select-none">
-                <NativeInput
-                  type="checkbox"
-                  checked={config.pull_image}
-                  disabled={disabled}
-                  onChange={(e) => patch({ pull_image: e.target.checked })}
-                  className="size-4 shrink-0 rounded border-border accent-primary"
-                />
-                <span className="text-sm font-medium text-foreground">{t('apps.pullImage')}</span>
-              </label>
-              <p className="pl-6 text-xs text-muted-foreground">{t('apps.pullImageHint')}</p>
-            </div>
-          )}
-
-          {/* Edit Compose YAML */}
-          <div className="min-w-0 space-y-2 sm:col-span-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="inline-flex cursor-pointer items-center gap-2 select-none">
-                <NativeInput
-                  type="checkbox"
-                  checked={config.edit_compose}
-                  disabled={disabled}
-                  onChange={(e) => patch({ edit_compose: e.target.checked })}
-                  className="size-4 rounded border-border accent-primary"
-                />
-                <span className="text-sm font-medium text-foreground">{t('apps.editCompose')}</span>
-              </label>
-              {config.edit_compose && (onShowDiff || rawComposeTemplate) && (
-                <div className="flex items-center gap-1">
-                  {onShowDiff && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={disabled}
-                      onClick={onShowDiff}
-                    >
-                      <GitCompareArrows className="size-3.5" />
-                      {t('apps.showDiff')}
-                    </Button>
-                  )}
-                  {rawComposeTemplate && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={disabled || composeYaml === rawComposeTemplate}
-                      onClick={() => onComposeChange(rawComposeTemplate)}
-                    >
-                      <RotateCcw weight="regular" className="size-3.5" />
-                      {t('apps.resetCompose')}
-                    </Button>
-                  )}
-                </div>
-              )}
-            </div>
-            <p className="pl-6 text-xs text-muted-foreground">{t('apps.editComposeHint')}</p>
-            {config.edit_compose && composeNotice}
-            {config.edit_compose &&
-              (composeStatus ?? (
-                <Textarea
-                  aria-label={t('apps.editCompose')}
-                  value={composeYaml}
-                  disabled={disabled}
-                  rows={13}
-                  spellCheck={false}
-                  onChange={(e) => onComposeChange(e.target.value)}
-                  className="font-mono text-xs leading-relaxed"
-                />
-              ))}
-          </div>
         </div>
+        <CollapsibleSection title={t('apps.scheduling')} summary={t('apps.unlimitedHint')}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {(
+              [
+                ['cpu_shares', 'apps.cpuShares', 2, 262144],
+                ['blkio_weight', 'apps.ioWeight', 10, 1000],
+              ] as const
+            ).map(([field, label, min, max]) => {
+              const value = config[field] ?? 0;
+              const invalid =
+                value !== 0 && (value < min || value > max || !Number.isInteger(value));
+              const hint = t('apps.weightHint', { min, max });
+              return (
+                <FormField
+                  key={field}
+                  label={t(label)}
+                  htmlFor={idPrefix + field}
+                  hint={hint}
+                  error={invalid ? hint : ''}
+                >
+                  <Input
+                    type="number"
+                    step={1}
+                    min={0}
+                    max={max}
+                    id={idPrefix + field}
+                    className="font-mono tabular-nums"
+                    value={value}
+                    disabled={disabled}
+                    aria-invalid={invalid}
+                    ref={(el) => {
+                      el?.setCustomValidity(invalid ? hint : '');
+                    }}
+                    onChange={(event) => patch({ [field]: Number(event.target.value) || 0 })}
+                  />
+                </FormField>
+              );
+            })}
+          </div>
+        </CollapsibleSection>
+        {runtime && (
+          <RuntimeMappings config={config} occupied={occupied} disabled={disabled} patch={patch} />
+        )}
+        <div className="divide-y">
+          <SettingSwitch
+            label={t('apps.pullImage')}
+            description={t('apps.pullImageHint')}
+            checked={config.pull_image}
+            disabled={disabled}
+            onCheckedChange={(checked) => patch({ pull_image: checked })}
+          />
+          <SettingSwitch
+            label={t('apps.editCompose')}
+            description={t('apps.editComposeHint')}
+            checked={config.edit_compose}
+            disabled={disabled}
+            onCheckedChange={(checked) => patch({ edit_compose: checked })}
+          />
+        </div>
+        {config.edit_compose && (
+          <div className="min-w-0 space-y-2">
+            {(onShowDiff || rawComposeTemplate) && (
+              <div className="flex items-center gap-1">
+                {onShowDiff && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={disabled}
+                    onClick={onShowDiff}
+                  >
+                    <GitCompareArrows className="size-3.5" />
+                    {t('apps.showDiff')}
+                  </Button>
+                )}
+                {rawComposeTemplate && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={disabled || composeYaml === rawComposeTemplate}
+                    onClick={() => onComposeChange(rawComposeTemplate)}
+                  >
+                    <RotateCcw weight="regular" className="size-3.5" />
+                    {t('apps.resetCompose')}
+                  </Button>
+                )}
+              </div>
+            )}
+            {composeNotice}
+            {composeStatus ?? (
+              <Textarea
+                aria-label={t('apps.editCompose')}
+                value={composeYaml}
+                disabled={disabled}
+                rows={13}
+                spellCheck={false}
+                onChange={(e) => onComposeChange(e.target.value)}
+                className="font-mono text-xs leading-relaxed"
+              />
+            )}
+          </div>
+        )}
       </CollapsibleSection>
     </div>
   );

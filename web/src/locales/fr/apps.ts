@@ -2,6 +2,52 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
+  'apps.fpm.general': 'Général',
+  'apps.fpm.functions': 'Fonctions désactivées',
+  'apps.fpm.uploads': 'Limites d’envoi',
+  'apps.fpm.timeouts': 'Délais d’attente',
+  'apps.fpm.performance': 'Performances',
+  'apps.fpm.status': 'État de FPM',
+  'apps.fpm.slowLog': 'Requêtes lentes',
+  'apps.fpm.container': 'Conteneur',
+  'apps.fpm.source': 'Source et historique',
+  'apps.fpm.sessions': 'Sessions',
+  'apps.fpm.startFirst':
+    'Démarrez l’environnement pour vérifier la configuration et consulter les données en direct.',
+  'apps.fpm.invalidValue': 'Valeur incorrecte pour {key}. Essayez une valeur comme {example}.',
+  'apps.fpm.postLimit':
+    'post_max_size doit être supérieur ou égal à upload_max_filesize. La valeur 0 supprime la limite.',
+  'apps.fpm.poolLimits':
+    'En mode dynamique, le nombre initial de processus doit se situer entre le minimum et le maximum de processus inactifs. Le maximum ne doit pas dépasser pm.max_children.',
+  'apps.fpm.recommendedChildren': 'Limite de processus recommandée · {count}',
+  'apps.fpm.addFunction': 'Ajouter des fonctions',
+  'apps.fpm.searchFunctions': 'Rechercher une fonction désactivée',
+  'apps.fpm.invalidFunction':
+    'Vérifiez les noms des fonctions, supprimez les doublons et respectez la longueur maximale de la liste.',
+  'apps.fpm.restoreFunctions': 'Rétablir la liste recommandée',
+  'apps.fpm.functionHint':
+    'Séparez les noms par des virgules. La liste recommandée remplacera votre brouillon. Avant d’enregistrer, vérifiez que vos applications peuvent fonctionner sans ces fonctions.',
+  'apps.fpm.pool': 'Pool',
+  'apps.fpm.manager': 'Gestion des processus',
+  'apps.fpm.started': 'Démarrage',
+  'apps.fpm.active': 'Processus actifs',
+  'apps.fpm.idle': 'Processus inactifs',
+  'apps.fpm.total': 'Total des processus',
+  'apps.fpm.accepted': 'Connexions acceptées',
+  'apps.fpm.queue': 'Connexions en attente',
+  'apps.fpm.peakQueue': 'Pic de connexions en attente',
+  'apps.fpm.peakActive': 'Pic de processus actifs',
+  'apps.fpm.limitReached': 'Nombre de fois où la limite a été atteinte',
+  'apps.fpm.slow': 'Requêtes lentes',
+  'apps.fpm.slowThreshold': 'Seuil des requêtes lentes',
+  'apps.fpm.applyPreset': 'Appliquer le modèle d’extensions',
+  'apps.fpm.presetHint': 'Installer {names} et conserver les extensions chargées.',
+  'apps.fpm.installExtension': 'Installer l’extension',
+  'apps.fpm.uninstallExtension': 'Désinstaller l’extension',
+  'apps.fpm.validation':
+    'Lors de l’enregistrement ou de la restauration, le conteneur exécute php-fpm -t. Si le contrôle réussit, le service est rechargé. En cas d’échec, la configuration initiale est rétablie.',
+  'apps.fpm.containerLog': 'Journaux du conteneur',
+  'apps.fpm.errorLog': 'Journal des erreurs FPM',
   'apps.tab.modules': 'Modules',
   'apps.tab.extensions': 'Extensions',
   'apps.tab.guard': 'Protection HTTPS',
@@ -278,15 +324,46 @@ export default {
   'apps.serviceControl': 'Gestion du service',
   'apps.output': 'Journal de la tâche',
   'apps.back': 'Retour',
+  'apps.remark': 'Remarque',
+  'apps.scheduling': 'Priorité des ressources',
+  'apps.cpuShares': 'Poids relatif du CPU',
+  'apps.ioWeight': 'Poids des E/S disque',
+  'apps.unlimitedHint': '0 pour aucune limite',
+  'apps.weightHint': 'Entier de {min} à {max}, ou 0 pour le poids par défaut.',
+  'apps.enginePortChange':
+    'Modifier les ports ou l’adresse d’écoute du moteur affecte les sites existants. Déplacez d’abord les sites associés et vérifiez les règles du pare-feu.',
+  'apps.useNewRecipe': 'Utiliser les nouveaux paramètres et le modèle du catalogue',
+  'apps.useNewRecipeHint':
+    'Changer d’option réinitialise le brouillon. L’enregistrement reconstruit le conteneur avec les nouveaux scripts de la même version et conserve la configuration précédente pour la restauration.',
+  'apps.ignoredUpdates': 'Mises à jour ignorées',
+  'apps.upgradable': 'Mise à jour disponible',
+  'apps.clearStoreCache': 'Vider le cache du catalogue',
+  'apps.cacheCleared': 'Cache des métadonnées et des icônes vidé',
+  'apps.importStore': 'Importer un catalogue hors ligne',
+  'apps.storeSettings.statusOffline': 'Import hors ligne terminé',
+  'apps.suggestedPort':
+    'Le port {port} est occupé. Le port libre {next} a été sélectionné automatiquement.',
+  'apps.compareRecipe': 'Comparer le fichier Compose actuel au nouveau modèle',
+  'apps.restoreReminders': 'Réactiver les rappels de mise à jour ({count})',
+  'apps.importAutoSync':
+    'La synchronisation automatique est activée. La prochaine synchronisation risque de remplacer le catalogue hors ligne. Pour le conserver, passez en mode manuel.',
+  'apps.invalidArchive':
+    'Choisissez une archive de catalogue .tar.gz ou .tgz non vide de 32 Mio maximum.',
+  'apps.trustedDigest': 'SHA-256 de l’éditeur de confiance',
+  'apps.digestMismatch': 'Le SHA-256 est invalide ou ne correspond pas au fichier choisi.',
+  'apps.invalidWebUI':
+    'Saisissez une URL HTTP ou HTTPS de 2048 octets maximum, sans identifiants ni espaces.',
+  'apps.importRisk':
+    'Importez uniquement des paquets de confiance. Les scripts s’exécutent en tant que root. Le catalogue actuel sera remplacé et une sauvegarde du répertoire précédent sera conservée.',
   'apps.advanced': 'Paramètres avancés',
   'apps.containerName': 'Nom du conteneur',
   'apps.containerNamePlaceholder': 'Nom de l’instance par défaut ({id}), modifiable',
   'apps.allowPort': 'Accès externe au port',
   'apps.allowPortHint':
-    'Exposez le port à l’extérieur. Désactivez cette option pour écouter uniquement sur 127.0.0.1, ce qui est recommandé derrière OpenResty.',
-  'apps.specifyIP': 'Adresse IP d’écoute',
+    'Autoriser l’accès externe aux ports publiés. Désactivez cette option pour limiter l’écoute à 127.0.0.1.',
+  'apps.specifyIP': 'IP de l’hôte à utiliser',
   'apps.specifyIPPlaceholder':
-    'Laissez vide pour utiliser 0.0.0.0 ou saisissez l’IP d’une interface de l’hôte',
+    'Adresse IP de l’hôte ou de l’interface à laquelle lier les ports. Laissez vide en cas de doute.',
   'apps.restartPolicy': 'Politique de redémarrage',
   'apps.restart.always': 'Toujours (always)',
   'apps.restart.unlessStopped': 'Sauf arrêt manuel (unless-stopped)',
@@ -300,7 +377,8 @@ export default {
   'apps.pullImage': 'Télécharger l’image',
   'apps.pullImageHint': 'Exécuter docker compose pull avant de démarrer le conteneur.',
   'apps.editCompose': 'Modifier le fichier Compose',
-  'apps.editComposeHint': 'Personnalisez directement docker-compose.yml avant le déploiement.',
+  'apps.editComposeHint':
+    'Une modification du fichier Compose peut empêcher le déploiement. Vérifiez les différences avant d’enregistrer.',
   'apps.resetCompose': 'Réinitialiser le modèle',
   'apps.showDiff': 'Voir les différences',
   'apps.composeDiffTitle': 'Différences Docker Compose',
@@ -360,7 +438,7 @@ export default {
   'apps.resetComposeWarn':
     'L’enregistrement remplacera votre fichier Compose personnalisé par le modèle par défaut de la version installée et recréera le conteneur.',
   'apps.reconfigureWarn':
-    'L’enregistrement des paramètres reconstruira et redémarrera l’application.',
+    'La modification des paramètres peut empêcher le démarrage de l’application. Faites une sauvegarde au préalable.',
   'apps.portRange': 'Saisissez un port entre 1 et 65 535.',
   'apps.portConflict': 'Choisissez un port hôte distinct pour chaque service.',
   'apps.hostPortBusy': 'Le port TCP {port} est déjà utilisé sur cet hôte.',
@@ -468,7 +546,7 @@ export default {
   'apps.storeSettings.uninstall': 'Désinstallation par défaut',
   'apps.storeSettings.installAllowPort': 'Activer l’accès externe aux ports par défaut',
   'apps.storeSettings.installAllowPortDesc':
-    'Laissez cette option désactivée pour écouter uniquement sur 127.0.0.1 derrière un proxy inverse OpenResty.',
+    'Autorise par défaut l’accès externe aux ports des nouvelles installations. Sinon, le manifeste de chaque application définit la valeur initiale.',
   'apps.storeSettings.upgradeBackup': 'Sauvegarder la configuration avant les mises à niveau',
   'apps.storeSettings.upgradeDeleteImage':
     'Supprimer l’ancienne image Docker après les mises à niveau',

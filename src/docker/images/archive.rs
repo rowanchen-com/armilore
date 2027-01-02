@@ -98,12 +98,7 @@ pub(super) async fn load_path(
     expected: &str,
     publish: &(dyn Fn(String) + Sync),
 ) -> Result<String> {
-    let mut opts = OpenOptions::new();
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    }
-    let src = opts.read(true).open(path)?;
+    let src = crate::ops::reader::open(path)?;
     let meta = src.metadata()?;
     ensure!(
         meta.is_file() && meta.len() > 0,

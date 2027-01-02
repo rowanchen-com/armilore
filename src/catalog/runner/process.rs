@@ -36,6 +36,7 @@ fn can_recover(action: &str) -> bool {
             | "modules-apply"
             | "extension-install"
             | "extension-uninstall"
+            | "extensions-apply"
     )
 }
 
@@ -83,7 +84,7 @@ pub(super) async fn execute_action(
         options.write(true).create_new(true);
         {
             use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
+            options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
         }
         let written = options.open(&p).and_then(|mut file| {
             use std::io::Write;
@@ -148,7 +149,8 @@ pub(super) async fn execute_action(
     let mut log = TaskOutput::default();
     // An arbitrary Compose document can contain credentials that are not
     // manifest fields. Only expose fixed milestones for that separate input.
-    let custom_compose = temp_compose_path.is_some();
+    let custom_compose =
+        temp_compose_path.is_some() || prepared.env.contains_key("ARMILORE_MAPPINGS_FILE");
     let transactional = can_recover(&action.id);
     let mut milestone = LifecycleProgress::default();
     let group = child.id();

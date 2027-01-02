@@ -37,12 +37,33 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
         .route("/databases/ops/diagnostics", post(diagnostics::inspect))
         .route("/databases/ops/disconnect", post(diagnostics::disconnect))
         .route("/databases/ops/maintenance", post(maintenance::submit))
+        .route("/databases/ops/console", post(console))
         .route("/databases/ops/keys/scan", post(keys::scan))
         .route("/databases/ops/keys/read", post(keys::read))
         .route("/databases/ops/keys/change", post(keys::change))
         .route("/databases/ops/create-db", post(remote::create_database))
         .route("/databases/ops/create-user", post(remote::create_user))
         .route("/databases/ops/slow-queries", post(remote::slow_queries))
+}
+
+async fn console(
+    State(state): State<AppState>,
+    crate::http::extract::AdminSession(user): crate::http::extract::AdminSession,
+    headers: HeaderMap,
+    Json(req): Json<crate::databases::console::Request>,
+) -> ApiResult {
+    let ip = client_ip(&headers);
+    // Finish credential and configuration changes even after a client disconnect.
+    let data = tokio::spawn(async move { req.run(&state, &user.username, &ip).await })
+        .await
+        .map_err(|_| ApiError::bad_request("database operation interrupted"))?
+        .map_err(failure)?;
+    let mut response = ok_value(data)?;
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    Ok(response)
 }
 
 pub async fn list_db_profiles(State(state): State<AppState>, _: AdminUser) -> ApiResult {

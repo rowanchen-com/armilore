@@ -141,7 +141,9 @@ impl Layout {
 
     /// Held across the service lifetime or an offline restore. SQLite handles page locking.
     pub fn lock_service(&self) -> Result<fs::File> {
+        use std::os::unix::fs::OpenOptionsExt;
         let file = fs::OpenOptions::new()
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
             .read(true)
             .write(true)
             .create(true)
@@ -201,6 +203,8 @@ impl Layout {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PanelConfig {
+    #[serde(default)]
+    pub policy: AccessPolicy,
     pub listen: String,
     pub entrance: String,
     pub tls_enabled: bool,
@@ -216,6 +220,28 @@ pub struct PanelConfig {
     pub panel_logo: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct AccessPolicy {
+    pub allow_ips: String,
+    pub trusted_proxies: String,
+    pub session_minutes: u32,
+    pub entrance_response: u16,
+    pub proxy: String,
+}
+
+impl Default for AccessPolicy {
+    fn default() -> Self {
+        Self {
+            allow_ips: String::new(),
+            trusted_proxies: String::new(),
+            session_minutes: 10080,
+            entrance_response: 0,
+            proxy: String::new(),
+        }
+    }
+}
+
 fn default_panel_name() -> String {
     "Armilore".into()
 }
@@ -225,6 +251,7 @@ impl Default for PanelConfig {
         Self {
             listen: "0.0.0.0:18080".to_string(),
             entrance: random_alnum(12),
+            policy: AccessPolicy::default(),
             tls_enabled: true,
             bind_domain_enabled: false,
             bind_domain: String::new(),
@@ -260,8 +287,17 @@ impl PanelConfig {
     }
 
     pub fn load(path: &Path) -> Result<Self> {
-        let raw = fs::read_to_string(path)
+        use std::io::Read;
+        let file = crate::ops::reader::open(path)
             .with_context(|| format!("cannot read panel configuration {}", path.display()))?;
+        anyhow::ensure!(
+            file.metadata()?.is_file(),
+            "invalid panel configuration file"
+        );
+        let mut raw = String::new();
+        const LIMIT: u64 = 1024 * 1024;
+        file.take(LIMIT + 1).read_to_string(&mut raw)?;
+        anyhow::ensure!(raw.len() as u64 <= LIMIT, "panel configuration too large");
         let mut cfg: PanelConfig = serde_json::from_str(&raw)?;
         // Keep invalid legacy values readable by `status` and `reset-entrance`.
         // The server validates the final value after applying CLI overrides.

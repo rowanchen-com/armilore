@@ -1,12 +1,15 @@
 export default {
+  'backups.scope': '面板快照',
+  'backups.scopeHint': '包含 SQLite、面板配置和证书私钥，请妥善保管。网站、业务库与卷需另行备份。',
+  'backups.trust': '仅导入来源可信的面板快照（最大 1 GiB）。导入不会立即恢复。',
+  'backups.restartRestore': '恢复快照并重启面板',
+  'bk.ftpWarning': 'FTP 以明文传输密码和备份。建议使用 SFTP。',
   'bk.importApp': '导入备份',
   'bk.manageApp': '应用备份',
   'bk.appArchiveHint':
     '可直接从下方记录恢复，或上传可信的 {name} 备份。没有原记录时，实例目录名、Compose 文件、.env 和挂载布局须与当前部署一致。校验后仍需停机并确认恢复。',
   'bk.appArchiveLimit': '请选择 .tar.gz、.tar.zst 或 .zip 文件，最大 2 GiB。',
   'bk.appArchiveReady': '已校验备份 #{id}，可在下方恢复。',
-  'backups.scope': '面板数据库快照',
-  'backups.scopeHint': '只包含面板 SQLite 数据。网站文件、数据库内容和 Docker 卷需要单独备份。',
   'backups.business': '管理业务数据库备份',
   'backups.verified': '快照校验通过',
   'backups.unregistered': '缺少登记的校验值',

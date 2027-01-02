@@ -2,7 +2,10 @@ import { useId, useState } from 'react';
 import { Eye, EyeSlash as EyeOff, Sparkle as Sparkles, Warning } from '@phosphor-icons/react';
 import { CollapsibleSection } from '@/components/common/form-section';
 import { CredentialUsername } from '@/components/common/password-input';
+import { ExtensionPresetsDialog } from '@/components/runtimes/extension-presets-dialog';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { DialogPresence } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -11,6 +14,8 @@ import { ExtensionSelector, ModuleSelector } from './extension-selector';
 import { splitSelection } from '@/lib/apps/extensions';
 import {
   actionFieldOptions,
+  isPortField,
+  type PortNotice,
   generateStrongPassword,
   pickLocalized,
   releaseField,
@@ -22,7 +27,7 @@ interface ManifestFieldsProps {
   app: AppPackage;
   accountLabel?: string;
   version?: string;
-  portWarnings?: ReadonlyMap<string, number | undefined>;
+  portWarnings?: ReadonlyMap<string, PortNotice>;
   fields: AppActionField[];
   values: Record<string, string>;
   onChange: (key: string, value: string) => void;
@@ -68,6 +73,7 @@ function FieldGrid({
   const { locale, t } = useI18n();
   const idPrefix = useId();
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
+  const [refreshPresets, setRefreshPresets] = useState<() => void>();
 
   if (!fields.length) return null;
 
@@ -92,11 +98,28 @@ function FieldGrid({
           return (
             <fieldset key={field.key} className="col-span-full min-w-0 space-y-2 border-t pt-3">
               {catalog ? (
-                <ExtensionSelector
-                  {...selection}
-                  catalog={catalog}
-                  version={version ?? app.version}
-                />
+                <>
+                  <Alert variant="warning">
+                    <AlertDescription>{t('runtime.buildTime')}</AlertDescription>
+                  </Alert>
+                  <ExtensionSelector
+                    {...selection}
+                    catalog={catalog}
+                    version={version ?? app.version}
+                    onManagePresets={(refresh) => setRefreshPresets(() => refresh)}
+                  />
+                  <DialogPresence>
+                    {refreshPresets && (
+                      <ExtensionPresetsDialog
+                        catalog={catalog}
+                        onClose={() => {
+                          refreshPresets();
+                          setRefreshPresets(undefined);
+                        }}
+                      />
+                    )}
+                  </DialogPresence>
+                </>
               ) : (
                 <>
                   <Label htmlFor={inputId}>{label}</Label>
@@ -114,10 +137,12 @@ function FieldGrid({
         const recommended = versions && options.length > 1 ? app.version : undefined;
         const showChoices = useSelect && field.required && options.length <= (versions ? 8 : 3);
         const showPwd = Boolean(revealed[field.key]);
-        const numeric = field.type === 'text' && /^\d+$/.test(field.default ?? '');
+        const numeric =
+          field.type === 'text' && (/^\d+$/.test(field.default ?? '') || isPortField(field.key));
         const compact = numeric || field.advanced || (useSelect && !versions && options.length > 3);
-        const warningId = portWarnings?.has(field.key) ? inputId + '-port-warning' : undefined;
-        const nextPort = portWarnings?.get(field.key);
+        const warning = portWarnings?.get(field.key);
+        const warningId = warning ? inputId + '-port-warning' : undefined;
+        const invalid = warning?.kind === 'duplicate' || warning?.kind === 'range';
 
         return (
           <div key={field.key} className={cn('min-w-0 space-y-1.5', !compact && 'col-span-full')}>
@@ -150,6 +175,7 @@ function FieldGrid({
               <div
                 role="group"
                 aria-label={label}
+                aria-invalid={invalid || undefined}
                 aria-describedby={warningId}
                 className="flex flex-wrap gap-2"
               >
@@ -188,6 +214,7 @@ function FieldGrid({
             ) : useSelect ? (
               <NativeSelect
                 id={inputId}
+                aria-invalid={invalid || undefined}
                 aria-describedby={warningId}
                 value={value}
                 required={field.required}
@@ -236,6 +263,8 @@ function FieldGrid({
               <Input
                 id={inputId}
                 type="text"
+                maxLength={field.key === 'remark' ? 255 : undefined}
+                aria-invalid={invalid || undefined}
                 aria-describedby={warningId}
                 inputMode={numeric ? 'numeric' : undefined}
                 value={value}
@@ -247,28 +276,41 @@ function FieldGrid({
               />
             )}
 
-            {warningId && (
-              <div
-                id={warningId}
-                role="status"
-                className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-warning"
-              >
-                <span className="flex items-start gap-1.5">
-                  <Warning className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                  {t('apps.hostPortBusy', { port: value })}
-                </span>
-                {nextPort !== undefined && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    disabled={disabled}
-                    onClick={() => onChange(field.key, String(nextPort))}
-                  >
-                    {t('apps.usePort', { port: nextPort })}
-                  </Button>
-                )}
-              </div>
+            {warning?.kind === 'suggested' ? (
+              <p id={warningId} role="status" className="text-xs text-muted-foreground">
+                {t('apps.suggestedPort', { port: warning.original, next: value })}
+              </p>
+            ) : (
+              warning && (
+                <div
+                  id={warningId}
+                  role="status"
+                  className={cn(
+                    'flex flex-wrap items-center gap-x-2 gap-y-1 text-xs',
+                    invalid ? 'text-destructive' : 'text-warning',
+                  )}
+                >
+                  <span className="flex items-start gap-1.5">
+                    <Warning className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                    {warning.kind === 'range'
+                      ? t('apps.portRange')
+                      : warning.kind === 'duplicate'
+                        ? t('apps.portConflict')
+                        : t('apps.hostPortBusy', { port: value })}
+                  </span>
+                  {warning.kind !== 'range' && warning.next !== undefined && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      disabled={disabled}
+                      onClick={() => onChange(field.key, String(warning.next))}
+                    >
+                      {t('apps.usePort', { port: warning.next })}
+                    </Button>
+                  )}
+                </div>
+              )
             )}
             {hint && (
               <p className="text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">

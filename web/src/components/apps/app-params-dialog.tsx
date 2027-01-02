@@ -1,41 +1,48 @@
-import { DialogPresence } from '@/components/ui/dialog';
-import {
-  compatibilityMessage,
-  instanceAccessUrl,
-  packageForInstance,
-  resolveMountPath,
-} from '@/lib/apps/instances';
 import { useEffect, useId, useMemo, useState, type SubmitEvent } from 'react';
-import {
-  ArrowSquareOut as ExternalLink,
-  Eye,
-  EyeSlash as EyeOff,
-  FolderOpen,
-  PencilSimple as Pencil,
-} from '@phosphor-icons/react';
+import { PencilSimple as Pencil } from '@phosphor-icons/react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
+import { AppParamsDetail } from './app-params-detail';
 import { ConfigHistory } from './config-history';
 import { ComposeDiffDialog } from '@/components/apps/compose-diff-dialog';
 import { ContainerAdvancedSection } from '@/components/apps/container-options';
+import { revealInvalidField } from '@/components/containers/form-validation';
+import { FormField, FormSection } from '@/components/common/form-section';
+import { LoadStatus } from '@/components/common/load-status';
+import { SettingSwitch } from '@/components/common/setting-switch';
 import { ManifestFields } from '@/components/apps/manifest-fields';
-import { CopyButton } from '@/components/common/copy-button';
+import { RuntimeImage } from '@/components/runtimes/runtime-image';
+import { runtimeOptions, runtimeProtocol, runtimeTab } from '@/components/runtimes/runtime-types';
+import { useHostLimits } from '@/components/runtimes/use-host-limits';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { DialogPresence } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { AppDialog } from '@/components/apps/app-dialog';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/hooks/use-auth';
+import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
-import { seriesRuntime } from '@/lib/apps/instances';
+import { useRequestReview } from '@/hooks/use-request-review';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
+import { canonicalIp } from '@/lib/network';
+import {
+  compatibilityMessage,
+  isWebEngine,
+  packageForInstance,
+  resolveMountPath,
+  seriesRuntime,
+  validWebUI,
+} from '@/lib/apps/instances';
 import {
   buildActionParams,
   defaultContainerAdvanced,
+  defaultExternalAccess,
+  occupiedPorts,
+  suggestPorts,
   pickLocalized,
-  portError,
   releaseField,
 } from '@/lib/apps/fields';
 import {
@@ -50,7 +57,9 @@ interface AppParamsDialogProps {
   instance: InstalledAppInstance | null;
   pkg: AppPackage | null;
   hostLimits: HostLimits | null;
+  installedInstances?: InstalledAppInstance[];
   initialEdit?: boolean;
+  onOpenExtensions?: () => void;
   onClose: () => void;
   onUpdated: () => Promise<void>;
   onTaskStarted: (taskId: number, title: string) => void;
@@ -76,16 +85,18 @@ export function AppParamsDialog(props: AppParamsDialogProps) {
 }
 
 function splitUrl(url: string): { proto: 'http://' | 'https://'; rest: string } {
-  if (url.startsWith('https://')) return { proto: 'https://', rest: url.slice(8) };
-  if (url.startsWith('http://')) return { proto: 'http://', rest: url.slice(7) };
+  if (/^https:\/\//i.test(url)) return { proto: 'https://', rest: url.slice(8) };
+  if (/^http:\/\//i.test(url)) return { proto: 'http://', rest: url.slice(7) };
   return { proto: 'http://', rest: url };
 }
 
 function AppParamsDialogBody({
   instance,
   pkg,
-  hostLimits,
+  hostLimits: cachedLimits,
+  installedInstances,
   initialEdit = false,
+  onOpenExtensions,
   onClose,
   onUpdated,
   onTaskStarted,
@@ -94,8 +105,9 @@ function AppParamsDialogBody({
   pkg: AppPackage;
 }) {
   const { locale, t } = useI18n();
-  const { isAdmin } = useAuth();
+  const confirm = useConfirm();
   const navigate = useNavigate();
+  const { isAdmin } = useAuth();
   const formId = useId();
 
   const displayName =
@@ -106,23 +118,32 @@ function AppParamsDialogBody({
     () => instance.actions.find((a) => a.id === 'install'),
     [instance.actions],
   );
-  const installFields = useMemo(() => installAction?.fields ?? [], [installAction]);
-  const editableFields = installFields.filter(
-    (field) => !field.install_only && !releaseField(field),
-  );
-  const initialFields = installFields.filter((field) => field.install_only && !releaseField(field));
-
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [retry, setRetry] = useState(0);
   const [config, setConfig] = useState<AppSavedConfig | null>(null);
-  const legacyContainerName = `armilore-${instance.name}`;
+  const legacyContainerName = instance.container_name || instance.name;
   const savedContainerName = config?.advanced.container_name.trim() ?? '';
   const [editRequested, setEditing] = useState(initialEdit);
   const issue = compatibilityMessage(t, instance.unavailable);
   const canEdit = isAdmin && instance.runner_available && !!config?.config_revision && !issue;
   const editing = canEdit && editRequested;
-  const [revealed, setRevealed] = useState<Record<string, boolean>>({});
+  const [useNewRecipe, setUseNewRecipe] = useState(false);
+  const recipe = editing && useNewRecipe ? config?.recipe_update : undefined;
+  const template = recipe?.compose ?? config?.raw_compose;
+  const installFields = recipe?.fields ?? installAction?.fields ?? [];
+  const runtime = runtimeProtocol(instance);
+  const editableFields = installFields.filter(
+    (field) => !field.install_only && !releaseField(field),
+  );
+  const initialFields = installFields.filter((field) => field.install_only && !releaseField(field));
+  const limits = useHostLimits(cachedLimits, editing, runtime);
+  const { review: inventory } = useRequestReview<InstalledAppInstance[]>(
+    '/apps/installed',
+    editing && !installedInstances,
+    { timeout: 10000 },
+  );
+  const { hostLimits } = limits;
 
   // Inline WebUI URL editor state
   const [editingWebUI, setEditingWebUI] = useState(false);
@@ -132,20 +153,44 @@ function AppParamsDialogBody({
 
   // Edit-mode form state
   const [formValues, setFormValues] = useState<Record<string, string>>({});
-  const editableValues = Object.fromEntries(
-    editableFields.map((field) => [
-      field.key,
-      formValues[field.key] ?? config?.params[field.key] ?? field.default ?? '',
-    ]),
-  );
   const [advanced, setAdvanced] = useState<ContainerAdvancedConfig>(() =>
     defaultContainerAdvanced(),
   );
+  // Only newly introduced bindings get automatic suggestions. Saved values
+  // and a restored snapshot are explicit choices, even if a port is busy.
+  const {
+    values: editableValues,
+    warnings: portWarnings,
+    occupied,
+    issue: portIssue,
+  } = suggestPorts(
+    editableFields,
+    Object.fromEntries(
+      editableFields.map((field) => [field.key, config?.params[field.key] ?? field.default ?? '']),
+    ),
+    formValues,
+    occupiedPorts(installedInstances ?? inventory ?? [], hostLimits?.listening_tcp_ports, instance),
+    advanced.extra_ports,
+    runtime,
+  );
+  const hasBind = editableFields.some((field) => field.key === 'bind');
+  const previousBind =
+    (config?.advanced.allow_port && config.advanced.specify_ip.trim()) ||
+    config?.params.bind ||
+    '0.0.0.0';
+  const nextBind = advanced.allow_port ? advanced.specify_ip.trim() || '0.0.0.0' : '127.0.0.1';
+  const enginePortChange =
+    isWebEngine(instance) &&
+    ((hasBind && canonicalIp(previousBind) !== canonicalIp(nextBind)) ||
+      (editableValues.http_port &&
+        editableValues.http_port !== (config?.params.http_port ?? '80')) ||
+      (editableValues.https_port &&
+        editableValues.https_port !== (config?.params.https_port ?? '443')));
   const [composeYaml, setComposeYaml] = useState('');
   // An empty name in an old snapshot explicitly restores the Compose project name.
   const [snapshotContainerName, setSnapshotContainerName] = useState<string>();
   const fallbackContainerName = snapshotContainerName ?? savedContainerName;
-  const [diffOpen, setDiffOpen] = useState(false);
+  const [diff, setDiff] = useState<'recipe' | 'draft'>();
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const busy = submitting || savingWebUI;
@@ -175,9 +220,72 @@ function AppParamsDialogBody({
     };
   }, [instance.install_id, retry]);
 
+  function switchRecipe(enabled: boolean) {
+    if (!config?.recipe_update) return;
+    setUseNewRecipe(enabled);
+    const next = { ...config.advanced };
+    const values = { ...config.params };
+    if (enabled) {
+      if (!values.bind) next.allow_port = defaultExternalAccess(config.recipe_update.fields);
+      if (
+        !values.remark &&
+        next.remark &&
+        config.recipe_update.fields.some((f) => f.key === 'remark')
+      ) {
+        values.remark = next.remark;
+        next.remark = '';
+      }
+      next.edit_compose = false;
+    }
+    setFormValues(values);
+    setAdvanced(next);
+    setComposeYaml(
+      enabled
+        ? config.recipe_update.compose
+        : next.edit_compose
+          ? config.docker_compose
+          : config.raw_compose,
+    );
+    const split = splitUrl(config.web_ui);
+    setWebUIProto(split.proto);
+    setWebUIRest(split.rest);
+    setFormError('');
+    setSnapshotContainerName(undefined);
+  }
+
+  const nextUrl = webUIRest.trim() ? `${webUIProto}${webUIRest.trim()}` : '';
+  const invalidUrl = !validWebUI(nextUrl);
+  const changedUrl = nextUrl !== config?.web_ui;
+  async function manageExtensions() {
+    if (!config || busy || !runtime) return;
+    const changed =
+      changedUrl ||
+      useNewRecipe ||
+      formValues !== config.params ||
+      advanced !== config.advanced ||
+      composeYaml !== (config.advanced.edit_compose ? config.docker_compose : config.raw_compose);
+    if (
+      changed &&
+      !(await confirm({
+        title: t('fs.discard'),
+        confirmText: t('fs.discardConfirm'),
+        destructive: true,
+      }))
+    )
+      return;
+    onClose();
+    if (onOpenExtensions) onOpenExtensions();
+    else {
+      const params = new URLSearchParams({
+        tab: runtimeTab(runtime),
+        instance: String(instance.install_id),
+        view: 'extensions',
+      });
+      void navigate('/runtimes?' + params);
+    }
+  }
   async function saveWebUI() {
-    if (!isAdmin || savingWebUI) return;
-    const nextUrl = webUIRest.trim() ? `${webUIProto}${webUIRest.trim()}` : '';
+    if (!isAdmin || savingWebUI || invalidUrl) return;
     setSavingWebUI(true);
     try {
       await api.put(`/apps/installed/${instance.install_id}/config`, {
@@ -205,22 +313,18 @@ function AppParamsDialogBody({
     setFormError('');
   }
 
-  const rebuildWarning = t(
-    config?.advanced?.edit_compose && !advanced.edit_compose
-      ? 'apps.resetComposeWarn'
-      : 'apps.reconfigureWarn',
-  );
-
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!editing || submitting || !config?.config_revision) return;
+    if (
+      !editing ||
+      submitting ||
+      portIssue ||
+      (changedUrl && invalidUrl) ||
+      !config?.config_revision
+    )
+      return;
 
     const params = buildActionParams(editableFields, editableValues, advanced);
-    const issue = portError(params, t);
-    if (issue) {
-      setFormError(issue);
-      return;
-    }
     const missing = editableFields.filter((f) => f.required && !params[f.key].trim());
     if (missing.length > 0) {
       const names = missing.map((f) => pickLocalized(f.label, locale, f.key));
@@ -240,6 +344,8 @@ function AppParamsDialogBody({
         {
           params,
           revision: config.config_revision,
+          recipe_revision: recipe?.revision,
+          web_ui: changedUrl ? nextUrl : undefined,
           advanced: {
             ...advanced,
             container_name: advanced.container_name.trim() || fallbackContainerName,
@@ -252,7 +358,10 @@ function AppParamsDialogBody({
       onTaskStarted(res.id, t('apps.paramsModalTitle', { app: displayName }));
     } catch (err) {
       setFormError(
-        err instanceof ApiRequestError && err.status === 409
+        err instanceof ApiRequestError &&
+          err.status === 409 &&
+          (err.message === 'application recipe changed, review settings again' ||
+            err.message === 'Compose files or parameters changed, reopen the application settings')
           ? t('apps.snap.stale')
           : errorMessage(err),
       );
@@ -261,10 +370,57 @@ function AppParamsDialogBody({
     }
   }
 
-  const effectiveWebUI = instanceAccessUrl(instance, hostLimits?.host_ip, config?.web_ui);
+  const urlEditor = (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <NativeSelect
+        aria-label={t('common.protocol')}
+        disabled={busy}
+        value={webUIProto}
+        onChange={(e) => setWebUIProto(e.target.value === 'https://' ? 'https://' : 'http://')}
+        wrapperClassName="w-[96px] shrink-0"
+      >
+        <NativeSelectOption value="http://">http://</NativeSelectOption>
+        <NativeSelectOption value="https://">https://</NativeSelectOption>
+      </NativeSelect>
+      <Input
+        id={formId + '-url'}
+        value={webUIRest}
+        disabled={busy}
+        placeholder={t('apps.webUIPlaceholder')}
+        aria-invalid={invalidUrl}
+        aria-describedby={invalidUrl ? formId + '-url-error' : undefined}
+        onChange={(e) => {
+          const value = e.target.value;
+          if (/^https?:\/\//i.test(value.trim())) {
+            const { proto, rest } = splitUrl(value.trim());
+            setWebUIProto(proto);
+            setWebUIRest(rest);
+          } else setWebUIRest(value);
+        }}
+        className="min-w-0 flex-1 font-mono text-sm"
+      />
+      {!editing && (
+        <Button
+          type="button"
+          size="default"
+          className="shrink-0"
+          disabled={savingWebUI || invalidUrl}
+          onClick={() => void saveWebUI()}
+        >
+          {t('common.save')}
+        </Button>
+      )}
+      {invalidUrl && (
+        <p id={formId + '-url-error'} role="alert" className="w-full text-xs text-destructive">
+          {t('apps.invalidWebUI')}
+        </p>
+      )}
+    </div>
+  );
 
   return (
     <AppDialog
+      drawer
       onClose={onClose}
       title={t('apps.paramsModalTitle', { app: displayName })}
       busy={busy}
@@ -275,6 +431,7 @@ function AppParamsDialogBody({
             disabled={busy}
             onClick={() => {
               setEditing((v) => !v);
+              setEditingWebUI(false);
               setFormError('');
             }}
             className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[7px] border border-border-strong bg-card px-3 text-sm font-medium text-foreground shadow-[0_1px_1px_rgba(16,18,24,0.03)] transition-colors hover:border-foreground/40 hover:bg-muted/70 disabled:pointer-events-none disabled:opacity-50 dark:shadow-none"
@@ -295,6 +452,14 @@ function AppParamsDialogBody({
           <Alert variant="warning">
             <AlertDescription>{t('apps.composeChanged')}</AlertDescription>
           </Alert>
+        )}
+        {editing && limits.loadError && (
+          <LoadStatus
+            ready
+            error={t('apps.port') + ' · ' + limits.loadError}
+            refreshing={limits.loading}
+            onRefresh={limits.refresh}
+          />
         )}
         {!loading && !!config && !config.config_revision && (
           <Alert variant="warning">
@@ -323,211 +488,52 @@ function AppParamsDialogBody({
             </AlertDescription>
           </Alert>
         ) : !editing ? (
-          <div className="w-full min-w-0 space-y-5">
-            <div className="w-full overflow-hidden rounded-[8px] border border-border bg-card">
-              <table className="w-full border-collapse text-sm">
-                <tbody className="divide-y divide-border">
-                  <tr>
-                    <th className="w-[180px] border-r border-border bg-muted/55 px-4 py-3.5 text-left font-semibold text-subtle-foreground">
-                      {t('apps.webUI')}
-                    </th>
-                    <td className="px-4 py-3.5 text-foreground">
-                      {!editingWebUI ? (
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          {effectiveWebUI && (
-                            <a
-                              href={effectiveWebUI}
-                              target="_blank"
-                              rel="noreferrer"
-                              title={effectiveWebUI}
-                              className="inline-flex items-center gap-1 font-mono text-sm break-all text-primary hover:underline"
-                            >
-                              <span>{effectiveWebUI}</span>
-                              <ExternalLink className="size-3.5 shrink-0" />
-                            </a>
-                          )}
-                          {isAdmin && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="default"
-                              className="shrink-0"
-                              onClick={() => setEditingWebUI(true)}
-                            >
-                              {t('apps.webUICustom')}
-                            </Button>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-1.5">
-                          <NativeSelect
-                            aria-label={t('common.protocol')}
-                            value={webUIProto}
-                            onChange={(e) =>
-                              setWebUIProto(e.target.value === 'https://' ? 'https://' : 'http://')
-                            }
-                            wrapperClassName="w-[96px] shrink-0"
-                          >
-                            <NativeSelectOption value="http://">http://</NativeSelectOption>
-                            <NativeSelectOption value="https://">https://</NativeSelectOption>
-                          </NativeSelect>
-                          <Input
-                            value={webUIRest}
-                            placeholder={t('apps.webUIPlaceholder')}
-                            onChange={(e) => setWebUIRest(e.target.value)}
-                            className="min-w-0 flex-1 font-mono text-sm"
-                          />
-                          <Button
-                            type="button"
-                            size="default"
-                            className="shrink-0"
-                            disabled={savingWebUI}
-                            onClick={() => void saveWebUI()}
-                          >
-                            {t('common.save')}
-                          </Button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-
-                  {installFields.map((field) => {
-                    const installedValue = releaseField(field)
-                      ? (config?.version ?? instance.version)
-                      : (config?.params[field.key] ?? '');
-                    const val =
-                      field.key === 'bind' &&
-                      config?.advanced?.allow_port &&
-                      config.advanced.specify_ip?.trim()
-                        ? config.advanced.specify_ip.trim()
-                        : installedValue;
-                    const isPwd = field.type === 'password';
-                    const showPwd = Boolean(revealed[field.key]);
-                    const displayVal = pickLocalized(field.display?.[val], locale, val);
-                    return (
-                      <tr key={field.key}>
-                        <th className="w-[180px] border-r border-border bg-muted/55 px-4 py-3.5 text-left font-semibold text-subtle-foreground">
-                          {pickLocalized(field.label, locale, field.key)}
-                        </th>
-                        <td className="px-4 py-3.5 text-foreground">
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm text-foreground [overflow-wrap:anywhere]">
-                              {!val ? '—' : isPwd && !showPwd ? '••••••••••••' : displayVal}
-                            </span>
-                            {isPwd && val && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setRevealed((prev) => ({ ...prev, [field.key]: !showPwd }))
-                                }
-                                className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-                              >
-                                {showPwd ? (
-                                  <EyeOff className="size-4" />
-                                ) : (
-                                  <Eye className="size-4" />
-                                )}
-                              </button>
-                            )}
-                            {val && (
-                              <CopyButton
-                                text={val}
-                                variant="ghost"
-                                size="icon-xs"
-                                className="shrink-0 text-muted-foreground"
-                              />
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-
-                  {config && (
-                    <>
-                      <tr>
-                        <th className="w-[180px] border-r border-border bg-muted/55 px-4 py-3.5 text-left font-semibold text-subtle-foreground">
-                          {t('apps.containerName')}
-                        </th>
-                        <td className="px-4 py-3.5 font-mono text-sm text-foreground">
-                          {savedContainerName || legacyContainerName}
-                        </td>
-                      </tr>
-                      <tr>
-                        <th className="w-[180px] border-r border-border bg-muted/55 px-4 py-3.5 text-left font-semibold text-subtle-foreground">
-                          {t('apps.restartPolicy')}
-                        </th>
-                        <td className="px-4 py-3.5 font-mono text-sm text-foreground">
-                          {config.advanced.restart_policy || 'unless-stopped'}
-                        </td>
-                      </tr>
-                      <tr>
-                        <th className="w-[180px] border-r border-border bg-muted/55 px-4 py-3.5 text-left font-semibold text-subtle-foreground">
-                          {t('apps.cpuQuota')} / {t('apps.memoryLimit')}
-                        </th>
-                        <td className="px-4 py-3.5 font-mono text-sm text-foreground tabular-nums">
-                          {config.advanced.cpu_quota > 0
-                            ? `${config.advanced.cpu_quota} ${t('apps.cpuUnit')}`
-                            : '∞'}{' '}
-                          ·{' '}
-                          {config.advanced.memory_limit > 0
-                            ? `${config.advanced.memory_limit}${config.advanced.memory_unit}B`
-                            : '∞'}
-                        </td>
-                      </tr>
-                    </>
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {instance.mounts && instance.mounts.length > 0 && (
-              <div className="w-full min-w-0 space-y-2">
-                <div className="text-sm font-medium text-muted-foreground">{t('apps.mounts')}</div>
-                <div className="w-full min-w-0 divide-y divide-border overflow-hidden rounded-[8px] border border-border bg-card">
-                  {instance.mounts.map((m) => {
-                    const resolved = resolveMountPath(m.host, hostLimits?.root_dir, instance.name);
-                    return (
-                      <div
-                        key={m.host}
-                        className="flex min-w-0 items-center justify-between gap-3 px-4 py-3 text-sm"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div title={resolved} className="truncate font-mono text-foreground">
-                            {resolved}
-                          </div>
-                          {m.description && (
-                            <div className="mt-0.5 truncate text-sm text-muted-foreground">
-                              {pickLocalized(m.description, locale, '')}
-                            </div>
-                          )}
-                        </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="default"
-                          className="shrink-0"
-                          disabled={busy}
-                          onClick={() => {
-                            onClose();
-                            navigate(`/files?path=${encodeURIComponent(resolved)}`);
-                          }}
-                        >
-                          <FolderOpen className="size-3.5" />
-                          {t('apps.openFolder')}
-                        </Button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
+          <AppParamsDetail
+            instance={instance}
+            config={config}
+            busy={busy}
+            hostLimits={hostLimits}
+            editingWebUI={editingWebUI}
+            onEditWebUI={() => setEditingWebUI(true)}
+            urlEditor={urlEditor}
+            onClose={onClose}
+          />
         ) : (
-          <form id={formId} onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-5">
+          <form
+            id={formId}
+            onSubmit={(e) => void handleSubmit(e)}
+            onInvalidCapture={revealInvalidField}
+            className="space-y-5"
+          >
             <Alert variant="warning">
-              <AlertDescription className="text-sm">{rebuildWarning}</AlertDescription>
+              <AlertDescription className="space-y-1 text-sm">
+                <p>{t('apps.reconfigureWarn')}</p>
+                {config?.advanced.edit_compose && !advanced.edit_compose && (
+                  <p>{t('apps.resetComposeWarn')}</p>
+                )}
+                {enginePortChange && <p>{t('apps.enginePortChange')}</p>}
+              </AlertDescription>
             </Alert>
+            {config?.recipe_update && (
+              <FormSection>
+                <SettingSwitch
+                  label={t('apps.useNewRecipe')}
+                  description={t('apps.useNewRecipeHint')}
+                  checked={useNewRecipe}
+                  disabled={busy}
+                  onCheckedChange={switchRecipe}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => setDiff('recipe')}
+                >
+                  {t('apps.compareRecipe')}
+                </Button>
+              </FormSection>
+            )}
 
             {snapshotContainerName !== undefined && (
               <Alert>
@@ -552,29 +558,87 @@ function AppParamsDialogBody({
                 })}
               </p>
             )}
-            <ManifestFields
-              app={pkg}
-              fields={editableFields.filter((field) => field.key !== 'bind')}
-              values={editableValues}
-              onChange={handleFieldChange}
-              disabled={submitting}
-            />
+            <FormSection>
+              {runtime && (
+                <>
+                  <FormField label={t('common.name')} htmlFor={formId + '-name'}>
+                    <Input readOnly id={formId + '-name'} value={instance.name} />
+                  </FormField>
+                  <RuntimeImage
+                    app={pkg}
+                    version={config?.params.tag || instance.image_tag || instance.version}
+                    image={config?.image}
+                    customLayer={config?.custom_layer}
+                  />
+                </>
+              )}
+              {initialFields
+                .filter((field) => field.key === 'site_dir')
+                .map((field) => (
+                  <FormField
+                    key={field.key}
+                    label={pickLocalized(field.label, locale, field.key)}
+                    htmlFor={formId + field.key}
+                  >
+                    <Input
+                      id={formId + field.key}
+                      readOnly
+                      value={resolveMountPath(
+                        config?.params[field.key] ?? field.default ?? '',
+                        hostLimits?.root_dir,
+                        instance.name,
+                      )}
+                    />
+                  </FormField>
+                ))}
+              <ManifestFields
+                key={recipe?.revision ?? 'installed'}
+                app={pkg}
+                version={instance.version}
+                portWarnings={portWarnings}
+                fields={editableFields.filter((field) => field.key !== 'bind')}
+                values={editableValues}
+                onChange={handleFieldChange}
+                disabled={submitting}
+              />
+              {runtime && instance.capabilities.includes('runtime.extensions') && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="flex-1 basis-52 text-xs text-muted-foreground">
+                    {t('runtime.manageExtensions')}
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy || !!instance.running_task_id}
+                    onClick={() => void manageExtensions()}
+                  >
+                    {t('apps.tab.extensions')}
+                  </Button>
+                </div>
+              )}
+              <FormField label={t('apps.webUI')} htmlFor={formId + '-url'}>
+                {urlEditor}
+              </FormField>
+            </FormSection>
 
             <ContainerAdvancedSection
-              hasBind={editableFields.some((field) => field.key === 'bind')}
+              runtime={runtimeOptions(instance, installFields)}
+              occupied={occupied}
+              hasBind={hasBind}
+              showRemark={!installFields.some((field) => field.key === 'remark')}
               containerNamePlaceholder={fallbackContainerName || legacyContainerName}
               config={advanced}
               onChange={handleAdvancedChange}
               composeYaml={composeYaml}
               onComposeChange={setComposeYaml}
-              rawComposeTemplate={config?.raw_compose}
-              onShowDiff={config?.raw_compose ? () => setDiffOpen(true) : undefined}
+              rawComposeTemplate={template}
+              onShowDiff={template ? () => setDiff('draft') : undefined}
               hostLimits={hostLimits}
-              showPullImage={false}
               disabled={submitting}
             />
 
-            {formError && (
+            {formError && !portIssue && (
               <Alert variant="destructive">
                 <AlertDescription>{formError}</AlertDescription>
               </Alert>
@@ -583,6 +647,11 @@ function AppParamsDialogBody({
         )}
       </div>
 
+      {editing && portIssue && (
+        <p role="alert" className="shrink-0 border-t px-6 py-2.5 text-sm text-destructive">
+          {t(portIssue)}
+        </p>
+      )}
       <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t px-5 py-3 justify-end">
         {isAdmin && config?.config_revision && (
           <div className="mr-auto">
@@ -592,10 +661,10 @@ function AppParamsDialogBody({
               disabled={busy || editingWebUI}
               revision={config.config_revision}
               onDraft={(draft) => {
+                setUseNewRecipe(false);
                 setFormValues(draft.params);
                 setAdvanced(draft.advanced);
                 setComposeYaml(draft.docker_compose);
-                setRevealed({});
                 setSnapshotContainerName(draft.advanced.container_name.trim());
                 setFormError('');
                 setEditing(true);
@@ -610,7 +679,7 @@ function AppParamsDialogBody({
           <Button
             type="submit"
             form={formId}
-            disabled={submitting}
+            disabled={submitting || !!portIssue || (changedUrl && invalidUrl)}
             aria-busy={submitting || undefined}
           >
             {submitting && <Spinner />}
@@ -620,10 +689,10 @@ function AppParamsDialogBody({
       </footer>
 
       <ComposeDiffDialog
-        open={diffOpen}
-        original={config?.raw_compose || ''}
-        modified={composeYaml}
-        onClose={() => setDiffOpen(false)}
+        open={!!diff}
+        original={diff === 'recipe' ? (config?.docker_compose ?? '') : (template ?? '')}
+        modified={diff === 'recipe' ? (config?.recipe_update?.compose ?? '') : composeYaml}
+        onClose={() => setDiff(undefined)}
       />
     </AppDialog>
   );

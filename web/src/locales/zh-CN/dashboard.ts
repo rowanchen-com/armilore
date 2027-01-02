@@ -1,4 +1,6 @@
 export default {
+  'dash.boot': '启动时间',
+  'dash.folders': '快捷目录',
   'dash.installedApps': '已装应用',
   'dash.websites': '网站服务',
   'dash.databases': '数据库',

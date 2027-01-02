@@ -80,6 +80,7 @@ export function OrderStatus({ order }: { order: AcmeOrder }) {
         {t(order.status === 'issuing' ? 'acme.issuing' : 'acme.deploying')}
       </Badge>
     );
+  if (order.status === 'waiting_dns') return <Badge variant="info">{t('acme.waitingDns')}</Badge>;
   if (order.status === 'pending') return <Badge variant="secondary">{t('acme.unissued')}</Badge>;
   if (order.status === 'valid') return <StatusBadge status={statusOf(order)} />;
   if (order.status !== 'error' && order.status !== 'deploy_error')
@@ -242,7 +243,11 @@ export function AcmeOrders({ sites, accounts, dnsList, list, onApplyWithoutAccou
     try {
       const { task_id } = await api.post<{ task_id: number }>(
         `/acme/orders/${order.id}/${action}`,
-        { last_task_id: order.last_task_id, sites: siteSelection(selected) },
+        {
+          last_task_id: order.last_task_id,
+          sites: siteSelection(selected),
+          verify_dns: order.status === 'waiting_dns' && action === 'renew',
+        },
       );
       setLog({ id: task_id, title: order.domains.join(', ') });
     } finally {
@@ -285,6 +290,41 @@ export function AcmeOrders({ sites, accounts, dnsList, list, onApplyWithoutAccou
           {loadError}
         </p>
       )}
+      {orders
+        ?.filter((o) => o.status === 'waiting_dns')
+        .map((o) => (
+          <section key={o.id} className="space-y-3 rounded-xl border bg-muted/25 p-card">
+            <h3 className="font-medium">
+              {t('acme.waitingDns')} · #{o.id} · {o.account_name}
+            </h3>
+            <p className="text-sm text-muted-foreground">{t('acme.dnsInstructions')}</p>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('common.name')}</TableHead>
+                  <TableHead>TXT</TableHead>
+                  <TableHead>{t('acme.challenge')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {o.records?.map((r) => (
+                  <TableRow key={r.name + r.value}>
+                    <TableCell>
+                      <code className="wrap-anywhere">{r.name}</code>
+                      <CopyButton text={r.name} />
+                    </TableCell>
+                    <TableCell>
+                      <code className="wrap-anywhere">{r.value}</code>
+                      <CopyButton text={r.value} />
+                    </TableCell>
+                    <TableCell>{t('acme.waitingDns')}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <AsyncButton onClick={() => start(o, 'renew')}>{t('acme.verifyDns')}</AsyncButton>
+          </section>
+        ))}
       <CertificateList
         {...list}
         reload={async () => {
@@ -427,7 +467,12 @@ export function AcmeOrders({ sites, accounts, dnsList, list, onApplyWithoutAccou
                               </div>
                             )}
                           <div className="mt-1 text-xs text-muted-foreground">
-                            {o.challenge_type === 'dns01' ? 'DNS-01' : 'HTTP-01'} · {o.account_name}
+                            {o.challenge_type === 'manual_dns01'
+                              ? t('acme.manualDns')
+                              : o.challenge_type === 'dns01'
+                                ? 'DNS-01'
+                                : 'HTTP-01'}{' '}
+                            · {o.account_name}
                             {o.dns_provider_name && ' · ' + o.dns_provider_name}
                           </div>
                         </TableCell>
@@ -450,7 +495,7 @@ export function AcmeOrders({ sites, accounts, dnsList, list, onApplyWithoutAccou
                           <button
                             type="button"
                             className="text-left text-sm underline decoration-dashed underline-offset-4 hover:text-primary disabled:opacity-60"
-                            disabled={busy}
+                            disabled={busy || o.challenge_type === 'manual_dns01'}
                             title={t('acme.policy')}
                             onClick={() => setEditing(o)}
                           >
@@ -479,15 +524,24 @@ export function AcmeOrders({ sites, accounts, dnsList, list, onApplyWithoutAccou
                                 disabled={busy}
                                 onClick={() => start(o, 'renew')}
                               >
-                                {t(o.not_after > 0 ? 'acme.renew' : 'acme.firstIssue')}
+                                {t(
+                                  o.status === 'waiting_dns'
+                                    ? 'acme.verifyDns'
+                                    : o.not_after > 0
+                                      ? 'acme.renew'
+                                      : 'acme.firstIssue',
+                                )}
                               </AsyncButton>
                             )}
-                            {o.can_deploy && !busy && !o.pending_sites.length && (
-                              <Button size="sm" variant="outline" onClick={() => setBinding(o)}>
-                                <Globe className="size-3.5" />
-                                {t('cert.bind')}
-                              </Button>
-                            )}
+                            {o.can_deploy &&
+                              o.status !== 'waiting_dns' &&
+                              !busy &&
+                              !o.pending_sites.length && (
+                                <Button size="sm" variant="outline" onClick={() => setBinding(o)}>
+                                  <Globe className="size-3.5" />
+                                  {t('cert.bind')}
+                                </Button>
+                              )}
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
                                 <Button

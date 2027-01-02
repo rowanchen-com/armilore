@@ -102,9 +102,9 @@ impl Rates {
 }
 
 fn disk_counters() -> Devices {
-    use std::{fs, path::Path};
+    use std::path::Path;
     let mut disks = Devices::new();
-    let Ok(text) = fs::read_to_string("/proc/diskstats") else {
+    let Ok(text) = crate::ops::reader::text("/proc/diskstats") else {
         return disks;
     };
     let root = Path::new("/sys/block");
@@ -146,7 +146,7 @@ fn disk_counters() -> Devices {
         let (Ok(read), Ok(write)) = (read.parse::<u64>(), write.parse::<u64>()) else {
             continue;
         };
-        let sequence = fs::read_to_string(device.join("diskseq")).unwrap_or_default();
+        let sequence = crate::ops::reader::text(device.join("diskseq")).unwrap_or_default();
         disks.insert(
             name.to_owned(),
             Counter {

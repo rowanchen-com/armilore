@@ -156,7 +156,7 @@ fn expires_at(hashes: &File) -> Result<u64> {
 
 impl Upload {
     fn summary(&self, id: &str) -> Result<Value> {
-        let hashes = File::open(self.dir.join("hashes"))?;
+        let hashes = crate::ops::reader::open(self.dir.join("hashes"))?;
         let offset = self.offset(&hashes)?;
         let received = self
             .ready_offsets(offset)?
@@ -193,7 +193,7 @@ impl Upload {
     }
 
     pub(crate) fn status(&self, from: u64, part: Option<u64>) -> Result<Value> {
-        let mut hashes = File::open(self.dir.join("hashes"))?;
+        let mut hashes = crate::ops::reader::open(self.dir.join("hashes"))?;
         let offset = self.offset(&hashes)?;
         let completed = self.dir.join("receipt.json").try_exists()?;
         let mut status = json!({
@@ -272,7 +272,7 @@ impl Upload {
 
     pub(crate) fn finish(&self, state: &AppState) -> Result<Value> {
         let s = &self.session;
-        let hashes = File::open(self.dir.join("hashes"))?;
+        let hashes = crate::ops::reader::open(self.dir.join("hashes"))?;
         ensure!(self.offset(&hashes)? == s.size, "upload is incomplete");
         self.publish(state, s.size, None)
     }

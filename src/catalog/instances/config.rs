@@ -73,12 +73,15 @@ impl CatalogService {
         let advanced: ContainerAdvancedConfig = serde_json::from_str(&advanced_json)?;
 
         let raw_compose = if crate::catalog::valid_release_version(&version) {
-            std::fs::read_to_string(
-                bundle_dir
+            super::snapshots::read_file(
+                &bundle_dir
                     .join("versions")
                     .join(&version)
                     .join("docker-compose.yml"),
+                256 * 1024,
             )
+            .ok()
+            .and_then(|data| String::from_utf8(data).ok())
             .unwrap_or_default()
         } else {
             String::new()
@@ -90,8 +93,22 @@ impl CatalogService {
         };
         let root_str = self.root_dir.to_string_lossy().replace('\\', "/");
         let install_dir = resolve_install_dir(&root_str, &instance_name);
+        let image = crate::catalog::releases::Release::read(&bundle_dir, &version)
+            .map(|release| release.image)
+            .unwrap_or_default();
+        let custom_layer = !fastcgi_socket.is_empty()
+            && super::inventory::instance_directory(&self.root_dir, &instance_name)
+                .and_then(|dir| super::snapshots::read_file(&dir.join(".env"), 256 * 1024).ok())
+                .is_some_and(|body| {
+                    String::from_utf8_lossy(&body).lines().any(|line| {
+                        line.strip_prefix("ARMILORE_PIE_PACKAGES=")
+                            .is_some_and(|v| !v.trim().is_empty())
+                    })
+                });
 
         Ok(Some(InstalledAppConfig {
+            image,
+            custom_layer,
             fastcgi_socket,
             install_id: id,
             id: pkg_id,

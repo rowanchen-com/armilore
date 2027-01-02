@@ -13,6 +13,15 @@ use serde::Deserialize;
 use serde_json::json;
 use std::collections::BTreeMap;
 
+// Keep an explicitly disabled public binding distinct from an omitted switch.
+// The persisted configuration continues to record the resolved boolean.
+#[derive(Default, Deserialize)]
+struct InstallOptions {
+    allow_port: Option<bool>,
+    #[serde(flatten)]
+    config: ContainerAdvancedConfig,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InstallAppRequest {
@@ -22,7 +31,7 @@ pub struct InstallAppRequest {
     #[serde(default)]
     params: BTreeMap<String, String>,
     #[serde(default)]
-    advanced: ContainerAdvancedConfig,
+    advanced: InstallOptions,
     #[serde(default)]
     docker_compose: String,
     #[serde(default)]
@@ -36,7 +45,7 @@ pub async fn install_app(
     Path((_entrance, id)): Path<(String, String)>,
     AdminUser(user): AdminUser,
     headers: HeaderMap,
-    Json(mut req): Json<InstallAppRequest>,
+    Json(req): Json<InstallAppRequest>,
 ) -> ApiResult {
     let checkout = super::action_checkout()?;
     let package = state
@@ -62,7 +71,22 @@ pub async fn install_app(
     }
     // Only new installs default to the instance name. An empty saved name
     // still denotes the legacy container named after its Compose project.
-    req.advanced.container_name = match req.advanced.container_name.trim() {
+    let mut advanced = req.advanced.config;
+    if let Some(field) = install_action.fields.iter().find(|f| f.key == "bind") {
+        advanced.allow_port = match req.advanced.allow_port {
+            Some(value) => value,
+            None => match params.get("bind").map(String::as_str) {
+                Some("127.0.0.1") => false,
+                Some("0.0.0.0") => true,
+                Some(_) => return Err(ApiError::bad_request("invalid bind address")),
+                None => {
+                    field.default.as_deref() == Some("0.0.0.0")
+                        || state.catalog.load_store_settings()?.install_allow_port
+                }
+            },
+        };
+    }
+    advanced.container_name = match advanced.container_name.trim() {
         "" => instance_name.clone(),
         name => name.to_owned(),
     };
@@ -72,12 +96,12 @@ pub async fn install_app(
     let extra_env = super::config::container_env(
         &state,
         &install_action,
-        &req.advanced,
+        &advanced,
         &mut params,
         &instance_name,
     )?;
 
-    if req.advanced.edit_compose {
+    if advanced.edit_compose {
         validate_compose_yaml(&req.docker_compose)
             .map_err(|e| ApiError::bad_request(e.to_string()))?;
         saved_compose = req.docker_compose.clone();
@@ -86,6 +110,13 @@ pub async fn install_app(
 
     let mut prepared = prepare_action(&package, &install_action, version, &params)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    advanced
+        .runtime_overlay(&state, &package.capabilities, &instance_name, &params)
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    if crate::catalog::web::is_server(&package.capabilities) {
+        crate::catalog::web::check_settings(&state, None, &params, &advanced)
+            .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    }
     let (dir, _) = runner::app_paths(&state, &package, None).map_err(ApiError::bad_request)?;
     runner::check_runtime()
         .await
@@ -146,7 +177,7 @@ pub async fn install_app(
             post_state: PostRunState::Install(runner::Installation {
                 instance_name: instance_name.clone(),
                 params: persisted_params,
-                advanced: req.advanced,
+                advanced,
                 compose_yaml: saved_compose,
                 pin_home: req.pin_home,
             }),

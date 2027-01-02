@@ -69,6 +69,7 @@ export function VersionDialog() {
     <>
       <button
         type="button"
+        id="panel-version-dialog-trigger"
         onClick={() => onOpenChange(true)}
         className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 tabular-nums hover:text-primary"
         aria-haspopup="dialog"

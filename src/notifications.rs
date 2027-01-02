@@ -1,6 +1,9 @@
 //! Shared administrator-owned destinations. Only a public origin is shown to
 //! editors. The full URL and optional bearer credential are always replaced together.
 mod delivery;
+mod providers;
+mod smtp;
+pub(crate) use delivery::test;
 pub(crate) use delivery::{receipt, redrive, start};
 
 use crate::{config::Layout, credentials::Store, http_client::public_endpoint};
@@ -12,6 +15,16 @@ use serde_json::{Value, json};
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Destination {
+    #[serde(default)]
+    kind: providers::Kind,
+    #[serde(default)]
+    template: String,
+    #[serde(default)]
+    signing_key: String,
+    #[serde(default)]
+    recipient: String,
+    #[serde(default)]
+    sender: String,
     url: String,
     #[serde(default)]
     token: String,
@@ -19,13 +32,21 @@ pub(crate) struct Destination {
 
 impl Destination {
     fn endpoint(&self) -> Result<url::Url> {
-        let url = public_endpoint(&self.url)?;
+        let url = if self.kind == providers::Kind::Smtp {
+            public_endpoint(&format!("https://{}", self.url))?
+        } else {
+            public_endpoint(&self.url)?
+        };
+        self.validate_options(&url)?;
         ensure!(
             url.scheme() == "https",
             "notification channels require HTTPS"
         );
         ensure!(
-            self.token.len() <= 4096 && self.token.bytes().all(|c| c.is_ascii_graphic()),
+            self.token.len() <= 4096
+                && !self.token.chars().any(char::is_control)
+                && (self.kind == providers::Kind::Smtp
+                    || self.token.bytes().all(|c| c.is_ascii_graphic())),
             "invalid bearer token"
         );
         Ok(url)
@@ -132,7 +153,12 @@ pub(crate) fn save(c: &Connection, layout: &Layout, req: &Channel) -> Result<(i6
         tx.last_insert_rowid()
     };
     if let Some(dest) = &req.destination {
-        let origin = dest.endpoint()?.origin().ascii_serialization();
+        let url = dest.endpoint()?;
+        let origin = if dest.kind == providers::Kind::Smtp {
+            format!("smtp+tls://{}", dest.url)
+        } else {
+            url.origin().ascii_serialization()
+        };
         let secret = Store::Schedule.seal(layout, id, "channel", &serde_json::to_string(dest)?)?;
         tx.execute(
             "UPDATE notification_channels SET origin=?1,secret=?2 WHERE id=?3",

@@ -1,5 +1,6 @@
 //! Certificate inventory, administrator-only exports and binding management.
 
+mod ca;
 mod export;
 mod import;
 mod manage;
@@ -20,10 +21,20 @@ pub(super) fn routes() -> axum::Router<AppState> {
     use axum::routing::{delete, get, post};
 
     axum::Router::new()
+        .route("/certificates/authorities", get(ca::list).post(ca::create))
+        .route("/certificates/authorities/{id}", delete(ca::delete))
+        .route(
+            "/certificates/authorities/{id}/download",
+            post(ca::download),
+        )
         .route("/certificates", get(list_certificates).post(manage::create))
         .route("/certificates/self-signed", post(manage::self_signed))
         .route("/certificates/batch-delete", post(remove::batch))
         .route("/certificates/{id}/coverage", post(coverage))
+        .route(
+            "/certificates/{id}/publish",
+            axum::routing::put(manage::publish),
+        )
         .route("/certificates/{id}/detail", post(detail))
         .route("/certificates/{id}/download", post(export::download))
         .route("/certificates/{id}/apply-panel", post(manage::apply_panel))
@@ -76,8 +87,10 @@ fn inventory(state: &AppState, admin: bool, detail: Option<i64>) -> anyhow::Resu
                 SELECT certificate_id,max(id) AS order_id FROM acme_orders
                 WHERE certificate_id>0 GROUP BY certificate_id
              )
-             SELECT c.id,c.name,c.source,c.description,c.issuer,c.fingerprint,c.not_before,c.not_after,c.domains_json,
-                    c.bound_panel,c.created_at,c.cert_pem,CASE WHEN ?1 AND ?2 IS NOT NULL THEN c.key_pem END AS private_key,
+             SELECT c.id,c.name,c.source,c.ca_id,c.description,c.issuer,c.fingerprint,c.not_before,c.not_after,c.domains_json,
+                    c.bound_panel,c.created_at,c.cert_pem,
+                    CASE WHEN ?1 AND ?2 IS NOT NULL THEN c.push_dir END AS push_dir,
+                    CASE WHEN ?1 AND ?2 IS NOT NULL THEN c.post_hook END AS post_hook,CASE WHEN ?1 AND ?2 IS NOT NULL THEN c.key_pem END AS private_key,
                     coalesce(b.sites,'[]') AS sites,i.order_id IS NOT NULL AS bound_acme,
                     a.id AS account_id,a.name AS account_name,a.provider,d.name AS dns_provider_name,
                     o.id AS acme_order_id,o.challenge_type,o.auto_renew,o.status,o.last_error,o.last_task_id
@@ -131,7 +144,7 @@ fn inventory(state: &AppState, admin: bool, detail: Option<i64>) -> anyhow::Resu
                 || provider.as_deref() == Some("letsencrypt_staging") || leaf.is_staging();
             let mut item = json!({
                 "id": id, "name": r.get::<_,String>("name")?, "source": r.get::<_,String>("source")?,
-                "description": r.get::<_,String>("description")?,
+                "description": r.get::<_,String>("description")?, "ca_id":r.get::<_,Option<i64>>("ca_id")?,
                 "primary_domain":leaf.primary_domain,"other_domains":leaf.other_domains,"domains":leaf.domains,
                 "issuer":leaf.issuer_org,"issuer_org":leaf.issuer_org,"issuer_dn":leaf.issuer,
                 "issuer_cn":leaf.issuer_cn,"subject_cn":leaf.subject_cn,"subject_org":leaf.subject_org,
@@ -153,6 +166,8 @@ fn inventory(state: &AppState, admin: bool, detail: Option<i64>) -> anyhow::Resu
                 let path = |bound: bool, p: std::path::PathBuf| {
                     if bound { json!(p) } else { json!("") }
                 };
+                item["push_dir"]=r.get::<_,String>("push_dir")?.into();
+                item["post_hook"]=r.get::<_,String>("post_hook")?.into();
                 item["cert_pem"] = pem.into();
                 item["key_pem"] = r.get::<_, String>("private_key")?.into();
                 item["panel_cert_path"] = path(panel, paths.panel_cert_path());

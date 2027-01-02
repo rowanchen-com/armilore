@@ -2,6 +2,18 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/containers';
 
 export default {
+  'containers.privileged': 'Privilegierter Modus',
+  'containers.accessWarning': 'Privilegien, Geräte und zusätzliche Rechte können Hostzugriff ermöglichen. Image-Quelle und Rechte prüfen.',
+  'containers.patchHint': 'Leere Textfelder behalten ihren Wert. Kontrollkästchen gelten wie angezeigt. Eine neue Geräteliste ersetzt die alte.',
+  'containers.cifsOptions': 'SMB-Optionen (nur Gastfreigaben, keine Passwörter)',
+  'containers.searchHub': 'Docker Hub durchsuchen',
+  'containers.importDir': 'Aus Hostverzeichnis importieren',
+  'containers.importHint': 'Compose-Datei und .env ins neue Projekt kopieren. Relative Pfade prüfen. Der Quellordner bleibt unverändert.',
+  'daemon.reloadHint': 'Unterstützte Docker-Einstellungen neu laden. Andere Änderungen benötigen einen Neustart.',
+  'containers.runtimeBadEnv': 'Zeile {line} enthält eine ungültige, doppelte oder reservierte Variable.',
+  'containers.runtimeBadHost': 'In Zeile {line} einen eindeutigen Hostnamen und eine IP-Adresse oder host-gateway eingeben.',
+  'containers.runtimeSource': 'Volumename oder absoluter Hostpfad',
+  'containers.runtimeMountHint': 'Benannte Volumes liegen im Verzeichnis volumes der Instanz. Hostpfade müssen existieren und dürfen weder auf Systemdateien noch auf verwaltete Dateien verweisen.',
   'containers.environment': 'Umgebungsvariablen (ein KEY=value pro Zeile)',
   'containers.addPort': 'Portzuordnung hinzufügen',
   'containers.ram': 'RAM / Limit',

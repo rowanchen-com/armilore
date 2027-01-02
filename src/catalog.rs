@@ -16,6 +16,7 @@ mod preferences;
 pub mod probe;
 mod releases;
 pub mod runner;
+mod runtime_options;
 pub mod sync;
 mod types;
 mod versions;
@@ -35,6 +36,27 @@ use types::{CachedManifest, ManifestCache, PersistedCatalogIndex, RawManifest, S
 pub(crate) use versions::{compare_version, valid_app_id, valid_release_version};
 use versions::{read_versions, resolve_install_dir};
 
+/// Web UI links appear in the read-only inventory and dashboard. Never
+/// publish embedded credentials, including values saved by older clients.
+pub(crate) fn valid_web_ui(value: &str) -> bool {
+    value.is_empty()
+        || (value.len() <= 2048
+            && (value.starts_with("https://") || value.starts_with("http://"))
+            && !value
+                .chars()
+                .any(|c| c.is_whitespace() || c.is_control() || c == '\\')
+            && url::Url::parse(value).is_ok_and(|url| {
+                url.has_host() && url.username().is_empty() && url.password().is_none()
+            }))
+}
+
+fn public_web_ui(value: String) -> String {
+    if valid_web_ui(&value) {
+        value
+    } else {
+        String::new()
+    }
+}
 pub(crate) type CheckoutRead = tokio::sync::RwLockReadGuard<'static, u64>;
 
 /// A writer advances the revision when the live checkout may change. This
@@ -69,13 +91,21 @@ pub struct CatalogService {
 const LOGO_FILES: [&str; 2] = ["logo.svg", "logo.png"];
 
 fn find_logo(dir: &std::path::Path) -> Option<PathBuf> {
+    use std::os::unix::fs::OpenOptionsExt;
+    if !dir.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+        return None;
+    }
     LOGO_FILES
         .into_iter()
         .map(|name| dir.join(name))
         .find(|path| {
             path.symlink_metadata()
                 .is_ok_and(|meta| meta.is_file() && meta.len() > 0)
-                && std::fs::File::open(path).is_ok()
+                && std::fs::OpenOptions::new()
+                    .read(true)
+                    .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                    .open(path)
+                    .is_ok()
         })
 }
 
@@ -249,7 +279,7 @@ impl CatalogService {
                 requires: raw.requires.to_vec(),
                 conflicts: raw.conflicts.to_vec(),
                 mounts: raw.mounts.to_vec(),
-                actions: raw.actions.clone(),
+                actions: actions::resolved_actions(&raw.actions, &root_str),
                 installed: is_installed,
                 state: if is_installed {
                     "installed".to_string()
@@ -260,7 +290,7 @@ impl CatalogService {
                 instance_name,
                 actual: stored.actual,
                 port: stored.port,
-                web_ui: stored.web_ui,
+                web_ui: public_web_ui(stored.web_ui),
                 install_dir,
                 installed_at: stored.installed_at,
                 running_task_id,

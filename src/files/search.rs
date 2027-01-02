@@ -23,6 +23,8 @@ pub(crate) struct Search {
     recursive: bool,
     case_sensitive: bool,
     regex: bool,
+    #[serde(default)]
+    kind: String,
     extensions: String,
     max_results: usize,
 }
@@ -139,6 +141,7 @@ pub(crate) fn search_workspace(
         recursive: true,
         case_sensitive: false,
         regex: false,
+        kind: String::new(),
         extensions: String::new(),
         max_results: max_results.clamp(1, 200),
     }
@@ -179,6 +182,12 @@ impl Search {
         walk_limit: Option<usize>,
         mut report: impl FnMut(&SearchResults) -> Result<()>,
     ) -> Result<SearchResults> {
+        let start = std::time::Instant::now();
+        ensure!(
+            matches!(self.kind.as_str(), "" | "file" | "directory")
+                && (self.kind != "directory" || self.names),
+            "invalid file type filter"
+        );
         ensure!(self.names || self.content, "select a search mode");
         let matcher = matcher(&self.query, self.regex, self.case_sensitive)?;
         ensure!(self.extensions.len() <= 512, "extension filter too long");
@@ -196,7 +205,10 @@ impl Search {
         let mut unreadable = 0;
         let mut buffer = Vec::new();
         while let Some(next) = walk.step() {
-            if result.items.len() >= limit || walk_limit.is_some_and(|max| result.visited >= max) {
+            if start.elapsed().as_secs() >= 30
+                || result.items.len() >= limit
+                || result.visited >= walk_limit.unwrap_or(200_000)
+            {
                 result.truncated = true;
                 break;
             }
@@ -208,6 +220,11 @@ impl Search {
             let Some(entry) = next else { continue };
             if entry.path.to_str().is_none() {
                 unreadable += 1;
+                continue;
+            }
+            if (self.kind == "file" && !entry.meta.is_file())
+                || (self.kind == "directory" && !entry.meta.is_dir())
+            {
                 continue;
             }
             let name = entry.path.file_name().unwrap_or_default().to_string_lossy();

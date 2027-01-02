@@ -2,6 +2,32 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/settings';
 
 export default {
+  'set.offlineCheck': 'Kiểm tra ngoại tuyến',
+  'set.offlineHint':
+    'Dùng kết nối bảo mật, chọn tệp Linux chính thức (tối đa 256 MiB) và nhập SHA-256 lấy từ nguồn tin cậy khác. Trình duyệt chỉ kiểm tra kiến trúc và mã băm. Chạy lệnh nâng cấp trên máy chủ.',
+  'set.binaryMismatch': 'Định dạng, kiến trúc hoặc SHA-256 không khớp',
+  'set.restartHost': 'Khởi động lại máy chủ',
+  'set.restartPanel': 'Khởi động lại bảng điều khiển',
+  'set.restartHint': 'Kết nối sẽ bị ngắt. Hãy lưu công việc và đảm bảo không có tác vụ đang chạy.',
+  'set.scheduled': 'Đã lên lịch khởi động lại. Làm mới trang khi dịch vụ hoạt động trở lại.',
+  'set.followSystem': 'Theo hệ thống',
+  'set.recoveryCode': 'Mã khôi phục',
+  'set.recoveryHint':
+    'Lưu các mã này ngoại tuyến. Mỗi mã chỉ dùng một lần và không thể xem lại sau khi đóng.',
+  'set.rotateToken': 'Đổi mã truy cập khi lưu',
+  'set.sessions': 'Phiên đang hoạt động',
+  'set.thisSession': 'Thiết bị này',
+  'set.endOthers': 'Đăng xuất mọi phiên khác',
+  'set.connection': 'Phiên và proxy',
+  'set.sessionMinutes': 'Thời hạn phiên (5–10080 phút)',
+  'set.outboundProxy':
+    'Proxy HTTP/HTTPS để đồng bộ cửa hàng và kiểm tra cập nhật (không kèm thông tin xác thực)',
+  'set.ipPolicy': 'Chính sách truy cập',
+  'set.trustedProxies': 'Proxy ngược đáng tin cậy',
+  'set.proxyHint':
+    'Mỗi dòng một IP hoặc CIDR. Chỉ tin cậy proxy ghi đè tiêu đề chuyển tiếp. Để trống để bỏ qua các tiêu đề này.',
+  'set.entranceResponse': 'Phản hồi khi chưa qua cổng bảo mật',
+  'set.decoy': 'Trang lỗi giả đơn giản',
   'set.scopeMetrics': 'Chỉ số giám sát',
   'set.metricsHint': 'Chỉ dùng để Prometheus thu thập số liệu. Dùng mã này để xác thực Bearer.',
   'set.editToken': 'Sửa mã API',

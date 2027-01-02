@@ -18,6 +18,9 @@ import type { Delivery } from '@/lib/notifications';
 import type { MessageKey } from '@/lib/i18n';
 
 const reasons: Record<string, MessageKey> = {
+  smtp: 'common.success',
+  SMTP: 'common.failed',
+  rejected: 'common.failed',
   blocked: 'jobs.httpBlocked',
   dns: 'jobs.httpDns',
   network: 'common.networkError',

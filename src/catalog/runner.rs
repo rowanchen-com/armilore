@@ -32,6 +32,7 @@ pub enum PostRunState {
     Reconfigure {
         install_id: i64,
         revision: String,
+        recipe_revision: Option<String>,
         web_ui: Option<String>,
         params: BTreeMap<String, String>,
         advanced: ContainerAdvancedConfig,
@@ -138,10 +139,18 @@ pub fn spawn(state: AppState, run: Run) {
         // A provider cannot disappear between validating a dependency and
         // recording its new consumer. Acquire packages in a consistent order.
         let mut packages = vec![package.id.as_str()];
+        let refresh_recipe = matches!(
+            &post_state,
+            PostRunState::Reconfigure {
+                recipe_revision: Some(_),
+                ..
+            }
+        );
         if matches!(
             &post_state,
             PostRunState::Install(_) | PostRunState::Upgrade { .. }
-        ) {
+        ) || refresh_recipe
+        {
             packages.extend(
                 package
                     .requires
@@ -173,16 +182,18 @@ pub fn spawn(state: AppState, run: Run) {
             | PostRunState::Uninstall { install_id, .. }
             | PostRunState::NoChange { install_id } => Some(*install_id),
         };
-        let source_instance = if matches!(&post_state, PostRunState::Upgrade { .. }) {
-            None
-        } else {
-            instance
-        };
+        let source_instance =
+            if refresh_recipe || matches!(&post_state, PostRunState::Upgrade { .. }) {
+                None
+            } else {
+                instance
+            };
         let mut rebuild = None;
         let mut upgrade_backup = None;
         let mut backup_record = None;
         let mut backup_note = String::new();
         let mut cleanup = None;
+        let mut mapping_stage = None;
         let paths = async {
             // The HTTP request released its read lock before waiting for the
             // app lock. Never run a newer script with the previous form schema.
@@ -195,7 +206,7 @@ pub fn spawn(state: AppState, run: Run) {
             if matches!(&post_state, PostRunState::Upgrade { .. }) {
                 check_runtime().await?;
             }
-            if matches!(&post_state, PostRunState::Install(_) | PostRunState::Upgrade { .. }) {
+            if refresh_recipe || matches!(&post_state, PostRunState::Install(_) | PostRunState::Upgrade { .. }) {
                 validate_dependencies(&state, &package)?;
             }
             queue::verify_target(
@@ -206,6 +217,19 @@ pub fn spawn(state: AppState, run: Run) {
                 instance,
                 operator_id,
             )?;
+            // Repeat checks under the site and deployment locks. A site may
+            // have been created or the active web engine changed in the queue.
+            if let PostRunState::Install(Installation { params, advanced, .. })
+                | PostRunState::Reconfigure { params, advanced, .. } = &post_state
+            {
+                if super::web::is_server(&package.capabilities) {
+                    super::web::check_settings(&state, instance, params, advanced)?;
+                }
+                if super::fastcgi::valid_socket(&package.fastcgi_socket) {
+                    let sites = super::web::shared_site_dir(&state)?;
+                    prepared.env.insert("ARMILORE_SITES_DIR".into(), sites.to_string_lossy().into_owned());
+                }
+            }
             if let PostRunState::Uninstall {
                 install_id,
                 purge_snapshot_revision,
@@ -242,6 +266,15 @@ pub fn spawn(state: AppState, run: Run) {
                     .await?;
             }
             let mut resolved = resolve_execution(&state, &package, source_instance).await?;
+            if let PostRunState::Install(Installation { params, advanced, .. })
+                | PostRunState::Reconfigure { params, advanced, .. } = &post_state
+                && let Some(data) = advanced.runtime_overlay(&state, &package.capabilities, &target, params)?
+            {
+                mapping_stage = Some(super::runtime_options::stage(&state, &resolved.0, &data, &mut prepared.env)?);
+            }
+            if let PostRunState::Reconfigure { recipe_revision: Some(reviewed), .. } = &post_state {
+                anyhow::ensure!(resolved.1.as_ref() == Some(reviewed), "recipe changed after review");
+            }
             use super::instances::snapshots::{self, Origin};
             match &post_state {
                 PostRunState::Rebuild { install_id, revision, pull } => {
@@ -292,6 +325,12 @@ pub fn spawn(state: AppState, run: Run) {
                     }).await??;
                 }
                 _ => {}
+            }
+            if (refresh_recipe || matches!(&post_state, PostRunState::Upgrade { .. }))
+                && super::fastcgi::valid_socket(&package.fastcgi_socket)
+                && let Some(id) = instance
+            {
+                crate::sites::apply::protect_fastcgi_status(&state, id).await?;
             }
             let capture = match &post_state {
                 PostRunState::Upgrade { install_id, .. }
@@ -350,6 +389,7 @@ pub fn spawn(state: AppState, run: Run) {
                 .await
             }
         };
+        drop(mapping_stage);
         if status != "success"
             && status != "interrupted"
             && let Some(plan) = &upgrade_backup

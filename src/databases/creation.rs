@@ -1,6 +1,8 @@
 //! Preserve charset, collation and locale when restoring or copying a database.
+mod options;
 use super::{application_database, diagnostics::Source, validate_database};
 use anyhow::{Context, Result, bail, ensure};
+pub(crate) use options::Options;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

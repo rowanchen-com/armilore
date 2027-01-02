@@ -10,10 +10,14 @@ export function DomainsTab({ address, ipv6, setIpv6 }: WorkbenchForm['domains'])
     <FormSection>
       <SiteDomainFields {...address.names} />
       <label className="flex items-center justify-between gap-2 text-sm">
-        {t('web.ipv6')}
+        <span className="min-w-0 wrap-anywhere">
+          {t('web.ipv6')}
+          {address.bindHost !== '0.0.0.0' &&
+            ' · ' + t('containers.bindAddress') + ' · ' + address.bindHost}
+        </span>
         <Switch
-          checked={ipv6 || address.requiresIpv6}
-          disabled={address.requiresIpv6}
+          checked={address.ipv6(ipv6)}
+          disabled={address.ipv6Locked}
           onCheckedChange={setIpv6}
         />
       </label>

@@ -8,6 +8,10 @@ import type { Website } from './types';
 
 export type EngineBinding = { package: string; install_id: number };
 type Engine = EngineBinding & {
+  site_dir?: string;
+  bind_host?: string;
+  http_port?: number;
+  https_port?: number;
   instance_name: string;
   container_name: string;
   name: string;
@@ -27,7 +31,6 @@ export function useSiteEnvironment(
   active = true,
   editing?: Website,
   previousPool?: string,
-  siteDomain?: string,
 ) {
   const [directory, setDirectory] = useState<string>();
   const [php, setPhp] = useState(previous || undefined);
@@ -75,14 +78,7 @@ export function useSiteEnvironment(
   const runtimeError = phpSite ? runtimes.loadError : '';
   const error = providers.loadError || runtimeError;
   const runtimeLoading = phpSite && runtimes.loading;
-  const suggested =
-    !editing && siteDomain && validSiteFolder(siteFolder(siteDomain)) ? siteFolder(siteDomain) : '';
-  const visibleDirectory = directory ?? suggested;
-  const folder = visibleDirectory.trim();
-  const validDirectory = directory === undefined || validSiteFolder(folder);
-  const parent = engines?.sites_dir;
-  const prefix = parent && parent + '/';
-  const newRoot = prefix && folder ? prefix + folder : undefined;
+  const validDirectory = directory === undefined || validSiteFolder(directory.trim());
   const options = engines?.providers ?? [];
   const preferred =
     options.find((item) => item.status === 'running' && (!phpSite || item.fastcgi_ready)) ??
@@ -94,6 +90,15 @@ export function useSiteEnvironment(
   const selectedEngine = options.find(
     (item) => item.package === expected?.package && item.install_id === expected.install_id,
   );
+  const parent = selectedEngine?.site_dir ?? engines?.sites_dir;
+  const prefix = parent && parent + '/';
+  function siteDirectory(domain: string) {
+    const suggested =
+      !editing && domain && validSiteFolder(siteFolder(domain)) ? siteFolder(domain) : '';
+    const visibleDirectory = directory ?? suggested;
+    const folder = visibleDirectory.trim();
+    return { directory: visibleDirectory, newRoot: prefix && folder ? prefix + folder : undefined };
+  }
   const engine = selectedEngine
     ? { package: selectedEngine.package, install_id: selectedEngine.install_id }
     : undefined;
@@ -141,12 +146,11 @@ export function useSiteEnvironment(
     engineName: selectedEngine?.name || editing?.provider_name || expected?.package,
     selectEngine: (id: number) => setChosen(options.find((item) => item.install_id === id)),
     missingFastCgi,
-    directory: visibleDirectory,
+    siteDirectory,
     customDirectory: directory !== undefined,
     resetDirectory: () => setDirectory(undefined),
     setDirectory,
     prefix,
-    newRoot,
     validDirectory,
     engines,
     runtimeOptions,

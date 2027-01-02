@@ -16,6 +16,10 @@ pub struct AuditQuery {
     #[serde(default)]
     resource: String,
     #[serde(default)]
+    actor: String,
+    #[serde(default)]
+    action: String,
+    #[serde(default)]
     auth_type: String,
     #[serde(default)]
     status: String,
@@ -49,7 +53,8 @@ impl Log {
     }
 
     fn filter(self, q: &AuditQuery) -> Result<(String, Vec<Value>), ApiError> {
-        if matches!(self, Self::Access) && (!q.resource.is_empty() || !q.auth_type.is_empty())
+        if matches!(self, Self::Access)
+            && (!q.action.is_empty() || !q.resource.is_empty() || !q.auth_type.is_empty())
             || q.from.zip(q.until).is_some_and(|(a, b)| a >= b)
             || q.through.is_some_and(|id| id < 0)
         {
@@ -61,6 +66,15 @@ impl Log {
             ("resource", &q.resource),
             ("auth_type", &q.auth_type),
             ("status", &q.status),
+            ("action", &q.action),
+            (
+                if matches!(self, Self::Operations) {
+                    "actor"
+                } else {
+                    "username"
+                },
+                &q.actor,
+            ),
         ] {
             if !value.is_empty() {
                 sql.push_str(&format!(" AND {field} = ?"));
@@ -169,8 +183,10 @@ impl Log {
         let path = state.layout.db_path();
         let data =
             tokio::task::spawn_blocking(move || -> anyhow::Result<Option<serde_json::Value>> {
-                let mut reader =
-                    Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+                let mut reader = Connection::open_with_flags(
+                    path,
+                    OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+                )?;
                 let snapshot = reader.transaction()?;
                 let c = &snapshot;
                 let through = match q.through {
@@ -223,7 +239,12 @@ impl Log {
             })
             .await
             .map_err(|e| ApiError::internal(e.to_string()))??;
-        ok_value(data.ok_or_else(selection_changed)?)
+        let mut response = ok_value(data.ok_or_else(selection_changed)?)?;
+        response.headers_mut().insert(
+            "cache-control",
+            axum::http::HeaderValue::from_static("no-store"),
+        );
+        Ok(response)
     }
 
     fn clear(self, state: AppState, q: AuditQuery, actor: &str, headers: &HeaderMap) -> ApiResult {
@@ -284,17 +305,43 @@ fn count(c: &Connection, filter: &str, args: &[Value]) -> rusqlite::Result<i64> 
 pub async fn list_operation_logs(
     State(state): State<AppState>,
     Query(q): Query<AuditQuery>,
-    _: AdminUser,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
 ) -> ApiResult {
-    Log::Operations.list(state, q).await
+    let audit = q.batch && q.before.is_none();
+    let result = Log::Operations.list(state.clone(), q).await;
+    if audit {
+        state.db.log_operation(
+            "logs",
+            "export",
+            "operations",
+            &user.username,
+            &client_ip(&headers),
+            if result.is_ok() { "success" } else { "failed" },
+        );
+    }
+    result
 }
 
 pub async fn list_access_logs(
     State(state): State<AppState>,
     Query(q): Query<AuditQuery>,
-    _: AdminUser,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
 ) -> ApiResult {
-    Log::Access.list(state, q).await
+    let audit = q.batch && q.before.is_none();
+    let result = Log::Access.list(state.clone(), q).await;
+    if audit {
+        state.db.log_operation(
+            "logs",
+            "export",
+            "access",
+            &user.username,
+            &client_ip(&headers),
+            if result.is_ok() { "success" } else { "failed" },
+        );
+    }
+    result
 }
 
 pub async fn clear_operation_logs(

@@ -2,6 +2,18 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/containers';
 
 export default {
+  'containers.privileged': 'Privileged mode',
+  'containers.accessWarning': 'Privileges, devices and capabilities can give a container host access. Review the image source and permissions.',
+  'containers.patchHint': 'Blank text fields keep their values. Checkboxes apply as shown. A new device list replaces the old one.',
+  'containers.cifsOptions': 'SMB options (guest shares only, no passwords)',
+  'containers.searchHub': 'Search Docker Hub',
+  'containers.importDir': 'Import from host directory',
+  'containers.importHint': 'Copy the Compose file and .env to a new project. Check relative paths. The original directory stays unchanged.',
+  'daemon.reloadHint': 'Reload supported Docker settings. Other changes still need a service restart.',
+  'containers.runtimeBadEnv': 'Line {line} has an invalid variable, duplicate name or runtime-managed setting.',
+  'containers.runtimeBadHost': 'On line {line}, enter a unique hostname and an IP address or host-gateway.',
+  'containers.runtimeSource': 'Volume name or absolute host path',
+  'containers.runtimeMountHint': 'Named volumes are stored under the instance’s volumes directory. Host paths must exist and cannot point to system or managed files.',
   'containers.environment': 'Environment (one KEY=value per line)',
   'containers.addPort': 'Add port mapping',
   'containers.ram': 'Memory / limit',

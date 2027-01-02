@@ -22,7 +22,7 @@ type Props = {
   row: FileVersion;
   busy: boolean;
   close: () => void;
-  restore: (path: string) => Promise<boolean>;
+  restore: (path: string, revision?: string) => Promise<boolean>;
 };
 
 export function RestoreTargetDialog({ row, busy, close, restore }: Props) {
@@ -45,12 +45,15 @@ export function RestoreTargetDialog({ row, busy, close, restore }: Props) {
   const lookup = useDestination(directory.trim() ? directory : '', targets, 'copies');
   const suggestion = lookup.copies?.get(name);
   const occupied = !!lookup.list?.entries.length;
+  const existing = lookup.list?.entries.find((entry) => entry.name === name);
+  const revision = existing && !existing.is_dir && !row.is_dir ? existing.revision : undefined;
   const blocked = busy || !lookup.list || occupied;
   const issue = invalidName
     ? t('fs.fetchNameError')
     : !directory.trim()
       ? t('fs.missingParent')
-      : lookup.error || (occupied ? t('fs.noOverwrite') : '');
+      : lookup.error ||
+        (revision ? t('fs.replaceTitle', { name }) : occupied ? t('fs.noOverwrite') : '');
   return (
     <Dialog
       open
@@ -112,6 +115,20 @@ export function RestoreTargetDialog({ row, busy, close, restore }: Props) {
             </div>
           </fieldset>
           <DialogFooter>
+            {revision && (
+              <Button
+                type="button"
+                disabled={busy}
+                variant="destructive"
+                onClick={() =>
+                  void restore(target, revision).then((done) => {
+                    if (done) close();
+                  })
+                }
+              >
+                {t('fs.replace')}
+              </Button>
+            )}
             <Button type="button" variant="outline" disabled={busy} onClick={close}>
               {t('common.cancel')}
             </Button>

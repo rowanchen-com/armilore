@@ -1,4 +1,4 @@
-import { Archive, PencilSimple } from '@phosphor-icons/react';
+import { Archive, PencilSimple, LockSimple, ArrowSquareOut } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { CopyButton } from '@/components/common/copy-button';
 import { Badge } from '@/components/ui/badge';
@@ -44,6 +44,9 @@ export function SiteDomainCell({
     <TableCell className="font-medium tabular-nums">
       <div className="flex flex-wrap items-center gap-1.5">
         {isAdmin && <SiteFavorite site={s} reload={reload} />}
+        {endpoint.url?.startsWith('https://') && (
+          <LockSimple className="size-4" aria-label="HTTPS" />
+        )}
         {stream || !endpoint.url || s.primary_domain.includes('*') ? (
           <span className="max-w-64 wrap-anywhere">{s.primary_domain}</span>
         ) : (
@@ -55,6 +58,7 @@ export function SiteDomainCell({
             title={endpoint.url}
           >
             {s.primary_domain}
+            <ArrowSquareOut className="ml-1 inline-block size-4" aria-hidden />
           </a>
         )}
         <CopyButton
@@ -214,7 +218,9 @@ export function SiteCertificate({
     .join(' · ');
   return (
     <Badge variant={variant} title={title}>
-      {cert.not_after ? formatTimestamp(cert.not_after).slice(0, 10) : t('cert.unknown')}
+      {dates.remaining > 0
+        ? t('cert.remaining', { days: Math.ceil(dates.remaining / 86400) })
+        : t(certificateLabels[dates.status])}
     </Badge>
   );
 }

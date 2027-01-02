@@ -114,6 +114,7 @@ export function DockerWorkspace({
     tab === 'volumes' ? volumeSizes.items : tab && result?.[tab],
     view.hidden,
     tab === 'compose' ? initialProject : tab === 'containers' ? initialContainer : '',
+    node?.id,
   );
   const { rows, visible, selected, clear, changeFilter, selectFailed, retainFailures } = list;
   const selectable = tab === 'containers' && !!result?.writable && !warning;

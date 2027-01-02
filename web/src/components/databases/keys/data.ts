@@ -58,8 +58,13 @@ function request<T>(
   });
 }
 
-export const scan = (target: Target, cursor: string, pattern: string, signal: AbortSignal) =>
-  request<ScanPage>(target, 'scan', { cursor, pattern }, signal);
+export const scan = (
+  target: Target,
+  cursor: string,
+  pattern: string,
+  kind: string,
+  signal: AbortSignal,
+) => request<ScanPage>(target, 'scan', { cursor, pattern, kind }, signal);
 export const read = (target: Target, key: string, signal: AbortSignal) =>
   request<KeyDocument>(target, 'read', key, signal);
 export const mutate = (target: Target, operation: Change) =>

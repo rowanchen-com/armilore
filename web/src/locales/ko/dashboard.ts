@@ -2,6 +2,8 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/dashboard';
 
 export default {
+  'dash.boot': '부팅 시각',
+  'dash.folders': '폴더',
   'dash.installedApps': '설치된 앱',
   'dash.websites': '웹사이트',
   'dash.databases': '데이터베이스',

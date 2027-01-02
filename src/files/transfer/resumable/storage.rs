@@ -117,7 +117,8 @@ pub(super) fn load(state: &AppState, id: &str, owner: &str) -> Result<Option<(Pa
     {
         return Ok(None);
     }
-    let info: Session = serde_json::from_slice(&fs::read(dir.join("session.json"))?)?;
+    let info: Session =
+        serde_json::from_slice(&crate::ops::reader::bytes(dir.join("session.json"))?)?;
     Ok((info.owner == owner).then_some((dir, info)))
 }
 
@@ -125,7 +126,7 @@ fn expire(dir: &Path, downloads_claimed: bool) -> Result<()> {
     let expired = idle(dir)?;
     let manifest = dir.join("session.json");
     if manifest.try_exists()? {
-        let info: Session = serde_json::from_slice(&fs::read(manifest)?)?;
+        let info: Session = serde_json::from_slice(&crate::ops::reader::bytes(manifest)?)?;
         // A live remote transfer holds lock_key(id) for its entire duration.
         // If startup could not enumerate jobs, leave remote payloads alone.
         let remove = if info.owner == "remote" {
@@ -158,7 +159,7 @@ pub(super) fn ensure_idle_subtree(state: &AppState, path: &Path) -> Result<()> {
         if dir.join("receipt.json").try_exists()? {
             continue;
         }
-        let raw = match fs::read(dir.join("session.json")) {
+        let raw = match crate::ops::reader::bytes(dir.join("session.json")) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == ErrorKind::NotFound => continue,
             Err(e) => return Err(e.into()),

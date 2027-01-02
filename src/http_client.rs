@@ -23,7 +23,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 pub(crate) use tls::mtls_config;
-use tls::system_tls;
+pub(crate) use tls::system_tls;
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 
@@ -109,7 +109,10 @@ impl std::fmt::Display for Failure {
 impl std::error::Error for Failure {}
 
 async fn file_body(path: &Path) -> Result<(Body, u64)> {
-    let file = tokio::fs::File::open(path).await?;
+    let path = path.to_owned();
+    let file = tokio::fs::File::from_std(
+        tokio::task::spawn_blocking(move || crate::ops::reader::open(path)).await??,
+    );
     let meta = file.metadata().await?;
     ensure!(meta.is_file(), "expected a regular file");
     let size = meta.len();

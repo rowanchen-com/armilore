@@ -14,6 +14,8 @@ mod limits;
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct Edits {
+    #[serde(default)]
+    runtime: bool,
     pub(super) keep_image: bool,
     pub(super) replace_ports: bool,
     pub(super) detach: Vec<String>,
@@ -94,6 +96,9 @@ pub(super) fn preview(item: &Value, spec: &Value) -> Value {
         .collect::<Vec<_>>();
     json!({
         "env_names":names,"mounts":mounts,"networks":networks,
+        "flags":{"read_only":spec["HostConfig"]["ReadonlyRootfs"]==true,
+          "tty":spec["Tty"]==true, "open_stdin":spec["OpenStdin"]==true, "init":spec["HostConfig"]["Init"]==true,
+          "privileged":spec["HostConfig"]["Privileged"]==true},
         "limits":limits::preview(&spec["HostConfig"]),
         "ports":spec["HostConfig"]["PortBindings"],"can_publish":has_ports(item),
         "publish_all":spec["HostConfig"]["PublishAllPorts"] == true,
@@ -105,6 +110,7 @@ impl Edits {
     pub(super) fn validate(&self, req: &Action) -> Result<()> {
         ensure!(
             !self.keep_image
+                || self.runtime
                 || self.replace_ports
                 || limits::changed(req)
                 || !self.detach.is_empty()
@@ -128,6 +134,14 @@ impl Edits {
         req.append_ports(&mut Vec::new())?;
         req.append_mounts(&mut Vec::new())?;
         limits::validate(req)?;
+        if self.runtime {
+            req.options.append(&mut Vec::new())?;
+            req.endpoint.append(&mut Vec::new(), &req.network, true)?;
+            ensure!(
+                req.network.is_empty() || super::super::valid_name(&req.network),
+                "invalid network"
+            );
+        }
         validate_environment(&req.environment)?;
         ensure!(
             self.unset.len() <= 512 && self.detach.len() <= 64,
@@ -149,6 +163,12 @@ impl Edits {
 
     pub(super) fn apply(&self, req: &Action, item: &Value, spec: &mut Value) -> Result<()> {
         limits::apply(req, &mut spec["HostConfig"])?;
+        if self.runtime {
+            req.options.apply_overrides(spec)?;
+            if !req.network.is_empty() {
+                req.endpoint.apply_overrides(spec, &req.network)?;
+            }
+        }
         if self.replace_ports {
             ensure!(
                 has_ports(item),

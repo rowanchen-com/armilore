@@ -152,7 +152,7 @@ export function FileTransferReport({
             row={version}
             busy={!!recovery.progress}
             close={() => setVersion(undefined)}
-            restore={(path) => recovery.run('restore', [version], path)}
+            restore={(path,revision) => recovery.run('restore', [version], path,revision)}
           />
         )}
       </DialogPresence>

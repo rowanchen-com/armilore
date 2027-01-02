@@ -39,7 +39,10 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
     axum::Router::new()
         .route("/websites", get(list_websites).post(save_website))
         .route("/websites/review", post(review_website))
-        .route("/websites/presets", get(rewrite_presets))
+        .route(
+            "/websites/presets",
+            get(rewrite_presets).put(configuration::save_preset),
+        )
         .route("/websites/groups", get(groups::list).post(groups::save))
         .route("/websites/groups/{id}", delete(groups::remove))
         .route("/websites/batches", post(batch::start))
@@ -72,6 +75,8 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
             get(defaults::read_pages).put(defaults::save_page),
         )
         .route("/websites/{id}/remark", put(details::set_remark))
+        .route("/websites/{id}/resources", get(details::resources))
+        .route("/websites/{id}/permissions", post(details::repair))
         .route("/websites/{id}/favorite", put(set_favorite))
 }
 
@@ -140,23 +145,18 @@ fn document_root(
     domain: &str,
     spec: &Value,
 ) -> anyhow::Result<std::path::PathBuf> {
-    site_root(state, domain, spec["root"].as_str())
+    let dir = crate::catalog::web::shared_site_dir(state)?;
+    site_root(&dir, domain, spec["root"].as_str())
 }
 
 fn site_root(
-    state: &AppState,
+    dir: &std::path::Path,
     domain: &str,
     root: Option<&str>,
 ) -> anyhow::Result<std::path::PathBuf> {
-    let path = nginx::resolve_docroot(
-        root,
-        &state
-            .layout
-            .sites_dir
-            .join(crate::sites::nginx::site_folder(domain)),
-    )?;
+    let path = nginx::resolve_docroot(root, &dir.join(crate::sites::nginx::site_folder(domain)))?;
     anyhow::ensure!(
-        path.starts_with(&state.layout.sites_dir) && path != state.layout.sites_dir,
+        path.starts_with(dir) && path != dir,
         "site root must be inside the panel sites directory"
     );
     Ok(path)
@@ -258,6 +258,10 @@ struct DeleteRequest {
     revision: i64,
     #[serde(default)]
     delete_files: bool,
+    #[serde(default)]
+    delete_database: bool,
+    #[serde(default)]
+    force: bool,
 }
 
 async fn delete_website(
@@ -273,6 +277,21 @@ async fn delete_website(
         }
         .read(&state, id)?;
         ownership::ensure_no_children(&state, id).map_err(|e| ApiError::conflict(e.to_string()))?;
+        let _schedules = crate::ops::lock_resource("schedules").await;
+        if !request.force && !details::plans(&state, &site)?.is_empty() {
+            return Err(ApiError::conflict(
+                "review dependent backup schedules before deleting this website",
+            ));
+        }
+        let removal = if request.delete_database {
+            Some(
+                crate::backups::Removal::from_website(&state, &site)
+                    .await
+                    .map_err(|e| ApiError::conflict(e.to_string()))?,
+            )
+        } else {
+            None
+        };
         let staged = if request.delete_files {
             details::stage_directory(&state, &site)
                 .map_err(|err| ApiError::bad_request(err.to_string()))?
@@ -308,6 +327,13 @@ async fn delete_website(
             "success",
         );
         let mut response = json!({"deleted": id});
+        if let Some(removal) = removal {
+            let job = crate::backups::jobs::Job::RemoveDatabase(Box::new(removal));
+            match job.submit(state.clone(), user.username.clone(), client_ip(&headers)) {
+                Ok(task) => response["database_task_id"] = json!(task),
+                Err(e) => response["database_error"] = json!(e.to_string()),
+            }
+        }
         if let Some((_, temporary)) = staged {
             let path = temporary.clone();
             let cleanup = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(path)).await;

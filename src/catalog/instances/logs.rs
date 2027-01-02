@@ -4,15 +4,18 @@ use crate::state::AppState;
 use anyhow::{Result, ensure};
 use std::{fs, path::Path};
 
-fn read_tail(path: &Path, max_bytes: usize) -> Result<String> {
+pub(in crate::catalog) fn read_tail(path: &Path, max_bytes: usize) -> Result<String> {
     use std::io::{Read, Seek, SeekFrom};
-    use std::os::unix::fs::OpenOptionsExt;
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     let mut file = fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .open(path)?;
     let meta = file.metadata()?;
-    ensure!(meta.is_file(), "not a regular log file");
+    ensure!(
+        meta.is_file() && meta.nlink() == 1,
+        "not a regular log file"
+    );
     let size = meta.len();
     file.seek(SeekFrom::Start(size.saturating_sub(max_bytes as u64)))?;
     let mut data = Vec::new();

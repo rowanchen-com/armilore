@@ -1,4 +1,6 @@
-import { useCallback, useState } from 'react';
+import { MongoDatabases } from './mongo-databases';
+import { databaseEngine, type Engine } from './server';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { BackupRecords } from '@/components/backups/backup-records';
 import { RefreshButton } from '@/components/common/refresh-button';
@@ -19,50 +21,35 @@ import { LocalInventoryToolbar } from './local-inventory-toolbar';
 import { SqlDiagnostics } from './sql-diagnostics';
 import { useLocalInventory } from './use-local-inventory';
 
-function localEngines(installed: InstalledAppInstance[]) {
-  return installed.filter(
-    (item) => isLocalSql(item) || item.capabilities.includes('database.redis'),
-  );
-}
-
-export function LocalDatabases() {
+export function LocalDatabases({ engine }: { engine: Engine }) {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
   const [instances, setInstances] = useState<InstalledAppInstance[] | undefined>(() => {
     const cached = getCachedResponse<InstalledAppInstance[]>('/apps/installed');
-    return cached && localEngines(cached);
+    return cached;
   });
-  const [first, setFirst] = useState<
-    Pick<InstalledAppInstance, 'install_id' | 'installed_at' | 'package'> | undefined
-  >(() => instances?.[0]);
   const [revision, bumpRevision] = useState(0);
   const requested = params.get('instance');
-  const instance = instances?.find((i) =>
+  const available = instances?.filter((i) => databaseEngine(i) === engine);
+  const instance =
     requested === null
-      ? first?.install_id === i.install_id &&
-        first.installed_at === i.installed_at &&
-        first.package === i.package
-      : String(i.install_id) === requested && matchesInstanceLink(i, params),
-  );
-  const loadInstances = useCallback(async (read: PollFetcher) => {
-    const installed = await read<InstalledAppInstance[]>('/apps/installed');
-    const local = localEngines(installed);
-    setInstances(local);
-    setFirst((prev) => {
-      const retained =
-        prev &&
-        local.some(
-          (item) =>
-            item.install_id === prev.install_id &&
-            item.installed_at === prev.installed_at &&
-            item.package === prev.package,
+      ? available?.[0]
+      : instances?.find(
+          (i) =>
+            databaseEngine(i) &&
+            String(i.install_id) === requested &&
+            matchesInstanceLink(i, params),
         );
-      if (retained) return prev;
-      const next = local[0];
-      return next
-        ? { install_id: next.install_id, installed_at: next.installed_at, package: next.package }
-        : undefined;
-    });
+  const selected = instance && databaseEngine(instance);
+  useEffect(() => {
+    if (selected && selected !== engine) {
+      const next = new URLSearchParams(params);
+      next.set('engine', selected);
+      setParams(next, { replace: true });
+    }
+  }, [engine, selected, params, setParams]);
+  const loadInstances = useCallback(async (read: PollFetcher) => {
+    setInstances(await read<InstalledAppInstance[]>('/apps/installed'));
   }, []);
   const {
     refresh,
@@ -83,14 +70,14 @@ export function LocalDatabases() {
         <div className="flex w-full min-w-0 items-center justify-between gap-2">
           <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium">
             {t('sql.source')}
-            {!!instances?.length && (
+            {!!available?.length && (
               <NativeSelect
                 wrapperClassName="w-full max-w-full sm:w-64"
                 aria-label={t('sql.source')}
                 value={instance?.install_id ?? ''}
                 onChange={(e) => {
                   const next = new URLSearchParams(params);
-                  const app = instances.find((item) => String(item.install_id) === e.target.value);
+                  const app = available.find((item) => String(item.install_id) === e.target.value);
                   if (!app) return;
                   next.set('instance', String(app.install_id));
                   next.set('installed_at', String(app.installed_at));
@@ -108,7 +95,7 @@ export function LocalDatabases() {
                     {t('sql.source')}
                   </NativeSelectOption>
                 )}
-                {instances?.map((i) => (
+                {available?.map((i) => (
                   <NativeSelectOption key={i.install_id} value={i.install_id}>
                     {i.app_name} · {i.name}
                   </NativeSelectOption>
@@ -117,7 +104,7 @@ export function LocalDatabases() {
             )}
           </label>
           <div className="flex items-center gap-2">
-            {instance && isLocalSql(instance) && (
+            {instance && (isLocalSql(instance) || selected === 'mongodb') && (
               <Button size="sm" variant="outline" disabled={loading} onClick={reload}>
                 {t('sql.syncHost')}
               </Button>
@@ -134,6 +121,8 @@ export function LocalDatabases() {
           <p role="alert" className="text-sm text-destructive">
             {failure}
           </p>
+        ) : instance && selected === 'mongodb' ? (
+          <MongoDatabases key={instance.install_id} target={instance} revision={revision} />
         ) : instance && !isLocalSql(instance) ? (
           <LocalKeys
             key={JSON.stringify([instance.install_id, instance.installed_at, instance.package])}
@@ -151,7 +140,7 @@ export function LocalDatabases() {
           <p className="py-3 text-sm text-muted-foreground">
             {!instances
               ? t('common.loading')
-              : requested !== null || first
+              : requested !== null
                 ? t('bk.sqlUnavailable')
                 : t('sql.noInstance')}
           </p>

@@ -57,16 +57,16 @@ export function ProjectPublish({ item, rollback, onClose, onSaved }: Props) {
   const [certError, setCertError] = useState('');
   const [reload, setReload] = useState(0);
   const elapsed = useCertificateElapsed(certs?.loaded ?? 0);
-  const address = useSiteAddress(certs?.items ?? [], elapsed ?? 0);
   const [review, setReview] = useState<SiteReview>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [reserved, setReserved] = useState(false);
   const site = sites?.find((s) => String(s.id) === selection);
   const creating = !selection && !rollback;
+  const environment = useSiteEnvironment(false, undefined, creating);
+  const address = useSiteAddress(certs?.items ?? [], elapsed ?? 0, undefined, environment.selectedEngine);
   const destination = rollback?.site.domain ?? site?.primary_domain ?? address.primary;
   const websiteLink = '/websites?' + new URLSearchParams({ domain: destination });
-  const environment = useSiteEnvironment(false, undefined, creating);
   const target = 'http://127.0.0.1:' + item.project?.settings.port;
   const upstream = rollback
     ? 'http://127.0.0.1:' + rollback.current.project?.settings.port

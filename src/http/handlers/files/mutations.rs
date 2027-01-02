@@ -16,13 +16,17 @@ use serde_json::json;
 pub struct SaveQuery {
     path: String,
     revision: String,
+    #[serde(default)]
+    source: String,
+    #[serde(default)]
+    encoding: String,
 }
 
 // Raw text keeps the request limit equal to the byte limit even for files
 // containing mostly backslashes, tabs or quotes. Use the same audited save.
 pub async fn save_text(
-    state: State<AppState>,
-    user: AdminUser,
+    State(state): State<AppState>,
+    AdminUser(user): AdminUser,
     headers: HeaderMap,
     Query(query): Query<SaveQuery>,
     content: String,
@@ -34,7 +38,19 @@ pub async fn save_text(
         content,
         ..Default::default()
     };
-    edit_file_entry(state, user, headers, Json(req)).await
+    blocking(move || {
+        let saved = files::save_text(&state, &req, &query.source, &query.encoding);
+        state.db.log_operation(
+            "files",
+            "save",
+            &req.path,
+            &user.username,
+            &client_ip(&headers),
+            if saved.is_ok() { "success" } else { "failed" },
+        );
+        Ok(json!({"ok":true,"revision":saved?}))
+    })
+    .await
 }
 
 /// Every change is audited, failed ones included.

@@ -39,7 +39,8 @@ export function useWorkbenchSave(
     form.general;
   const { ipv6 } = form.domains;
   const { http2, http3, hsts, hstsSub, tlsProfile } = form.tls;
-  const { upstream, proxyRules } = form.proxy;
+  const { advanced } = form.options;
+  const { upstream, proxyRules, groups } = form.proxy;
   const {
     corsOn,
     corsOrigins,
@@ -91,7 +92,10 @@ export function useWorkbenchSave(
       const tls = address.tls.selection.certificateBlocked;
       setTab(tls ? 'tls' : 'domains');
       toast.error(
-        t(tls ? 'web.noMatchingCertificate' : (address.names.issues.find(Boolean) ?? 'web.domain')),
+        t(
+          tls ? 'web.noMatchingCertificate' : (address.names.issues.find(Boolean) ?? 'web.domain'),
+          address.names.ports,
+        ),
       );
       return;
     }
@@ -208,10 +212,16 @@ export function useWorkbenchSave(
       ...spec,
       ...savedBindings,
       ...(addressChanged ? address.spec : {}),
-      ipv6: ipv6 || address.requiresIpv6,
+      ipv6: address.ipv6(ipv6),
       root: site.site_type === 'proxy' ? spec.root : root.trim(),
       run_dir: runDir.trim(),
-      indexes: indexes.trim(),
+      indexes: indexes.trim().split(/\s+/).join(' '),
+      autoindex: advanced.autoindex,
+      open_basedir: php && advanced.open_basedir,
+      disable_access_log: advanced.disable_access_log,
+      disable_error_log: advanced.disable_error_log,
+      log_retention_days: advanced.log_retention_days,
+      upstreams: groups,
       proxy_pass: site.site_type === 'proxy' ? upstream.trim() : undefined,
       deployment_target_key:
         upstream.trim() === spec.proxy_pass ? spec.deployment_target_key : undefined,
@@ -228,6 +238,8 @@ export function useWorkbenchSave(
           ? { ...cache, paths: publicPaths(cache) }
           : undefined,
       hotlink: {
+        skip_log: advanced.skip,
+        reject_code: advanced.reject,
         extensions,
         enabled: hotlinkOn,
         allow_empty_referer: hotlinkAllowEmpty,
@@ -249,6 +261,8 @@ export function useWorkbenchSave(
       },
       custom_headers: headers,
       cors: {
+        expose_headers: advanced.expose.trim(),
+        max_age: advanced.maxAge,
         enabled: corsOn,
         allow_origins: corsOrigins.trim(),
         allow_methods: corsMethods.trim(),
@@ -264,6 +278,10 @@ export function useWorkbenchSave(
         recursive: realIpRecursive,
       },
       ssl_policy: {
+        ciphers: advanced.ciphers.trim(),
+        ocsp: advanced.ocsp,
+        preload: advanced.preload && hsts && hstsSub && address.spec.force_https,
+        disable_http: advanced.disableHttp && address.tls.https && !address.spec.force_https,
         http2,
         http3,
         hsts,
@@ -285,7 +303,7 @@ export function useWorkbenchSave(
       remark: site.remark,
       spec: nextSpec,
     };
-    if (!review && (reviewOnly || custom || !maintenanceReady)) {
+    if (!review && (reviewOnly || settingsDirty || custom || !maintenanceReady)) {
       await requestReview(payload);
       return;
     }

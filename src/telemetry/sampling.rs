@@ -127,6 +127,7 @@ pub(super) fn build_snapshot(
             let used = size.saturating_sub(free);
             let percent = round2(used as f64 / size as f64 * 100.0);
             DiskItem {
+                inodes: inode_counts(d.mount_point()),
                 path: d.mount_point().to_string_lossy().to_string(),
                 device: d.name().to_string_lossy().to_string(),
                 fs_type: d.file_system().to_string_lossy().to_string(),
@@ -190,6 +191,7 @@ pub(super) fn build_snapshot(
         .processes()
         .iter()
         .map(|(pid, p)| ProcessSnapshot {
+            started: p.start_time(),
             pid: pid.as_u32(),
             name: p.name().to_string_lossy().to_string(),
             cpu: round2((p.cpu_usage() as f64 / core_divisor).clamp(0.0, 100.0)),
@@ -238,5 +240,20 @@ pub(super) fn build_snapshot(
         io: Default::default(),
         top_cpu,
         top_memory,
+        processes: procs,
     }
+}
+
+fn inode_counts(path: &std::path::Path) -> Option<(u64, u64)> {
+    let path = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).ok()?;
+    let mut stats = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: the NUL-terminated path lives through statvfs, which fills the
+    // output structure on success. Never access the structure on failure.
+    let stat = unsafe {
+        if libc::statvfs(path.as_ptr(), stats.as_mut_ptr()) != 0 {
+            return None;
+        }
+        stats.assume_init()
+    };
+    (stat.f_files > 0).then(|| (stat.f_files.saturating_sub(stat.f_ffree), stat.f_files))
 }

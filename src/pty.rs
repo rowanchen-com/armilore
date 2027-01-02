@@ -14,9 +14,14 @@ use std::{
 };
 use tokio::io::unix::AsyncFd;
 use tokio::process::Command;
+pub(crate) mod ssh;
 
 #[derive(Deserialize)]
 pub struct ExecQuery {
+    pub ssh: Option<i64>,
+    pub revision: Option<i64>,
+    #[serde(default)]
+    pub user: String,
     #[serde(default = "default_shell")]
     pub shell: String,
     #[serde(default = "default_cols")]
@@ -37,18 +42,37 @@ fn default_rows() -> u16 {
     36
 }
 
-pub fn allowed_shell(raw: &str) -> Option<&'static str> {
-    match raw.trim() {
-        "/bin/sh" | "sh" => Some("/bin/sh"),
-        "/bin/bash" | "bash" => Some("/bin/bash"),
-        "/bin/ash" | "ash" => Some("/bin/ash"),
-        "/bin/zsh" | "zsh" => Some("/bin/zsh"),
-        _ => None,
+pub fn allowed_shell(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    let (dir, name) = raw.rsplit_once('/').unwrap_or(("/bin", raw));
+    if matches!(dir, "/bin" | "/usr/bin" | "/usr/local/bin")
+        && matches!(
+            name,
+            "sh" | "bash" | "ash" | "zsh" | "fish" | "dash" | "ksh" | "tcsh" | "csh"
+        )
+    {
+        return Some(format!("{dir}/{name}"));
     }
+    None
+}
+
+pub fn exec_user(user: &str) -> bool {
+    user.is_empty()
+        || (user.matches(':').count() <= 1
+            && user.split(':').all(|part| {
+                !part.is_empty()
+                    && !part.starts_with('-')
+                    && part.len() <= 128
+                    && part
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+            }))
 }
 
 #[derive(Deserialize)]
 pub struct RemoteQuery {
+    #[serde(default)]
+    pub user: String,
     #[serde(default)]
     pub binding: String,
     pub kind: String,
@@ -68,11 +92,16 @@ impl RemoteQuery {
         );
         if self.kind == "container" {
             anyhow::ensure!(
-                valid_name(&self.container) && allowed_shell(&self.shell).is_some(),
+                valid_name(&self.container)
+                    && allowed_shell(&self.shell).is_some()
+                    && exec_user(&self.user),
                 "invalid container target"
             );
         } else {
-            anyhow::ensure!(self.container.is_empty(), "unexpected container");
+            anyhow::ensure!(
+                self.container.is_empty() && self.user.is_empty(),
+                "unexpected container"
+            );
         }
         Ok(())
     }
@@ -109,8 +138,8 @@ fn spawn_exec(
     let master = File::options()
         .read(true)
         .write(true)
-        .custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK | libc::O_CLOEXEC)
-        .open("/dev/ptmx")?;
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NOCTTY | libc::O_NONBLOCK | libc::O_CLOEXEC)
+        .open(std::fs::canonicalize("/dev/ptmx")?)?;
     let fd = master.as_raw_fd();
     // SAFETY: this is our newly opened PTY. The slave remains blocking and belongs
     // only to the child. Keep the close-on-exec flag on both original descriptors.
@@ -125,7 +154,7 @@ fn spawn_exec(
         File::options()
             .read(true)
             .write(true)
-            .custom_flags(libc::O_NOCTTY | libc::O_CLOEXEC)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NOCTTY | libc::O_CLOEXEC)
             .open(format!("/dev/pts/{num}"))?
     };
     resize(&master, cols, rows)?;
@@ -133,20 +162,17 @@ fn spawn_exec(
     // for the entire lifetime of the returned `AsyncFd`.
     let master = unsafe { AsyncFd::register(master)? };
     let mut cmd = match target {
-        Target::Container(name, shell) => {
-            if !valid_name(name) || allowed_shell(shell).is_none() {
+        Target::Ssh(client) => client.command(true)?,
+        Target::Container(name, shell, user) => {
+            if !valid_name(name) || allowed_shell(shell).is_none() || !exec_user(user) {
                 return Err(io::ErrorKind::InvalidInput.into());
             }
             let mut cmd = Command::new("docker");
-            cmd.args([
-                "exec",
-                "-it",
-                "-e",
-                "TERM=xterm-256color",
-                "--",
-                name.as_str(),
-                *shell,
-            ]);
+            cmd.args(["exec", "-it", "-e", "TERM=xterm-256color"]);
+            if !user.is_empty() {
+                cmd.arg("--user").arg(user);
+            }
+            cmd.arg("--").arg(name).arg(shell);
             cmd
         }
         Target::Host(root) => {
@@ -190,8 +216,9 @@ async fn write_input(master: &AsyncFd<File>, mut data: &[u8]) -> io::Result<()> 
 }
 
 pub enum Target {
+    Ssh(ssh::Client),
     Host(PathBuf),
-    Container(String, &'static str),
+    Container(String, String, String),
 }
 
 pub async fn serve(

@@ -202,7 +202,7 @@ impl Prepared {
             file.metadata()?.len() <= 4 * 1024 * 1024,
             "invalid Compose backup index"
         );
-        Ok(fs::read(file)?)
+        Ok(crate::ops::reader::bytes(file)?)
     }
 
     pub(super) async fn extract_sources(
@@ -225,7 +225,7 @@ impl Prepared {
             metadata.metadata()?.len() <= 22 * extras.len() as u64 + 2,
             "invalid volume size manifest"
         );
-        let sizes: Vec<u64> = serde_json::from_slice(&fs::read(metadata)?)?;
+        let sizes: Vec<u64> = serde_json::from_slice(&crate::ops::reader::bytes(metadata)?)?;
         ensure!(
             sizes.len() == extras.len(),
             "application backup component count changed"

@@ -2,6 +2,11 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/backups';
 
 export default {
+  'backups.scope': 'Panel-Snapshots',
+  'backups.scopeHint': 'Enthält SQLite, Einstellungen und private Schlüssel. Sicher verwahren. Websites, Datenbanken und Volumes separat sichern.',
+  'backups.trust': 'Nur vertrauenswürdige Snapshots bis 1 GiB importieren. Die Wiederherstellung erfolgt separat.',
+  'backups.restartRestore': 'Snapshot wiederherstellen und Panel neu starten',
+  'bk.ftpWarning': 'FTP überträgt Passwörter und Sicherungen im Klartext. Verwenden Sie möglichst SFTP.',
   'bk.importApp': 'Backup importieren',
   'bk.manageApp': 'Anwendungssicherungen',
   'bk.appArchiveHint':
@@ -9,9 +14,6 @@ export default {
   'bk.appArchiveLimit':
     'Wählen Sie eine Datei im Format .tar.gz, .tar.zst oder .zip mit bis zu 2 GiB.',
   'bk.appArchiveReady': 'Backup #{id} wurde geprüft und kann unten wiederhergestellt werden.',
-  'backups.scope': 'Snapshots der Paneldatenbank',
-  'backups.scopeHint':
-    'Diese Snapshots enthalten nur die SQLite-Daten des Panels. Sichern Sie Websitedateien, Anwendungsdatenbanken und Docker-Volumes separat.',
   'backups.business': 'Backups von Anwendungsdatenbanken',
   'backups.verified': 'Snapshot geprüft',
   'backups.unregistered': 'Keine Prüfsumme hinterlegt',

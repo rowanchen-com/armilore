@@ -13,6 +13,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/hooks/use-i18n';
+import { useConfirm } from '@/hooks/use-confirm';
+import { dockerOperation } from '@/lib/docker/forms';
 import { errorMessage } from '@/lib/api';
 import { dockerDetail, dockerList } from '@/lib/docker/api';
 import {
@@ -144,6 +146,7 @@ function ReplacementForm({
 }: Props & { plan: ReplacementPlan; images: string[]; refresh: () => void }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState(() => initialConfig(plan.edits));
+  const confirm = useConfirm();
   const [configure, setConfigure] = useState(edit || !!plan.edits?.needs_ports);
   const [changeImage, setChangeImage] = useState(!edit);
   const [image, setImage] = useState(plan.image);
@@ -163,6 +166,23 @@ function ReplacementForm({
           onSubmit={async (event) => {
             event.preventDefault();
             if (!ready) return;
+            if (cfg && draft.runtime && patch) {
+              const { options, endpoint, network } = dockerOperation(
+                'container.create',
+                target,
+                new FormData(event.currentTarget),
+              );
+              if (
+                !(await confirm({
+                  title: t('containers.rebuild'),
+                  description: t('containers.accessWarning'),
+                  typeToConfirm: plan.name,
+                  destructive: true,
+                }))
+              )
+                return;
+              Object.assign(patch, { options, endpoint, network });
+            }
             const ok = await submit(
               {
                 action: 'container.replace',

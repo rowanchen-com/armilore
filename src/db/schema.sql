@@ -175,6 +175,9 @@ CREATE UNIQUE INDEX idx_websites_fastcgi_pool
 
 CREATE TABLE certificates (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ca_id INTEGER REFERENCES certificate_authorities(id) ON DELETE RESTRICT,
+    push_dir TEXT NOT NULL DEFAULT '',
+    post_hook TEXT NOT NULL DEFAULT '',
     name TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     source TEXT NOT NULL DEFAULT 'manual',
@@ -222,6 +225,8 @@ CREATE TABLE acme_dns_providers (
 
 CREATE TABLE acme_orders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    options_json TEXT NOT NULL DEFAULT '{}',
+    manual_json TEXT NOT NULL DEFAULT '',
     certificate_id INTEGER NOT NULL DEFAULT 0,
     account_id INTEGER NOT NULL,
     dns_provider_id INTEGER NOT NULL DEFAULT 0,

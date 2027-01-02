@@ -2,7 +2,10 @@ import { createContext, useContext } from 'react';
 
 import type { Accent } from '@/config/appearance';
 
+export type ThemeMode = 'light' | 'dark' | 'system';
 interface ThemeContextValue {
+  mode: ThemeMode;
+  setMode: (mode: ThemeMode) => void;
   dark: boolean;
   setDark: (dark: boolean) => void;
   toggleDark: () => void;

@@ -3,7 +3,6 @@ use super::{CachedManifest, CatalogService, ManifestCache, PersistedCatalogIndex
 use anyhow::{Context, Result, ensure};
 use std::{
     collections::HashMap,
-    fs,
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
@@ -76,14 +75,9 @@ impl CatalogService {
                         path.display()
                     );
                 }
-                match fs::read(&path) {
-                    Ok(data) => {
-                        hash.update((data.len() as u64).to_be_bytes());
-                        hash.update(data);
-                    }
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => hash.update([0]),
-                    Err(e) => return Err(e.into()),
-                }
+                let data = super::instances::snapshots::read_file(&path, 2 * 1024 * 1024)?;
+                hash.update((data.len() as u64).to_be_bytes());
+                hash.update(data);
             }
         }
         Ok(hex::encode(hash.finalize()))

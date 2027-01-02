@@ -47,7 +47,9 @@ export function loadAppLogo(
   const pending = inFlight.get(appId);
   if (pending) return pending;
   const { signal } = controller;
-  const url = apiUrl(`/apps/${encodeURIComponent(appId)}/logo?v=${encodeURIComponent(version)}`);
+  const url = apiUrl(
+    `/apps/${encodeURIComponent(appId)}/logo?optional=1&v=${encodeURIComponent(version)}`,
+  );
   const request = fetch(url, {
     credentials: 'include',
     cache: version ? 'default' : 'no-cache',
@@ -56,8 +58,8 @@ export function loadAppLogo(
   })
     .then(async (response) => {
       if (signal.aborted) return null;
-      if (!response.ok) {
-        if (response.status === 404) logos.set(appId, null);
+      if (!response.ok || response.status === 204) {
+        if (response.status === 404 || response.status === 204) logos.set(appId, null);
         return null;
       }
       const image = await response.blob();

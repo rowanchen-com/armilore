@@ -7,7 +7,11 @@ use std::sync::{Arc, Mutex};
 
 // Test builds can share this identifier even when their schemas differ.
 const APPLICATION_ID: i32 = 0x4152_4d31;
-const SCHEMA: &str = include_str!("db/schema.sql");
+const AUTHORITIES: &str = include_str!("db/certificate_authorities.sql");
+const SCHEMA: &str = concat!(
+    include_str!("db/certificate_authorities.sql"),
+    include_str!("db/schema.sql")
+);
 
 pub(crate) fn require_panel_database(conn: &Connection) -> Result<()> {
     let id: i32 = conn.pragma_query_value(None, "application_id", |row| row.get(0))?;
@@ -90,6 +94,41 @@ fn initialize(conn: &mut Connection) -> Result<()> {
     {
         require_panel_database(&tx)?;
         check_startup_schema(&tx)?;
+        tx.execute_batch(AUTHORITIES)?;
+        for (table, name, statement) in [
+            (
+                "certificates",
+                "ca_id",
+                "ALTER TABLE certificates ADD COLUMN ca_id INTEGER REFERENCES certificate_authorities(id) ON DELETE RESTRICT",
+            ),
+            (
+                "certificates",
+                "push_dir",
+                "ALTER TABLE certificates ADD COLUMN push_dir TEXT NOT NULL DEFAULT ''",
+            ),
+            (
+                "certificates",
+                "post_hook",
+                "ALTER TABLE certificates ADD COLUMN post_hook TEXT NOT NULL DEFAULT ''",
+            ),
+            (
+                "acme_orders",
+                "options_json",
+                "ALTER TABLE acme_orders ADD COLUMN options_json TEXT NOT NULL DEFAULT '{}'",
+            ),
+            (
+                "acme_orders",
+                "manual_json",
+                "ALTER TABLE acme_orders ADD COLUMN manual_json TEXT NOT NULL DEFAULT ''",
+            ),
+        ] {
+            if !tx
+                .prepare("SELECT 1 FROM pragma_table_info(?1) WHERE name=?2")?
+                .exists([table, name])?
+            {
+                tx.execute_batch(statement)?;
+            }
+        }
         if !tx
             .prepare("SELECT 1 FROM pragma_table_info('certificates') WHERE name='description'")?
             .exists([])?
@@ -103,7 +142,13 @@ fn initialize(conn: &mut Connection) -> Result<()> {
         tx.pragma_update(None, "application_id", APPLICATION_ID)?;
     }
     // Additive tables also apply to existing, compatible panel databases.
+    tx.execute_batch(include_str!("db/file_shares.sql"))?;
     tx.execute_batch(include_str!("db/extension_presets.sql"))?;
+    tx.execute_batch(include_str!("db/schedule_library.sql"))?;
+    tx.execute_batch(include_str!("db/terminal_hosts.sql"))?;
+    tx.execute_batch(
+        "CREATE INDEX IF NOT EXISTS operations_created ON operation_logs(created_at)",
+    )?;
     tx.execute_batch(include_str!("db/compose_templates.sql"))?;
     // Install the default only once. An administrator may rename or delete it.
     if !tx
@@ -128,7 +173,10 @@ impl Database {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let mut conn = Connection::open(path)?;
+        let mut conn = Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::default() | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
         conn.pragma_update(None, "busy_timeout", 5000)?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         initialize(&mut conn)?;
@@ -241,6 +289,8 @@ impl Database {
 }
 
 /// Classifies loopback / RFC1918 / ULA addresses locally without external network lookups.
+mod location;
+
 pub fn classify_ip_location(ip_raw: &str) -> String {
     let trimmed = ip_raw.trim().trim_matches(|c| c == '[' || c == ']');
     let Ok(ip) = trimmed.parse::<std::net::IpAddr>() else {
@@ -253,7 +303,7 @@ pub fn classify_ip_location(ip_raw: &str) -> String {
             } else if v4.is_private() || v4.is_link_local() {
                 "LAN".to_string()
             } else {
-                String::new()
+                location::lookup(ip)
             }
         }
         std::net::IpAddr::V6(v6) => {
@@ -264,7 +314,7 @@ pub fn classify_ip_location(ip_raw: &str) -> String {
                 if (seg0 & 0xfe00) == 0xfc00 || (seg0 & 0xffc0) == 0xfe80 {
                     "LAN".to_string()
                 } else {
-                    String::new()
+                    location::lookup(ip)
                 }
             }
         }

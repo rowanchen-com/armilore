@@ -1,7 +1,7 @@
 export const daemonEndpoint = '/containers/daemon';
 export const defaultSocket = 'unix:///var/run/docker.sock';
 
-export type DaemonAction = 'start' | 'stop' | 'restart';
+export type DaemonAction = 'start' | 'stop' | 'restart' | 'reload';
 
 export interface DaemonConfig {
   registry_mirrors: string[];

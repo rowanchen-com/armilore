@@ -34,6 +34,10 @@ pub(super) fn routes() -> Router<AppState> {
             get(read).put(guard).layer(Extension(Feature::Guard)),
         )
         .route(
+            "/apps/installed/{install_id}/fpm-status",
+            get(read).layer(Extension(Feature::FpmStatus)),
+        )
+        .route(
             "/apps/installed/{install_id}/extensions",
             get(read).layer(Extension(Feature::Extensions)),
         )
@@ -44,6 +48,10 @@ pub(super) fn routes() -> Router<AppState> {
         .route(
             "/apps/installed/{install_id}/extensions/uninstall",
             post(extension).layer(Extension("extension-uninstall")),
+        )
+        .route(
+            "/apps/installed/{install_id}/extensions/apply",
+            post(apply_preset),
         )
 }
 
@@ -89,6 +97,28 @@ async fn modules(
     let req = OperateAppRequest::new(
         "modules-apply".into(),
         BTreeMap::from([("modules".into(), input.modules.join(","))]),
+    );
+    let (task_id, _) =
+        enqueue_instance(state, None, id, user.username, client_ip(&headers), req).await?;
+    ok_value(json!({"task_id":task_id}))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ApplyPreset {
+    preset: String,
+}
+
+async fn apply_preset(
+    State(state): State<AppState>,
+    Path((_, id)): Instance,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Json(input): Json<ApplyPreset>,
+) -> ApiResult {
+    let req = OperateAppRequest::new(
+        "extensions-apply".into(),
+        BTreeMap::from([("preset".into(), input.preset)]),
     );
     let (task_id, _) =
         enqueue_instance(state, None, id, user.username, client_ip(&headers), req).await?;

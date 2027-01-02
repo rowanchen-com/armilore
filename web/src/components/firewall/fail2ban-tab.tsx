@@ -13,8 +13,11 @@ import { useI18n } from '@/hooks/use-i18n';
 import { api } from '@/lib/api';
 import { useFirewallTab, type FirewallTabProps } from './use-firewall-tab';
 import { useRuleList } from './use-rule-list';
+import { HostConfigEditor } from '@/components/common/host-config-editor';
 
 interface Fail2banView {
+  settings?: Record<string, string>;
+  revision?: string;
   installed: boolean;
   running: boolean;
   jails: string[];
@@ -38,6 +41,7 @@ export function Fail2banTab({ disabled, revision, change }: FirewallTabProps) {
   const { t } = useI18n();
   const [selected, setSelected] = useState('');
   const [banIp, setBanIp] = useState('');
+  const [settings, setSettings] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<Partial<Record<Threshold, string>>>({});
   const path = '/security/fail2ban' + (selected ? '?jail=' + encodeURIComponent(selected) : '');
   const { data: f2b, loading, loadError, refresh } = useFirewallTab<Fail2banView>(path, revision);
@@ -46,14 +50,19 @@ export function Fail2banTab({ disabled, revision, change }: FirewallTabProps) {
   const value = (key: Threshold) => draft[key] ?? String(f2b?.[key] ?? '');
   const valid = ({ key, min, max }: (typeof thresholds)[number]) =>
     /^\d+$/.test(value(key)) && Number(value(key)) >= min && Number(value(key)) <= max;
-  const changed = thresholds.some(({ key }) => Number(value(key)) !== f2b?.[key]);
+  const changed =
+    Object.keys(settings).length > 0 ||
+    thresholds.some(({ key }) => Number(value(key)) !== f2b?.[key]);
   const jail = f2b?.jail;
 
   function operate(payload: Record<string, unknown>) {
     return change(async () => {
       await api.post('/security/fail2ban', payload);
       if (payload.action === 'ban') setBanIp('');
-      if (payload.action === 'save_jail') setDraft({});
+      if (payload.action === 'save_jail') {
+        setDraft({});
+        setSettings({});
+      }
       toast.success(t('common.actionCompleted'));
     });
   }
@@ -122,11 +131,69 @@ export function Fail2banTab({ disabled, revision, change }: FirewallTabProps) {
         ) : !f2b ? (
           <p role="status">{t('common.loading')}</p>
         ) : !f2b.installed ? (
-          <p className="text-sm text-muted-foreground">{t('fw.installFail2ban')}</p>
+          <p className="text-sm text-muted-foreground">
+            {t('fw.installFail2ban')} <code>apt install fail2ban</code> ·{' '}
+            <code>dnf install fail2ban</code>
+          </p>
         ) : (
           <>
             <fieldset className="space-y-3 rounded-md border bg-muted/20 p-3">
               <legend className="px-1 text-sm font-semibold">{t('fw.sshJail')}</legend>
+              <HostConfigEditor kind="jail" disabled={locked} updated={refresh} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                {['port', 'logpath', 'banaction', 'mode', 'ignoreip'].map((key) => {
+                  const options =
+                    key === 'mode'
+                      ? ['normal', 'extra', 'ddos', 'aggressive']
+                      : key === 'banaction'
+                        ? [
+                            'iptables-multiport',
+                            'nftables-multiport',
+                            'nftables',
+                            'firewallcmd-multiport',
+                            'ufw',
+                          ]
+                        : undefined;
+                  const current = settings[key] ?? f2b.settings?.[key] ?? '';
+                  const update = (v: string) => setSettings({ ...settings, [key]: v });
+                  return (
+                    <label className="space-y-1.5 text-sm" key={key}>
+                      {key === 'ignoreip'
+                        ? t('fw.whitelist')
+                        : key === 'port'
+                          ? t('sysx.sshPort')
+                          : key}
+                      {options ? (
+                        <NativeSelect
+                          value={current}
+                          disabled={locked}
+                          onChange={(e) => update(e.target.value)}
+                        >
+                          <NativeSelectOption value="">—</NativeSelectOption>
+                          {options.map((v) => (
+                            <NativeSelectOption key={v} value={v}>
+                              {v}
+                            </NativeSelectOption>
+                          ))}
+                        </NativeSelect>
+                      ) : (
+                        <Input
+                          disabled={locked}
+                          value={current}
+                          placeholder={
+                            key === 'port'
+                              ? '22'
+                              : key === 'ignoreip'
+                                ? '127.0.0.1/8 ::1'
+                                : '/var/log/auth.log'
+                          }
+                          onChange={(e) => update(e.target.value)}
+                        />
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
               <div className="grid gap-3 sm:grid-cols-3">
                 {thresholds.map((field) => (
                   <div className="space-y-1.5" key={field.key}>
@@ -156,11 +223,14 @@ export function Fail2banTab({ disabled, revision, change }: FirewallTabProps) {
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <span className="mr-auto text-xs text-muted-foreground">{t('fw.sshSaveHint')}</span>
-                {Object.keys(draft).length > 0 && (
+                {(Object.keys(draft).length > 0 || Object.keys(settings).length > 0) && (
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => setDraft({})}
+                    onClick={() => {
+                      setDraft({});
+                      setSettings({});
+                    }}
                     disabled={locked}
                   >
                     {t('common.cancel')}
@@ -174,6 +244,8 @@ export function Fail2banTab({ disabled, revision, change }: FirewallTabProps) {
                   onClick={() =>
                     operate({
                       action: 'save_jail',
+                      settings: { ...f2b.settings, ...settings },
+                      revision: f2b.revision,
                       jail: 'sshd',
                       maxretry: Number(value('maxretry')),
                       findtime: Number(value('findtime')),

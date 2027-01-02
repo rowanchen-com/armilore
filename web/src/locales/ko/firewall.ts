@@ -2,6 +2,9 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/firewall';
 
 export default {
+  'fw.inputPolicy': '기본 인바운드 정책',
+  'fw.dockerHint': 'DOCKER-USER 전달 트래픽만 제한합니다. 같은 프로토콜과 포트의 모든 매핑에 적용됩니다. 재시작 후 확인하세요.',
+  'fw.whitelist': '영구 허용 목록',
   'fw.searchRules': '포트, 주소 또는 메모 검색',
   'fw.searchAddress': '차단된 주소 검색',
   'fw.noMatch': '일치하는 규칙 없음',

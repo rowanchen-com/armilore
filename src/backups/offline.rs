@@ -97,6 +97,8 @@ fn keep_backup_inventory(live: &Connection, staged: &rusqlite::Transaction<'_>) 
          DELETE FROM backup_task_records;
          DELETE FROM manual_backup_sets;
          DELETE FROM backup_records;
+         CREATE TEMP TABLE old_mirrors AS SELECT m.schedule_id,m.target_id,t.name,t.kind,t.endpoint,t.bucket,t.prefix,t.username,t.extra_json FROM schedule_mirrors m JOIN backup_targets t ON m.target_id=t.id;
+         DELETE FROM schedule_mirrors;
          DELETE FROM backup_targets;
          UPDATE task_checkpoints SET recoverable=0;",
     )?;
@@ -129,6 +131,23 @@ fn keep_backup_inventory(live: &Connection, staged: &rusqlite::Transaction<'_>) 
         }
     }
     // A snapshot and the live server can have reused an ID for different files.
+    staged.execute_batch("INSERT INTO schedule_mirrors(schedule_id,target_id)
+        SELECT m.schedule_id,m.target_id FROM old_mirrors m JOIN backup_targets t
+        ON m.target_id=t.id AND m.name=t.name AND m.kind=t.kind AND m.endpoint=t.endpoint AND m.bucket=t.bucket
+        AND m.prefix=t.prefix AND m.username=t.username AND m.extra_json=t.extra_json;
+        DROP TABLE temp.old_mirrors;")?;
+    let mut mirrors = live.prepare("SELECT record_id,target_id,remote FROM backup_mirrors")?;
+    let mut rows = mirrors.query([])?;
+    while let Some(row) = rows.next()? {
+        staged.execute(
+            "INSERT INTO backup_mirrors(record_id,target_id,remote) VALUES(?1,?2,?3)",
+            params![
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, String>(2)?
+            ],
+        )?;
+    }
     // Only restore task links whose original archive is still in the current ledger.
     staged.execute_batch(
         "DELETE FROM snapshot_archives AS original WHERE NOT EXISTS (
@@ -158,6 +177,36 @@ fn keep_backup_inventory(live: &Connection, staged: &rusqlite::Transaction<'_>) 
     Ok(())
 }
 
+pub(crate) fn worker(
+    root: PathBuf,
+    name: String,
+    sha: String,
+    keep: bool,
+    confirm: bool,
+) -> Result<()> {
+    use std::process::Command;
+    ensure!(
+        confirm
+            && snapshots::valid_name(&name)
+            && sha.len() == 64
+            && sha.bytes().all(|b| b.is_ascii_hexdigit()),
+        "invalid restore request"
+    );
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    let service = |action: &str| {
+        Command::new("systemctl")
+            .args([action, "armilore.service"])
+            .status()
+    };
+    ensure!(service("stop")?.success(), "could not stop panel");
+    let result = restore_with_bindings(Some(root), name, sha, true, keep);
+    ensure!(
+        service("start")?.success(),
+        "could not restart panel; inspect the service journal"
+    );
+    result
+}
+
 pub fn restore(root: Option<PathBuf>, name: String, sha: String, confirm: bool) -> Result<()> {
     restore_with_bindings(root, name, sha, confirm, false)
 }
@@ -185,8 +234,10 @@ pub fn restore_with_bindings(
         layout.backup_dir.symlink_metadata()?.is_dir() && origin.symlink_metadata()?.is_file(),
         "invalid backup path"
     );
-    let mut live =
-        Connection::open_with_flags(layout.db_path(), OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    let mut live = Connection::open_with_flags(
+        layout.db_path(),
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )?;
     crate::db::require_panel_database(&live)?;
     let switching: bool = live.query_row(
         "SELECT EXISTS(SELECT 1 FROM settings WHERE key='firewall_pending_toggle')",
@@ -228,19 +279,32 @@ pub fn restore_with_bindings(
     }
     let mut output = opts.open(&temp)?;
     let stage = Stage(temp);
-    std::io::copy(&mut fs::File::open(&origin)?, &mut output)?;
+    use std::os::unix::fs::OpenOptionsExt;
+    std::io::copy(
+        &mut fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(&origin)?,
+        &mut output,
+    )?;
     output.sync_all()?;
     drop(output);
     ensure!(
         snapshots::digest(&stage.0)? == expected,
         "backup checksum mismatch"
     );
-    let mut staged = Connection::open_with_flags(&stage.0, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    let mut staged = Connection::open_with_flags(
+        &stage.0,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )?;
     staged.execute_batch(
         "PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON; PRAGMA foreign_keys=ON;",
     )?;
     crate::db::require_panel_database(&staged)?;
     check(&staged)?;
+    let files = super::panel_files::extract(&layout, &staged)?;
+    staged.execute_batch("DROP TABLE IF EXISTS panel_snapshot_files;")?;
+    staged.execute_batch(include_str!("../db/schedule_library.sql"))?;
 
     let store = Database::open(&layout.db_path())?;
     let safety = snapshots::snapshot(&layout, &store, 0, 0)?;
@@ -290,12 +354,18 @@ pub fn restore_with_bindings(
     }
     check(&staged)?;
     // SQLite commits all pages together, including when the live database uses WAL.
-    {
+    let previous = super::panel_files::apply(&files)?;
+    let committed = (|| -> Result<()> {
         let copy = Backup::new(&staged, &mut live)?;
         ensure!(
             matches!(copy.step(-1)?, StepResult::Done),
             "database busy; restore not committed"
         );
+        Ok(())
+    })();
+    if let Err(error) = committed {
+        previous.rollback()?;
+        return Err(error);
     }
     check(&live)
         .with_context(|| format!("post-restore verification failed; safety snapshot: {safety}"))?;

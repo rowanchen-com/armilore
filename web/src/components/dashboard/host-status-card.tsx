@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n } from '@/hooks/use-i18n';
@@ -142,12 +144,28 @@ export function HostStatusCard({
 }) {
   const { t } = useI18n();
   const disks = snap?.disks ?? [];
-  const disk = disks.find((d) => d.path === '/') ?? disks[0];
+  const [mount, setMount] = useState('/');
+  const disk = disks.find((d) => d.path === mount) ?? disks.find((d) => d.path === '/') ?? disks[0];
 
   return (
     <Card>
       <CardHeader className="gap-y-1 pb-1.5">
         <CardTitle>{t('dash.hostStatus')}</CardTitle>
+        {disks.length > 1 && (
+          <NativeSelect
+            size="sm"
+            wrapperClassName="ml-auto w-auto max-w-[50%]"
+            aria-label={t('dash.detail.mount')}
+            value={disk.path}
+            onChange={(event) => setMount(event.target.value)}
+          >
+            {disks.map((item) => (
+              <NativeSelectOption key={item.path} value={item.path}>
+                {item.path}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )}
       </CardHeader>
       <CardContent className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <CircularRingGauge
@@ -202,10 +220,16 @@ export function HostStatusCard({
               .map((p) => ({ ...p, value: formatBytes(p.rss) })),
           }}
           subtext={
-            snap ? `${formatBytes(snap.memory.used, 1)} / ${formatBytes(snap.memory.total, 1)}` : '—'
+            snap
+              ? `${formatBytes(snap.memory.used, 1)} / ${formatBytes(snap.memory.total, 1)}`
+              : '—'
           }
           color={
-            (memPct ?? 0) > 85 ? 'var(--destructive)' : dark ? MEMORY_COLOR_DARK : MEMORY_COLOR_LIGHT
+            (memPct ?? 0) > 85
+              ? 'var(--destructive)'
+              : dark
+                ? MEMORY_COLOR_DARK
+                : MEMORY_COLOR_LIGHT
           }
           details={
             snap
@@ -235,6 +259,14 @@ export function HostStatusCard({
                   [t('dash.detail.mount'), disk.path],
                   [t('dash.detail.device'), disk.device || '—'],
                   [t('dash.detail.fs'), disk.fs_type || '—'],
+                  [
+                    t('mon.inodes'),
+                    disk.inodes
+                      ? disk.inodes.map((n) => n.toLocaleString()).join(' / ') +
+                        ' · ' +
+                        formatPercent((100 * disk.inodes[0]) / disk.inodes[1])
+                      : '—',
+                  ],
                   [t('dash.detail.used'), formatBytes(disk.used)],
                   [t('dash.detail.available'), formatBytes(disk.free)],
                   [t('dash.detail.total'), formatBytes(disk.size)],

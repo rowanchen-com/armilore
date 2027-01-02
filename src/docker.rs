@@ -13,12 +13,13 @@ pub(crate) use storage::docker_root;
 mod images;
 pub(crate) use images::check::jobs as image_checks;
 pub(crate) use images::commit::status as commit_status;
-pub(crate) use images::{image_paths, load_verified};
+pub(crate) use images::{image_paths, load_verified, search_images};
 
 mod batch;
 pub(crate) use batch::{batch_results, replacement_batch};
 mod compose;
 mod container;
+pub(crate) use container::{hostname as valid_hostname, validate_environment};
 mod inventory;
 pub use inventory::{Detail, StatsRequest, detail, list, sample};
 pub(crate) use inventory::{container_health, container_tools, protect};
@@ -32,7 +33,9 @@ pub(crate) mod replacement;
 mod transfer;
 pub(crate) use transfer::record_progress;
 mod volume;
-pub(crate) use compose::{backup as compose_backup, members::active_app_members, project_name};
+pub(crate) use compose::{
+    backup as compose_backup, import_project, members::active_app_members, project_name,
+};
 pub use logs::app_logs;
 pub(crate) use logs::{export_status as log_export_status, log_tools};
 pub(crate) use volume::project as project_storage;
@@ -81,7 +84,15 @@ fn append_pairs(args: &mut Vec<String>, flag: &str, pairs: &[String]) -> Result<
                 && valid_name(key)
                 && keys.insert(key)
                 && (flag == "--label" || !value.is_empty())
-                && !(flag == "--label" && key.starts_with("com.docker.compose."))
+                && !(flag == "--label"
+                    && [
+                        "com.docker.compose.",
+                        "com.docker.swarm.",
+                        "io.armilore.",
+                        "io.kubernetes."
+                    ]
+                    .iter()
+                    .any(|prefix| key.starts_with(*prefix)))
                 && !(flag == "--opt" && key == "parent"),
             "invalid, reserved or duplicate {flag} key"
         );

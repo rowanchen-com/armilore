@@ -185,7 +185,7 @@ impl Walker<'_> {
             if meta.is_dir()
                 && let Some(destination) = destination
             {
-                File::open(destination)?
+                crate::ops::reader::directory(destination)?
                     .set_times(FileTimes::new().set_modified(meta.modified()?))?;
             }
         }
@@ -195,7 +195,7 @@ impl Walker<'_> {
         );
         if let Some(target) = target {
             preserve_permissions(target, &start)?;
-            File::open(target)?.sync_all()?;
+            crate::ops::reader::directory(target)?.sync_all()?;
         }
         Ok(())
     }

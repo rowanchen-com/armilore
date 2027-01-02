@@ -2,6 +2,31 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/settings';
 
 export default {
+  'set.offlineCheck': 'Verify offline',
+  'set.offlineHint':
+    'Use a secure connection. Select the official Linux binary (up to 256 MiB) and enter its SHA-256 from a separate trusted source. The browser only checks architecture and hash. Run the upgrade command on the server.',
+  'set.binaryMismatch': 'File format, architecture or SHA-256 mismatch',
+  'set.restartHost': 'Reboot server',
+  'set.restartPanel': 'Restart panel',
+  'set.restartHint': 'Connections will drop. Save your work and check that no tasks are running.',
+  'set.scheduled': 'Restart scheduled. Refresh when service resumes.',
+  'set.followSystem': 'System',
+  'set.recoveryCode': 'Recovery code',
+  'set.recoveryHint':
+    'Save these codes offline. Each works once and cannot be viewed again after closing.',
+  'set.rotateToken': 'Rotate token on save',
+  'set.sessions': 'Active sessions',
+  'set.thisSession': 'This device',
+  'set.endOthers': 'Sign out all other sessions',
+  'set.connection': 'Sessions and proxy',
+  'set.sessionMinutes': 'Session lifetime (5–10080 minutes)',
+  'set.outboundProxy': 'HTTP/HTTPS proxy for store sync and update checks (no credentials)',
+  'set.ipPolicy': 'Access policy',
+  'set.trustedProxies': 'Trusted reverse proxies',
+  'set.proxyHint':
+    'One IP or CIDR per line. Only trust proxies that overwrite forwarded headers. Leave blank to ignore these headers.',
+  'set.entranceResponse': 'Response outside the secure entrance',
+  'set.decoy': 'Plain decoy page',
   'set.scopeMetrics': 'Metrics only',
   'set.metricsHint': 'For Prometheus scrapes only. Use this token as a Bearer credential.',
   'set.editToken': 'Edit API token',

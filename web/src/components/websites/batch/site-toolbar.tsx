@@ -25,10 +25,14 @@ import { Spinner } from '@/components/ui/spinner';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/hooks/use-i18n';
 import { GroupSelect } from '../site-groups';
-import type { SiteGroup } from '../types';
+import { useConfirm } from '@/hooks/use-confirm';
+import type { CertItem, Website, SiteGroup } from '../types';
 import type { useSiteBatches } from './use-site-batches';
 
 interface Props {
+  sites: Website[];
+  certs: CertItem[];
+  changeDefault: (site: Website) => void;
   groups: SiteGroup[];
   groupFilter: number;
   setGroupFilter: (id: number) => void;
@@ -46,6 +50,9 @@ interface Props {
 }
 
 export function SiteToolbar({
+  sites,
+  certs,
+  changeDefault,
   groups,
   groupFilter,
   setGroupFilter,
@@ -68,6 +75,45 @@ export function SiteToolbar({
   useEffect(() => {
     if (jobs.version > 0 && jobs.active.length === 0) void reload();
   }, [jobs.version, jobs.active.length, reload]);
+  const confirm = useConfirm();
+  const candidates = sites.filter((s) => s.site_type !== 'stream' && s.enabled && !s.custom_config);
+  const selectedCerts = new Set(batches.selected.map((s) => s.spec?.certificate_id));
+  const renewals = [
+    ...new Map(
+      certs
+        .filter(
+          (c) =>
+            selectedCerts.has(c.id) &&
+            c.challenge_type !== 'manual_dns01' &&
+            c.bound_acme &&
+            c.acme_order_id,
+        )
+        .map((c) => [c.acme_order_id, c]),
+    ).values(),
+  ];
+  async function renew() {
+    if (
+      !(await confirm({
+        title: t('acme.renew'),
+        description: renewals.map((c) => c.primary_domain).join(', '),
+      }))
+    )
+      return;
+    let count = 0;
+    for (const cert of renewals) {
+      try {
+        await api.post('/acme/orders/' + cert.acme_order_id + '/renew', {
+          last_task_id: cert.last_task_id ?? 0,
+          sites: [],
+        });
+        count++;
+      } catch (error) {
+        toast.error(cert.primary_domain + ' · ' + String(error));
+      }
+    }
+    if (count) toast.success(t('nav.tasks') + ' · ' + count + '/' + renewals.length);
+    await reload();
+  }
   const selected = batches.selected.length;
   const directories = batches.selected.filter((s) => ['static', 'php'].includes(s.site_type));
   const group = selected === 0 ? groups.find((g) => g.id === groupFilter) : undefined;
@@ -83,6 +129,21 @@ export function SiteToolbar({
             <Button variant="outline" onClick={manageGroups}>
               {t('siteGroup.manage')}
             </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" disabled={!candidates.length || locked}>
+                  {t('wb.defaultSite')}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="max-h-80 overflow-y-auto">
+                {candidates.map((site) => (
+                  <DropdownMenuItem key={site.id} onSelect={() => changeDefault(site)}>
+                    {site.primary_domain} ·{' '}
+                    {t(site.spec?.default_server ? 'common.close' : 'wb.defaultServer')}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
             <SiteDefaultPages />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -195,6 +256,11 @@ export function SiteToolbar({
           <Button size="sm" disabled={locked} onClick={() => batches.setDraft(batches.selected)}>
             {t('siteBatch.title')} ({selected})
           </Button>
+          {renewals.length > 0 && (
+            <AsyncButton size="sm" variant="outline" disabled={locked} onClick={renew}>
+              {t('acme.renew')} ({renewals.length})
+            </AsyncButton>
+          )}
           {directories.length > 0 && (
             <>
               <AsyncButton

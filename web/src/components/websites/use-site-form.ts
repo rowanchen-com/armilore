@@ -35,8 +35,6 @@ export function useSiteForm({
   const { t } = useI18n();
   const spec = editing?.spec;
 
-  const address = useSiteAddress(certs, elapsed, editing);
-  const domain = address.primary;
   const [name, setName] = useState<string | undefined>(
     editing && editing.name !== editing.primary_domain ? editing.name : undefined,
   );
@@ -59,7 +57,6 @@ export function useSiteForm({
   const [database, setDatabase] = useState<SiteDatabase>(
     spec?.database ? { mode: 'existing', ...spec.database } : null,
   );
-  const db = databaseRequest(database, domain);
   const [siteType, setSiteType] = useState<SiteType>(
     editing?.spec?.deployment_target_key
       ? 'deployment'
@@ -81,6 +78,16 @@ export function useSiteForm({
         : siteType === 'subsite'
           ? (editing?.site_type ?? 'static')
           : siteType;
+  const environment = useSiteEnvironment(
+    storedType === 'php',
+    spec?.php,
+    true,
+    editing,
+    spec?.fastcgi_pool,
+  );
+  const address = useSiteAddress(certs, elapsed, editing, environment.selectedEngine);
+  const domain = address.primary;
+  const db = databaseRequest(database, domain);
   const [streamName, setStreamName] = useState(
     editing?.site_type === 'stream' ? editing.primary_domain : '',
   );
@@ -164,14 +171,6 @@ export function useSiteForm({
     (rule) =>
       rule.enabled && rule.kind === 'domain' && rule.domains.some((host) => !bound.includes(host)),
   );
-  const environment = useSiteEnvironment(
-    storedType === 'php',
-    spec?.php,
-    true,
-    editing,
-    spec?.fastcgi_pool,
-    domain,
-  );
   const { engines, php, pool } = environment;
   const missingPhp =
     siteType === 'runtime' &&
@@ -226,7 +225,7 @@ export function useSiteForm({
     if (siteType === 'subsite' && (!subsiteRoot || !subsiteParentId))
       return t('apps.requiredFields', { fields: t('web.subsiteDirectory') });
     const domainIssue = address.names.issues.find((issue) => !!issue);
-    if (domainIssue) return t(domainIssue);
+    if (domainIssue) return t(domainIssue, address.names.ports);
     if (!domain) return t('apps.requiredFields', { fields: t('web.domain') });
     if (removedSource) return t('redir.removeSource');
     if (missingPhp) {
@@ -289,10 +288,10 @@ export function useSiteForm({
             ? undefined
             : siteType === 'subsite'
               ? subsiteRoot
-              : environment.newRoot,
+              : environment.siteDirectory(domain).newRoot,
         database: siteType === 'stream' ? undefined : db.database,
         ...(siteType === 'stream' ? {} : address.spec),
-        ipv6: siteType === 'stream' ? undefined : ipv6 || address.requiresIpv6,
+        ipv6: siteType === 'stream' ? undefined : address.ipv6(ipv6),
         proxy_pass: ['proxy', 'deployment'].includes(siteType) ? proxyPass.trim() : undefined,
         deployment_target_key: siteType === 'deployment' ? deploymentTargetKey : undefined,
         subsite_parent_id: siteType === 'subsite' ? subsiteParentId : undefined,

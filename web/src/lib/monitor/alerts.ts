@@ -2,6 +2,10 @@ import type { MessageKey, Translate } from '@/lib/i18n';
 import type { Channel } from '@/lib/notifications';
 
 export const metrics = {
+  panel_login: 'mon.loginMinute',
+  login_failure: 'mon.badLoginMinute',
+  password_change: 'mon.passwordMinute',
+  backup_failure: 'mon.backupMinute',
   cpu: 'mon.cpu',
   memory: 'dash.memory',
   swap: 'mon.swap',
@@ -143,7 +147,12 @@ export function intervalSeconds(metric: Metric) {
 }
 export function unit(metric: Metric) {
   if (healthMetric(metric)) return 'up';
-  if (metric === 'website_5xx') return 'count';
+  if (
+    ['website_5xx', 'panel_login', 'login_failure', 'password_change', 'backup_failure'].includes(
+      metric,
+    )
+  )
+    return 'count';
   if (metric === 'cert_expire' || metric === 'website_expire') return 'days';
   if (metric.startsWith('load')) return '';
   const kind = targetKind(metric);
@@ -152,6 +161,7 @@ export function unit(metric: Metric) {
 
 export function measure(metric: Metric, value: number, t: Translate) {
   if (metric === 'website_5xx') return t('mon.requestCount', { n: value });
+  if (unit(metric) === 'count') return String(value);
   if (metric === 'database') return t(value === 1 ? 'mon.connected' : 'mon.disconnected');
   if (healthMetric(metric)) return t(value === 1 ? 'status.running' : 'status.error');
   if (metric === 'cert_expire' || metric === 'website_expire')

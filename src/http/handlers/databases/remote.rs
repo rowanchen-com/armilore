@@ -2,14 +2,15 @@
 
 use crate::databases::{
     accounts::{Account, grantable},
-    redis, run_mysql, run_psql,
+    creation::Options,
+    redis,
     target::ProfileTargetRequest,
     validate_database, validate_sql_ident,
 };
 use crate::http::error::{ApiError, ApiResult, ok_value};
 use crate::http::extract::{AdminUser, client_ip};
 use crate::state::AppState;
-use anyhow::{Result, bail};
+use anyhow::Result;
 use axum::Json;
 use axum::extract::State;
 use axum::http::HeaderMap;
@@ -86,6 +87,8 @@ pub struct CreateDatabaseRequest {
     database: String,
     #[serde(default = "default_charset")]
     charset: String,
+    #[serde(default)]
+    settings: Options,
 }
 
 fn default_charset() -> String {
@@ -105,11 +108,6 @@ impl CreateDatabaseRequest {
         validate_database(&self.target.expected.engine, &db_name)
             .map_err(|e| ApiError::bad_request(e.to_string()))?;
         let charset = self.charset.trim().to_owned();
-        if self.target.expected.engine == "mysql"
-            && !matches!(charset.as_str(), "utf8mb4" | "utf8" | "latin1" | "UTF8")
-        {
-            return Err(ApiError::bad_request("unsupported MySQL character set"));
-        }
         if let Some(account) = account.as_deref_mut() {
             account
                 .for_database(&db_name, &self.target.expected.engine)
@@ -130,25 +128,7 @@ impl CreateDatabaseRequest {
                 if let Some(account) = account.as_deref() {
                     account.check_available(&p).await?;
                 }
-                match p.connection.engine.as_str() {
-                    "mysql" => {
-                        run_mysql(
-                            &p,
-                            &format!("CREATE DATABASE `{db_name}` CHARACTER SET {charset};"),
-                        )
-                        .await?;
-                        Ok(())
-                    }
-                    "postgres" => {
-                        run_psql(
-                            &p,
-                            &format!("CREATE DATABASE \"{db_name}\" ENCODING 'UTF8';"),
-                        )
-                        .await?;
-                        Ok(())
-                    }
-                    _ => bail!("database creation is supported for mysql and postgres"),
-                }
+                self.settings.create(&p, &db_name, &charset, false).await
             },
         )
         .await

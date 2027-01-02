@@ -1,7 +1,9 @@
 //! Panel TLS: the rustls crypto provider, self-signed certificate generation and the panel
 //! certificate files.
 
+pub(crate) mod ca;
 pub(crate) mod panel;
+pub(crate) mod publish;
 
 use crate::auth::sha256_hex;
 use anyhow::Result;
@@ -296,13 +298,32 @@ pub(crate) fn site_pair_coverage(
     Ok((sha256_hex(leaf.as_ref()), missing))
 }
 
-#[derive(Clone, Copy, Default, serde::Deserialize)]
+#[derive(Clone, Copy, Default, serde::Deserialize, serde::Serialize)]
 pub(crate) enum KeyType {
     #[default]
     #[serde(rename = "ecdsa_p256")]
     EcdsaP256,
     #[serde(rename = "rsa_2048")]
     Rsa2048,
+    #[serde(rename = "ecdsa_p384")]
+    EcdsaP384,
+    #[serde(rename = "rsa_3072")]
+    Rsa3072,
+    #[serde(rename = "rsa_4096")]
+    Rsa4096,
+}
+
+impl KeyType {
+    pub(crate) fn generate(self) -> Result<KeyPair> {
+        use rcgen::{PKCS_RSA_SHA256, RsaKeySize};
+        Ok(match self {
+            Self::EcdsaP256 => KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?,
+            Self::EcdsaP384 => KeyPair::generate_for(&rcgen::PKCS_ECDSA_P384_SHA384)?,
+            Self::Rsa2048 => KeyPair::generate_rsa_for(&PKCS_RSA_SHA256, RsaKeySize::_2048)?,
+            Self::Rsa3072 => KeyPair::generate_rsa_for(&PKCS_RSA_SHA256, RsaKeySize::_3072)?,
+            Self::Rsa4096 => KeyPair::generate_rsa_for(&PKCS_RSA_SHA256, RsaKeySize::_4096)?,
+        })
+    }
 }
 
 pub(crate) fn generate_self_signed(
@@ -321,12 +342,7 @@ pub(crate) fn generate_self_signed(
     params.not_before = rcgen::date_time_ymd(1970, 1, 1) + now;
     params.not_after =
         params.not_before + std::time::Duration::from_secs(u64::from(validity_days) * 86400);
-    let key_pair = match algorithm {
-        KeyType::EcdsaP256 => KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?,
-        KeyType::Rsa2048 => {
-            KeyPair::generate_rsa_for(&rcgen::PKCS_RSA_SHA256, rcgen::RsaKeySize::_2048)?
-        }
-    };
+    let key_pair = algorithm.generate()?;
     let cert = params.self_signed(&key_pair)?;
     CertificatePair::parse(cert.pem(), key_pair.serialize_pem())
 }

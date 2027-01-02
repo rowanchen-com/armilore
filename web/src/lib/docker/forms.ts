@@ -60,6 +60,7 @@ export function dockerOperation(
           'open_stdin',
           'no_new_privileges',
           'drop_caps',
+          'privileged',
           'auto_remove',
         ].includes(name)
       )
@@ -68,7 +69,7 @@ export function dockerOperation(
         options[name] = Number(val);
       else if (name === 'command')
         options[name] = val.split(/\r?\n/).filter((arg) => arg.length > 0);
-      else if (name === 'labels' || name === 'dns' || name === 'extra_hosts')
+      else if (['labels', 'dns', 'extra_hosts', 'devices', 'cap_add', 'cap_drop'].includes(name))
         options[name] = dockerLines(val);
       else options[name] = val.trim();
     } else if (key.startsWith('health.')) {

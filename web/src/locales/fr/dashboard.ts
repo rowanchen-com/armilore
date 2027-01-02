@@ -2,6 +2,8 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/dashboard';
 
 export default {
+  'dash.boot': 'Démarrage',
+  'dash.folders': 'Dossiers',
   'dash.installedApps': 'Applications installées',
   'dash.websites': 'Sites web',
   'dash.databases': 'Bases de données',

@@ -178,7 +178,7 @@ fn run(state: &AppState, items: Vec<Item>, moving: bool, mut live: Live) -> (&'s
             break;
         }
         // Once published, finish cleanup before acting on a pending stop.
-        let result = item.execute(moving, Some(state), &mut monitor);
+        let result = item.execute(moving, Some(state), None, &mut monitor);
         let [source, target] = &live.current;
         match result {
             Ok(()) => {

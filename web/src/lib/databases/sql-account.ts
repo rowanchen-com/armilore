@@ -24,6 +24,21 @@ export function validSqlPassword(password: string) {
   const bytes = new TextEncoder().encode(password).length;
   return bytes >= 8 && bytes <= 128 && !/['\\\p{Cc}]/u.test(password);
 }
+function mysqlAddress(value: string, ipOnly: boolean) {
+  if (!value.includes('/')) return ipOnly ? (canonicalIp(value) ?? '') : value;
+  const [addr, prefix, ...rest] = value.split('/');
+  if (
+    rest.length ||
+    !/^(?:[1-9]|[12]\d|3[0-2])$/.test(prefix) ||
+    addr.includes(':') ||
+    !canonicalIp(addr)
+  )
+    return '';
+  const mask = 0xffffffff << (32 - Number(prefix));
+  const bytes = [24, 16, 8, 0].map((n) => (mask >>> n) & 255);
+  if (addr.split('.').some((s, i) => (Number(s) & bytes[i]) !== Number(s))) return '';
+  return addr + '/' + bytes.join('.');
+}
 export function accountValues(
   profile: Pick<Connection, 'engine'>,
   draft: AccountDraft,
@@ -33,14 +48,13 @@ export function accountValues(
   const { username = suggested, password, source, address, privilege } = draft;
   const mysql = profile.engine === 'mysql';
   const max = mysql ? 32 : 63;
-  const host =
-    source === 'address' ? (ipOnly ? (canonicalIp(address.trim()) ?? '') : address.trim()) : source;
+  const host = source === 'address' ? mysqlAddress(address.trim(), ipOnly) : source;
   const validPassword = validSqlPassword(password);
   const reserved = (mysql ? /^(root|mysql|mariadb|rdsadmin)$/i : /^(postgres$|public$|pg_)/i).test(
     username.trim(),
   );
   const validUser = sqlIdentifier(username, max) && !reserved;
-  const validHost = !mysql || source !== 'address' || /^[a-z0-9.:-]{1,255}$/i.test(host);
+  const validHost = !mysql || source !== 'address' || /^[a-z0-9.:/-]{1,255}$/i.test(host);
 
   return {
     max,

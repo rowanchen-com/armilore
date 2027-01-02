@@ -2,6 +2,22 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/files';
 
 export default {
+  'fs.share': 'Chia sẻ tạm thời',
+  'fs.shares': 'Tệp được chia sẻ',
+  'fs.shareHint': 'Chỉ thành viên đã đăng nhập mới có thể tải. Liên kết chỉ hiện một lần và hết hạn nếu tệp thay đổi hoặc nhập sai mã 5 lần.',
+  'fs.shareCode': 'Mã truy cập (tùy chọn, 6–64 chữ cái hoặc số)',
+  'fs.revokeShare': 'Thu hồi liên kết',
+  'fs.invalidShare': 'Liên kết hết hạn hoặc sai mã. Hãy mở lại liên kết gốc.',
+  'fs.moveToBin': 'Chuyển vào thùng rác',
+  'fs.recycleDefault': 'Mặc định chuyển tệp đã xóa vào thùng rác',
+  'fs.disableRecycle': 'Tắt thùng rác?',
+  'fs.disableRecycleHint': 'Mặc định xóa vĩnh viễn cho mọi quản trị viên. Các mục hiện có vẫn được giữ lại.',
+  'fs.noUndo': 'Các mục này sẽ bị xóa vĩnh viễn và không thể khôi phục.',
+  'fs.fontSize': 'Cỡ chữ trình soạn thảo',
+  'fs.reopenEncoding': 'Mở lại với bảng mã',
+  'fs.saveEncoding': 'Bảng mã khi lưu',
+  'fs.encodingError': 'Không thể đọc văn bản. Kiểm tra kiểu tệp và bảng mã.',
+  'fs.unrepresentable': 'Bảng mã này không hỗ trợ một số ký tự. Hãy dùng UTF-8.',
   'fs.openFailed': 'Không thể mở đường dẫn này',
   'fs.defaultDirectory': 'Mở thư mục mặc định',
   'fs.favoriteLabel': 'Tên mục yêu thích',

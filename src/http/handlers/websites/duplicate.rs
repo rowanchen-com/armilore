@@ -175,11 +175,13 @@ impl CloneRequest {
             spec["root"] = json!(root);
         }
         let options = nginx::SiteOptions::for_save(&mut spec, &self.domain, kind)?;
+        let destination = engine::managed_paths(state, &engine.package, engine.install_id)?;
+        nginx::listeners::Plan::for_engine(&options, destination.listeners)?;
         check_site_conflicts(state, None, &self.domain, &options.aliases, &spec, kind)?;
         if !proxy {
             let target = document_root(state, &self.domain, &spec)?;
             ensure!(
-                target.parent() == Some(state.layout.sites_dir.as_path()),
+                target.parent() == Some(destination.site_dir.as_path()),
                 "choose a directory directly inside the sites directory"
             );
             ensure!(
@@ -303,7 +305,7 @@ impl Job {
             .files
             .then(|| document_root(state, &original.primary_domain, &original.spec))
             .transpose()?;
-        let root = state.layout.sites_dir.clone();
+        let root = proposed.paths(state)?.site_dir;
         let target = document_root(state, &proposed.primary_domain, &proposed.spec)?;
         let excluded = request.exclude_names.clone();
         let task = self.task;

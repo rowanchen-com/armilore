@@ -3,10 +3,12 @@
 pub(crate) mod accounts;
 pub(crate) mod bindings;
 mod client;
+pub(crate) mod console;
 pub(crate) mod creation;
 pub(crate) mod diagnostics;
 pub(crate) mod duplicate;
 pub(crate) mod inventory;
+mod mongo;
 pub(crate) mod redis;
 pub(crate) mod target;
 mod tools;
@@ -106,7 +108,10 @@ impl Connection {
                     .chars()
                     .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '-' | '_'))
                 && (1..=65535).contains(&self.port)
-                && matches!(self.engine.as_str(), "mysql" | "postgres" | "redis")
+                && matches!(
+                    self.engine.as_str(),
+                    "mysql" | "postgres" | "redis" | "mongodb"
+                )
                 && (!self.username.is_empty() || self.engine == "redis")
                 && self.username.len() <= 128
                 && !self.username.chars().any(char::is_control),

@@ -3,7 +3,6 @@ use anyhow::{Context, Result, ensure};
 use std::{
     collections::HashMap,
     ffi::OsStr,
-    fs,
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
@@ -25,7 +24,8 @@ fn encoded(path: &Path) -> Result<PathBuf> {
 /// backup storage from an independent source. Resolve both on their device.
 pub(crate) fn verify(path: &Path, allow_root: bool, protected: &[PathBuf]) -> Result<()> {
     let root = encoded(path)?;
-    let rows = fs::read("/proc/self/mountinfo").context("cannot verify mounted directories")?;
+    let rows = crate::ops::reader::bytes("/proc/self/mountinfo")
+        .context("cannot verify mounted directories")?;
     let mut mounts = HashMap::new();
     for line in rows.split(|b| *b == b'\n').filter(|line| !line.is_empty()) {
         let mut fields = line.split(|b| *b == b' ').skip(2);

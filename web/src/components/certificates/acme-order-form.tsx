@@ -98,9 +98,14 @@ export function AcmeOrderForm({
   const [orderDns, setOrderDns] = useState(String(dnsList[0]?.id ?? ''));
   const [orderDomains, setOrderDomains] = useState(initialDomains.length ? initialDomains : ['']);
   const { candidates, selected, setSelected, confirmReplace } = useDeployment(sites, staging);
-  const [orderChallenge, setOrderChallenge] = useState<'http01' | 'dns01'>(
+  const [orderChallenge, setOrderChallenge] = useState<'http01' | 'dns01' | 'manual_dns01'>(
     initialDomains.some((domain) => domain.startsWith('*.')) ? 'dns01' : 'http01',
   );
+  const [keyType, setKeyType] = useState('ecdsa_p256');
+  const [servers, setServers] = useState(['', '']);
+  const [skip, setSkip] = useState(false);
+  const [noAlias, setNoAlias] = useState(false);
+  const manualDns = orderChallenge === 'manual_dns01';
   const [policy, setPolicy] = useState<Policy>({ auto: true, days: '30' });
   const [saving, setSaving] = useState(false);
   const bound = Array.from(new Set(selected.flatMap(namesOf)));
@@ -115,7 +120,7 @@ export function AcmeOrderForm({
     domains.length > ACME_DOMAIN_LIMIT ||
     needsDns ||
     (orderChallenge === 'dns01' && !dnsList.some((d) => d.id === +orderDns)) ||
-    (policy.auto && !validLead(policy.days));
+    (!manualDns && policy.auto && !validLead(policy.days));
   async function submit(issue: boolean) {
     if (disabled) return;
     setSaving(true);
@@ -125,7 +130,17 @@ export function AcmeOrderForm({
         dns_provider_id: orderChallenge === 'dns01' ? +orderDns : 0,
         domains,
         challenge_type: orderChallenge,
-        auto_renew: policy.auto,
+        options: {
+          key_type: keyType,
+          ...(orderChallenge === 'http01'
+            ? {}
+            : {
+                nameservers: servers.map((v) => v.trim()).filter(Boolean),
+                skip_propagation: skip,
+                disable_cname: noAlias,
+              }),
+        },
+        auto_renew: !manualDns && policy.auto,
         renew_before_days: validLead(policy.days) ? +policy.days : 30,
         issue_now: issue,
         sites: siteSelection(selected),
@@ -184,10 +199,13 @@ export function AcmeOrderForm({
                 <NativeSelect
                   id={field + 'challenge'}
                   value={orderChallenge}
-                  onChange={(e) => setOrderChallenge(e.target.value as 'http01' | 'dns01')}
+                  onChange={(e) => setOrderChallenge(e.target.value as typeof orderChallenge)}
                 >
                   <NativeSelectOption value="http01">HTTP-01 (Webroot)</NativeSelectOption>
                   <NativeSelectOption value="dns01">DNS-01 (*.example.com)</NativeSelectOption>
+                  <NativeSelectOption value="manual_dns01">
+                    {t('acme.manualDns')}
+                  </NativeSelectOption>
                 </NativeSelect>
               </div>
               {orderChallenge === 'dns01' && (
@@ -254,7 +272,47 @@ export function AcmeOrderForm({
               {orderChallenge === 'dns01' && !dnsList.length && (
                 <p className="text-xs text-destructive">{t('acme.noDns')}</p>
               )}
-              <RenewalFields value={policy} onChange={setPolicy} />
+              <label className="grid gap-1.5 text-sm">
+                {t('cert.algorithm')}
+                <NativeSelect value={keyType} onChange={(e) => setKeyType(e.target.value)}>
+                  <NativeSelectOption value="ecdsa_p256">ECDSA P-256</NativeSelectOption>
+                  <NativeSelectOption value="ecdsa_p384">ECDSA P-384</NativeSelectOption>
+                  {[2048, 3072, 4096].map((bits) => (
+                    <NativeSelectOption key={bits} value={'rsa_' + bits}>
+                      RSA {bits}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </label>
+              {orderChallenge !== 'http01' && (
+                <div className="space-y-3 rounded-xl border p-3 text-sm">
+                  {[t('acme.primaryDns'), t('acme.secondaryDns')].map((label, i) => (
+                    <label className="grid gap-1" key={label}>
+                      {label}
+                      <Input
+                        placeholder={i ? '8.8.8.8' : '1.1.1.1'}
+                        value={servers[i]}
+                        onChange={(e) =>
+                          setServers(servers.map((v, index) => (index === i ? e.target.value : v)))
+                        }
+                      />
+                    </label>
+                  ))}
+                  <label className="flex items-center justify-between gap-2">
+                    {t('acme.noCname')}
+                    <Switch checked={noAlias} onCheckedChange={setNoAlias} />
+                  </label>
+                  <label className="flex items-center justify-between gap-2">
+                    {t('acme.skip')}
+                    <Switch checked={skip} onCheckedChange={setSkip} />
+                  </label>
+                </div>
+              )}
+              {manualDns ? (
+                <p className="text-sm text-muted-foreground">{t('acme.dnsInstructions')}</p>
+              ) : (
+                <RenewalFields value={policy} onChange={setPolicy} />
+              )}
             </fieldset>
           </DialogBody>
           <DialogFooter>

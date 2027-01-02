@@ -32,6 +32,8 @@ export interface AuditPage {
 
 export const emptyFilters = {
   resource: '',
+  action: '',
+  actor: '',
   auth_type: '',
   status: '',
   search: '',

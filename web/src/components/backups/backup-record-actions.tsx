@@ -84,7 +84,7 @@ export function BackupRecordActions({
       disabled={busy || !!r.active_task}
       className="inline-flex items-center justify-end gap-1.5"
     >
-      {!restoreOnly && r.local && r.has_storage && !r.remote_path && r.status === 'partial' && (
+      {!restoreOnly && r.local && r.has_storage && r.status === 'partial' && (
         <RetryUpload
           record={r}
           onSubmitted={onSubmitted}

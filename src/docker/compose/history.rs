@@ -92,7 +92,7 @@ pub(super) fn get(layout: &Layout, name: &str, id: &str) -> Result<ProjectDocume
         meta.is_file() && meta.len() <= 4 * 1024 * 1024,
         "invalid Compose history file"
     );
-    let bytes = fs::read(path)?;
+    let bytes = crate::ops::reader::bytes(path)?;
     serde_json::from_slice(&bytes).context("unreadable Compose version")
 }
 

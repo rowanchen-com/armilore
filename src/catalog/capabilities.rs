@@ -1,7 +1,7 @@
 //! Validate capability contracts in both live catalogs and archived runners.
 use super::{
     RawManifest,
-    types::{ActionField, ExtensionCatalog},
+    types::{ActionField, ExtensionCatalog, ExtensionPreset},
     valid_app_id, valid_release_version,
     versions::valid_field_key,
 };
@@ -24,6 +24,26 @@ fn package_name(value: &str) -> bool {
 
 pub(crate) fn valid_extension(value: &str) -> bool {
     valid_field_key(value) || package_name(value)
+}
+
+impl ExtensionCatalog {
+    pub(crate) fn presets_for(&self, version: &str) -> Vec<ExtensionPreset> {
+        let mut presets = self.presets.clone();
+        for preset in &mut presets {
+            preset.extensions.retain(|name| {
+                self.optional.iter().any(|entry| {
+                    entry.name == *name
+                        && entry.supported_versions.iter().any(|series| {
+                            version
+                                .strip_prefix(series.as_str())
+                                .is_some_and(|tail| tail.is_empty() || tail.starts_with('.'))
+                        })
+                })
+            });
+        }
+        presets.retain(|p| !p.extensions.is_empty());
+        presets
+    }
 }
 
 pub(super) fn check_selection(
@@ -95,6 +115,7 @@ pub(super) fn validate(raw: &RawManifest) -> Result<()> {
                     | "https-guard-set"
                     | "modules-list"
                     | "extensions-list"
+                    | "fpm-status"
             ),
             "internal hooks must not be public actions"
         );
@@ -145,6 +166,28 @@ pub(super) fn validate(raw: &RawManifest) -> Result<()> {
         }
     }
     let inventory = raw.workbench.as_ref().and_then(|w| w.extensions.as_ref());
+    // Older pinned runners retain individual extension operations.
+    if let Some(apply) = action("extensions-apply") {
+        ensure!(
+            runtime
+                && matches!(apply.fields.as_slice(), [field] if field.key == "preset"
+            && field.kind == "text" && field.required && field.default.is_none() && !field.install_only),
+            "invalid extension preset action"
+        );
+    }
+    if let Some(wb) = &raw.workbench
+        && (!wb.global_config_path.is_empty() || !wb.slow_log_path.is_empty())
+    {
+        ensure!(
+            has("runtime.fastcgi")
+                && wb.config_check == Some(super::ConfigCheck::TestReload)
+                && !wb.global_config_path.is_empty()
+                && !wb.secondary_config_path.is_empty()
+                && !wb.slow_log_path.is_empty()
+                && wb.slow_log_path != wb.log_path,
+            "incomplete FastCGI workbench"
+        );
+    }
     ensure!(
         runtime == inventory.is_some() && runtime == selector("extensions").is_some(),
         "inconsistent extension capability"

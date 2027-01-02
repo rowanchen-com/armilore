@@ -9,6 +9,7 @@ const states = {
   syncing: ['apps.storeSettings.statusSyncing', 'info'],
   success: ['apps.storeSettings.statusSuccess', 'success'],
   local: ['apps.storeSettings.statusLocal', 'secondary'],
+  offline: ['apps.storeSettings.statusOffline', 'success'],
   degraded: ['apps.storeSettings.statusDegraded', 'warning'],
   paused: ['apps.storeSettings.statusPaused', 'warning'],
   failed: ['apps.storeSettings.statusFailed', 'destructive'],
@@ -20,6 +21,7 @@ export function StoreSyncBadge({ status, details }: { status: string; details: S
   const syncing = status === 'syncing';
   let latest = Object.hasOwn(states, status) ? states[status as keyof typeof states] : states.idle;
   if (status === 'success' && details.last_sync_mode === 'local') latest = states.local;
+  if (status === 'success' && details.last_sync_mode === 'offline') latest = states.offline;
   if (status === 'degraded' && details.auto_sync_state !== 'retrying') latest = states.failed;
   const schedule =
     details.auto_sync_state === 'paused'

@@ -13,7 +13,6 @@ use axum::extract::State;
 use axum::http::HeaderMap;
 use serde::Deserialize;
 use serde_json::json;
-use std::fs;
 use std::path::Path as FsPath;
 
 fn protected(state: &AppState, mount_point: &str) -> bool {
@@ -23,7 +22,7 @@ fn protected(state: &AppState, mount_point: &str) -> bool {
 fn current_fstab(revision: &str) -> anyhow::Result<String> {
     let fstab = FsPath::new("/etc/fstab");
     ensure!(fstab.symlink_metadata()?.is_file(), "invalid /etc/fstab");
-    let original = fs::read_to_string(fstab)?;
+    let original = crate::ops::reader::text(fstab)?;
     ensure!(
         crate::auth::sha256_hex(&original) == revision,
         "fstab has changed; refresh before continuing"
@@ -32,7 +31,8 @@ fn current_fstab(revision: &str) -> anyhow::Result<String> {
 }
 
 pub async fn list_fstab(State(state): State<AppState>, _: AdminUser) -> ApiResult {
-    let raw = fs::read_to_string("/etc/fstab").map_err(|e| ApiError::internal(e.to_string()))?;
+    let raw =
+        crate::ops::reader::text("/etc/fstab").map_err(|e| ApiError::internal(e.to_string()))?;
     let revision = crate::auth::sha256_hex(&raw);
     let mounts = LiveMounts::read()?;
     let entries = parse_fstab_entries(&raw)

@@ -98,7 +98,7 @@ impl Import {
 
 // PEM readers normally skip other sections and trailing text. A server file
 // must not smuggle a second private key or unrelated contents into an export.
-fn only_pem(text: &str, labels: &[&str], chain: bool) -> bool {
+pub(super) fn only_pem(text: &str, labels: &[&str], chain: bool) -> bool {
     let mut rest = text.trim();
     loop {
         let Some((header, body)) = rest.split_once('\n') else {
@@ -190,6 +190,7 @@ enum Domains {
 #[derive(Deserialize)]
 pub(super) struct SelfSigned {
     domains: Domains,
+    pub ca_id: Option<i64>,
     organization: Option<String>,
     validity_days: Option<u32>,
     #[serde(default)]
@@ -199,7 +200,7 @@ pub(super) struct SelfSigned {
 }
 
 impl SelfSigned {
-    pub fn generate(self) -> Result<CertificatePair, ApiError> {
+    pub fn generate(self, state: &crate::state::AppState) -> Result<CertificatePair, ApiError> {
         let days = self.validity_days.unwrap_or(3650);
         let org = self
             .organization
@@ -243,8 +244,12 @@ impl SelfSigned {
             .chars()
             .take(64)
             .collect::<String>();
-        let pair = generate_self_signed(names.clone(), &common_name, org, days, self.key_type)
-            .map_err(|_| ApiError::bad_request(INVALID_OPTIONS))?;
+        let pair = if let Some(id) = self.ca_id {
+            crate::tls::ca::sign(state, id, names.clone(), org, days, self.key_type)
+        } else {
+            generate_self_signed(names.clone(), &common_name, org, days, self.key_type)
+        }
+        .map_err(|_| ApiError::bad_request(INVALID_OPTIONS))?;
         crate::tls::check_site_pair(&pair.cert_pem, &pair.key_pem, &names)
             .map_err(|_| ApiError::bad_request(INVALID_OPTIONS))?;
         Ok(pair)

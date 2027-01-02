@@ -2,7 +2,6 @@
 use super::{PreparedSite, truncate_text};
 use crate::sites::nginx::NginxPaths;
 use std::collections::HashSet;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::process::Command;
@@ -61,7 +60,7 @@ impl NginxRuntime {
         command
     }
 
-    fn command(&self) -> Command {
+    pub(super) fn command(&self) -> Command {
         let mut command = self.exec();
         command.args(["nginx", "-c"]).arg(&self.conf);
         command
@@ -101,7 +100,9 @@ pub(super) async fn run_nginx(runtime: &NginxRuntime, test: bool) -> Result<(), 
 /// updated main configuration lazily so the caller can publish it in the same
 /// atomic file set as the website and roll it back together on failure.
 pub(super) fn stream_context_update(paths: &NginxPaths) -> Result<Option<Vec<u8>>, String> {
-    let text = fs::read_to_string(&paths.conf)
+    let bytes = crate::catalog::instances::snapshots::read_file(&paths.conf, 4 * 1024 * 1024)
+        .map_err(|err| format!("cannot read Nginx configuration: {err}"))?;
+    let text = std::str::from_utf8(&bytes)
         .map_err(|err| format!("cannot read Nginx configuration: {err}"))?;
     let include = format!("include {}/*.stream;", paths.enabled.display());
     if text.lines().any(|line| line.trim() == include) {

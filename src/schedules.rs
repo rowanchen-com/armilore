@@ -445,6 +445,14 @@ pub fn start(state: AppState) -> Result<()> {
                     Err(e) => tracing::warn!("read schedules: {e}"),
                 }
                 // Check smart App Store auto-sync schedule (with backoff & circuit breaker).
+                if minute % 60 == 0 {
+                    let state = state.clone();
+                    tokio::spawn(async move {
+                        if let Err(e) = crate::sites::apply::rotate(&state, minute / 1440).await {
+                            tracing::warn!("site log rotation: {e:#}");
+                        }
+                    });
+                }
                 crate::catalog::sync::maybe_trigger_auto_sync(&state);
                 if let Err(err) = crate::docker::image_checks::scheduled(&state, minute) {
                     tracing::warn!("schedule image check: {err}");

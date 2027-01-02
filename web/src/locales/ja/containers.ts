@@ -2,6 +2,18 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/containers';
 
 export default {
+  'containers.privileged': '特権モード',
+  'containers.accessWarning': '特権、デバイス、追加権限でホストへのアクセスが可能になります。イメージの出所と権限を確認してください。',
+  'containers.patchHint': '空の入力欄は元の値を維持します。チェックの状態はそのまま反映され、入力したデバイス一覧は既存の一覧を置き換えます。',
+  'containers.cifsOptions': 'SMB オプション（ゲスト共有のみ、パスワード不可）',
+  'containers.searchHub': 'Docker Hub を検索',
+  'containers.importDir': 'ホストのディレクトリから取り込む',
+  'containers.importHint': 'Compose ファイルと .env を新しいプロジェクトにコピーします。相対パスを確認してください。元のディレクトリは変更されません。',
+  'daemon.reloadHint': '対応する Docker 設定を再読み込みします。その他の変更には再起動が必要です。',
+  'containers.runtimeBadEnv': '{line} 行目の変数が無効、重複、またはランタイムで管理されています。',
+  'containers.runtimeBadHost': '{line} 行目には一意のホスト名と IP アドレスまたは host-gateway を指定してください。',
+  'containers.runtimeSource': 'ボリューム名またはホストの絶対パス',
+  'containers.runtimeMountHint': '名前付きボリュームはインスタンスの volumes 配下に保存されます。システムや管理対象のファイルを除き、既存のホストパスを指定できます。',
   'containers.environment': '環境変数（1 行に 1 件、KEY=value）',
   'containers.addPort': 'ポートマッピングを追加',
   'containers.ram': 'メモリ使用量 / 上限',

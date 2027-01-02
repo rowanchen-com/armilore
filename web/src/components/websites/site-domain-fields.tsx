@@ -28,11 +28,12 @@ type Props = ReturnType<typeof useSiteAddress>['names'] & {
 
 export function SiteDomainFields({
   rows,
+  ports,
   setRows,
   openPorts,
   setOpenPorts,
   https,
-  automatic443,
+  automaticHttps,
   openHttps,
   setOpenHttps,
   showFirewall,
@@ -45,18 +46,18 @@ export function SiteDomainFields({
   const [draft, setDraft] = useState<string>();
   const id = useId();
   const lines = draft?.split(/\r\n?|\n/).map((value) => value.trim()) ?? [];
-  const parsed = lines.map(parseBinding);
+  const parsed = lines.map((line) => parseBinding(line, ports));
   const filled = parsed.filter((row) => row.domain);
   const tooMany = filled.length > SITE_DOMAIN_LIMIT;
   const tooLong = props.maxLength && siteName(filled[0]?.domain ?? '').length > props.maxLength;
-  const errors = tooMany ? [] : inspectBindings(parsed).issues;
+  const errors = tooMany ? [] : inspectBindings(parsed, ports).issues;
   const badLine = errors.findIndex(Boolean);
   const issue = tooMany
     ? t('web.aliasLimit')
     : tooLong
       ? t('web.siteNameLength')
       : badLine >= 0
-        ? `#${badLine + 1} · ${t(errors[badLine]!)}`
+        ? `#${badLine + 1} · ${t(errors[badLine]!, ports)}`
         : '';
   function apply(next: BindingRow[]) {
     if (next[0].domain !== rows[0].domain) onPrimaryChange?.();
@@ -74,6 +75,7 @@ export function SiteDomainFields({
         <label className="inline-flex items-center gap-1.5">
           <span className="text-xs text-muted-foreground">{t('apps.port')}</span>
           <Input
+            id={id + '-port-' + index}
             aria-label={field}
             title={field}
             placeholder={t('apps.port')}
@@ -88,21 +90,23 @@ export function SiteDomainFields({
               changeRow(index, {
                 ...row,
                 port: value,
-                ssl: n === 443 || (n !== 80 && row.ssl),
+                automaticPort: false,
+                ssl: n === ports.https || (n !== ports.http && row.ssl),
               });
             }}
           />
         </label>
         <label className="inline-flex min-h-control items-center gap-1.5 select-none">
           <NativeInput
+            id={id + '-https-' + index}
             type="checkbox"
             className="size-4 accent-primary"
             checked={row.ssl}
             aria-label={'HTTPS ' + (index + 1)}
             onChange={(event) => {
               const ssl = event.currentTarget.checked;
-              if (port === 80 || port === 443) {
-                changeRow(index, { ...row, port: ssl ? '443' : '80', ssl });
+              if (port === ports.http || port === ports.https) {
+                changeRow(index, { ...row, port: String(ssl ? ports.https : ports.http), ssl });
               } else {
                 apply(rows.map((r) => (Number(r.port) === port ? { ...r, ssl } : r)));
               }
@@ -113,6 +117,7 @@ export function SiteDomainFields({
         {showFirewall && (
           <label className="inline-flex min-h-control items-center gap-1.5 select-none">
             <NativeInput
+              id={id + '-open-' + index}
               type="checkbox"
               className="size-4 accent-primary"
               aria-label={t('web.allowFirewall') + ' ' + (index + 1)}
@@ -144,7 +149,7 @@ export function SiteDomainFields({
         lineValues={rows.map(bindingLine)}
         commitLine={(index, value) => {
           // Wait for the entire port. Splitting on each key would turn :8080 into :8.
-          const parsed = parseBinding(value);
+          const parsed = parseBinding(value, ports);
           if (parsed.domain === value.trim()) return false;
           const explicit = /^https?:\/\//i.test(value.trim()) || /:\d+\/?$/.test(value.trim());
           changeRow(index, explicit ? parsed : { ...rows[index], domain: parsed.domain });
@@ -160,12 +165,13 @@ export function SiteDomainFields({
           ) : null;
         }}
         issues={issues}
+        issueParams={ports}
         onChange={(values) =>
           apply(
             values.map((domain, index) => {
               const row = rows[index];
               if (row?.domain === domain) return row;
-              if (!row) return parseBinding(domain);
+              if (!row) return parseBinding(domain, ports);
               return { ...row, domain };
             }),
           )
@@ -176,19 +182,20 @@ export function SiteDomainFields({
         <p className="text-xs text-muted-foreground">
           {t('web.sharedPorts')}
           {https &&
-            rows.some((r) => r.domain.trim() && Number(r.port) === 80) &&
-            ' ' + t('web.auto443')}
+            rows.some((r) => r.domain.trim() && Number(r.port) === ports.http) &&
+            ' ' + t('web.auto443', ports)}
         </p>
       )}
-      {showFirewall && automatic443 && (
+      {showFirewall && automaticHttps && (
         <label className="inline-flex items-center gap-1.5 text-sm">
           <NativeInput
+            id={id + '-open-https'}
             type="checkbox"
             className="size-4 accent-primary"
             checked={openHttps}
             onChange={(event) => setOpenHttps(event.currentTarget.checked)}
           />
-          {t('web.allowFirewall')} 443 (HTTPS)
+          {t('web.allowFirewall')} {ports.https} (HTTPS)
         </label>
       )}
       <DialogPresence>
@@ -215,7 +222,12 @@ export function SiteDomainFields({
                 autoCapitalize="none"
                 autoComplete="off"
                 className="max-h-[45vh] min-h-36 font-mono text-sm"
-                placeholder={'example.com\nexample.com:8080\nhttps://www.example.com:8443'}
+                placeholder={
+                  'example.com\nwww.example.com:' +
+                  ports.http +
+                  '\nhttps://www.example.com:' +
+                  ports.https
+                }
                 aria-invalid={!!issue}
                 aria-describedby={id + '-status'}
                 onChange={(event) => setDraft(event.target.value)}

@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { useRequestReview } from '@/hooks/use-request-review';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -134,6 +135,10 @@ export function PermissionDialog({
   const saveButton = useRef<HTMLButtonElement>(null);
   const [mode, setMode] = useState('');
   const [fileMode, setFileMode] = useState('');
+  const { review: accounts } = useRequestReview<{
+    users: { name: string; uid: number }[];
+    groups: { name: string; gid: number }[];
+  }>('/toolbox/accounts', true);
   const [owner, setOwner] = useState('');
   const [group, setGroup] = useState('');
   const [recursive, setRecursive] = useState(false);
@@ -224,12 +229,22 @@ export function PermissionDialog({
                   <Input
                     className="font-mono"
                     id={label}
+                    list={label + '-choices'}
                     autoComplete="off"
                     spellCheck={false}
                     value={value}
                     onChange={(e) => change(e.target.value)}
                     placeholder={id != null ? String(id) : t('fs.unchanged')}
                   />
+                  <datalist id={label + '-choices'}>
+                    {(label === 'fsx.ownerUser' ? accounts?.users : accounts?.groups)?.map(
+                      (item) => (
+                        <option key={item.name} value={item.name}>
+                          {'uid' in item ? item.uid : item.gid}
+                        </option>
+                      ),
+                    )}
+                  </datalist>
                 </div>
               ))}
             </div>

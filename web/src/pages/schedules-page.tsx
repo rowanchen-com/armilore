@@ -21,6 +21,8 @@ import { useTablePage } from '@/hooks/use-table-page';
 import type { SiteGroup } from '@/components/websites/types';
 import { ChannelManager } from '@/components/notifications/channel-manager';
 import { ScheduleEditor } from '@/components/schedules/schedule-editor';
+import { ScriptLibrary } from '@/components/schedules/script-library';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   saveSchedule,
   newJob,
@@ -33,7 +35,7 @@ import {
 import { AsyncButton } from '@/components/common/async-button';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -64,6 +66,7 @@ type StoredSchedule = ScheduleItem & { id: number; revision: number };
 export function SchedulesPage() {
   const { t, locale } = useI18n();
   const confirm = useConfirm();
+  const [tab, setTab] = useState('jobs');
   const [items, setItems] = useState<StoredSchedule[]>(
     () => getCachedResponse<StoredSchedule[]>('/schedules') ?? [],
   );
@@ -86,6 +89,7 @@ export function SchedulesPage() {
   const [onlyUndelivered, setOnlyUndelivered] = useState(false);
   const [params, setParams] = useSearchParams();
   const group = Number(params.get('group'));
+  const jobId = Number(params.get('job'));
   const grouped = Number.isSafeInteger(group) && group > 0;
   const [groups, setGroups] = useState<SiteGroup[]>();
   const readGroups = useCallback(
@@ -153,6 +157,7 @@ export function SchedulesPage() {
   const term = search.trim().toLowerCase();
   const matching = items.filter(
     (item) =>
+      (!jobId || item.id === jobId) &&
       (!grouped || item.selection?.website_group_ids.includes(group)) &&
       [
         item.name,
@@ -274,334 +279,369 @@ export function SchedulesPage() {
     <Card>
       <CardHeader className="flex-wrap gap-3">
         <div>
-          <CardTitle>{t('nav.schedules')}</CardTitle>
-          <p className="mt-2 text-xs text-muted-foreground">
-            {t('jobs.hint')} {t('jobs.localTime', { zone: browserZone() })}
-          </p>
-        </div>
-        <div className="flex max-w-full flex-wrap items-center gap-2">
-          {grouped && (
-            <Button size="sm" variant="secondary" onClick={() => setParams({})}>
-              <span className="max-w-48 truncate">
-                {t('siteGroup.title')} · {currentGroup?.name ?? '#' + group}
-              </span>{' '}
-              ×
-            </Button>
+          <Tabs value={tab} onValueChange={setTab}>
+            <TabsList>
+              <TabsTrigger value="jobs">{t('nav.schedules')}</TabsTrigger>
+              <TabsTrigger value="library">{t('jobs.library')}</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          {tab === 'jobs' && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {t('jobs.hint')} {t('jobs.localTime', { zone: browserZone() })}
+            </p>
           )}
-          {(onlyUndelivered || undelivered > 0) && (
-            <Button
-              type="button"
-              size="sm"
-              variant={onlyUndelivered ? 'secondary' : 'outline'}
-              className="text-destructive"
-              aria-pressed={onlyUndelivered}
-              onClick={() => setOnlyUndelivered(!onlyUndelivered)}
-            >
-              {t('notice.failures', { n: undelivered })}
-              {onlyUndelivered && ' ×'}
-            </Button>
-          )}
-          <SearchField
-            label={t('jobs.filter')}
-            value={search}
-            onChange={setSearch}
-            className="w-52 max-w-full sm:w-52"
-          />
-          <RefreshButton
-            compact
-            loading={loading}
-            onClick={() => {
-              refresh();
-              storage.refresh();
-              reloadGroups();
-            }}
-          />
-          <ChannelManager size="default" onChanged={() => refresh()} />
-          <Button
-            disabled={grouped && !currentGroup}
-            onClick={() => edit(grouped ? siteBackupJob([], group) : newJob())}
-          >
-            <Plus weight="bold" />
-            {t('jobs.newSchedule')}
-          </Button>
         </div>
-      </CardHeader>
-      <CardContent className="p-0">
-        {(error || storage.loadError || groupError) && (
-          <p role="alert" className="px-5 text-destructive">
-            {error || storage.loadError || groupError}
-          </p>
-        )}
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('common.name')}</TableHead>
-              <TableHead>{t('jobs.frequency')}</TableHead>
-              <TableHead>{t('jobs.next')}</TableHead>
-              <TableHead>{t('jobs.last')}</TableHead>
-              <TableHead className="text-right">{t('common.actions')}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {!visible.length && !error && (
-              <TableRow>
-                <TableCell colSpan={5} className="py-10 text-center">
-                  {t(loading ? 'common.loading' : 'common.empty')}
-                </TableCell>
-              </TableRow>
+        {tab === 'jobs' && (
+          <div className="flex max-w-full flex-wrap items-center gap-2">
+            {!!jobId && (
+              <Button size="sm" variant="secondary" onClick={() => setParams({})}>
+                #{jobId} ×
+              </Button>
             )}
-            {page.rows.map((row) => (
-              <TableRow key={row.id}>
-                <TableCell>
-                  <strong>{row.name}</strong>
-                  {row.project_revision && (
-                    <div className="mt-1 text-xs font-medium text-foreground">
-                      {t(row.backup_scope === 'compose' ? 'bk.scopeCompose' : 'apps.backupProject')}
-                    </div>
-                  )}
-                  {!!row.selection?.missing && (
-                    <p className="text-xs text-destructive">
-                      {t('jobs.missingSites', { count: row.selection.missing })}
-                    </p>
-                  )}
-                  {row.website_database_changed && !row.website_missing && (
-                    <p className="text-xs text-destructive">{t('bk.bindingChanged')}</p>
-                  )}
-                  {row.instance_changed && (
-                    <p className="text-xs text-destructive">{t('jobs.instanceChanged')}</p>
-                  )}
-                  {(row.website_missing || row.app_missing) && (
-                    <p className="text-xs text-destructive">
-                      {t(row.app_missing ? 'bk.appMissing' : 'bk.selectAgain')}
-                    </p>
-                  )}
-                  <div className="text-xs text-muted-foreground">
-                    {row.backup_scope === 'directory'
-                      ? t('bk.backupDirectory')
-                      : row.backup_scope === 'databases'
-                        ? t(row.instance_database ? 'sql.local' : 'jobs.dbSet')
-                        : row.backup_scope === 'websites'
-                          ? t(row.include_site_databases ? 'jobs.websiteSetWithDb' : 'jobs.siteSet')
-                          : t(`jobs.${row.action}`)}
-                    {row.action === 'http' && (
-                      <div className="max-w-72 truncate font-mono" title={row.target}>
-                        {row.target}
-                      </div>
-                    )}
-                    {row.action === 'object_backup' && (
-                      <div className="text-xs text-muted-foreground">
-                        <span
-                          className="inline-block max-w-64 truncate align-bottom"
-                          title={targetLabel(row)}
-                        >
-                          {(row.backup_scope === 'directory' || row.backup_scope === 'compose') &&
-                          row.target ? (
-                            <Link
-                              className="hover:underline text-primary"
-                              to={
-                                '/backups?' +
-                                new URLSearchParams({
-                                  tab: 'objects',
-                                  [row.backup_scope]: row.target,
-                                })
-                              }
-                            >
-                              {row.target}
-                            </Link>
-                          ) : (
-                            targetLabel(row)
-                          )}
-                        </span>
-                        {row.website_database &&
-                          ' + ' + row.website_database.profile + ' / ' + row.website_database.name}
-                        {row.whole_instance
-                          ? ' / ' + t('bk.instance')
-                          : row.database_name
-                            ? ' / ' + row.database_name
-                            : ''}{' '}
-                        ·{' '}
-                        {row.storage_id
-                          ? (targets.find((tg) => tg.id === row.storage_id)?.name ??
-                            '#' + row.storage_id)
-                          : t('bk.localOnly')}
-                        {retentionLabel(row) && (
-                          <div className="mt-0.5 text-xs tabular-nums">{retentionLabel(row)}</div>
+            {grouped && (
+              <Button size="sm" variant="secondary" onClick={() => setParams({})}>
+                <span className="max-w-48 truncate">
+                  {t('siteGroup.title')} · {currentGroup?.name ?? '#' + group}
+                </span>{' '}
+                ×
+              </Button>
+            )}
+            {(onlyUndelivered || undelivered > 0) && (
+              <Button
+                type="button"
+                size="sm"
+                variant={onlyUndelivered ? 'secondary' : 'outline'}
+                className="text-destructive"
+                aria-pressed={onlyUndelivered}
+                onClick={() => setOnlyUndelivered(!onlyUndelivered)}
+              >
+                {t('notice.failures', { n: undelivered })}
+                {onlyUndelivered && ' ×'}
+              </Button>
+            )}
+            <SearchField
+              label={t('jobs.filter')}
+              value={search}
+              onChange={setSearch}
+              className="w-52 max-w-full sm:w-52"
+            />
+            <RefreshButton
+              compact
+              loading={loading}
+              onClick={() => {
+                refresh();
+                storage.refresh();
+                reloadGroups();
+              }}
+            />
+            <ChannelManager size="default" onChanged={() => refresh()} />
+            <Button
+              disabled={grouped && !currentGroup}
+              onClick={() => edit(grouped ? siteBackupJob([], group) : newJob())}
+            >
+              <Plus weight="bold" />
+              {t('jobs.newSchedule')}
+            </Button>
+          </div>
+        )}
+      </CardHeader>
+      {tab === 'library' ? (
+        <ScriptLibrary onRun={setLog} />
+      ) : (
+        <CardContent className="p-0">
+          {(error || storage.loadError || groupError) && (
+            <p role="alert" className="px-5 text-destructive">
+              {error || storage.loadError || groupError}
+            </p>
+          )}
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('common.name')}</TableHead>
+                <TableHead>{t('jobs.frequency')}</TableHead>
+                <TableHead>{t('jobs.next')}</TableHead>
+                <TableHead>{t('jobs.last')}</TableHead>
+                <TableHead className="text-right">{t('common.actions')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {!visible.length && !error && (
+                <TableRow>
+                  <TableCell colSpan={5} className="py-10 text-center">
+                    {t(loading ? 'common.loading' : 'common.empty')}
+                  </TableCell>
+                </TableRow>
+              )}
+              {page.rows.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell>
+                    <strong>{row.name}</strong>
+                    {row.project_revision && (
+                      <div className="mt-1 text-xs font-medium text-foreground">
+                        {t(
+                          row.backup_scope === 'compose' ? 'bk.scopeCompose' : 'apps.backupProject',
                         )}
                       </div>
                     )}
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <div className="space-y-1">
-                    {row.expression.split(';').map((rule, index) => (
-                      <div
-                        key={index}
-                        title={rule}
-                        className="max-w-60 break-words whitespace-normal tabular-nums"
-                      >
-                        {ruleLabel(rule, t, locale)}
-                      </div>
-                    ))}
-                    <div className="text-xs text-muted-foreground">{row.timezone}</div>
-                    {row.notice && row.notice.mode !== 'off' && (
-                      <div
-                        className="max-w-52 truncate text-xs text-muted-foreground"
-                        title={row.notice.name}
-                      >
-                        {t(`notice.${row.notice.mode}`)} · {row.notice.name}
-                        {!!row.notice.streak &&
-                          (row.notice.mode === 'failed' || row.notice.mode === 'incident') && (
-                            <span> · {t('notice.streak', { n: row.notice.streak })}</span>
+                    {!!row.selection?.missing && (
+                      <p className="text-xs text-destructive">
+                        {t('jobs.missingSites', { count: row.selection.missing })}
+                      </p>
+                    )}
+                    {row.website_database_changed && !row.website_missing && (
+                      <p className="text-xs text-destructive">{t('bk.bindingChanged')}</p>
+                    )}
+                    {row.instance_changed && (
+                      <p className="text-xs text-destructive">{t('jobs.instanceChanged')}</p>
+                    )}
+                    {(row.website_missing || row.app_missing) && (
+                      <p className="text-xs text-destructive">
+                        {t(row.app_missing ? 'bk.appMissing' : 'bk.selectAgain')}
+                      </p>
+                    )}
+                    <div className="text-xs text-muted-foreground">
+                      {row.backup_scope === 'directory'
+                        ? t('bk.backupDirectory')
+                        : row.backup_scope === 'databases'
+                          ? t(row.instance_database ? 'sql.local' : 'jobs.dbSet')
+                          : row.backup_scope === 'websites'
+                            ? t(
+                                row.include_site_databases
+                                  ? 'jobs.websiteSetWithDb'
+                                  : 'jobs.siteSet',
+                              )
+                            : t(`jobs.${row.action}`)}
+                      {row.action === 'http' && (
+                        <div className="max-w-72 truncate font-mono" title={row.target}>
+                          {row.target}
+                        </div>
+                      )}
+                      {row.action === 'object_backup' && (
+                        <div className="text-xs text-muted-foreground">
+                          <span
+                            className="inline-block max-w-64 truncate align-bottom"
+                            title={targetLabel(row)}
+                          >
+                            {(row.backup_scope === 'directory' || row.backup_scope === 'compose') &&
+                            row.target ? (
+                              <Link
+                                className="hover:underline text-primary"
+                                to={
+                                  '/backups?' +
+                                  new URLSearchParams({
+                                    tab: 'objects',
+                                    [row.backup_scope]: row.target,
+                                  })
+                                }
+                              >
+                                {row.target}
+                              </Link>
+                            ) : (
+                              targetLabel(row)
+                            )}
+                          </span>
+                          {row.website_database &&
+                            ' + ' +
+                              row.website_database.profile +
+                              ' / ' +
+                              row.website_database.name}
+                          {row.whole_instance
+                            ? ' / ' + t('bk.instance')
+                            : row.database_name
+                              ? ' / ' + row.database_name
+                              : ''}{' '}
+                          ·{' '}
+                          {row.storage_id
+                            ? (targets.find((tg) => tg.id === row.storage_id)?.name ??
+                              '#' + row.storage_id)
+                            : t('bk.localOnly')}
+                          {retentionLabel(row) && (
+                            <div className="mt-0.5 text-xs tabular-nums">{retentionLabel(row)}</div>
                           )}
-                      </div>
-                    )}
-                    {!!row.notice_errors && (
-                      <button
-                        type="button"
-                        className="block cursor-pointer text-xs text-destructive hover:underline"
-                        onClick={() => setHistory({ job: row, errors: true })}
-                      >
-                        {t('notice.failures', { n: row.notice_errors })}
-                      </button>
-                    )}
-                    {row.timing_error && (
-                      <div className="max-w-64 text-xs whitespace-normal text-destructive">
-                        {timingMessage(t, row.timing_error)}
-                      </div>
-                    )}
-                  </div>
-                </TableCell>
-                <TableCell>
-                  {row.next ? formatTimestamp(row.next) : row.enabled ? '—' : t('common.disabled')}
-                </TableCell>
-                <TableCell>
-                  {row.last_run && <div className="text-xs">{formatTimestamp(row.last_run)}</div>}
-                  {row.last_status ? (
-                    <button
-                      className="cursor-pointer rounded-md focus-visible:ring-2"
-                      title={t('tasks.log')}
-                      aria-label={t('tasks.log') + ' #' + row.last_id}
-                      onClick={() => row.last_id && setLog({ id: row.last_id, title: row.name })}
-                    >
-                      <StatusBadge status={row.last_status} />
-                    </button>
-                  ) : (
-                    '—'
-                  )}
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center justify-end gap-1.5">
-                    <AsyncButton
-                      variant="outline"
-                      size="sm"
-                      disabled={
-                        busy.has(row.id) ||
-                        row.instance_changed ||
-                        row.website_missing ||
-                        row.website_database_changed ||
-                        row.app_missing ||
-                        missingStorage(row) ||
-                        row.last_status === 'running'
-                      }
-                      onClick={() => perform(row, 'run')}
-                    >
-                      {t('jobs.run')}
-                    </AsyncButton>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={busy.has(row.id) || row.last_status === 'running'}
-                      onClick={() => void openSchedule(row)}
-                    >
-                      {t('common.edit')}
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={() => setHistory({ job: row })}>
-                      <ClockCounterClockwise className="size-4" />
-                      {t('jobs.history')}
-                    </Button>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t('common.actions')}
-                          title={t('common.actions')}
+                        </div>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="space-y-1">
+                      {row.expression.split(';').map((rule, index) => (
+                        <div
+                          key={index}
+                          title={rule}
+                          className="max-w-60 break-words whitespace-normal tabular-nums"
                         >
-                          <DotsThree weight="bold" className="size-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="min-w-40">
-                        <DropdownMenuItem
-                          disabled={
-                            busy.has(row.id) ||
-                            (!row.enabled && !!row.timing_error) ||
-                            (!row.enabled &&
-                              (row.instance_changed ||
-                                row.website_missing ||
-                                row.website_database_changed ||
-                                row.app_missing ||
-                                missingStorage(row) ||
-                                row.last_status === 'running'))
-                          }
-                          onSelect={async () => {
-                            if (
-                              !row.enabled &&
-                              (row.project_revision ||
-                                row.website_database ||
-                                row.include_site_databases ||
-                                retentionLabel(row))
-                            ) {
+                          {ruleLabel(rule, t, locale)}
+                        </div>
+                      ))}
+                      <div className="text-xs text-muted-foreground">{row.timezone}</div>
+                      {row.notice && row.notice.mode !== 'off' && (
+                        <div
+                          className="max-w-52 truncate text-xs text-muted-foreground"
+                          title={row.notice.name}
+                        >
+                          {t(`notice.${row.notice.mode}`)} · {row.notice.name}
+                          {!!row.notice.streak &&
+                            (row.notice.mode === 'failed' || row.notice.mode === 'incident') && (
+                              <span> · {t('notice.streak', { n: row.notice.streak })}</span>
+                            )}
+                        </div>
+                      )}
+                      {!!row.notice_errors && (
+                        <button
+                          type="button"
+                          className="block cursor-pointer text-xs text-destructive hover:underline"
+                          onClick={() => setHistory({ job: row, errors: true })}
+                        >
+                          {t('notice.failures', { n: row.notice_errors })}
+                        </button>
+                      )}
+                      {row.timing_error && (
+                        <div className="max-w-64 text-xs whitespace-normal text-destructive">
+                          {timingMessage(t, row.timing_error)}
+                        </div>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    {row.next
+                      ? formatTimestamp(row.next)
+                      : row.enabled
+                        ? '—'
+                        : t('common.disabled')}
+                  </TableCell>
+                  <TableCell>
+                    {row.last_run && <div className="text-xs">{formatTimestamp(row.last_run)}</div>}
+                    {row.last_status ? (
+                      <button
+                        className="cursor-pointer rounded-md focus-visible:ring-2"
+                        title={t('tasks.log')}
+                        aria-label={t('tasks.log') + ' #' + row.last_id}
+                        onClick={() => row.last_id && setLog({ id: row.last_id, title: row.name })}
+                      >
+                        <StatusBadge status={row.last_status} />
+                      </button>
+                    ) : (
+                      '—'
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center justify-end gap-1.5">
+                      <AsyncButton
+                        variant="outline"
+                        size="sm"
+                        disabled={
+                          busy.has(row.id) ||
+                          row.instance_changed ||
+                          row.website_missing ||
+                          row.website_database_changed ||
+                          row.app_missing ||
+                          missingStorage(row) ||
+                          row.last_status === 'running'
+                        }
+                        onClick={() => perform(row, 'run')}
+                      >
+                        {t('jobs.run')}
+                      </AsyncButton>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy.has(row.id) || row.last_status === 'running'}
+                        onClick={() => void openSchedule(row)}
+                      >
+                        {t('common.edit')}
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => setHistory({ job: row })}>
+                        <ClockCounterClockwise className="size-4" />
+                        {t('jobs.history')}
+                      </Button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t('common.actions')}
+                            title={t('common.actions')}
+                          >
+                            <DotsThree weight="bold" className="size-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="min-w-40">
+                          <DropdownMenuItem
+                            disabled={
+                              busy.has(row.id) ||
+                              (!row.enabled && !!row.timing_error) ||
+                              (!row.enabled &&
+                                (row.instance_changed ||
+                                  row.website_missing ||
+                                  row.website_database_changed ||
+                                  row.app_missing ||
+                                  missingStorage(row) ||
+                                  row.last_status === 'running'))
+                            }
+                            onSelect={async () => {
+                              if (
+                                !row.enabled &&
+                                (row.project_revision ||
+                                  row.website_database ||
+                                  row.include_site_databases ||
+                                  retentionLabel(row))
+                              ) {
+                                const ok = await confirm({
+                                  title: row.name,
+                                  description: executionSummary(row),
+                                  confirmText: t('jobs.resume'),
+                                });
+                                if (!ok) return;
+                              }
+                              await perform({ ...row, enabled: !row.enabled }, 'save');
+                            }}
+                          >
+                            {row.enabled ? (
+                              <Pause className="size-4" />
+                            ) : (
+                              <Play className="size-4" />
+                            )}
+                            {t(row.enabled ? 'jobs.pause' : 'jobs.resume')}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={busy.has(row.id)}
+                            onSelect={() => void openSchedule(row, true)}
+                          >
+                            <Copy className="size-4" />
+                            {t('jobs.copy')}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            variant="destructive"
+                            disabled={busy.has(row.id) || row.last_status === 'running'}
+                            onSelect={async () => {
                               const ok = await confirm({
-                                title: row.name,
-                                description: executionSummary(row),
-                                confirmText: t('jobs.resume'),
+                                title: t('jobs.removeTitle', { name: row.name }),
+                                description: row.notice
+                                  ? t('jobs.removeDesc') + ' ' + t('notice.deleteRule')
+                                  : t('jobs.removeDesc'),
+                                confirmText: t('common.delete'),
+                                destructive: true,
                               });
                               if (!ok) return;
-                            }
-                            await perform({ ...row, enabled: !row.enabled }, 'save');
-                          }}
-                        >
-                          {row.enabled ? <Pause className="size-4" /> : <Play className="size-4" />}
-                          {t(row.enabled ? 'jobs.pause' : 'jobs.resume')}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          disabled={busy.has(row.id)}
-                          onSelect={() => void openSchedule(row, true)}
-                        >
-                          <Copy className="size-4" />
-                          {t('jobs.copy')}
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          variant="destructive"
-                          disabled={busy.has(row.id) || row.last_status === 'running'}
-                          onSelect={async () => {
-                            const ok = await confirm({
-                              title: t('jobs.removeTitle', { name: row.name }),
-                              description: row.notice
-                                ? t('jobs.removeDesc') + ' ' + t('notice.deleteRule')
-                                : t('jobs.removeDesc'),
-                              confirmText: t('common.delete'),
-                              destructive: true,
-                            });
-                            if (!ok) return;
-                            await perform(row, 'remove');
-                          }}
-                        >
-                          <Trash2 className="size-4" />
-                          {t('common.delete')}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        {page.pagination && <TablePagination {...page.pagination} />}
-      </CardContent>
+                              await perform(row, 'remove');
+                            }}
+                          >
+                            <Trash2 className="size-4" />
+                            {t('common.delete')}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          {page.pagination && <TablePagination {...page.pagination} />}
+        </CardContent>
+      )}
       <DialogPresence>
         {history && (
           <ScheduleHistory

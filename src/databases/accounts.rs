@@ -46,8 +46,25 @@ pub(crate) fn grantable(engine: &str, name: &str) -> bool {
         && (engine == "mysql" || (engine == "postgres" && name.len() <= 63 && name != "postgres"))
 }
 
+fn network_host(host: &str) -> bool {
+    let Some((address, mask)) = host.split_once('/') else {
+        return false;
+    };
+    let (Ok(address), Ok(mask)) = (
+        address.parse::<std::net::Ipv4Addr>(),
+        mask.parse::<std::net::Ipv4Addr>(),
+    ) else {
+        return false;
+    };
+    let bits = u32::from(mask);
+    bits != 0
+        && bits.leading_ones() + bits.trailing_zeros() == 32
+        && u32::from(address) & !bits == 0
+}
+
 fn valid_host(host: &str) -> bool {
     host == "%"
+        || network_host(host)
         || (!host.is_empty()
             && host.len() <= 255
             && host

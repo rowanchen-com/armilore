@@ -234,10 +234,12 @@ export function ModuleSelector({ field, ...props }: SelectionProps & { field: Ap
 export function ExtensionSelector({
   catalog,
   version,
+  onManagePresets,
   ...props
 }: SelectionProps & {
   catalog: ExtensionCatalog;
   version?: string;
+  onManagePresets?: (refresh: () => void) => void;
 }) {
   const { locale, t } = useI18n();
   const id = useId();
@@ -279,7 +281,20 @@ export function ExtensionSelector({
   return (
     <div className="space-y-3">
       <div className="space-y-1.5">
-        <Label htmlFor={props.id ?? id}>{t('apps.selection.preset')}</Label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Label htmlFor={props.id ?? id}>{t('apps.selection.preset')}</Label>
+          {onManagePresets && (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={disabled}
+              onClick={() => onManagePresets(refresh)}
+            >
+              {t('runtimes.presets')}
+            </Button>
+          )}
+        </div>
         <PresetPicker {...props} id={props.id ?? id} presets={presets} />
         {error && (
           <div
@@ -308,7 +323,7 @@ export function ExtensionSelector({
         <Input
           id={id + '-packages'}
           value={editing?.text ?? packages}
-          placeholder="vendor/package"
+          placeholder={[choices[0]?.name, 'vendor/package'].filter(Boolean).join(', ')}
           autoComplete="off"
           spellCheck={false}
           disabled={disabled}
@@ -322,7 +337,9 @@ export function ExtensionSelector({
           }}
           onBlur={() => setEditing(undefined)}
         />
-        <p className="text-xs text-muted-foreground">{t('apps.extensions.hint')}</p>
+        <p className="text-xs text-muted-foreground">
+          {t(onManagePresets ? 'runtime.manualExtensions' : 'apps.extensions.hint')}
+        </p>
         {invalid && (
           <p role="alert" className="text-xs text-destructive">
             {t('apps.extensions.invalid')}

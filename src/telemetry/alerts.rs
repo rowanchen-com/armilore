@@ -141,7 +141,17 @@ impl Tracker {
             Readings::default()
         } else {
             let inodes = rules.iter().any(|r| r.metric == "disk_inode");
-            Readings::sample(snap, sample, inodes)
+            let mut readings = Readings::sample(snap, sample, inodes);
+            if rules.iter().any(|r| {
+                matches!(
+                    r.metric.as_str(),
+                    "panel_login" | "login_failure" | "password_change" | "backup_failure"
+                )
+            }) && let Err(error) = db.with_conn(|c| readings.recent_events(c, sample.time))
+            {
+                tracing::warn!("event readings unavailable: {error}");
+            }
+            readings
         };
         self.process(
             db,

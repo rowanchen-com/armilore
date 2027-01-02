@@ -2,6 +2,18 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/schedules';
 
 export default {
+  'notice.test': '測試推送',
+  'notice.recipient': '收件者',
+  'notice.sender': '寄件人（登入信箱）',
+  'notice.signing': '簽章金鑰（選填）',
+  'notice.template': 'JSON 範本（選填）',
+  'jobs.mirrors': '額外雲端副本',
+  'jobs.uploadRetries': '上傳失敗重試次數',
+  'jobs.library': '指令碼庫',
+  'jobs.template': '從範本填入指令碼',
+  'jobs.dropCaches': '釋放系統快取',
+  'jobs.tmpfiles': '清理過期暫存檔',
+  'jobs.syncTime': '同步系統時間（NTP）',
   'jobs.hint': '依排程時區執行。',
   'jobs.next': '下次執行',
   'jobs.last': '上次執行',

@@ -7,9 +7,9 @@ use crate::catalog::{
 use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
 use crate::http::extract::{AdminUser, client_ip};
 use crate::state::AppState;
-use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
+use axum::{Extension, Json};
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -41,7 +41,12 @@ pub(super) fn routes() -> axum::Router<AppState> {
         )
         .route(
             "/apps/installed/{install_id}/workbench/clear-log",
-            post(clear_workbench_log),
+            post(clear_workbench_log).layer(Extension(false)),
+        )
+        .route("/apps/installed/{install_id}/slow-log", get(slow_log))
+        .route(
+            "/apps/installed/{install_id}/slow-log/clear",
+            post(clear_workbench_log).layer(Extension(true)),
         )
 }
 
@@ -83,12 +88,19 @@ async fn get_instance_usage(
 async fn get_workbench_profile(
     State(state): State<AppState>,
     Path((_entrance, install_id)): Path<(String, i64)>,
-    _: AdminUser,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
 ) -> ApiResult {
-    let profile = workbench::load_profile(&state, install_id)
-        .await
-        .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    let mut response = ok_json(profile)?;
+    let profile = workbench::load_profile(&state, install_id).await;
+    state.db.log_operation(
+        "app_config",
+        "view",
+        &format!("instance#{install_id}"),
+        &user.username,
+        &client_ip(&headers),
+        if profile.is_ok() { "success" } else { "failed" },
+    );
+    let mut response = ok_json(profile.map_err(|e| ApiError::bad_request(e.to_string()))?)?;
     response.headers_mut().insert(
         "cache-control",
         axum::http::HeaderValue::from_static("no-store"),
@@ -109,6 +121,7 @@ struct SaveWorkbenchConfigRequest {
     target: EditTarget,
     primary: Option<String>,
     secondary: Option<String>,
+    global: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -208,6 +221,7 @@ async fn save_workbench_config(
         workbench::Change::Files {
             primary: req.primary,
             secondary: req.secondary,
+            global: req.global,
         },
     )
     .await
@@ -237,17 +251,34 @@ struct ClearLogRequest {
     version: String,
 }
 
+async fn slow_log(
+    State(state): State<AppState>,
+    Path((_entrance, install_id)): Path<(String, i64)>,
+    _: AdminUser,
+) -> ApiResult {
+    let log = workbench::read_slow_log(&state, install_id)
+        .await
+        .map_err(|err| ApiError::bad_request(err.to_string()))?;
+    let mut response = ok_value(log)?;
+    response.headers_mut().insert(
+        "cache-control",
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    Ok(response)
+}
+
 async fn clear_workbench_log(
     State(state): State<AppState>,
     Path((_entrance, install_id)): Path<(String, i64)>,
+    Extension(slow): Extension<bool>,
     AdminUser(user): AdminUser,
     headers: HeaderMap,
     Json(req): Json<ClearLogRequest>,
 ) -> ApiResult {
-    let result = workbench::clear_error_log(&state, install_id, &req.version).await;
+    let result = workbench::clear_log(&state, install_id, &req.version, slow).await;
     state.db.log_operation(
         "app_log",
-        "clear",
+        if slow { "clear-slow" } else { "clear" },
         &format!("instance#{install_id}"),
         &user.username,
         &client_ip(&headers),

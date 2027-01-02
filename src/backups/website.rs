@@ -231,7 +231,7 @@ impl Prepared {
             meta.metadata()?.len() <= 65536 && fs::read_dir(dir)?.count() == 3,
             "unexpected website archive layout"
         );
-        let manifest: Manifest = serde_json::from_slice(&fs::read(meta)?)?;
+        let manifest: Manifest = serde_json::from_slice(&crate::ops::reader::bytes(meta)?)?;
         let file = member(dir, FILES)?;
         let sql = member(dir, SQL)?;
         ensure!(

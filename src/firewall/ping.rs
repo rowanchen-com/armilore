@@ -5,7 +5,7 @@ use anyhow::Result;
 use std::path::Path as FsPath;
 
 pub(crate) fn ping_status() -> Option<bool> {
-    match std::fs::read_to_string("/proc/sys/net/ipv4/icmp_echo_ignore_all")
+    match crate::ops::reader::text("/proc/sys/net/ipv4/icmp_echo_ignore_all")
         .ok()?
         .trim()
     {
@@ -25,7 +25,7 @@ impl Operator {
                 let _system = crate::ops::lock_resource("system").await;
                 let key = "net.ipv4.icmp_echo_ignore_all";
                 let path = FsPath::new("/etc/sysctl.d/99-armilore-ping.conf");
-                let old = std::fs::read_to_string("/proc/sys/net/ipv4/icmp_echo_ignore_all")?;
+                let old = crate::ops::reader::text("/proc/sys/net/ipv4/icmp_echo_ignore_all")?;
                 set_sysctl(key, val).await?;
                 if let Err(e) = crate::ops::write_atomic(
                     path,

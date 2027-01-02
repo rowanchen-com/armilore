@@ -56,6 +56,19 @@ pub enum Command {
         #[arg(long)]
         snapshot: bool,
     },
+    #[command(hide = true)]
+    InternalRestore {
+        #[arg(long)]
+        root: PathBuf,
+        #[arg(long)]
+        backup: String,
+        #[arg(long)]
+        sha256: String,
+        #[arg(long)]
+        keep_agents: bool,
+        #[arg(long)]
+        confirm: bool,
+    },
     /// Read the local listener or take an offline snapshot for the installer.
     #[command(hide = true)]
     InternalUpgrade {

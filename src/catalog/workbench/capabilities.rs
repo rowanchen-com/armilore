@@ -13,6 +13,7 @@ pub(crate) enum Feature {
     Metrics,
     Modules,
     Guard,
+    FpmStatus,
     Extensions,
 }
 
@@ -22,6 +23,7 @@ impl Feature {
             Self::Metrics => ("web.stub_status", "status-metrics"),
             Self::Modules => ("web.modules", "modules-list"),
             Self::Guard => ("web.https_guard", "https-guard-get"),
+            Self::FpmStatus => ("runtime.fastcgi", "fpm-status"),
             Self::Extensions => ("runtime.extensions", "extensions-list"),
         }
     }
@@ -33,6 +35,12 @@ impl Feature {
             target.capabilities.iter().any(|c| c == cap),
             "instance does not provide {cap}"
         );
+        if matches!(self, Self::FpmStatus) {
+            ensure!(
+                !target.spec.global_config_path.is_empty(),
+                "update the runtime recipe to read FPM status"
+            );
+        }
         Ok(target)
     }
 }
@@ -69,6 +77,8 @@ struct Module {
 #[derive(Deserialize, Serialize)]
 struct Inventory {
     core: Vec<String>,
+    #[serde(skip_deserializing)]
+    presets: Vec<crate::catalog::types::ExtensionPreset>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     loaded: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -105,8 +115,15 @@ pub(crate) async fn query_feature(state: &AppState, id: i64, feature: Feature) -
     let _app = crate::ops::lock_resource(&format!("app:{package}")).await;
     let _checkout = crate::catalog::checkout_lock().read().await;
     let target = feature.resolve(state, &package, id)?;
+    if matches!(feature, Feature::FpmStatus | Feature::Extensions) {
+        ensure!(
+            target.inspect().await?.status == "running",
+            "start the runtime first"
+        );
+    }
     let output = target.invoke(state, feature.hook().1, &[]).await?;
     let result = match feature {
+        Feature::FpmStatus => super::fastcgi::status(&output)?,
         Feature::Metrics => serde_json::to_value(serde_json::from_slice::<Metrics>(&output)?)?,
         Feature::Guard => serde_json::to_value(serde_json::from_slice::<HttpsGuard>(&output)?)?,
         Feature::Modules => {
@@ -120,7 +137,23 @@ pub(crate) async fn query_feature(state: &AppState, id: i64, feature: Feature) -
             serde_json::to_value(modules)?
         }
         Feature::Extensions => {
-            let inventory: Inventory = serde_json::from_slice(&output)?;
+            let mut inventory: Inventory = serde_json::from_slice(&output)?;
+            if target.applies_presets {
+                let catalog = target
+                    .spec
+                    .extensions
+                    .as_ref()
+                    .context("missing extension catalog")?;
+                inventory.presets = catalog.presets_for(&target.version);
+                inventory.presets.retain(|p| {
+                    p.extensions.iter().all(|n| {
+                        inventory
+                            .extensions
+                            .iter()
+                            .any(|e| e.name == *n && e.supported && e.kind == "prebuilt")
+                    })
+                });
+            }
             ensure!(
                 inventory.extensions.iter().all(|e| {
                     let locked = e.kind == "core"

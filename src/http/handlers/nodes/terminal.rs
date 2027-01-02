@@ -77,8 +77,8 @@ async fn connect(state: &AppState, id: i64, q: &RemoteQuery) -> Result<RemoteSoc
         .trim_end_matches("/agent/v1/rpc");
     let shell = crate::pty::allowed_shell(&q.shell).context("unsupported container shell")?;
     let url = format!(
-        "wss://{authority}{prefix}/agent/v1/terminal?kind={}&container={}&shell={shell}&cols={}&rows={}",
-        q.kind, q.container, q.cols, q.rows
+        "wss://{authority}{prefix}/agent/v1/terminal?kind={}&container={}&shell={shell}&user={}&cols={}&rows={}",
+        q.kind, q.container, q.user, q.cols, q.rows
     );
     let mut request = url.into_client_request()?;
     let mut auth = axum::http::HeaderValue::from_str(&format!("Bearer {token}"))?;

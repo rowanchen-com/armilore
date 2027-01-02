@@ -2,6 +2,52 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
+  'apps.fpm.general': 'Общие настройки',
+  'apps.fpm.functions': 'Отключённые функции',
+  'apps.fpm.uploads': 'Ограничения загрузки',
+  'apps.fpm.timeouts': 'Тайм-ауты',
+  'apps.fpm.performance': 'Производительность',
+  'apps.fpm.status': 'Состояние FPM',
+  'apps.fpm.slowLog': 'Медленные запросы',
+  'apps.fpm.container': 'Контейнер',
+  'apps.fpm.source': 'Исходный код и история',
+  'apps.fpm.sessions': 'Сеансы',
+  'apps.fpm.startFirst':
+    'Запустите среду, чтобы проверить конфигурацию и получить данные в реальном времени.',
+  'apps.fpm.invalidValue': 'Недопустимое значение {key}. Укажите значение в формате {example}.',
+  'apps.fpm.postLimit':
+    'Значение post_max_size должно быть не меньше upload_max_filesize. Значение 0 снимает ограничение.',
+  'apps.fpm.poolLimits':
+    'В динамическом режиме начальное число процессов должно быть в пределах заданного диапазона свободных процессов. Верхняя граница не должна превышать pm.max_children.',
+  'apps.fpm.recommendedChildren': 'Рекомендуемый предел процессов · {count}',
+  'apps.fpm.addFunction': 'Добавить функции',
+  'apps.fpm.searchFunctions': 'Поиск отключённых функций',
+  'apps.fpm.invalidFunction':
+    'Проверьте имена функций, удалите повторы и убедитесь, что длина списка не превышает лимит.',
+  'apps.fpm.restoreFunctions': 'Восстановить рекомендуемый список',
+  'apps.fpm.functionHint':
+    'Разделяйте имена запятыми. Рекомендуемый список заменит черновик. Перед сохранением убедитесь, что приложения могут работать без этих функций.',
+  'apps.fpm.pool': 'Пул',
+  'apps.fpm.manager': 'Режим управления процессами',
+  'apps.fpm.started': 'Время запуска',
+  'apps.fpm.active': 'Активные процессы',
+  'apps.fpm.idle': 'Свободные процессы',
+  'apps.fpm.total': 'Всего процессов',
+  'apps.fpm.accepted': 'Принято подключений',
+  'apps.fpm.queue': 'Подключений в очереди',
+  'apps.fpm.peakQueue': 'Максимальная длина очереди',
+  'apps.fpm.peakActive': 'Максимум активных процессов',
+  'apps.fpm.limitReached': 'Число достижений лимита процессов',
+  'apps.fpm.slow': 'Медленные запросы',
+  'apps.fpm.slowThreshold': 'Порог медленного запроса',
+  'apps.fpm.applyPreset': 'Применить шаблон расширений',
+  'apps.fpm.presetHint': 'Будут установлены расширения {names}. Загруженные расширения сохранятся.',
+  'apps.fpm.installExtension': 'Установить расширение',
+  'apps.fpm.uninstallExtension': 'Удалить расширение',
+  'apps.fpm.validation':
+    'При сохранении или восстановлении в контейнере выполняется php-fpm -t. После успешной проверки служба перечитывает конфигурацию. При ошибке восстанавливается исходная конфигурация.',
+  'apps.fpm.containerLog': 'Журналы контейнера',
+  'apps.fpm.errorLog': 'Журнал ошибок FPM',
   'apps.tab.modules': 'Модули',
   'apps.tab.extensions': 'Расширения',
   'apps.tab.guard': 'Защита HTTPS',
@@ -261,15 +307,45 @@ export default {
   'apps.serviceControl': 'Управление службой',
   'apps.output': 'Журнал задачи',
   'apps.back': 'Назад',
+  'apps.remark': 'Примечание',
+  'apps.scheduling': 'Веса планирования',
+  'apps.cpuShares': 'Относительный вес ЦП',
+  'apps.ioWeight': 'Вес дискового ввода-вывода',
+  'apps.unlimitedHint': '0 — без ограничения',
+  'apps.weightHint': 'Целое число от {min} до {max}. Для веса по умолчанию укажите 0.',
+  'apps.enginePortChange':
+    'Смена портов или адреса привязки затрагивает действующие сайты. Сначала перенесите связанные сайты и проверьте правила межсетевого экрана.',
+  'apps.useNewRecipe': 'Взять новые параметры и шаблон из магазина',
+  'apps.useNewRecipeHint':
+    'При переключении черновик сбрасывается. После сохранения контейнер будет пересобран новыми скриптами той же версии. Прежняя конфигурация сохранится для отката.',
+  'apps.ignoredUpdates': 'Игнорируемые обновления',
+  'apps.upgradable': 'Можно обновить',
+  'apps.clearStoreCache': 'Очистить кеш магазина',
+  'apps.cacheCleared': 'Кеш метаданных и значков магазина очищен',
+  'apps.importStore': 'Импортировать локальный каталог',
+  'apps.storeSettings.statusOffline': 'Импортировано из файла',
+  'apps.suggestedPort': 'Порт {port} занят. Автоматически выбран свободный порт {next}.',
+  'apps.compareRecipe': 'Сравнить текущий файл Compose с новым шаблоном',
+  'apps.restoreReminders': 'Восстановить уведомления об обновлениях ({count})',
+  'apps.importAutoSync':
+    'Включена автоматическая синхронизация. При следующем запуске она может заменить автономный каталог. Чтобы сохранить его, переключитесь на ручную синхронизацию.',
+  'apps.invalidArchive': 'Выберите непустой архив каталога .tar.gz или .tgz размером до 32 МиБ.',
+  'apps.trustedDigest': 'SHA-256 из доверенного источника',
+  'apps.digestMismatch': 'Неверный формат SHA-256 или сумма не соответствует файлу.',
+  'apps.invalidWebUI':
+    'Введите HTTP- или HTTPS-адрес без учётных данных и пробелов длиной не более 2048 байт.',
+  'apps.importRisk':
+    'Импортируйте пакеты только из доверенных источников. Скрипты запускаются от имени root. Текущий каталог будет заменён с сохранением резервной копии прежней папки.',
   'apps.advanced': 'Расширенные настройки',
   'apps.containerName': 'Имя контейнера',
   'apps.containerNamePlaceholder':
     'По умолчанию совпадает с именем экземпляра ({id}), можно изменить',
   'apps.allowPort': 'Внешний доступ к порту',
   'apps.allowPortHint':
-    'Откройте порт извне или отключите для привязки только к 127.0.0.1 (рекомендуется за OpenResty).',
-  'apps.specifyIP': 'IP для привязки',
-  'apps.specifyIPPlaceholder': 'Оставьте пустым для 0.0.0.0 или задайте IP интерфейса хоста',
+    'Разрешить внешний доступ к опубликованным портам. Если опция выключена, порты привязываются только к 127.0.0.1.',
+  'apps.specifyIP': 'IP-адрес хоста',
+  'apps.specifyIPPlaceholder':
+    'Укажите IP хоста или сетевого интерфейса для привязки портов. Если не уверены, оставьте поле пустым.',
   'apps.restartPolicy': 'Политика перезапуска',
   'apps.restart.always': 'Всегда (always)',
   'apps.restart.unlessStopped': 'До ручной остановки (unless-stopped)',
@@ -283,7 +359,8 @@ export default {
   'apps.pullImage': 'Загрузить образ',
   'apps.pullImageHint': 'Выполнить docker compose pull перед запуском.',
   'apps.editCompose': 'Изменить файл Compose',
-  'apps.editComposeHint': 'Измените docker-compose.yml перед развёртыванием.',
+  'apps.editComposeHint':
+    'Изменение файла Compose может помешать развёртыванию. Перед сохранением проверьте различия.',
   'apps.resetCompose': 'Сбросить шаблон',
   'apps.showDiff': 'Сравнить',
   'apps.composeDiffTitle': 'Различия Docker Compose',
@@ -340,7 +417,8 @@ export default {
   'apps.saveAndRebuild': 'Сохранить и пересобрать',
   'apps.resetComposeWarn':
     'При сохранении пользовательский файл Compose будет заменён шаблоном установленной версии, а контейнер будет создан заново.',
-  'apps.reconfigureWarn': 'Сохранение параметров пересоберёт и перезапустит приложение.',
+  'apps.reconfigureWarn':
+    'После изменения параметров приложение может не запуститься. Сначала создайте резервную копию.',
   'apps.portRange': 'Укажите порт от 1 до 65535.',
   'apps.portConflict': 'Укажите разные порты хоста для каждой службы.',
   'apps.hostPortBusy': 'TCP-порт {port} на хосте уже занят.',
@@ -445,7 +523,7 @@ export default {
   'apps.storeSettings.uninstall': 'Параметры удаления',
   'apps.storeSettings.installAllowPort': 'Разрешать внешний доступ к порту по умолчанию',
   'apps.storeSettings.installAllowPortDesc':
-    'Оставьте выключенным для привязки только к 127.0.0.1 за прокси OpenResty.',
+    'Разрешать внешний доступ к портам новых приложений. Если отключено, используются настройки из манифеста приложения.',
   'apps.storeSettings.upgradeBackup': 'Сохранять конфигурацию перед обновлением',
   'apps.storeSettings.upgradeDeleteImage': 'Удалять старый образ Docker после обновления',
   'apps.storeSettings.uninstallDeleteImage':

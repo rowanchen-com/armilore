@@ -2,6 +2,38 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/websites';
 
 export default {
+  'wb.defaultSite': 'Standardwebsite',
+  'wb.resources': 'Verknüpfte Ressourcen',
+  'wb.permissions': 'Verzeichnisrechte korrigieren',
+  'wb.permissionsHint': 'Sichtbare Einträge der Webdienstgruppe zuweisen und Lesen und Durchqueren erlauben.',
+  'wb.forceDelete': 'Löschen erzwingen und Website aus diesen Zeitplänen entfernen',
+  'wb.dropDatabase': 'Verknüpfte Datenbank nach geprüfter Sicherung löschen',
+  'wb.autoindex': 'Verzeichnisinhalt anzeigen',
+  'wb.isolate': 'PHP-Dateizugriff begrenzen',
+  'wb.rejectHttp': 'HTTP-Anfragen ablehnen',
+  'wb.rejectCode': 'Status bei Ablehnung',
+  'wb.skipLog': 'Blockierte Zugriffe nicht protokollieren',
+  'wb.rotate': 'Täglich rotieren, Aufbewahrung in Tagen (0 aus)',
+  'wb.upstreams': 'Lastverteilung',
+  'wb.weighted': 'Gewichtetes Round Robin',
+  'wb.from': 'Text suchen',
+  'wb.to': 'Ersetzen durch',
+  'runtime.fpmTargetReserved':
+    'TCP-Port 9000 im Container ist für PHP-FPM reserviert. Wählen Sie für die zusätzliche Zuordnung einen anderen Container-Port.',
+  'runtime.siteUnavailable':
+    'Die verknüpfte Website fehlt oder ihre primäre Domain hat sich geändert.',
+  'runtime.create': 'Laufzeitumgebung erstellen',
+  'runtime.sites': 'Verknüpfte Websites',
+  'runtime.source': 'Quelle',
+  'runtime.store': 'Armilore App Store · Container',
+  'runtime.version': '{name}-Version',
+  'runtime.pieLayer': 'Eigene PIE-Schicht',
+  'runtime.buildTime':
+    'Mehr Erweiterungen verlängern die Build-Zeit. Sie können später in der Verwaltung Erweiterungen hinzufügen oder entfernen.',
+  'runtime.manageExtensions':
+    'Verwalten Sie installierte Erweiterungen und Vorlagen in der Arbeitsumgebung. Speichern Sie vor dem Wechsel die geänderten Parameter.',
+  'runtime.manualExtensions':
+    'Erweiterungsnamen oder PIE-Pakete (vendor/package) mit Kommas trennen.',
   'web.poolTaken': 'Eine andere Website verwendet diesen Pool.',
   'web.poolMissing': 'In der Zielversion läuft kein Pool mit diesem Namen.',
   'web.siteName': 'Websitename',
@@ -21,19 +53,19 @@ export default {
   'web.batchDomains': 'Mehrere Domains eingeben',
   'web.bindingDuplicate': 'Diese Domain und dieser Port sind bereits eingetragen.',
   'web.bindingProtocol':
-    'Pro Port ist nur ein Protokoll möglich. Port 80 benötigt HTTP, Port 443 HTTPS.',
+    'Pro Port ist nur ein Protokoll möglich. Port {http} benötigt HTTP, Port {https} HTTPS.',
   'web.allowFirewall': 'Port öffnen',
   'web.firewallFailed': 'Website veröffentlicht. Prüfen Sie die Firewall-Regeln für diese Ports.',
   'web.bindingLines':
     'Eine Domain pro Zeile, optional mit Port oder HTTPS. Die erste ist die Hauptdomain.',
   'web.https443':
-    'Port 443 erfordert HTTPS. Ändern oder entfernen Sie den Port, um HTTPS auszuschalten.',
+    'Port {https} erfordert HTTPS. Ändern oder entfernen Sie den Port, um HTTPS auszuschalten.',
   'web.favorite': 'Website als Favorit anheften',
   'web.unfavorite': 'Website aus Favoriten entfernen',
   'web.siteAddresses': 'Website-Adressen',
   'web.sharedPorts':
     'Für jede Domain gelten ihre eigenen Ports. Auf einem Port muss dasselbe Protokoll verwendet werden.',
-  'web.auto443': 'Domains an Port 80 nutzen zusätzlich HTTPS auf Port 443.',
+  'web.auto443': 'Domains an Port {http} nutzen zusätzlich HTTPS auf Port {https}.',
   'web.aliasDuplicate': 'Doppelte Domain',
   'web.aliases': 'Weitere Domains',
   'web.editSite': 'Websiteeinstellungen',

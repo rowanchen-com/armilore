@@ -2,6 +2,16 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/monitor';
 
 export default {
+  'mon.loginMinute': '直近 1 分のログイン数',
+  'mon.badLoginMinute': '直近 1 分のログイン失敗数',
+  'mon.passwordMinute': '直近 1 分のパスワード変更数',
+  'mon.backupMinute': '直近 1 分のバックアップ失敗数',
+  'mon.recording': '監視設定',
+  'mon.collect': '履歴を記録',
+  'mon.collectHint': 'サンプルは毎分平均されます。記録を停止しても監視とアラートは継続します。',
+  'mon.period': 'サンプリング間隔',
+  'mon.clearMetrics': '監視履歴を消去',
+  'mon.clearMetricsHint': 'ホストとデバイスの履歴を完全に消去します。アラート履歴は保持されます。',
   'mon.allMetrics': 'すべての指標',
   'mon.ruleChanged':
     'このルールは他のユーザーが変更したため、変更内容を保存できませんでした。最新の設定を確認してください。',

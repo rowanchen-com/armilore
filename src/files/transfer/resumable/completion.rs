@@ -92,7 +92,7 @@ impl Upload {
         let dir = resolve(state, &self.session.dir, false).map_err(|_| UploadChanged)?;
         ensure!(clean_path_str(&dir) == self.session.dir, UploadChanged);
         if complete {
-            let saved: Value = serde_json::from_slice(&fs::read(receipt)?)?;
+            let saved: Value = serde_json::from_slice(&crate::ops::reader::bytes(receipt)?)?;
             ensure!(
                 saved["path"].as_str() == Some(self.target().as_str())
                     && saved["size"].as_u64() == Some(self.session.size),
@@ -110,7 +110,7 @@ impl Upload {
             return Ok(Some(saved));
         }
 
-        let intent: Intent = serde_json::from_slice(&fs::read(publishing)?)?;
+        let intent: Intent = serde_json::from_slice(&crate::ops::reader::bytes(publishing)?)?;
         validate_filename(&intent.name)?;
         if let Ok(meta) = dir.join(&intent.name).symlink_metadata()
             && meta.is_file()

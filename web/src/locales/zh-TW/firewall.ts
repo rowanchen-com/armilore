@@ -2,6 +2,9 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/firewall';
 
 export default {
+  'fw.inputPolicy': '預設入站原則',
+  'fw.dockerHint': '僅限制經過 DOCKER-USER 的轉送流量。同一協定與連接埠的所有對應都會受影響。重新啟動後請複查。',
+  'fw.whitelist': '永久允許清單',
   'fw.searchRules': '依連接埠、位址或備註搜尋',
   'fw.searchAddress': '搜尋封鎖位址',
   'fw.noMatch': '沒有符合的規則',

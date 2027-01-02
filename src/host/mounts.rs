@@ -228,7 +228,7 @@ pub(crate) async fn apply_fstab(
         }
     }
     ensure!(
-        fs::read_to_string(path)? == original,
+        crate::ops::reader::text(path)? == original,
         "fstab changed before save"
     );
     if original == updated {
@@ -245,7 +245,7 @@ pub(crate) async fn apply_fstab(
             deactivate_entry(entry).await?;
         }
         ensure!(
-            fs::read_to_string(path)? == original,
+            crate::ops::reader::text(path)? == original,
             "fstab changed during update"
         );
         crate::ops::write_atomic(path, updated.as_bytes())?;
@@ -276,7 +276,7 @@ pub(crate) async fn apply_fstab(
             failures.push(e.to_string());
         }
         if wrote {
-            if !fs::read_to_string(path).is_ok_and(|s| s == updated) {
+            if !crate::ops::reader::text(path).is_ok_and(|s| s == updated) {
                 failures.push("fstab was modified externally".into());
             } else if let Err(e) = crate::ops::write_atomic(path, original.as_bytes()) {
                 failures.push(e.to_string());

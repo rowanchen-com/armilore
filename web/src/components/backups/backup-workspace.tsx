@@ -40,6 +40,7 @@ export function BackupWorkspace({
   fixedDatabase,
   fixedInstance,
   fixedApp,
+  initialProject = false,
   initialCompose,
   initialDirectory,
   onShowService,
@@ -51,6 +52,7 @@ export function BackupWorkspace({
   fixedDatabase?: { profile: DbProfile; name: string };
   fixedInstance?: InstanceSelection;
   fixedApp?: InstalledAppInstance;
+  initialProject?: boolean;
   initialCompose?: string;
   initialDirectory?: string;
   onShowService?: () => void;
@@ -75,7 +77,9 @@ export function BackupWorkspace({
   const instance = localSql ? (fixedInstance ?? selectedInstance) : null;
   const [pickedApp, setApp] = useState<InstalledAppInstance>();
   const app = scope === 'app' ? (fixedApp ?? pickedApp) : undefined;
-  const [fullFor, selectFull] = useState<number>();
+  const [fullFor, selectFull] = useState<number | undefined>(
+    initialProject ? fixedApp?.install_id : undefined,
+  );
   const full = !!app && fullFor === app.install_id;
   const preview = useDeploymentReview<ProjectBackupPlan>(
     app?.install_id ?? 0,

@@ -1,10 +1,13 @@
 //! Host information, settings, SSH, mounts and system services.
 
+mod access;
 pub mod accounts;
+mod configuration;
 pub mod daemons;
 pub mod mounts;
 pub mod settings;
 pub mod ssh;
+mod tools;
 
 use crate::host::{distro, storage, systemd};
 use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
@@ -20,6 +23,17 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
     use axum::routing::{delete, get, post, put};
 
     axum::Router::new()
+        .route(
+            "/system/processes",
+            get(tools::processes).post(tools::inspect),
+        )
+        .route("/system/connections", get(tools::connections))
+        .route("/toolbox/utilities", post(tools::utility))
+        .route("/toolbox/config", post(configuration::handle))
+        .route(
+            "/toolbox/ssh/access",
+            get(access::view).post(access::perform),
+        )
         .route("/system/distro", get(distro_info))
         .route("/system/storage", get(storage_inventory))
         .route("/system/storage/lvm", get(lvm_inventory))

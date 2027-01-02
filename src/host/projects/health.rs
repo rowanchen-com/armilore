@@ -29,7 +29,7 @@ fn listeners(port: u16) -> Result<HashSet<String>> {
     let loopback = u32::from_ne_bytes(Ipv4Addr::LOCALHOST.octets());
     let address = format!("{loopback:08X}:{port:04X}");
     let mut sockets = HashSet::new();
-    for line in BufReader::new(fs::File::open("/proc/net/tcp")?)
+    for line in BufReader::new(crate::ops::reader::open("/proc/net/tcp")?)
         .lines()
         .skip(1)
     {
@@ -61,7 +61,7 @@ fn owns_listener(port: u16, pid: u32, group: &str) -> Result<()> {
             .components()
             .all(|p| matches!(p, Component::Normal(_)))
         && let Ok(pids) =
-            fs::read_to_string(Path::new("/sys/fs/cgroup").join(group).join("cgroup.procs"))
+            crate::ops::reader::text(Path::new("/sys/fs/cgroup").join(group).join("cgroup.procs"))
     {
         processes.extend(pids.lines().filter_map(|s| s.parse::<u32>().ok()));
     }

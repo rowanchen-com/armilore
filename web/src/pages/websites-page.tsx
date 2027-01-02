@@ -89,9 +89,23 @@ function SiteManagement() {
   const [focusCertificate, setFocusCertificate] = useState(false);
   const [expirySite, setExpirySite] = useState<Website>();
   const [logSite, setLogSite] = useState<Website>();
-  const [workbenchSite, setWorkbenchSite] = useState<Website>();
   const [loadError, setLoadError] = useState('');
-  const [loading, setLoading] = useState(() => !hasWarmCache);
+  const [loading, setLoading] = useState(() => !hasWarmCache || params.has('configure'));
+  const [sitesReady, setSitesReady] = useState(false);
+  const [defaultChoice, setDefaultChoice] = useState<boolean>();
+  const [configuredSite, setWorkbenchSite] = useState<Website>();
+  const linkedSite = params.get('configure');
+  // Confirm a deep link against a fresh inventory. Subsequent refreshes,
+  // including failed saves, must not unmount the editor and lose its draft.
+  const resolveLink = isAdmin && !!linkedSite && sitesReady && !fromContainer;
+  const linkedTarget = resolveLink
+    ? sites.find(
+        (site) =>
+          String(site.id) === linkedSite &&
+          (domainQuery === null || site.primary_domain === domainQuery),
+      )
+    : undefined;
+  const workbenchSite = configuredSite ?? linkedTarget;
 
   // A task may finish while an earlier list refresh is still in flight.
   const request = useRef<AbortController | null>(null);
@@ -120,6 +134,7 @@ function SiteManagement() {
           setGroups(groups);
           setGroupFilter((prev) => (prev > 0 && !groups.some((g) => g.id === prev) ? -1 : prev));
           setSites(sites);
+          setSitesReady(true);
           setCerts(certs);
           setCertsLoadedAt(Date.now());
           setLoadError('');
@@ -156,6 +171,15 @@ function SiteManagement() {
   }, [load, cancelLoad]);
 
   const reloadSites = useCallback(() => load(false), [load]);
+
+  function closeWorkbench() {
+    setWorkbenchSite(undefined);
+    setDefaultChoice(undefined);
+    if (!linkedSite) return;
+    const next = new URLSearchParams(params);
+    next.delete('configure');
+    setParams(next, { replace: true });
+  }
 
   function closeSite() {
     setSiteModalOpen(false);
@@ -231,10 +255,27 @@ function SiteManagement() {
           <AlertDescription>{t('web.readOnly')}</AlertDescription>
         </Alert>
       )}
+      {resolveLink && !linkedTarget && !loadError && (
+        <Alert variant="warning">
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            {t('runtime.siteUnavailable')}
+            <Button size="sm" variant="outline" onClick={closeWorkbench}>
+              {t('common.close')}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       <Card>
         <CardContent className="p-0">
           {isAdmin && <WebEngineControl />}
           <SiteToolbar
+            sites={sites}
+            certs={certs}
+            changeDefault={(site) => {
+              setDefaultChoice(!site.spec?.default_server);
+              setFocusCertificate(false);
+              setWorkbenchSite(site);
+            }}
             onFilterChange={page.first}
             batches={batches}
             filter={filter}
@@ -376,15 +417,17 @@ function SiteManagement() {
       <DialogPresence>
         {workbenchSite && isAdmin && (
           <SiteWorkbenchDialog
+            key={workbenchSite.id}
             site={workbenchSite}
             certs={certs}
             elapsed={elapsed ?? 0}
-            initialTls={focusCertificate}
+            initialTls={!!configuredSite && focusCertificate}
+            initialDefault={configuredSite ? defaultChoice : undefined}
             edit={() => {
-              setWorkbenchSite(undefined);
+              closeWorkbench();
               openSite(workbenchSite);
             }}
-            onClose={() => setWorkbenchSite(undefined)}
+            onClose={closeWorkbench}
             onSaved={load}
           />
         )}

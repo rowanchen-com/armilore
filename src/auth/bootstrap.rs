@@ -12,7 +12,7 @@ pub(crate) fn forget(layout: &Layout, username: &str) {
     if path
         .symlink_metadata()
         .is_ok_and(|m| m.is_file() && m.len() <= 512)
-        && let Ok(file) = std::fs::File::open(&path)
+        && let Ok(file) = crate::ops::reader::open(&path)
         && let Some(Ok(owner)) = BufReader::new(file).lines().next()
         && owner == username
         && let Err(err) = std::fs::remove_file(path)

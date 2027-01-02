@@ -3,7 +3,9 @@
 
 pub(crate) mod alerts;
 mod history;
+mod recording;
 pub(crate) use history::{Device, HistoryQuery, METRIC_RETENTION_SECS};
+pub(crate) use recording::Policy;
 mod io;
 mod sampling;
 
@@ -77,6 +79,7 @@ pub struct LoadInfo {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct DiskItem {
+    pub inodes: Option<(u64, u64)>,
     pub path: String,
     pub device: String,
     pub fs_type: String,
@@ -95,6 +98,7 @@ pub struct CpuDetail {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ProcessSnapshot {
+    pub started: u64,
     pub pid: u32,
     pub name: String,
     pub cpu: f64,
@@ -118,6 +122,8 @@ pub struct NetworkInfo {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Snapshot {
+    #[serde(skip)]
+    pub processes: Vec<ProcessSnapshot>,
     pub host: HostInfo,
     pub cpu: CpuDetail,
     pub memory: MemoryInfo,
@@ -199,6 +205,7 @@ pub(crate) struct Inventory {
 pub struct TelemetryService {
     db: Database,
     live: Arc<RwLock<LiveData>>,
+    recorder: Arc<std::sync::Mutex<recording::Recorder>>,
     containers: Arc<RwLock<Option<Vec<String>>>>,
     pub(crate) alerts: alerts::Tracker,
 }
@@ -248,7 +255,11 @@ impl TelemetryService {
         initial_snap.io = counters.update(now_ts, &initial_snap.networks, SAMPLE_INTERVAL_SECS);
         alerts::retention::schedule(db.clone());
         let tracker = alerts::Tracker::default();
+        let recorder = Arc::new(std::sync::Mutex::new(recording::Recorder::load(
+            &db, now_ts,
+        )?));
         let svc = Self {
+            recorder: recorder.clone(),
             alerts: tracker.clone(),
             db: db.clone(),
             live: Arc::new(RwLock::new(LiveData {
@@ -261,7 +272,6 @@ impl TelemetryService {
         let live = svc.live.clone();
 
         tokio::spawn(async move {
-            let mut minute_acc = MinuteAccumulator::new(Timestamp::now().as_second());
             let mut last_pruned = Timestamp::now().as_second();
 
             let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
@@ -306,10 +316,12 @@ impl TelemetryService {
                     write: disk_write_bps,
                 };
 
-                if minute_acc.record(&db, &sample, &snap.io)
-                    && (ts < last_pruned || ts - last_pruned >= METRIC_PRUNE_INTERVAL_SECS)
-                {
-                    prune_old_metrics(&db, ts);
+                let prune = ts < last_pruned || ts - last_pruned >= METRIC_PRUNE_INTERVAL_SECS;
+                recorder
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .tick(&db, &sample, &snap.io, prune);
+                if prune {
                     alerts::retention::schedule(db.clone());
                     last_pruned = ts;
                 }

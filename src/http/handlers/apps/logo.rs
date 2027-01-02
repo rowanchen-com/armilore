@@ -6,17 +6,27 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, Response, StatusCode, header};
 use std::fs;
 
+#[derive(serde::Deserialize)]
+pub struct LogoRequest {
+    optional: Option<u8>,
+}
+
 pub async fn app_logo(
     State(state): State<AppState>,
     Path((_entrance, id)): Path<(String, String)>,
+    axum::extract::Query(query): axum::extract::Query<LogoRequest>,
     headers: HeaderMap,
 ) -> ApiResult {
-    super::read_catalog(move || {
+    let result = super::read_catalog(move || {
         let path = state
             .catalog
             .logo_path(&id)
             .ok_or_else(|| ApiError::not_found("logo not found"))?;
-        let meta = fs::metadata(&path).map_err(|_| ApiError::not_found("logo unreadable"))?;
+        let meta =
+            fs::symlink_metadata(&path).map_err(|_| ApiError::not_found("logo unreadable"))?;
+        if !meta.is_file() {
+            return Err(ApiError::not_found("logo unreadable"));
+        }
         let mtime = meta
             .modified()
             .ok()
@@ -40,7 +50,8 @@ pub async fn app_logo(
                 .body(Body::empty())
                 .unwrap());
         }
-        let bytes = fs::read(&path).map_err(|_| ApiError::not_found("logo unreadable"))?;
+        let bytes = crate::catalog::instances::snapshots::read_file(&path, 2 * 1024 * 1024)
+            .map_err(|_| ApiError::not_found("logo unreadable"))?;
         let mime = mime_guess::from_path(&path).first_or_octet_stream();
         Ok(response
             .header(header::CONTENT_TYPE, mime.as_ref())
@@ -52,5 +63,17 @@ pub async fn app_logo(
             .body(Body::from(bytes))
             .unwrap())
     })
-    .await
+    .await;
+    // A previous checkout may still be painted while a sync removes an app.
+    // Do not let the negative result survive into another checkout.
+    match result {
+        Err(err) if query.optional == Some(1) && err.status == StatusCode::NOT_FOUND => {
+            Ok(Response::builder()
+                .status(StatusCode::NO_CONTENT)
+                .header(header::CACHE_CONTROL, "no-store")
+                .body(Body::empty())
+                .unwrap())
+        }
+        response => response,
+    }
 }

@@ -190,7 +190,7 @@ impl PrivateUpload {
             "upload does not match reviewed input"
         );
         let upload = &self.0;
-        let hashes = File::open(upload.dir.join("hashes"))?;
+        let hashes = crate::ops::reader::open(upload.dir.join("hashes"))?;
         ensure!(
             upload.offset(&hashes)? == upload.session.size,
             "upload is incomplete"

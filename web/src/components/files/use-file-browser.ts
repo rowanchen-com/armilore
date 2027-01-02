@@ -95,12 +95,12 @@ export function useFileBrowser() {
       const view = requested ?? {
         ...active.view,
         filter:
-          (mode === 'initial' || (mode === 'navigate' && !target))
+          mode === 'initial' || (mode === 'navigate' && !target)
             ? directoryFilter(path)
             : mode === 'refresh' &&
-          (!target || target.toLowerCase().includes(active.view.filter.trim().toLowerCase()))
-            ? active.view.filter
-            : '',
+                (!target || target.toLowerCase().includes(active.view.filter.trim().toLowerCase()))
+              ? active.view.filter
+              : '',
         hidden: active.view.hidden || !!target?.startsWith('.'),
         anchor: target || (mode === 'refresh' ? active.view.anchor : ''),
       };
@@ -149,11 +149,7 @@ export function useFileBrowser() {
         if (change) restoreDirectory(change.target.selection, next.entries, partial);
         else if (retain === null) reconcileSelection(next.entries, partial, next.start ?? 0);
         else
-          resetDirectory(
-            mode === 'refresh',
-            next.entries,
-            next.located ? [next.located] : retain,
-          );
+          resetDirectory(mode === 'refresh', next.entries, next.located ? [next.located] : retain);
         if (mode !== 'refresh') setReading('');
       };
 
@@ -353,6 +349,7 @@ export function useFileBrowser() {
     const { signal } = controller;
     try {
       const params = new URLSearchParams({ path: entry.path });
+      if (!previewAt && !match) params.set('encoding', 'auto');
       if (previewAt) {
         params.set('at', String(previewAt.at));
         params.set('revision', previewAt.revision);
@@ -390,7 +387,7 @@ export function useFileBrowser() {
         if (previewAt) toast.error(t('fs.previewChanged'));
         else setPreview(entry);
       } else if (err instanceof ApiRequestError && err.message === 'invalid text file') {
-        toast.error(t('fs.invalidText'));
+        toast.error(t('fs.encodingError'));
       } else toast.error(errorMessage(err));
     } finally {
       if (active.read === controller) {

@@ -7,10 +7,7 @@ use super::{
 use crate::config::Layout;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 const MAX_RULES: usize = 4096;
 
@@ -37,7 +34,7 @@ fn read(path: &Path) -> Result<Vec<Rule>> {
         meta.is_file() && meta.len() <= 8 * 1024 * 1024,
         "invalid firewall ledger"
     );
-    let mut rows: Vec<Rule> = serde_json::from_slice(&fs::read(path)?)?;
+    let mut rows: Vec<Rule> = serde_json::from_slice(&crate::ops::reader::bytes(path)?)?;
     ensure!(rows.len() <= MAX_RULES, "too many stored rules");
     for row in &mut rows {
         ensure!(
@@ -79,7 +76,8 @@ async fn protect_access(layout: &Layout, rule: &Rule, listen: u16, ssh: u16) -> 
     let mut reserved = vec![22, ssh, listen, 18080];
     let cfg = layout.config_path();
     if cfg.try_exists()? {
-        let panel: crate::config::PanelConfig = serde_json::from_slice(&fs::read(cfg)?)?;
+        let panel: crate::config::PanelConfig =
+            serde_json::from_slice(&crate::ops::reader::bytes(cfg)?)?;
         reserved.push(panel.listen.parse::<std::net::SocketAddr>()?.port());
     }
     reserved.extend(super::management::ssh_ports().await);

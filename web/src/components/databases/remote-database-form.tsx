@@ -5,7 +5,8 @@ import { NativeInput } from '@/components/ui/native-input';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { CreationOptions } from './creation-options';
+import { creationValues, initialOptions } from './creation-values';
 import { useI18n } from '@/hooks/use-i18n';
 import { api } from '@/lib/api';
 import { profileTarget, type DbProfile } from '@/lib/databases/profiles';
@@ -39,7 +40,7 @@ export function RemoteDatabaseForm({
   const { t } = useI18n();
   const submitButton = useRef<HTMLButtonElement>(null);
   const [name, setName] = useState('');
-  const [charset, setCharset] = useState('utf8mb4');
+  const [options, setOptions] = useState({ ...initialOptions, template: 'template1' });
   const [withAccount, enable] = useState(true);
   const [draft, setDraft] = useState(emptyAccount);
   const mysql = profile.engine === 'mysql';
@@ -67,7 +68,7 @@ export function RemoteDatabaseForm({
           ...profileTarget(profile),
           expected_created_at: profile.created_at,
           database,
-          charset: mysql ? charset : undefined,
+          ...creationValues(options, mysql),
           account: withAccount ? account.body : undefined,
         },
       );
@@ -110,20 +111,7 @@ export function RemoteDatabaseForm({
                   : t('dbops.nameRule', { max })}
             </span>
           </label>
-          <label className="grid content-start gap-1.5 font-medium">
-            {t('sql.encoding')}
-            {mysql ? (
-              <NativeSelect value={charset} onChange={(e) => setCharset(e.target.value)}>
-                {['utf8mb4', 'utf8', 'latin1'].map((c) => (
-                  <NativeSelectOption key={c} value={c}>
-                    {c}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            ) : (
-              <Input value="UTF8" readOnly />
-            )}
-          </label>
+          <CreationOptions mysql={mysql} value={options} onChange={setOptions} />
           <label className="flex cursor-pointer items-center gap-2 border-t border-border/70 pt-3 font-medium select-none sm:col-span-2">
             <NativeInput
               type="checkbox"

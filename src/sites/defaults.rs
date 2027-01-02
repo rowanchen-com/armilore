@@ -96,7 +96,7 @@ impl Page {
 
 // Pin each directory while walking the path so a symlink swap cannot redirect
 // template writes or cleanup to another tree.
-fn pinned(dir: &File) -> PathBuf {
+pub(crate) fn pinned(dir: &File) -> PathBuf {
     PathBuf::from(format!("/proc/self/fd/{}", dir.as_raw_fd()))
 }
 
@@ -107,8 +107,15 @@ fn open_dir(path: &Path) -> std::io::Result<File> {
         .open(path)
 }
 
-fn open_root(sites: &Path, docroot: &Path) -> Result<File> {
-    let mut dir = open_dir(sites)?;
+pub(crate) fn open_root(sites: &Path, docroot: &Path) -> Result<File> {
+    let mut dir = open_dir(Path::new("/"))?;
+    for part in sites.strip_prefix("/")?.components() {
+        ensure!(
+            matches!(part, std::path::Component::Normal(_)),
+            "invalid site directory"
+        );
+        dir = open_dir(&pinned(&dir).join(part))?;
+    }
     let relative = docroot.strip_prefix(sites)?;
     ensure!(!relative.as_os_str().is_empty(), "missing site directory");
     for part in relative.components() {
@@ -164,7 +171,7 @@ impl InitialPages {
     }
 }
 
-fn remove_own(path: &Path, file: &File) {
+pub(super) fn remove_own(path: &Path, file: &File) {
     if let (Ok(created), Ok(current)) = (file.metadata(), fs::symlink_metadata(path))
         && current.dev() == created.dev()
         && current.ino() == created.ino()

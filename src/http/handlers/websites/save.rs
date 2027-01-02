@@ -344,6 +344,16 @@ async fn resolve(state: &AppState, mut req: SaveWebsiteRequest) -> Result<Draft,
     }
     let options = nginx::SiteOptions::for_save(&mut spec, &domain, &site_type)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let engine = crate::sites::engine::managed_paths(
+        state,
+        &provider,
+        spec["provider_install_id"]
+            .as_i64()
+            .ok_or_else(|| ApiError::bad_request("missing web server installation"))?,
+    )
+    .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let listeners = nginx::listeners::Plan::for_engine(&options, engine.listeners)
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
     if !req.open_ports.is_empty() {
         if previous.is_some()
             || !req.enabled
@@ -354,12 +364,14 @@ async fn resolve(state: &AppState, mut req: SaveWebsiteRequest) -> Result<Draft,
                 "only a new active website can open firewall ports",
             ));
         }
-        // Use the actual listeners, including automatic HTTPS for port 80.
-        let listeners = nginx::listeners::Plan::from_options(&options)
-            .map_err(|e| ApiError::bad_request(e.to_string()))?;
         if !req.open_ports.iter().all(|port| listeners.listens(*port)) {
             return Err(ApiError::bad_request(
                 "only website listener ports may be opened",
+            ));
+        }
+        if engine.listeners.bind_host.to_canonical().is_loopback() {
+            return Err(ApiError::bad_request(
+                "cannot open firewall ports for a loopback-only website",
             ));
         }
     }
@@ -393,9 +405,8 @@ async fn resolve(state: &AppState, mut req: SaveWebsiteRequest) -> Result<Draft,
         {
             spec["root"] = old_spec.get("root").cloned().unwrap_or_else(|| {
                 json!(
-                    state
-                        .layout
-                        .sites_dir
+                    engine
+                        .site_dir
                         .join(crate::sites::nginx::site_folder(&previous.primary_domain))
                 )
             });
@@ -424,14 +435,6 @@ async fn resolve(state: &AppState, mut req: SaveWebsiteRequest) -> Result<Draft,
             spec["default_404"] = json!(true);
         }
     }
-    crate::sites::engine::managed_paths(
-        state,
-        &provider,
-        spec["provider_install_id"]
-            .as_i64()
-            .ok_or_else(|| ApiError::bad_request("missing web server installation"))?,
-    )
-    .map_err(|e| ApiError::bad_request(e.to_string()))?;
     if site_type == "proxy" {
         let upstream = spec
             .get("proxy_pass")

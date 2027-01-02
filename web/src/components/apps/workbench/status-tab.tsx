@@ -22,7 +22,7 @@ import { AppLogo } from '@/components/apps/app-logo';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { ContainerUsageCell } from '@/components/containers/container-usage';
 import type { ContainerUsage } from '@/lib/docker/api';
-import { isLocalSql, resolveMountPath, seriesRuntime } from '@/lib/apps/instances';
+import { instancePorts, isLocalSql, resolveMountPath, seriesRuntime } from '@/lib/apps/instances';
 import { pickLocalized } from '@/lib/apps/fields';
 import type {
   AppAction,
@@ -190,11 +190,11 @@ export function WorkbenchStatusTab({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-foreground">{instance.app_name}</span>
-            {instance.port && (
-              <Badge variant="secondary" className="font-mono">
-                {t('apps.port')} {instance.port}
+            {instancePorts(instance).map((port) => (
+              <Badge key={port} variant="secondary" className="font-mono">
+                {t('apps.port')} {port}
               </Badge>
-            )}
+            ))}
           </div>
           <p className="text-sm text-muted-foreground">
             {pickLocalized(instance.description, locale, appId)}
@@ -239,17 +239,20 @@ export function WorkbenchStatusTab({
         </div>
       )}
 
-      {isAdmin && (isLocalSql(instance) || instance.capabilities.includes('database.redis')) && (
-        <Button
-          variant="outline"
-          onClick={() => {
-            onClose();
-            navigate('/databases?instance=' + instance.install_id);
-          }}
-        >
-          {t('nav.databases')} / {instance.app_name}
-        </Button>
-      )}
+      {isAdmin &&
+        (isLocalSql(instance) ||
+          instance.capabilities.includes('database.redis') ||
+          instance.capabilities.includes('database.mongo')) && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              onClose();
+              navigate('/databases?instance=' + instance.install_id);
+            }}
+          >
+            {t('nav.databases')} / {instance.app_name}
+          </Button>
+        )}
 
       {/* Pin on Home Toggle */}
       {isAdmin && (

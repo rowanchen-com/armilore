@@ -17,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
@@ -38,6 +39,7 @@ const initial: Options = {
   query: '',
   mode: 'names',
   extensions: '',
+  kind: '',
   recursive: true,
   case_sensitive: false,
   regex: false,
@@ -213,13 +215,36 @@ export function FileSearchDialog({
                   type="button"
                   aria-pressed={options.mode === mode}
                   className="cursor-pointer rounded px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
-                  onClick={() => update({ mode })}
+                  onClick={() =>
+                    update({
+                      mode,
+                      kind: mode === 'content' && options.kind === 'directory' ? '' : options.kind,
+                    })
+                  }
                 >
                   {t(label)}
                 </button>
               ))}
             </div>
+            <NativeSelect
+              size="sm"
+              wrapperClassName="w-auto"
+              aria-label={t('fs.entryType')}
+              value={options.kind}
+              onChange={(event) =>
+                update(
+                  event.target.value === 'directory'
+                    ? { kind: 'directory', extensions: '', mode: 'names' }
+                    : { kind: event.target.value },
+                )
+              }
+            >
+              <NativeSelectOption value="">{t('common.all')}</NativeSelectOption>
+              <NativeSelectOption value="file">{t('fs.file')}</NativeSelectOption>
+              <NativeSelectOption value="directory">{t('fs.folder')}</NativeSelectOption>
+            </NativeSelect>
             <Input
+              disabled={options.kind === 'directory'}
               value={options.extensions}
               onChange={(e) => update({ extensions: e.target.value })}
               className="h-8 min-w-32 flex-1 text-xs"

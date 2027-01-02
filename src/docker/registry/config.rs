@@ -40,7 +40,7 @@ fn read() -> Result<DockerConfig> {
         .join("config.json");
     let file = match OpenOptions::new()
         .read(true)
-        .custom_flags(libc::O_NONBLOCK)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .open(path)
     {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(DockerConfig::default()),

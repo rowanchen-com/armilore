@@ -73,7 +73,8 @@ function DnsAccountDialog({
   const [credentials, setCredentials] = useState<Record<string, string>>({});
   const fields = Object.entries(DNS_FIELDS[provider]);
   const missing =
-    !account && fields.some(([key]) => key !== 'zone_id' && !credentials[key]?.trim());
+    (!account && fields.some(([key]) => key !== 'zone_id' && !credentials[key]?.trim())) ||
+    (!!credentials.endpoint?.trim() && !(credentials.api_token || credentials.api_key)?.trim());
 
   async function save() {
     setSaving(true);
@@ -138,22 +139,51 @@ function DnsAccountDialog({
                 </NativeSelect>
               </FormField>
               {account && <p className="text-sm text-muted-foreground">{t('acme.keepDns')}</p>}
-              {fields.map(([key, label]) => (
-                <FormField
-                  key={key}
-                  label={label}
-                  htmlFor={fieldId + key}
-                  required={!account && key !== 'zone_id'}
-                  hint={key === 'zone_id' && !account ? t('acme.zoneHint') : undefined}
-                >
-                  <PasswordInput
-                    id={fieldId + key}
-                    autoComplete="new-password"
-                    value={credentials[key] ?? ''}
-                    onChange={(e) => setCredentials({ ...credentials, [key]: e.target.value })}
-                  />
-                </FormField>
-              ))}
+              {fields.map(([key, label]) => {
+                const visible = [
+                  'zone',
+                  'zone_id',
+                  'server_id',
+                  'zid',
+                  'client_id',
+                  'client_ip',
+                  'email',
+                  'endpoint',
+                  'username',
+                  'api_user',
+                ].includes(key);
+                const Control = visible ? Input : PasswordInput;
+                return (
+                  <FormField
+                    key={key}
+                    label={label}
+                    htmlFor={fieldId + key}
+                    required={!account && key !== 'zone_id'}
+                    hint={
+                      key === 'zone_id' && !account
+                        ? t('acme.zoneHint')
+                        : key === 'endpoint'
+                          ? t('acme.endpointHint')
+                          : undefined
+                    }
+                  >
+                    <Control
+                      id={fieldId + key}
+                      type={key === 'endpoint' ? 'url' : key === 'email' ? 'email' : undefined}
+                      placeholder={
+                        key === 'zone'
+                          ? 'example.org'
+                          : key === 'endpoint'
+                            ? 'https://…'
+                            : undefined
+                      }
+                      autoComplete={visible ? 'off' : 'new-password'}
+                      value={credentials[key] ?? ''}
+                      onChange={(e) => setCredentials({ ...credentials, [key]: e.target.value })}
+                    />
+                  </FormField>
+                );
+              })}
             </fieldset>
           </DialogBody>
           <DialogFooter>

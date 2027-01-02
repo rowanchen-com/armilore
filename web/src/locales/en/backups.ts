@@ -2,15 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/backups';
 
 export default {
+  'backups.scope': 'Panel snapshots',
+  'backups.scopeHint': 'Protect these snapshots. They include SQLite, settings and private keys. Back up sites, databases and volumes separately.',
+  'backups.trust': 'Import only trusted panel snapshots up to 1 GiB. Importing does not start a restore.',
+  'backups.restartRestore': 'Restore snapshot and restart panel',
+  'bk.ftpWarning': 'FTP sends passwords and backups in plain text. Prefer SFTP.',
   'bk.importApp': 'Import backup',
   'bk.manageApp': 'Application backups',
   'bk.appArchiveHint':
     'Restore a record below or upload a trusted backup of {name}. Without the original record, the instance directory name, Compose files, .env and mount layout must match this deployment. Stop the app and confirm before restoring.',
   'bk.appArchiveLimit': 'Choose a .tar.gz, .tar.zst or .zip file up to 2 GiB.',
   'bk.appArchiveReady': 'Backup #{id} is verified and ready to restore below.',
-  'backups.scope': 'Panel database snapshots',
-  'backups.scopeHint':
-    'These snapshots cover panel SQLite data only. Back up site files, application databases and Docker volumes separately.',
   'backups.business': 'Application database backups',
   'backups.verified': 'Snapshot verified',
   'backups.unregistered': 'No registered checksum',

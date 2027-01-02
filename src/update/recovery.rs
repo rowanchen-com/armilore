@@ -59,8 +59,10 @@ pub(super) fn prepare(layout: &Layout, id: &str) -> Result<()> {
     // A short writer reservation closes the gap between the last check and
     // systemd stopping the old process. The updater is in its own unit.
     {
-        let mut database =
-            Connection::open_with_flags(layout.db_path(), OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        let mut database = Connection::open_with_flags(
+            layout.db_path(),
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
         database.busy_timeout(Duration::from_secs(5))?;
         let tx = database.transaction_with_behavior(TransactionBehavior::Immediate)?;
         ensure!(tasks::running_count(&tx)? == 0, "panel tasks are running");
@@ -87,14 +89,19 @@ fn save_recovery(layout: &Layout, id: &str) -> Result<()> {
     let config_copy = path(layout, id, "json");
     let temp = layout.recovery_dir.join(format!(".snapshot-{id}"));
     let result = (|| -> Result<()> {
-        let database =
-            Connection::open_with_flags(layout.db_path(), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let database = Connection::open_with_flags(
+            layout.db_path(),
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
         database.busy_timeout(Duration::from_secs(5))?;
         database.execute(
             "VACUUM INTO ?1",
             [temp.to_str().context("invalid recovery path")?],
         )?;
-        let copy = Connection::open(&temp)?;
+        let copy = Connection::open_with_flags(
+            &temp,
+            rusqlite::OpenFlags::default() | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
         copy.execute_batch("PRAGMA journal_mode=DELETE;")?;
         let integrity: String = copy.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
         ensure!(
@@ -105,7 +112,7 @@ fn save_recovery(layout: &Layout, id: &str) -> Result<()> {
         OpenOptions::new().write(true).open(&temp)?.sync_all()?;
         let config = layout.config_path();
         crate::config::PanelConfig::load(&config)?;
-        write_atomic(&config_copy, &fs::read(config)?)?;
+        write_atomic(&config_copy, &crate::ops::reader::bytes(config)?)?;
         fs::rename(&temp, dest)?;
         Ok(())
     })();

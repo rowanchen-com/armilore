@@ -183,7 +183,7 @@ impl Operator {
 /// if the backend or the database rejects the mapping.
 async fn install_forward(steps: &[Step], save: impl FnOnce() -> Result<i64>) -> Result<i64> {
     let _system = crate::ops::lock_resource("system").await;
-    let old = std::fs::read_to_string("/proc/sys/net/ipv4/ip_forward")?;
+    let old = crate::ops::reader::text("/proc/sys/net/ipv4/ip_forward")?;
     let conf = Path::new("/etc/sysctl.d/99-armilore_forward.conf");
     let mut backup = crate::ops::FileBackup::capture_optional(&[conf])?;
     let result = async {

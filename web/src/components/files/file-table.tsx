@@ -83,6 +83,7 @@ interface FileActions {
   extract: (entry: FileEntry) => void;
   permissions?: (items: FileEntry[]) => void;
   details: (entry: FileEntry) => void;
+  share: (entry: FileEntry) => void;
 }
 
 function entryIcon(entry: FileEntry) {
@@ -217,6 +218,14 @@ function FileMenu({
           <span>
             <DownloadSimple />
             {t('fs.download')}
+          </span>
+        </Item>
+      )}
+      {entry && !entry.is_dir && entry.revision && (
+        <Item onSelect={() => actions.share(entry)}>
+          <span>
+            <LinkSimple />
+            {t('fs.share')}
           </span>
         </Item>
       )}

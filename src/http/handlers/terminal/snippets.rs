@@ -19,6 +19,8 @@ use std::collections::HashSet;
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Snippet {
+    #[serde(default)]
+    group: String,
     id: String,
     name: String,
     command: String,
@@ -76,6 +78,8 @@ pub(super) async fn save(
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b == b'-')
                 || !ids.insert(&item.id)
+                || item.group.chars().count() > 60
+                || item.group.chars().any(char::is_control)
                 || item.name.trim().is_empty()
                 || item.name.chars().count() > 60
                 || item.name.chars().any(char::is_control)

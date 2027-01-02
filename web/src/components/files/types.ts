@@ -50,6 +50,7 @@ export interface PreviewPosition {
 }
 
 export interface EditingFile {
+  encoding?: string;
   match?: FileMatch;
   edit_limit: number;
   cursor: number;

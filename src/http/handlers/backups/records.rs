@@ -320,7 +320,10 @@ fn parse_instance_source(value: &str) -> Option<backups::sql_batch::Source> {
     matches!(source, backups::sql_batch::Source::Instance { .. }).then_some(source)
 }
 
-fn read_record(state: &AppState, row: &rusqlite::Row<'_>) -> rusqlite::Result<BackupRecord> {
+fn read_record(
+    sites_dir: Option<&std::path::Path>,
+    row: &rusqlite::Row<'_>,
+) -> rusqlite::Result<BackupRecord> {
     let scope: String = row.get("scope")?;
     let source: String = row.get("source_ref")?;
     let instance_source = if scope == "instance_database" {
@@ -335,10 +338,7 @@ fn read_record(state: &AppState, row: &rusqlite::Row<'_>) -> rusqlite::Result<Ba
         let spec: serde_json::Value = serde_json::from_str(raw).ok()?;
         crate::sites::nginx::resolve_docroot(
             spec["root"].as_str(),
-            &state
-                .layout
-                .sites_dir
-                .join(crate::sites::nginx::site_folder(name)),
+            &sites_dir?.join(crate::sites::nginx::site_folder(name)),
         )
         .ok()
     });
@@ -479,6 +479,9 @@ fn load_records(
     filter: &str,
     bindings: Vec<rusqlite::types::Value>,
 ) -> anyhow::Result<Vec<BackupRecord>> {
+    // Resolve providers before borrowing SQLite. If the mount cannot be
+    // verified, keep other backups visible and disable website restores.
+    let sites_dir = crate::catalog::web::shared_site_dir(state).ok();
     let mut items = state.db.with_conn(|c| {
         let mut stmt = c.prepare(&format!(
             "SELECT r.id, r.scope, r.target_name, r.storage_id, COALESCE(t.name, 'Local') AS storage_name,
@@ -536,7 +539,7 @@ fn load_records(
                  ORDER BY link.task_id DESC LIMIT 1)
              WHERE r.id<?{filter} ORDER BY r.id DESC LIMIT ?",
         ))?;
-        let rows = stmt.query_map(rusqlite::params_from_iter(bindings), |row| read_record(state,row))?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(bindings), |row| read_record(sites_dir.as_deref(),row))?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     })?;
     // Network mounts can stall. Never hold the SQLite connection during stat.

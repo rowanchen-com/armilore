@@ -7,6 +7,8 @@ use std::{
     collections::{BTreeSet, HashSet},
     fs,
     io::{BufRead, BufReader},
+    net::{IpAddr, Ipv4Addr},
+    os::unix::fs::OpenOptionsExt,
     path::PathBuf,
     time::Duration,
 };
@@ -16,10 +18,27 @@ pub(super) struct Listeners {
     tcp: BTreeSet<u16>,
     udp: BTreeSet<u16>,
     ipv6: bool,
+    address: Option<String>,
+}
+
+// Linux prints the local address as native-endian 32-bit words in /proc/net.
+fn proc_address(address: IpAddr) -> String {
+    match address {
+        IpAddr::V4(ip) => format!("{:08X}", u32::from_ne_bytes(ip.octets())),
+        IpAddr::V6(ip) => ip
+            .octets()
+            .chunks_exact(4)
+            .map(|word| format!("{:08X}", u32::from_ne_bytes(word.try_into().unwrap())))
+            .collect(),
+    }
 }
 
 impl Listeners {
-    pub(super) fn for_site(opts: &SiteOptions, site_type: &str) -> Result<Option<Self>> {
+    pub(super) fn for_site(
+        opts: &SiteOptions,
+        site_type: &str,
+        engine: crate::catalog::web::Listeners,
+    ) -> Result<Option<Self>> {
         if site_type == "stream" {
             let ports = opts.stream_ports.iter().copied().collect();
             let (tcp, udp) = if opts.stream_udp {
@@ -31,13 +50,16 @@ impl Listeners {
                 tcp,
                 udp,
                 ipv6: opts.stream_ipv6,
+                address: None,
             }));
         }
-        let plan = Plan::from_options(opts)?;
+        let plan = Plan::for_engine(opts, engine)?;
+        let wildcard = engine.bind_host == Ipv4Addr::UNSPECIFIED;
         Ok(Some(Self {
             tcp: plan.ports().collect(),
             udp: plan.quic(opts).collect(),
-            ipv6: opts.ipv6,
+            ipv6: engine.bind_host.is_ipv6() || (wildcard && opts.ipv6),
+            address: (!wildcard).then(|| proc_address(engine.bind_host)),
         }))
     }
 
@@ -104,7 +126,18 @@ impl Listeners {
                 ("IPv4", format!("/proc/net/{table}")),
                 ("IPv6", format!("/proc/net/{table}6")),
             ] {
-                let file = match fs::File::open(path) {
+                if self
+                    .address
+                    .as_ref()
+                    .is_some_and(|expected| (expected.len() == 32) != (family == "IPv6"))
+                {
+                    continue;
+                }
+                let file = match fs::OpenOptions::new()
+                    .read(true)
+                    .custom_flags(libc::O_NOFOLLOW)
+                    .open(path)
+                {
                     Err(e)
                         if family == "IPv6"
                             && !self.ipv6
@@ -131,10 +164,18 @@ impl Listeners {
                     if !ports.contains(&port) {
                         continue;
                     }
+                    let wildcard = ip.bytes().all(|b| b == b'0');
+                    let matches = self
+                        .address
+                        .as_deref()
+                        .map_or(wildcard, |expected| expected.eq_ignore_ascii_case(ip));
+                    if self.address.is_some() && !matches && !wildcard {
+                        continue;
+                    }
                     // Queue sizes and timer data each occupy one colon-separated column.
                     let inode = fields.nth(5).context("missing socket inode")?;
                     listeners.push((family, port, PathBuf::from(format!("socket:[{inode}]"))));
-                    if ip.bytes().all(|b| b == b'0') {
+                    if matches {
                         pending.remove(&port);
                     }
                 }

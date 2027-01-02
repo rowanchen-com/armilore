@@ -23,6 +23,7 @@ export interface OverviewSnapshot {
     path: string;
     device: string;
     fs_type: string;
+    inodes?: [number, number] | null;
     size: number;
     used: number;
     free: number;
@@ -53,6 +54,7 @@ interface RecentTaskItem {
 }
 
 export interface OverviewData {
+  recording?: { disk: string; network: string };
   open_alerts: number;
   range: Range;
   snapshot: OverviewSnapshot;

@@ -29,6 +29,20 @@ pub(crate) async fn remove(state: &AppState, id: i64, scheduled: bool) -> Result
             Err(err) => return Err(err.into()),
         }
     };
+    for (target_id, key) in super::upload::mirrors(state, id)? {
+        if key.is_empty() {
+            continue;
+        }
+        let target = storage::targets::load(&state.db, target_id)?;
+        storage::delete_remote(state.layout.cert_dir(), &target, &key, &name).await?;
+        state.db.with_conn(|c| {
+            c.execute(
+                "DELETE FROM backup_mirrors WHERE record_id=?1 AND target_id=?2 AND remote=?3",
+                params![id, target_id, key],
+            )?;
+            Ok(())
+        })?;
+    }
     if !remote.is_empty() {
         ensure!(
             remote.rsplit('/').next() == Some(name.as_str()),

@@ -4,6 +4,12 @@ import type { SiteRedirect } from './redirects';
 type ApplyStatus = 'draft' | 'applied' | 'error';
 
 export interface ProxyRule {
+  group?: string;
+  sni?: string;
+  response_headers?: CustomHeader[];
+  substitutions?: { from: string; to: string }[];
+  cache_key?: string;
+  cache_epoch?: number;
   path: string;
   upstream: string;
   host_header?: string;
@@ -14,6 +20,8 @@ export interface ProxyRule {
 }
 
 interface HotlinkConfig {
+  reject_code?: number;
+  skip_log?: boolean;
   enabled: boolean;
   allow_empty_referer: boolean;
   domains: string[];
@@ -40,6 +48,8 @@ export interface CustomHeader {
 }
 
 interface CorsConfig {
+  expose_headers?: string;
+  max_age?: number;
   enabled: boolean;
   allow_origins: string;
   allow_methods: string;
@@ -79,11 +89,15 @@ export interface PageCache {
 }
 
 interface SslPolicy {
+  ciphers?: string;
+  preload?: boolean;
+  ocsp?: boolean;
+  disable_http?: boolean;
   http2: boolean;
   http3?: boolean;
   hsts: boolean;
   hsts_subdomains?: boolean;
-  tls_profile: 'modern' | 'intermediate';
+  tls_profile: 'modern' | 'intermediate' | 'tls12';
 }
 
 export interface SiteGroup {
@@ -102,6 +116,9 @@ interface ProjectLink {
 }
 
 export interface Website {
+  bind_host?: string;
+  http_port?: number;
+  https_port?: number;
   favorite?: boolean;
   server_time: number;
   expires_at: number;
@@ -148,7 +165,19 @@ export interface StreamUpstream {
 
 export type StreamAlgorithm = 'default' | 'round_robin' | 'ip_hash' | 'least_conn';
 
+export interface HttpUpstream {
+  name: string;
+  algorithm: Exclude<StreamAlgorithm, 'default'> | 'weighted';
+  nodes: StreamUpstream[];
+}
+
 export interface SiteSpec {
+  autoindex?: boolean;
+  open_basedir?: boolean;
+  upstreams?: HttpUpstream[];
+  disable_access_log?: boolean;
+  disable_error_log?: boolean;
+  log_retention_days?: number;
   provider_install_id: number;
   bindings?: SiteBinding[];
   ipv6?: boolean;
@@ -225,6 +254,7 @@ export interface ToggleResponse extends ApplyResponse {
 export type SiteAction = 'apply' | 'toggle';
 
 export interface CertItem {
+  ca_id?: number | null;
   id: number;
   name: string;
   source: 'manual' | 'self_signed' | 'acme';

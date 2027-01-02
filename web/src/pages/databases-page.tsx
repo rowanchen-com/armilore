@@ -1,7 +1,9 @@
 import { usePanelCacheState, usePanelTab } from '@/hooks/use-panel-cache-state';
 import { DialogPresence } from '@/components/ui/dialog';
 import { getCachedResponse } from '@/lib/query-cache';
-import { useCallback, useState } from 'react';
+import { DatabaseTools } from '@/components/databases/database-tools';
+import { MongoDialog } from '@/components/databases/mongo-databases';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import {
   Database,
@@ -72,37 +74,55 @@ export function DatabasesPage() {
     'local',
   );
   const remote = section === 'remote';
+  const engine = usePanelTab(
+    'databases.engine',
+    params.get('engine'),
+    ['mysql', 'postgres', 'mongodb', 'redis'] as const,
+    'mysql',
+  );
 
   return (
-    <Tabs
-      className="gap-grid"
-      value={remote ? 'remote' : 'local'}
-      onValueChange={(section) => {
-        const next = new URLSearchParams(params);
-        for (const key of ['section', 'profile', 'profile_at', 'tab', 'db']) next.delete(key);
-        next.set('section', section);
-        next.delete('instance');
-        next.delete('database');
-        next.delete('installed_at');
-        next.delete('package');
-        setParams(next);
-      }}
-    >
-      <TabsList aria-label={t('nav.databases')}>
-        <TabsTrigger value="local">{t('sql.local')}</TabsTrigger>
-        <TabsTrigger value="remote">{t('runtime.dbProfiles')}</TabsTrigger>
-      </TabsList>
-      <TabsContent value="local" className="min-w-0">
-        <LocalDatabases />
-      </TabsContent>
-      <TabsContent value="remote" className="min-w-0">
-        <RemoteConnections />
-      </TabsContent>
-    </Tabs>
+    <div className="space-y-grid">
+      <Tabs value={engine} onValueChange={(e) => setParams({ engine: e, section })}>
+        <TabsList aria-label={t('runtime.engine')}>
+          {(['mysql', 'postgres', 'mongodb', 'redis'] as const).map((key) => (
+            <TabsTrigger key={key} value={key}>
+              {engines[key].name}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      <Tabs
+        className="gap-grid"
+        value={remote ? 'remote' : 'local'}
+        onValueChange={(section) => {
+          const next = new URLSearchParams(params);
+          for (const key of ['section', 'profile', 'profile_at', 'tab', 'db']) next.delete(key);
+          next.set('section', section);
+          next.set('engine', engine);
+          next.delete('instance');
+          next.delete('database');
+          next.delete('installed_at');
+          next.delete('package');
+          setParams(next);
+        }}
+      >
+        <TabsList aria-label={t('nav.databases')}>
+          <TabsTrigger value="local">{t('sql.local')}</TabsTrigger>
+          <TabsTrigger value="remote">{t('runtime.dbProfiles')}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="local" className="min-w-0">
+          <LocalDatabases engine={engine} />
+        </TabsContent>
+        <TabsContent value="remote" className="min-w-0">
+          <RemoteConnections engine={engine} />
+        </TabsContent>
+      </Tabs>
+    </div>
   );
 }
 
-function RemoteConnections() {
+function RemoteConnections({ engine }: { engine: DbProfile['engine'] }) {
   const { t } = useI18n();
   const confirm = useConfirm();
   const [profiles, setProfiles] = useState<DbProfile[]>(
@@ -116,6 +136,13 @@ function RemoteConnections() {
       item.name === requestedProfile &&
       (!params.has('profile_at') || params.get('profile_at') === String(item.created_at)),
   );
+  useEffect(() => {
+    if (opsProfile && opsProfile.engine !== engine) {
+      const next = new URLSearchParams(params);
+      next.set('engine', opsProfile.engine);
+      setParams(next, { replace: true });
+    }
+  }, [opsProfile, engine, params, setParams]);
   const [probes, setProbes] = useState<Map<DbProfile, DbTestResult>>(new Map());
   const readProfiles = useCallback(async (read: PollFetcher) => {
     const data = await read<DbProfile[]>('/database-profiles');
@@ -134,14 +161,15 @@ function RemoteConnections() {
 
   const [query, setQuery] = usePanelCacheState('search', 'databases.remote', '');
   const term = query.trim().toLowerCase();
+  const available = profiles.filter((item) => item.engine === engine);
   const filtered = term
-    ? profiles.filter((profile) =>
+    ? available.filter((profile) =>
         [profile.name, profile.username, dbAddress(profile), engines[profile.engine].name].some(
           (value) => value.toLowerCase().includes(term),
         ),
       )
-    : profiles;
-  const page = useTablePage(filtered, '', 'databases.profiles');
+    : available;
+  const page = useTablePage(filtered, engine, 'databases.profiles');
   function search(value: string) {
     page.first();
     setQuery(value);
@@ -272,6 +300,7 @@ function RemoteConnections() {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="inline-flex items-center justify-end gap-1.5">
+                          <DatabaseTools target={p} />
                           <Button variant="outline" size="sm" onClick={() => selectProfile(p)}>
                             <Database className="size-3.5" />
                             {t(p.engine === 'redis' ? 'kv.keys' : 'dbops.manage')}
@@ -333,23 +362,33 @@ function RemoteConnections() {
       </Card>
 
       <DialogPresence>
-        {opsProfile && (
-          <RemoteDbOpsDialog
-            key={JSON.stringify([opsProfile.name, opsProfile.created_at])}
-            profile={opsProfile}
-            profiles={profiles}
-            onSwitch={selectProfile}
+        {opsProfile?.engine === 'mongodb' ? (
+          <MongoDialog
+            key={opsProfile.name}
+            target={opsProfile}
             onClose={() => selectProfile(null)}
           />
+        ) : (
+          opsProfile && (
+            <RemoteDbOpsDialog
+              key={JSON.stringify([opsProfile.name, opsProfile.created_at])}
+              profile={opsProfile}
+              profiles={profiles}
+              onSwitch={selectProfile}
+              onClose={() => selectProfile(null)}
+            />
+          )
         )}
       </DialogPresence>
 
       <DialogPresence>
         {modal && (
           <ProfileDialog
+            engine={engine}
             editing={modal.editing}
             onClose={() => setModal(undefined)}
-            onSaved={() => {
+            onSaved={(saved) => {
+              if (saved.engine !== engine) setParams({ engine: saved.engine, section: 'remote' });
               search('');
               refresh();
             }}

@@ -38,6 +38,7 @@ import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { useTheme } from '@/hooks/use-theme';
 import { api, errorMessage } from '@/lib/api';
+import { FavoriteDirectories } from '@/components/dashboard/favorite-directories';
 import { formatTimestamp, formatUptime } from '@/lib/format';
 import { getCachedResponse } from '@/lib/query-cache';
 import { preloadRoute } from '@/lib/route-preload';
@@ -62,7 +63,7 @@ export function DashboardPage() {
   const [chartTab, setChartTab] = useState<ChartTab>('cpuMem');
   const [selectedTask, setSelectedTask] = useState<{ id: number; title: string } | null>(null);
   const [hideIp, setHideIp] = useState(false);
-  const [sideTab, setSideTab] = useState<'tasks' | 'memo'>(isAdmin ? 'tasks' : 'memo');
+  const [sideTab, setSideTab] = useState<'tasks' | 'memo' | 'folders'>(isAdmin ? 'tasks' : 'memo');
   const [memo, setMemo] = useState(() => initialOverview?.memo ?? '');
   const [memoChanged, setMemoChanged] = useState(false);
   const memoDirty = useRef(false);
@@ -263,6 +264,11 @@ export function DashboardPage() {
               <CopyButton variant="ghost" size="icon-xs" text={hostIp} />
             </span>
           )}
+          {snap?.io.time && (
+            <span>
+              {t('dash.boot')} {formatTimestamp(snap.io.time - snap.host.uptime)}
+            </span>
+          )}
           <span>
             {t('dash.uptime')} {snap ? formatUptime(snap.host.uptime, t, 2) : '—'}
           </span>
@@ -348,6 +354,7 @@ export function DashboardPage() {
       <div className="overview-panels grid grid-cols-1 items-start gap-3.5 xl:grid-cols-12">
         <div className="flex min-w-0 flex-col xl:col-span-8">
           <RealtimeChartCard
+            defaults={data?.recording}
             error={retry}
             history={
               data?.range === range
@@ -379,11 +386,14 @@ export function DashboardPage() {
               {isAdmin ? (
                 <Tabs
                   value={activeSideTab}
-                  onValueChange={(v) => setSideTab(v as 'tasks' | 'memo')}
+                  onValueChange={(v) => setSideTab(v as 'tasks' | 'memo' | 'folders')}
                 >
                   <TabsList className="h-8">
                     <TabsTrigger value="tasks" className="px-2.5 text-xs">
                       {t('dash.recentTasks')}
+                    </TabsTrigger>
+                    <TabsTrigger value="folders" className="px-2.5 text-xs">
+                      {t('dash.folders')}
                     </TabsTrigger>
                     <TabsTrigger value="memo" className="px-2.5 text-xs">
                       {t('dash.memo')}
@@ -399,9 +409,9 @@ export function DashboardPage() {
                   <button
                     type="button"
                     onMouseEnter={() => preloadRoute('/tasks')}
-                    onClick={() => navigate('/tasks')}
+                    onClick={() => navigate(activeSideTab === 'folders' ? '/files' : '/tasks')}
                     className={
-                      activeSideTab === 'tasks' ? 'overview-action' : 'overview-action invisible'
+                      activeSideTab !== 'memo' ? 'overview-action' : 'overview-action invisible'
                     }
                   >
                     {t('common.viewAll')} <ChevronRight weight="bold" className="size-3.5" />
@@ -420,7 +430,9 @@ export function DashboardPage() {
             </CardHeader>
             {/* Reserve five task rows in both tabs, including during loading. */}
             <CardContent className="flex min-h-[calc(12rem+var(--card-padding))] flex-1 flex-col pt-0">
-              {activeSideTab === 'tasks' && isAdmin ? (
+              {activeSideTab === 'folders' && isAdmin ? (
+                <FavoriteDirectories />
+              ) : activeSideTab === 'tasks' && isAdmin ? (
                 data?.recent_tasks.length ? (
                   <ol className="@container divide-y divide-border/70">
                     {data.recent_tasks.slice(0, 5).map((task) => {

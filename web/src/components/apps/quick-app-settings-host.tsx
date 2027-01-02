@@ -9,6 +9,7 @@ import { useAppCatalog } from '@/components/apps/use-app-catalog';
 import { useI18n } from '@/hooks/use-i18n';
 
 interface QuickAppSettingsHostProps {
+  initialView?: 'config' | 'params';
   installId: number;
   onClose: () => void;
   onUpdated: () => void;
@@ -17,6 +18,7 @@ interface QuickAppSettingsHostProps {
 }
 
 export default function QuickAppSettingsHost({
+  initialView,
   installId,
   onClose,
   onUpdated,
@@ -38,7 +40,7 @@ export default function QuickAppSettingsHost({
   const [view, setView] = useState<{
     id: number;
     action: 'workbench' | 'params' | 'upgrade' | 'uninstall';
-  }>({ id: installId, action: 'workbench' });
+  }>({ id: installId, action: initialView === 'params' ? 'params' : 'workbench' });
   const activeInst = instById(view.id);
 
   useEffect(() => {
@@ -61,6 +63,7 @@ export default function QuickAppSettingsHost({
   return (
     <>
       <AppWorkbench
+        initialTab={initialView === 'config' ? 'config' : undefined}
         {...shared}
         instances={installed}
         instance={view.action === 'workbench' ? activeInst : null}
@@ -70,6 +73,8 @@ export default function QuickAppSettingsHost({
         onOpenUninstall={(inst) => setView({ id: inst.install_id, action: 'uninstall' })}
       />
       <AppParamsDialog
+        initialEdit={initialView === 'params'}
+        installedInstances={installed}
         {...shared}
         instance={view.action === 'params' ? activeInst : null}
         hostLimits={hostLimits}

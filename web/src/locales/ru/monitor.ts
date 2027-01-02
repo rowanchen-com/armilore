@@ -2,6 +2,16 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/monitor';
 
 export default {
+  'mon.loginMinute': 'Входы за минуту',
+  'mon.badLoginMinute': 'Неудачные входы за минуту',
+  'mon.passwordMinute': 'Смены паролей за минуту',
+  'mon.backupMinute': 'Сбои копирования за минуту',
+  'mon.recording': 'Настройки мониторинга',
+  'mon.collect': 'Сбор истории метрик',
+  'mon.collectHint': 'Сохраняются средние значения за минуту. При паузе текущий мониторинг и оповещения продолжают работать.',
+  'mon.period': 'Интервал сбора',
+  'mon.clearMetrics': 'Очистить метрики',
+  'mon.clearMetricsHint': 'Метрики хоста и устройств будут удалены навсегда. Оповещения сохранятся.',
   'mon.allMetrics': 'Все показатели',
   'mon.ruleChanged':
     'Кто-то уже изменил правило. Проверьте актуальные настройки перед повторным сохранением.',

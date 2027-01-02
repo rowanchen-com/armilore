@@ -2,6 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/databases';
 
 export default {
+  'sql.rdbSeconds': 'Interval (seconds)',
+  'sql.rdbWrites': 'Minimum writes',
+  'sql.connectionInfo': 'Connection details',
+  'sql.containerEndpoint': 'Container address',
+  'sql.controlWarning': 'Changes affect existing connections and may restart services. Back up first.',
+  'sql.roleWarning': 'SUPERUSER grants full administrative access. Grant it only to trusted login roles.',
+  'sql.clearSlow': 'Clear slow log',
+  'sql.passwordRule': '12–100 characters, using letters, digits and _!@%+=.:-',
+  'sql.restoreArchive': 'Restore backup',
+  'sql.restoreHint': 'The current database is backed up before replacing collections with matching names in the archive.',
+  'sql.template': 'Template database',
   'sql.searchConnections': 'Search by name, engine, host or user',
   'sql.invalidConnectionName': 'Enter a name up to 128 bytes, without slashes. Avoid . and ..',
   'sql.invalidHost': 'Enter the hostname or IP address. Use the port field for the port.',

@@ -6,6 +6,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CloudArrowDown as CloudDownload,
   ArrowCircleUp,
+  BellSlash,
   DotsSixVertical as GripVertical,
   Plus,
   Storefront as Store,
@@ -18,7 +19,7 @@ import { AppInstallDialog } from '@/components/apps/app-install-dialog';
 import { AppLogo } from '@/components/apps/app-logo';
 import { DeploymentRebuild } from '@/components/apps/deployment-rebuild';
 import { AppParamsDialog } from '@/components/apps/app-params-dialog';
-import { AppStoreSettings } from '@/components/apps/app-store-settings';
+import { AppStoreSettings, type StoreSyncSource } from '@/components/apps/app-store-settings';
 import { AppUninstallDialog } from '@/components/apps/app-uninstall-dialog';
 import { AppUpgradeDialog } from '@/components/apps/app-upgrade-dialog';
 import {
@@ -38,7 +39,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
-import { api, ApiRequestError, errorMessage } from '@/lib/api';
+import { api, apiRequest, ApiRequestError, errorMessage } from '@/lib/api';
 import { appLogoGeneration } from '@/lib/apps/logo-cache';
 import { packageVersionLabel, runtimePatches } from '@/lib/apps/instances';
 import { hasUpdate, setIgnored } from '@/lib/apps/updates';
@@ -118,11 +119,11 @@ export function AppsPage() {
   );
   const [rebuild, setRebuild] = useState<{ id: number; release?: string }>();
   const [upgradeInstallId, setUpgradeInstallId] = useState<number | null>(null);
-  const [updatesOpen, setUpdatesOpen] = useState(false);
+  const [updatesOpen, setUpdatesOpen] = useState<'available' | 'ignored'>();
   const [cardDialog, setCardDialog] = useState<{ id: number; kind: CardDialog }>();
   const updates = installed.filter(hasUpdate);
   const updateCount = updates.filter((item) => !item.update.ignored).length;
-  const hasUpdates = updates.length > 0;
+  const ignoredCount = updates.length - updateCount;
   const [uninstallInstallId, setUninstallInstallId] = useState<number | null>(null);
   const [activeTask, setActiveTask] = useState<{ id: number; title: string } | null>(null);
 
@@ -147,8 +148,12 @@ export function AppsPage() {
     const source = tab === 'installed' ? installed : apps;
     const set = new Set<string>();
     for (const item of source) if (item.group) set.add(item.group);
-    return ['all', ...Array.from(set).sort()];
-  }, [tab, installed, apps]);
+    return [
+      'all',
+      ...(tab === 'installed' && isAdmin && source.length ? ['upgradable'] : []),
+      ...Array.from(set).sort(),
+    ];
+  }, [tab, installed, apps, isAdmin]);
 
   const group = groups.includes(requestedGroup) ? requestedGroup : 'all';
   const filteredCatalog = useMemo(() => {
@@ -171,7 +176,12 @@ export function AppsPage() {
     const q = query.trim().toLowerCase();
     return installed.filter((inst) => {
       if (multiple && inst.package !== focus) return false;
-      if (group !== 'all' && inst.group !== group) return false;
+      if (
+        group === 'upgradable'
+          ? !hasUpdate(inst) || inst.update.ignored
+          : group !== 'all' && inst.group !== group
+      )
+        return false;
       if (!q) return true;
       const desc = pickLocalized(inst.description, locale, '');
       return (
@@ -184,22 +194,37 @@ export function AppsPage() {
     });
   }, [installed, sortActive, sortDraft, group, query, locale, multiple, focus]);
 
-  async function handleSyncStore(mode: 'remote' | 'local') {
-    if (!isAdmin || syncing) return;
+  async function handleSyncStore(mode: StoreSyncSource) {
+    if (!isAdmin || syncing) return false;
     const generation = appLogoGeneration();
     setQueueingSync(true);
     try {
-      const res = await api.post<{ id: number }>('/apps/sync', { mode });
-      if (generation !== appLogoGeneration()) return;
+      const res =
+        typeof mode === 'string'
+          ? await api.post<{ id: number }>('/apps/sync', { mode })
+          : await apiRequest<{ id: number }>('/apps/store/offline', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/gzip', 'X-Archive-Sha256': mode.digest },
+              body: mode.archive,
+            });
+      if (generation !== appLogoGeneration()) return false;
       markSyncing();
       toast.success(t('apps.actionQueued'));
       setActiveTask({
         id: res.id,
-        title: mode === 'local' ? t('apps.syncLocal') : t('apps.syncTaskTitle'),
+        title: t(
+          mode === 'local'
+            ? 'apps.syncLocal'
+            : mode === 'remote'
+              ? 'apps.syncTaskTitle'
+              : 'apps.importStore',
+        ),
       });
+      return true;
     } catch (err) {
       if (err instanceof ApiRequestError && err.status === 409) void loadAll();
       toast.error(errorMessage(err));
+      return false;
     } finally {
       setQueueingSync(false);
     }
@@ -376,7 +401,7 @@ export function AppsPage() {
               <span className="text-sm text-muted-foreground">{t('apps.sortHint')}</span>
             ) : (
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                {(groups.length > 2 || group !== 'all') &&
+                {(groups.length > 2 || group !== 'all' || showInstalledActions) &&
                   groups.map((g) => (
                     <Button
                       key={g}
@@ -388,9 +413,11 @@ export function AppsPage() {
                     >
                       {g === 'all'
                         ? t('common.all')
-                        : GROUP_LABEL_KEYS[g]
-                          ? t(GROUP_LABEL_KEYS[g])
-                          : g}
+                        : g === 'upgradable'
+                          ? t('apps.upgradable')
+                          : GROUP_LABEL_KEYS[g]
+                            ? t(GROUP_LABEL_KEYS[g])
+                            : g}
                     </Button>
                   ))}
               </div>
@@ -398,8 +425,15 @@ export function AppsPage() {
 
             {showInstalledActions && (
               <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
-                {!sortActive && hasUpdates && (
-                  <Button variant="outline" size="sm" onClick={() => setUpdatesOpen(true)}>
+                {!sortActive && (
+                  <Button variant="outline" size="sm" onClick={() => setUpdatesOpen('ignored')}>
+                    <BellSlash />
+                    {t('apps.ignoredUpdates')}
+                    {ignoredCount > 0 && <Badge variant="secondary">{ignoredCount}</Badge>}
+                  </Button>
+                )}
+                {!sortActive && updateCount > 0 && (
+                  <Button variant="outline" size="sm" onClick={() => setUpdatesOpen('available')}>
                     <ArrowCircleUp className="size-4" />
                     {t('apps.updates')}
                     {updateCount > 0 && <Badge variant="secondary">{updateCount}</Badge>}
@@ -604,7 +638,7 @@ export function AppsPage() {
                   onDrop={() => dropSortItem(inst.install_id)}
                   onMove={(delta) => moveSortItem(idx, delta)}
                   onOpenDetail={() => setDetailId(inst.package)}
-                  onOpenParams={() => setParamsState({ installId: inst.install_id, edit: false })}
+                  onOpenParams={() => setParamsState({ installId: inst.install_id, edit: true })}
                   onOpenInstance={(view) => navigation.openInstance(inst, view)}
                   onOpenUpgrade={() => setUpgradeInstallId(inst.install_id)}
                   onDialog={(kind) => setCardDialog({ id: inst.install_id, kind })}
@@ -681,6 +715,7 @@ export function AppsPage() {
 
       <AppParamsDialog
         instance={activeParamsInst}
+        installedInstances={installed}
         pkg={pkgById(activeParamsInst?.package ?? null)}
         hostLimits={hostLimits}
         initialEdit={paramsState?.edit}
@@ -730,10 +765,11 @@ export function AppsPage() {
       <DialogPresence>
         {updatesOpen && isAdmin && (
           <InstalledUpdates
+            ignoredOnly={updatesOpen === 'ignored'}
             installed={installed}
             apps={apps}
             backupDefault={storeSettings?.upgrade_backup !== false}
-            onClose={() => setUpdatesOpen(false)}
+            onClose={() => setUpdatesOpen(undefined)}
             onUpdated={loadAll}
             onReview={setUpgradeInstallId}
             onLog={(id, title) => setActiveTask({ id, title })}

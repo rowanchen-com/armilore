@@ -75,7 +75,7 @@ export function SiteFormFields({ fields, groups, onDirty, onSaved }: Props) {
         ) : (
           <SiteDomainFields
             {...address.names}
-            showFirewall={!editing}
+            showFirewall={!editing && !address.loopback}
             autoFocus
             onBatchApply={onDirty}
           />
@@ -235,12 +235,16 @@ export function SiteFormFields({ fields, groups, onDirty, onSaved }: Props) {
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0 space-y-1">
               <p className="font-medium text-foreground">{t('web.ipv6')}</p>
-              <p className="text-xs text-muted-foreground wrap-anywhere">{t('web.ipv6Hint')}</p>
+              <p className="text-xs text-muted-foreground wrap-anywhere">
+                {address.bindHost === '0.0.0.0'
+                  ? t('web.ipv6Hint')
+                  : t('containers.bindAddress') + ' · ' + address.bindHost}
+              </p>
             </div>
             <Switch
               aria-label={t('web.ipv6')}
-              checked={ipv6 || address.requiresIpv6}
-              disabled={address.requiresIpv6}
+              checked={address.ipv6(ipv6)}
+              disabled={address.ipv6Locked}
               onCheckedChange={setIpv6}
             />
           </div>
@@ -304,7 +308,11 @@ function SiteDocumentFields({
         >
           <Input
             id={fieldId + '-indexes'}
-            placeholder={storedType === 'php' ? 'index.php index.html' : 'index.html index.htm'}
+            placeholder={
+              storedType === 'php'
+                ? 'index.php index.html index.htm default.php default.htm default.html'
+                : 'index.html index.htm default.htm default.html'
+            }
             value={indexes}
             spellCheck={false}
             aria-invalid={badIndexes}

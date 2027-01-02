@@ -3,7 +3,8 @@ import { SidebarSimple, X } from '@phosphor-icons/react';
 import { useLocation, useNavigate } from 'react-router';
 
 import armiloreLogo from '@/assets/armilore.svg';
-import { getVisibleNavGroups, isNavPathActive, type NavItem } from '@/config/navigation';
+import { useSidebarItems } from '@/hooks/use-sidebar-items';
+import { isNavPathActive, type NavItem } from '@/config/navigation';
 import { useTargetPath } from '@/lib/agent-target';
 import { preloadRoute } from '@/lib/route-preload';
 import { useAuth } from '@/hooks/use-auth';
@@ -33,12 +34,12 @@ export function AppSidebar({
   onToggleCollapsed,
 }: AppSidebarProps) {
   const { t } = useI18n();
-  const { branding, isAdmin } = useAuth();
+  const { branding } = useAuth();
   const location = useLocation();
   const [hint, setHint] = useState<string>();
   const navigate = useNavigate();
   const targetPath = useTargetPath();
-  const groups = getVisibleNavGroups(isAdmin, true);
+  const { groups } = useSidebarItems();
   const settings = groups.flatMap((group) => group.items).find((item) => item.path === '/settings');
   const navGroups = groups
     .map((group) => ({ ...group, items: group.items.filter((item) => item !== settings) }))
@@ -73,7 +74,10 @@ export function AppSidebar({
         <span className={ICON_SLOT}>
           <Icon className="size-[19px] shrink-0 text-muted-foreground transition-colors group-hover/nav:text-foreground group-data-[active=true]/nav:text-primary" />
         </span>
-        <span className={LABEL} title={collapsed ? undefined : label}>
+        <span
+          className={collapsed ? LABEL : '-ml-[6px] min-w-0 wrap-anywhere py-1 pr-1 leading-5'}
+          title={collapsed ? undefined : label}
+        >
           {label}
         </span>
       </button>
@@ -141,8 +145,8 @@ export function AppSidebar({
       >
         {navGroups.map((group, index) => (
           <div key={group.labelKey} className={index > 0 ? 'mt-3.5' : undefined}>
-            <div className="relative h-[23px] overflow-hidden">
-              <div className="truncate pl-[15px] text-xs font-semibold tracking-normal text-muted-foreground uppercase transition-opacity duration-150 group-data-[collapsed=true]/sidebar:opacity-0 motion-reduce:transition-none">
+            <div className="relative min-h-[23px] overflow-hidden group-data-[collapsed=true]/sidebar:h-[23px]">
+              <div className="wrap-anywhere pl-[15px] pb-1 text-xs font-semibold tracking-normal text-muted-foreground uppercase transition-opacity duration-150 group-data-[collapsed=true]/sidebar:opacity-0 motion-reduce:transition-none">
                 {t(group.labelKey)}
               </div>
               <div

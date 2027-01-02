@@ -18,12 +18,11 @@ pub(super) async fn open(path: &Path) -> Result<File, ApiError> {
     if !before.is_file() {
         return Err(ApiError::bad_request("expected a regular file"));
     }
-    let mut options = tokio::fs::OpenOptions::new();
-    options.read(true);
-    options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    let file = options
-        .open(path)
+    let path = path.to_owned();
+    let file = tokio::task::spawn_blocking(move || crate::ops::reader::open(path))
         .await
+        .map_err(|e| ApiError::internal(e.to_string()))?
+        .map(File::from_std)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
     let after = file
         .metadata()
@@ -112,7 +111,7 @@ impl Download {
         method: Method,
         headers: HeaderMap,
     ) -> Self {
-        let audit = (method == Method::GET).then(|| Audit {
+        let audit = (method != Method::HEAD).then(|| Audit {
             db: db.clone(),
             scope,
             target: target.to_owned(),

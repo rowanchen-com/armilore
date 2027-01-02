@@ -50,6 +50,9 @@ interface HostLogResp {
   page_size: number;
 }
 
+import { api as logsApi } from '@/lib/api';
+import { downloadLog } from '@/lib/download-log';
+import { AsyncButton } from '@/components/common/async-button';
 export function HostLogsTab() {
   const { t } = useI18n();
   const [params] = useSearchParams();
@@ -61,7 +64,11 @@ export function HostLogsTab() {
   const [priority, setPriority] = useState('');
   const [service, setService] = useState(() => params.get('service')?.trim() ?? '');
   const [since, setSince] = useState(fixedRange ? 'fixed' : '24h');
-  const [search, setSearch] = usePanelCacheState('search', fixedRange || params.has('service') ? undefined : 'logs.host', '');
+  const [search, setSearch] = usePanelCacheState(
+    'search',
+    fixedRange || params.has('service') ? undefined : 'logs.host',
+    '',
+  );
   const [live, setFollow] = usePanelCacheState('refresh', 'logs.host', false);
   const [page, setPage] = useState(1);
   const [history, setHistory] = useState<{ anchor: number; cursors: string[] }>();
@@ -262,6 +269,24 @@ export function HostLogsTab() {
               {t('logs.latest')}
             </Button>
           )}
+          <AsyncButton
+            variant="outline"
+            size="sm"
+            disabled={pending || !rows.length}
+            onClick={async () => {
+              const pageData = await logsApi.get<HostLogResp>(
+                '/logs/host?' + query + '&export=true',
+              );
+              downloadLog(
+                pageData.items
+                  .map((row) => [row.time, row.priority, row.service, row.message].join('\t'))
+                  .join('\n'),
+                'journal.log',
+              );
+            }}
+          >
+            {t('logs.download')}
+          </AsyncButton>
           <RefreshButton loading={loading} onClick={refresh} />
         </div>
       </div>

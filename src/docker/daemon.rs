@@ -28,7 +28,7 @@ fn current(path: &Path) -> Result<Option<String>> {
                 "expected a regular Docker configuration file up to 1 MiB"
             );
             Ok(Some(
-                fs::read_to_string(path).context("cannot read daemon.json")?,
+                crate::ops::reader::text(path).context("cannot read daemon.json")?,
             ))
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),

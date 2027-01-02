@@ -18,7 +18,8 @@ import { useI18n } from '@/hooks/use-i18n';
 import { Source } from './compose-source';
 import { ComposeHistory } from './compose-history';
 import { projectDocument, projectOperation, type ProjectDocument } from './compose-document';
-import { errorMessage } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
+import { ServerPathField } from '@/components/common/server-path-field';
 import type { AgentTarget } from '@/lib/agent-target';
 import type { Editor } from '@/lib/docker/forms';
 import { taskAction } from '@/lib/tasks/actions';
@@ -107,6 +108,8 @@ export default function ComposeEditor({
   });
   const [dotenv, setDotenv] = useState('');
   const [source, setSource] = useState<ProjectDocument>();
+  const [directory, setDirectory] = useState('');
+  const [importError, setImportError] = useState('');
   const [history, setHistory] = useState(false);
   const [needsEnv, setNeedsEnv] = useState(false);
   const [pull, setPull] = useState(false);
@@ -133,6 +136,33 @@ export default function ComposeEditor({
   const valid =
     !!initial && !!text.trim() && !!name.trim() && !invalid && !busy && !saving && !history;
   const ready = valid && ((!target && !persisted) || dirty);
+  async function importProject() {
+    if (busy || saving || target || persisted || node || !isAdmin || !directory.trim()) return;
+    if ((text || hasEnv) && !(await confirm({ title: t('fs.discard'), destructive: true }))) return;
+    setSaving(true);
+    setImportError('');
+    try {
+      const doc = await api.post<ProjectDocument>(
+        '/containers/compose-import',
+        { path: directory.trim() },
+        true,
+      );
+      load(doc);
+      setTemplate({ id: undefined, content: doc.text, revision: template.revision + 1 });
+      if (!name)
+        setName(
+          (directory.split('/').filter(Boolean).at(-1) ?? '')
+            .toLowerCase()
+            .replace(/[^a-z0-9_-]/g, '-')
+            .replace(/^[-_]+/, '')
+            .slice(0, 100),
+        );
+    } catch (e) {
+      setImportError(errorMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  }
   async function applyTemplate(item: ComposeTemplate) {
     if (busy || saving || target || persisted || node || !isAdmin) return;
     if (
@@ -147,6 +177,7 @@ export default function ComposeEditor({
     )
       return;
     // Reset only the YAML editor, including when reapplying a previously edited template.
+    setSource((prev) => prev && { ...prev, text: item.content });
     setTemplate({ id: item.id, content: item.content, revision: template.revision + 1 });
     setText(item.content);
     setTab('yaml');
@@ -304,6 +335,34 @@ export default function ComposeEditor({
                 )}
               </div>
             )}
+            {!node && isAdmin && !target && !persisted && (
+              <details className="rounded-lg border p-3">
+                <summary className="cursor-pointer">{t('containers.importDir')}</summary>
+                <fieldset disabled={busy || saving} className="mt-3 grid gap-2">
+                  <ServerPathField
+                    directory
+                    optional
+                    label={t('containers.importHint')}
+                    value={directory}
+                    onChange={setDirectory}
+                  />
+                  <Button
+                    variant="outline"
+                    type="button"
+                    disabled={!directory}
+                    className="w-fit"
+                    onClick={() => void importProject()}
+                  >
+                    {t('dk.tpl.import')}
+                  </Button>
+                  {importError && (
+                    <p role="alert" className="text-destructive">
+                      {importError}
+                    </p>
+                  )}
+                </fieldset>
+              </details>
+            )}
             {!initial ? (
               error || stale ? (
                 <div role="alert" className="space-y-2">
@@ -399,6 +458,7 @@ export default function ComposeEditor({
                 {initial.env_revision !== undefined && (
                   <div hidden={diff || tab !== 'env'}>
                     <Source
+                      key={source?.env_revision}
                       content={source?.dotenv ?? initial.dotenv ?? ''}
                       env
                       update={setDotenv}
@@ -430,6 +490,13 @@ export default function ComposeEditor({
               </>
             )}
           </div>
+          {active?.status === 'running' &&
+            active.output &&
+            !active.output.startsWith('compose.') && (
+              <pre className="mx-5 max-h-36 overflow-auto rounded-lg bg-muted p-2 text-xs whitespace-pre-wrap">
+                {active.output}
+              </pre>
+            )}
           {active && active.status === 'running' && (
             <div
               role="status"
@@ -440,7 +507,7 @@ export default function ComposeEditor({
                 #{active.id} ·{' '}
                 {active.cancelling
                   ? t('tkx.stopping')
-                  : active.output
+                  : active.output?.startsWith('compose.')
                     ? taskAction(active.output, t)
                     : t('common.running')}
               </span>

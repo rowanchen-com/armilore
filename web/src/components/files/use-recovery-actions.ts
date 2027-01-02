@@ -24,6 +24,7 @@ export function useRecoveryActions(
   refresh: () => void,
   onRestore: () => void,
   chooseTarget: (row: FileVersion) => void,
+  resolveBatch?: (rows: FileVersion[]) => void,
 ) {
   const confirm = useConfirm();
   const { t } = useI18n();
@@ -46,7 +47,12 @@ export function useRecoveryActions(
     setSelected(next);
   }
 
-  async function run(action: Action, rows: FileVersion[], target?: string) {
+  async function run(
+    action: Action,
+    rows: FileVersion[],
+    target?: string,
+    replaceRevision?: string,
+  ) {
     if (request.current) return false;
     const controller = new AbortController();
     request.current = controller;
@@ -76,26 +82,33 @@ export function useRecoveryActions(
       const copy = single && isSnapshot(single);
       const version = single && formatTimestamp(single.time) + ' · #' + single.id.slice(0, 8);
       const approved =
-        target ||
+        (target && !replaceRevision) ||
         (await confirm(
-          purge
+          replaceRevision
             ? {
-                title: t('fs.purgeTitle', { count }),
-                description: clear
-                  ? t('fs.clearWarning')
-                  : [single?.path, version, t('fs.purgeWarning')].filter(Boolean).join(' · '),
-                confirmText: t('fs.purge'),
+                title: t('fs.replaceTitle', { name: target! }),
+                description: t('fs.transferReplaceHint', { path: target! }),
                 destructive: true,
+                confirmText: t('fs.replace'),
               }
-            : {
-                title: single
-                  ? t(copy ? 'fs.copyTitle' : 'fs.restoreTitle', { name: single.path })
-                  : t('fs.recoverCount', { count }),
-                description: single
-                  ? version + ' · ' + t(copy ? 'fs.copyDesc' : 'fs.restoreDesc')
-                  : t('fs.recoverGuide'),
-                confirmText: t(copy ? 'fs.copy' : 'fs.recover'),
-              },
+            : purge
+              ? {
+                  title: t('fs.purgeTitle', { count }),
+                  description: clear
+                    ? t('fs.clearWarning')
+                    : [single?.path, version, t('fs.purgeWarning')].filter(Boolean).join(' · '),
+                  confirmText: t('fs.purge'),
+                  destructive: true,
+                }
+              : {
+                  title: single
+                    ? t(copy ? 'fs.copyTitle' : 'fs.restoreTitle', { name: single.path })
+                    : t('fs.recoverCount', { count }),
+                  description: single
+                    ? version + ' · ' + t(copy ? 'fs.copyDesc' : 'fs.restoreDesc')
+                    : t('fs.recoverGuide'),
+                  confirmText: t(copy ? 'fs.copy' : 'fs.recover'),
+                },
         ));
       if (!approved || signal.aborted) return false;
       attempted = true;
@@ -111,6 +124,7 @@ export function useRecoveryActions(
             ids: batch,
             confirm: true,
             target,
+            replace_revision: replaceRevision,
           }),
         });
         signal.throwIfAborted();
@@ -129,6 +143,14 @@ export function useRecoveryActions(
           for (const id of batch) if (!rejected.has(id)) completed.add(id);
         }
         if (count === 1) destination = result.restored[0] ?? '';
+      }
+      if (resolveBatch && !target && !purge && !single) {
+        const conflicts = new Set(
+          failures
+            .filter((row) => row.reason === 'occupied' || row.reason === 'missing_parent')
+            .map((row) => row.id),
+        );
+        if (conflicts.size) resolveBatch(rows.filter((row) => conflicts.has(row.id)));
       }
       const first = failures[0];
       if (

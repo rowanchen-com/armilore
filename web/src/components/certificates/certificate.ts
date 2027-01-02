@@ -69,6 +69,7 @@ export function certificateMethod(
 ) {
   if (source === 'manual') return t('cert.manual');
   if (source === 'self_signed') return t('cert.selfSigned');
+  if (challenge === 'manual_dns01') return t('acme.manualDns');
   return challenge ? 'ACME (' + (challenge === 'dns01' ? 'DNS-01' : 'HTTP-01') + ')' : 'ACME';
 }
 

@@ -2,15 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/backups';
 
 export default {
+  'backups.scope': '패널 스냅샷',
+  'backups.scopeHint': 'SQLite, 설정, 인증서 개인 키가 포함되므로 안전하게 보관하세요. 사이트, 업무 DB와 볼륨은 별도로 백업하세요.',
+  'backups.trust': '신뢰할 수 있는 스냅샷만 가져오세요(최대 1 GiB). 복원은 별도 작업입니다.',
+  'backups.restartRestore': '복원 후 패널 재시작',
+  'bk.ftpWarning': 'FTP는 비밀번호와 백업을 평문으로 보냅니다. SFTP를 권장합니다.',
   'bk.importApp': '백업 가져오기',
   'bk.manageApp': '앱 백업',
   'bk.appArchiveHint':
     '아래 기록에서 복원하거나 신뢰할 수 있는 {name} 백업을 업로드하세요. 기존 기록이 없는 경우 인스턴스 디렉터리 이름, Compose 파일, .env 및 마운트 구성이 현재 배포와 일치해야 합니다. 복원 전에 앱을 중지하고 복원을 확인하세요.',
   'bk.appArchiveLimit': '2 GiB 이하의 .tar.gz, .tar.zst 또는 .zip 파일을 선택하세요.',
   'bk.appArchiveReady': '백업 #{id} 검증이 완료되었습니다. 아래에서 복원할 수 있습니다.',
-  'backups.scope': '패널 데이터베이스 스냅샷',
-  'backups.scopeHint':
-    '이 스냅샷에는 패널의 SQLite 데이터만 포함됩니다. 사이트 파일, 애플리케이션 데이터베이스 및 Docker 볼륨은 별도로 백업하세요.',
   'backups.business': '애플리케이션 데이터베이스 백업',
   'backups.verified': '스냅샷 검증 완료',
   'backups.unregistered': '등록된 체크섬 없음',

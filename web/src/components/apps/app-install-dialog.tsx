@@ -7,8 +7,13 @@ import { AppLogo } from './app-logo';
 import { useComposeDraft } from './use-compose-draft';
 import { ComposeDiffDialog } from '@/components/apps/compose-diff-dialog';
 import { ContainerAdvancedSection } from '@/components/apps/container-options';
+import { revealInvalidField } from '@/components/containers/form-validation';
 import { ManifestFields } from '@/components/apps/manifest-fields';
+import { RuntimeImage } from '@/components/runtimes/runtime-image';
+import { runtimeOptions, runtimeProtocol } from '@/components/runtimes/runtime-types';
+import { useHostLimits } from '@/components/runtimes/use-host-limits';
 import { FormSection } from '@/components/common/form-section';
+import { LoadStatus } from '@/components/common/load-status';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -28,7 +33,6 @@ import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
-import { useRequestReview } from '@/hooks/use-request-review';
 import type { DockerRequirements } from '@/lib/docker/api';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import { extensionSelection, splitSelection, validExtensionSelection } from '@/lib/apps/extensions';
@@ -36,10 +40,11 @@ import {
   buildActionParams,
   buildInitialFieldValues,
   defaultContainerAdvanced,
+  defaultExternalAccess,
+  occupiedPorts,
   pickLocalized,
   releaseField,
   releasePayload,
-  portError,
   suggestPorts,
 } from '@/lib/apps/fields';
 import {
@@ -90,7 +95,9 @@ function InstallSession(props: AppInstallDialogProps & { app: AppPackage }) {
 
 function suggestInstanceName(app: AppPackage, installedInstances?: InstalledAppInstance[]): string {
   const base = app.id;
-  const existing = new Set((installedInstances ?? []).map((i) => i.name));
+  // The suggested name is also the container name. Custom names can occupy
+  // a candidate even when there is no Compose project with that name.
+  const existing = new Set((installedInstances ?? []).flatMap((i) => [i.name, i.container_name]));
   let candidate = base;
   for (let n = 2; existing.has(candidate); n++) candidate = `${base}-${n}`;
   return candidate;
@@ -133,41 +140,57 @@ function AppInstallDialogBody({
   const nameValue = editedName ?? suggestedName;
   const instanceName = nameValue.trim() || suggestedName;
   const fields = installAction.fields ?? [];
+  const runtime = runtimeProtocol(app);
   const hasBind = fields.some((field) => field.key === 'bind');
   const selector = fields.find(releaseField);
   const [templateVersion, setTemplateVersion] = useState(app.version);
-  const { review } = useRequestReview<HostLimits>('/apps/host-limits', true, { timeout: 10000 });
-  const hostLimits = review ?? cachedLimits;
+  const limits = useHostLimits(cachedLimits, true, runtime);
+  const { hostLimits } = limits;
   const [defaults] = useState(() => buildInitialFieldValues(app, installAction, templateVersion));
   const [edits, setEdits] = useState<Record<string, string>>({});
-  const { values: formValues, warnings: portWarnings } = useMemo(
+  const [advancedDraft, setAdvancedDraft] = useState<ContainerAdvancedConfig>(() =>
+    defaultContainerAdvanced(defaultExternalAccess(fields, storeSettings?.install_allow_port)),
+  );
+  const {
+    values: formValues,
+    warnings: portWarnings,
+    occupied,
+    issue: portIssue,
+  } = useMemo(
     () =>
       suggestPorts(
         installAction.fields ?? [],
         defaults,
         edits,
-        installedInstances?.map((instance) => instance.port) ?? [],
-        hostLimits?.listening_tcp_ports,
+        occupiedPorts(installedInstances ?? [], hostLimits?.listening_tcp_ports),
+        advancedDraft.extra_ports,
+        runtime,
       ),
-    [installAction.fields, defaults, edits, installedInstances, hostLimits?.listening_tcp_ports],
+    [
+      installAction.fields,
+      defaults,
+      edits,
+      installedInstances,
+      hostLimits?.listening_tcp_ports,
+      advancedDraft.extra_ports,
+      runtime,
+    ],
   );
   const selectedVersion = selector ? formValues[selector.key] : templateVersion;
-  const [advancedDraft, setAdvancedDraft] = useState<ContainerAdvancedConfig>(() =>
-    defaultContainerAdvanced(hasBind && storeSettings?.install_allow_port),
-  );
   const [containerNameSynced, setContainerNameSynced] = useState(true);
   // Follow the suggestion as well as manual edits if the installed list refreshes.
   const advanced = containerNameSynced
     ? { ...advancedDraft, container_name: nameValue }
     : advancedDraft;
   const editCompose = advanced.edit_compose;
-  const template = useComposeDraft(app.id, selectedVersion, editCompose);
+  const needsTemplate = editCompose || !!runtime;
+  const template = useComposeDraft(app.id, selectedVersion, needsTemplate, storeSettings);
   const { raw: rawCompose, yaml: composeYaml } = template;
+  const missingTemplate = !rawCompose.trim() || !template.revision || (runtime && !template.image);
   const composeError =
+    (runtime && !app.versions.includes(selectedVersion) && t('apps.releaseUnavailable')) ||
     template.error ||
-    (editCompose && !template.loading && (!rawCompose.trim() || !template.revision)
-      ? t('apps.composeUnavailable')
-      : '');
+    (needsTemplate && !template.loading && missingTemplate ? t('apps.composeUnavailable') : '');
   const [diffOpen, setDiffOpen] = useState(false);
   const [pinHome, setPinHome] = useState(false);
   const [formError, setFormError] = useState('');
@@ -215,12 +238,12 @@ function AppInstallDialogBody({
     setFormError('');
   }
 
-  const primaryFields = fields.filter((f) => f.key !== 'bind');
-  const portIssue = portError(formValues, t);
+  const primaryFields = fields.filter((f) => f.key !== 'bind' && (!runtime || f !== selector));
   const installBlocked =
     !isAdmin ||
+    storeSettings?.last_sync_status === 'syncing' ||
     template.loading ||
-    template.changed ||
+    (editCompose && template.changed) ||
     !!composeError ||
     !dockerReady ||
     !!dockerError ||
@@ -324,7 +347,9 @@ function AppInstallDialogBody({
 
             <DialogTitle className="flex min-w-0 flex-1 flex-wrap items-center gap-2 leading-snug tracking-[-0.015em] text-foreground">
               <span className="wrap-anywhere">
-                {t('apps.installModalTitle', { app: app.name })}
+                {runtime
+                  ? t('runtime.create') + ' · ' + app.name
+                  : t('apps.installModalTitle', { app: app.name })}
               </span>
             </DialogTitle>
           </div>
@@ -373,14 +398,19 @@ function AppInstallDialogBody({
                   />
                 </Suspense>
               ))}
+            {limits.loadError && (
+              <LoadStatus
+                ready
+                error={t('apps.port') + ' · ' + limits.loadError}
+                refreshing={limits.loading}
+                onRefresh={limits.refresh}
+              />
+            )}
             <form
               id={formId}
               onSubmit={(e) => void handleSubmit(e)}
               className="space-y-4"
-              onInvalidCapture={(event) => {
-                const section = (event.target as HTMLElement).closest('details');
-                if (section) section.open = true;
-              }}
+              onInvalidCapture={revealInvalidField}
             >
               {missingDeps.length > 0 && (
                 <Alert variant="warning">
@@ -439,27 +469,44 @@ function AppInstallDialogBody({
                   <p className="text-xs text-muted-foreground">{t('apps.composeNameHint')}</p>
                 </div>
 
-                {!selector && app.versions.length > 1 && (
-                  <div className="space-y-1.5">
-                    <Label htmlFor={`${formId}-ver`}>
-                      <span className="text-destructive" aria-hidden="true">
-                        *
-                      </span>
-                      {t('apps.version')}
-                    </Label>
-                    <NativeSelect
-                      id={`${formId}-ver`}
-                      value={selectedVersion}
-                      disabled={submitting}
-                      onChange={(e) => handleVersionChange(e.target.value)}
-                    >
-                      {app.versions.map((ver) => (
-                        <NativeSelectOption key={ver} value={ver}>
-                          {ver}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  </div>
+                {runtime ? (
+                  <RuntimeImage
+                    app={app}
+                    version={selectedVersion}
+                    image={template.image}
+                    extensions={formValues.extensions}
+                    loading={template.loading}
+                    error={composeError}
+                    retry={template.retry}
+                    disabled={submitting}
+                    onSelect={(value) =>
+                      selector ? handleFieldChange(selector.key, value) : handleVersionChange(value)
+                    }
+                  />
+                ) : (
+                  !selector &&
+                  app.versions.length > 1 && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor={`${formId}-ver`}>
+                        <span className="text-destructive" aria-hidden="true">
+                          *
+                        </span>
+                        {t('apps.version')}
+                      </Label>
+                      <NativeSelect
+                        id={`${formId}-ver`}
+                        value={selectedVersion}
+                        disabled={submitting}
+                        onChange={(e) => handleVersionChange(e.target.value)}
+                      >
+                        {app.versions.map((ver) => (
+                          <NativeSelectOption key={ver} value={ver}>
+                            {ver}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                    </div>
+                  )
                 )}
 
                 <ManifestFields
@@ -475,7 +522,10 @@ function AppInstallDialogBody({
               </FormSection>
 
               <ContainerAdvancedSection
+                runtime={runtimeOptions(app, fields)}
+                occupied={occupied}
                 hasBind={hasBind}
+                showRemark={!fields.some((f) => f.key === 'remark')}
                 containerNamePlaceholder={t('apps.containerNamePlaceholder', { id: instanceName })}
                 config={advanced}
                 onChange={handleAdvancedChange}
@@ -524,15 +574,14 @@ function AppInstallDialogBody({
                 }
                 onShowDiff={rawCompose ? () => setDiffOpen(true) : undefined}
                 hostLimits={hostLimits}
-                showPullImage
                 disabled={submitting}
               />
             </form>
           </DialogBody>
 
-          {(portIssue || (formError && !template.changed)) && (
+          {(portIssue || (formError && !(editCompose && template.changed))) && (
             <p role="alert" className="shrink-0 border-t px-6 py-2.5 text-sm text-destructive">
-              {portIssue || formError}
+              {portIssue ? t(portIssue) : formError}
             </p>
           )}
           <DialogFooter className="flex-wrap items-center gap-2.5 bg-muted/20">
@@ -550,7 +599,9 @@ function AppInstallDialogBody({
               aria-busy={submitting || undefined}
             >
               {submitting && <Spinner />}
-              {submitting ? t('apps.installing') : t('apps.startInstall')}
+              {submitting
+                ? t('apps.installing')
+                : t(runtime ? 'common.create' : 'apps.startInstall')}
             </Button>
           </DialogFooter>
         </DialogContent>

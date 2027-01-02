@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
+import { CaTab } from '@/components/certificates/ca-tab';
 import { AccountsTab } from '@/components/certificates/accounts-tab';
 import type { AcmeAccount, AcmeDns } from '@/components/certificates/acme';
 import { useCertificateElapsed } from '@/components/certificates/certificate';
@@ -19,13 +20,14 @@ const labels = {
   certs: 'cert.ssl',
   acme: 'acme.accounts',
   dns: 'acme.dnsProviders',
+  ca: 'cert.authorities',
 } as const;
 
 export function CertificatesPage() {
   const { t } = useI18n();
   const { isAdmin } = useAuth();
   const [params, setParams] = useSearchParams();
-  const tabs = isAdmin ? (['certs', 'acme', 'dns'] as const) : (['certs'] as const);
+  const tabs = isAdmin ? (['certs', 'acme', 'dns', 'ca'] as const) : (['certs'] as const);
   const tab = usePanelTab('certificates', params.get('tab'), tabs, 'certs');
   const select = (value: string) => setParams({ tab: value }, { replace: true });
 
@@ -44,6 +46,8 @@ export function CertificatesPage() {
       </CardHeader>
       {tab === 'certs' || !isAdmin ? (
         <SslCertificates isAdmin={isAdmin} onAccounts={() => select('acme')} />
+      ) : tab === 'ca' ? (
+        <CaTab />
       ) : (
         <AccountsTab key={tab} tab={tab} />
       )}

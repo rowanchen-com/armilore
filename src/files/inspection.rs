@@ -13,7 +13,7 @@ use std::{fs, io::Read, path::Path, time::UNIX_EPOCH};
 // network users) retain their numeric IDs. Never return other account fields.
 fn local_name(database: &str, id: u32) -> Option<String> {
     use std::io::{BufRead, BufReader};
-    let reader = BufReader::new(fs::File::open(database).ok()?);
+    let reader = BufReader::new(crate::ops::reader::open(database).ok()?);
     for line in reader.lines().map_while(std::io::Result::ok) {
         let mut fields = line.split(':');
         let name = fields.next()?;

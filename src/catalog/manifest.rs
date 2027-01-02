@@ -115,7 +115,8 @@ pub(crate) fn read_tuning(root: &Path, key: &str) -> Result<Option<serde_json::V
             && meta.len() <= 512 * 1024,
         "invalid tuning form {key}"
     );
-    let form: serde_json::Value = yaml_serde::from_slice(&fs::read(path)?)?;
+    let form: serde_json::Value =
+        yaml_serde::from_slice(&super::instances::snapshots::read_file(&path, 512 * 1024)?)?;
     let groups = form["groups"].as_array().context("missing tuning groups")?;
     for group in groups {
         ensure!(
@@ -353,8 +354,11 @@ impl CachedManifest {
             path.symlink_metadata()?.is_file(),
             "expected regular manifest for {id}"
         );
-        let raw: RawManifest = yaml_serde::from_slice(&fs::read(path)?)
-            .with_context(|| format!("invalid manifest {id}"))?;
+        let raw: RawManifest = yaml_serde::from_slice(&super::instances::snapshots::read_file(
+            &path,
+            2 * 1024 * 1024,
+        )?)
+        .with_context(|| format!("invalid manifest {id}"))?;
         ensure!(
             raw.id == id && !raw.name.trim().is_empty(),
             "{id}: manifest identity mismatch"

@@ -2,6 +2,22 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/files';
 
 export default {
+  'fs.share': '一時共有',
+  'fs.shares': '共有ファイル',
+  'fs.shareHint': 'ログインしたメンバーのみダウンロードできます。リンクの表示は一度だけです。ファイルの変更またはコードの誤入力 5 回で無効になります。',
+  'fs.shareCode': 'アクセスコード（任意、半角英数字 6～64 文字）',
+  'fs.revokeShare': 'リンクを無効化',
+  'fs.invalidShare': 'リンクが無効かコードが正しくありません。元のリンクを開き直してください。',
+  'fs.moveToBin': 'ごみ箱に移動',
+  'fs.recycleDefault': '削除時にごみ箱を既定にする',
+  'fs.disableRecycle': 'ごみ箱を無効にしますか？',
+  'fs.disableRecycleHint': 'すべての管理者の既定が完全削除になります。既存のごみ箱の内容は保持されます。',
+  'fs.noUndo': '完全に削除され、復元できません。',
+  'fs.fontSize': 'エディターの文字サイズ',
+  'fs.reopenEncoding': '指定した文字コードで開き直す',
+  'fs.saveEncoding': '保存時の文字コード',
+  'fs.encodingError': 'テキストを読み取れません。形式と文字コードを確認してください。',
+  'fs.unrepresentable': 'この文字コードで保存できない文字があります。UTF-8 を使用してください。',
   'fs.openFailed': '指定されたパスを開けません',
   'fs.defaultDirectory': '既定のフォルダーを開く',
   'fs.favoriteLabel': 'お気に入りの名前',

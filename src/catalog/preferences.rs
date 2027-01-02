@@ -133,7 +133,7 @@ impl CatalogService {
             let mut stmt = c.prepare(
                 "SELECT package, app_name, name, version, deployment, service_status,
                         last_probed_at, web_ui, CASE WHEN json_valid(params_json)
-                        THEN CAST(json_extract(params_json, '$.port') AS TEXT) END,
+                        THEN CAST(COALESCE(json_extract(params_json, '$.port'), json_extract(params_json, '$.http_port')) AS TEXT) END,
                         CASE WHEN json_valid(params_json)
                         THEN CAST(json_extract(params_json, '$.tag') AS TEXT) END
                  FROM app_installs WHERE id=?1",
@@ -150,7 +150,7 @@ impl CatalogService {
                         version: r.get(3)?,
                         deployment: r.get(4)?,
                         service_status: probe::visible_status(&r.get::<_, String>(5)?, r.get(6)?),
-                        web_ui: r.get(7)?,
+                        web_ui: super::public_web_ui(r.get(7)?),
                         port: r.get::<_, Option<String>>(8)?.unwrap_or_default(),
                         image_tag: r.get(9)?,
                         has_logo: false,

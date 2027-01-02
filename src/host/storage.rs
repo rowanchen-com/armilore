@@ -41,8 +41,8 @@ pub(crate) async fn inventory() -> Result<Inventory> {
     let mut inventory: Inventory =
         serde_json::from_slice(&output.stdout).context("invalid lsblk JSON")?;
     inventory.arrays = tokio::task::spawn_blocking(raid::arrays).await??;
-    inventory.raid = tokio::fs::read_to_string("/proc/mdstat")
-        .await
+    inventory.raid = tokio::task::spawn_blocking(|| crate::ops::reader::text("/proc/mdstat"))
+        .await?
         .unwrap_or_default();
     Ok(inventory)
 }

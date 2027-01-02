@@ -32,6 +32,10 @@ pub(crate) struct Engine {
     container_name: String,
     instance_name: String,
     capabilities: Vec<String>,
+    http_port: u16,
+    https_port: u16,
+    bind_host: std::net::IpAddr,
+    site_dir: std::path::PathBuf,
     status: Status,
     fastcgi_ready: bool,
 }
@@ -96,6 +100,10 @@ async fn inspect(
                 container_name: provider.container_name.clone(),
                 instance_name: provider.instance_name.clone(),
                 capabilities: provider.capabilities.clone(),
+                http_port: provider.listeners.http_port,
+                https_port: provider.listeners.https_port,
+                bind_host: provider.listeners.bind_host,
+                site_dir: provider.site_dir.clone(),
                 status: Status::Incomplete,
                 fastcgi_ready: false,
             };
@@ -114,7 +122,7 @@ pub(crate) async fn inventory(state: &AppState) -> Result<serde_json::Value> {
     let mut providers = inspect(state, None, None).await?;
     providers.sort_by_key(|engine| !engine.ready());
     Ok(serde_json::json!({
-        "sites_dir":state.layout.sites_dir,
+        "sites_dir":providers.first().map(|p| &p.site_dir).unwrap_or(&state.layout.sites_dir),
         "providers":providers,
     }))
 }

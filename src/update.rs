@@ -45,8 +45,13 @@ struct Job {
 
 impl Job {
     fn read(layout: &Layout) -> Result<Option<Self>> {
-        match fs::read(layout.recovery_dir.join("panel-update.json")) {
-            Ok(bytes) => {
+        use std::io::Read;
+        match crate::ops::reader::open(layout.recovery_dir.join("panel-update.json")) {
+            Ok(file) => {
+                ensure!(file.metadata()?.is_file(), "invalid update state");
+                let mut bytes = Vec::new();
+                file.take(1024 * 1024 + 1).read_to_end(&mut bytes)?;
+                ensure!(bytes.len() <= 1024 * 1024, "oversized update state");
                 let job: Self = serde_json::from_slice(&bytes)?;
                 ensure!(valid_id(&job.id), "invalid update id");
                 Ok(Some(job))
@@ -100,7 +105,7 @@ impl Job {
         };
         let db = rusqlite::Connection::open_with_flags(
             layout.db_path(),
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
         )?;
         db.busy_timeout(Duration::from_secs(5))?;
         crate::db::require_panel_database(&db)?;
@@ -186,7 +191,9 @@ pub(crate) struct AccessGuard {
 /// listener or certificate so it cannot snapshot a partially applied change.
 pub(crate) fn lock_access_change(state: &AppState) -> Result<AccessGuard> {
     let local = crate::ops::try_lock_resource("panel-upgrade").context("panel update is busy")?;
+    use std::os::unix::fs::OpenOptionsExt;
     let installer = OpenOptions::new()
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .write(true)
         .create(true)
         .truncate(false)

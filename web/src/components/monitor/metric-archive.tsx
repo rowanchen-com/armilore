@@ -35,7 +35,7 @@ function plotsFor({ device }: Archive) {
   return device ? plots.filter(({ tab }) => tab === device.kind) : plots;
 }
 
-function exportArchive(report: Archive, node?: AgentTarget) {
+function exportArchive(report: Archive, node?: AgentTarget, json = false) {
   const keys = plotsFor(report).flatMap(({ fields }) => fields.map(([field]) => field));
   const names = keys.map(
     (key) =>
@@ -60,14 +60,16 @@ function exportArchive(report: Archive, node?: AgentTarget) {
     ),
   ];
   const url = URL.createObjectURL(
-    new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }),
+    json
+      ? new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' })
+      : new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }),
   );
   const link = document.createElement('a');
   link.href = url;
   const source = report.device
     ? report.device.kind + '-' + report.device.name.replace(/[^a-z0-9_.-]/gi, '_') + '-'
     : '';
-  link.download = `armilore-monitor-${node ? 'node-' + node.id + '-' : ''}${source}${report.start}-${report.end}.csv`;
+  link.download = `armilore-monitor-${node ? 'node-' + node.id + '-' : ''}${source}${report.start}-${report.end}.${json ? 'json' : 'csv'}`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -176,7 +178,9 @@ export function MetricArchive({
   rates,
   node,
   autoRefresh,
+  defaults,
 }: {
+  defaults?: { network: string; disk: string };
   rates?: DeviceRates;
   node?: AgentTarget;
   autoRefresh: boolean;
@@ -187,7 +191,18 @@ export function MetricArchive({
   const [custom, setCustom] = useState<{ start: string; end: string }>();
   const [loaded, setLoaded] = useState<{ path: string; report?: Archive }>();
   const [endLimit, setEndLimit] = useState(() => Math.floor(Date.now() / 60000) * 60);
-  const [target, setTarget] = useState<Device>();
+  const [selected, setTarget] = useState<Device | null>();
+  const target = useMemo(
+    () =>
+      selected === undefined
+        ? defaults?.network
+          ? { kind: 'network' as const, name: defaults.network }
+          : defaults?.disk
+            ? { kind: 'disk' as const, name: defaults.disk }
+            : undefined
+        : (selected ?? undefined),
+    [selected, defaults],
+  );
   const choices = useMemo(() => {
     const devices = new Map<string, Device>();
     for (const item of loaded?.report?.devices ?? []) devices.set(deviceQuery(item), item);
@@ -289,7 +304,7 @@ export function MetricArchive({
             size="sm"
             aria-label={t('mon.source')}
             value={target ? deviceQuery(target) : ''}
-            onChange={(e) => setTarget(choices.get(e.target.value))}
+            onChange={(e) => setTarget(choices.get(e.target.value) ?? null)}
           >
             <NativeSelectOption value="">{t('mon.hostTotal')}</NativeSelectOption>
             {Array.from(choices, ([value, { kind, name }]) => (
@@ -345,6 +360,14 @@ export function MetricArchive({
           >
             <DownloadSimple className="size-4" />
             {t('mon.csv')}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={loading || !!modified || !report?.samples.length || !!loadError}
+            onClick={() => report && exportArchive(report, node, true)}
+          >
+            <DownloadSimple /> JSON
           </Button>
           <Button
             size="icon-sm"

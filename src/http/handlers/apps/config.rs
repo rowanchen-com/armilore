@@ -30,6 +30,16 @@ pub(super) fn container_env(
     )
     .map_err(|e| ApiError::bad_request(e.to_string()))?;
     env.insert("ARMILORE_INSTANCE_NAME".into(), instance.to_owned());
+    // Validate and persist the actual defaults even for clients which submit
+    // only edited fields. Preserve an explicitly empty extension selection.
+    for field in &action.fields {
+        if (field.key == "site_dir" || field.key == "port" || field.key.ends_with("_port"))
+            && params.get(&field.key).is_none_or(String::is_empty)
+            && let Some(value) = &field.default
+        {
+            params.insert(field.key.clone(), value.clone());
+        }
+    }
     if action.fields.iter().any(|f| f.key == "bind") {
         let bind = if cfg.allow_port {
             "0.0.0.0"
@@ -51,6 +61,7 @@ pub(super) fn container_env(
 #[derive(Deserialize)]
 pub struct UpdateAppConfigRequest {
     revision: Option<String>,
+    recipe_revision: Option<String>,
     #[serde(default)]
     web_ui_only: bool,
     #[serde(default)]
@@ -73,13 +84,12 @@ pub async fn update_installed_config(
     let actor = user.username;
     let ip = client_ip(&headers);
     let web_ui = req.web_ui.map(|url| url.trim().to_owned());
-    if let Some(url) = web_ui.as_deref()
-        && !url.is_empty()
-        && !url.starts_with("http://")
-        && !url.starts_with("https://")
+    if web_ui
+        .as_deref()
+        .is_some_and(|url| !crate::catalog::valid_web_ui(url))
     {
         return Err(ApiError::bad_request(
-            "web_ui must start with http:// or https://",
+            "expected an HTTP(S) URL without credentials (maximum 2048 bytes)",
         ));
     }
     if req.web_ui_only {
@@ -104,15 +114,23 @@ pub async fn update_installed_config(
         {
             return Err(ApiError::not_found("installed instance not found"));
         }
+        state.db.log_operation(
+            "app",
+            "web_ui.update",
+            &instance.instance_name,
+            &actor,
+            &ip,
+            "success",
+        );
         return ok_value(json!({ "saved": true }));
     }
     let checkout = super::action_checkout()?;
-    let cfg = state
+    let mut cfg = state
         .catalog
         .load_installed_config(install_id)?
         .ok_or_else(|| ApiError::not_found("installed instance not found"))?;
     let package_id = &cfg.id;
-    let package = state
+    let mut package = state
         .catalog
         .installed_package(package_id, &cfg.deployment, install_id)
         .map_err(|e| {
@@ -135,9 +153,16 @@ pub async fn update_installed_config(
     })?;
     let copy = state.clone();
     let target = cfg.clone();
-    let current = tokio::task::spawn_blocking(move || {
+    let refresh = req.recipe_revision.is_some();
+    let (current, update) = tokio::task::spawn_blocking(move || {
         use crate::catalog::instances::snapshots;
-        snapshots::compose_view(&copy, &target)
+        let view = snapshots::compose_view(&copy, &target)?;
+        let update = if refresh && !view.pinned {
+            copy.catalog.recipe_update(&target)?
+        } else {
+            None
+        };
+        Ok::<_, anyhow::Error>((view, update))
     })
     .await
     .map_err(|e| ApiError::internal(e.to_string()))?
@@ -148,6 +173,15 @@ pub async fn update_installed_config(
             message: "Compose files or parameters changed, reopen the application settings".into(),
         });
     }
+    let replacement = if let Some(expected) = &req.recipe_revision {
+        let update = update.filter(|u| &u.revision == expected).ok_or_else(|| {
+            ApiError::conflict("application recipe changed, review settings again")
+        })?;
+        package = update.package;
+        Some(update.compose)
+    } else {
+        None
+    };
     let install_action = package
         .actions
         .iter()
@@ -155,6 +189,7 @@ pub async fn update_installed_config(
         .cloned()
         .ok_or_else(|| ApiError::bad_request("package has no install schema"))?;
 
+    install_action.migrate_install_params(&mut cfg.params);
     let mut active = cfg.advanced.clone();
     if current.external.is_some() {
         active.edit_compose = true;
@@ -211,6 +246,8 @@ pub async fn update_installed_config(
             .unwrap_or(cfg.docker_compose);
         validate_compose_yaml(&yaml).map_err(|e| ApiError::bad_request(e.to_string()))?;
         (Some(yaml.clone()), yaml)
+    } else if let Some(template) = replacement {
+        (Some(template), String::new())
     } else if active.edit_compose {
         validate_compose_yaml(&cfg.raw_compose)
             .map_err(|e| ApiError::bad_request(e.to_string()))?;
@@ -233,8 +270,15 @@ pub async fn update_installed_config(
     });
     let mut prepared = prepare_action(&package, &reconfigure, &cfg.version, &current_params)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    let (dir, _) =
-        runner::app_paths(&state, &package, Some(install_id)).map_err(ApiError::bad_request)?;
+    advanced
+        .runtime_overlay(&state, &package.capabilities, &instance_name, &params)
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    if crate::catalog::web::is_server(&package.capabilities) {
+        crate::catalog::web::check_settings(&state, Some(install_id), &params, &advanced)
+            .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    }
+    let (dir, _) = runner::app_paths(&state, &package, (!refresh).then_some(install_id))
+        .map_err(ApiError::bad_request)?;
     package
         .resolve_image_tag(&dir, &mut prepared)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
@@ -276,6 +320,7 @@ pub async fn update_installed_config(
             extra_env,
             compose_override,
             post_state: PostRunState::Reconfigure {
+                recipe_revision: req.recipe_revision,
                 revision,
                 install_id,
                 web_ui,

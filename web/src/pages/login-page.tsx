@@ -43,16 +43,18 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [mfaRequired, setMfaRequired] = useState(false);
+  const [recovery, setRecovery] = useState(false);
   const [mfaCode, setMfaCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<MessageKey>();
   const codeInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (mfaRequired) codeInput.current?.focus();
-  }, [mfaRequired]);
+  }, [mfaRequired, recovery]);
 
   function resetVerification() {
     setMfaRequired(false);
+    setRecovery(false);
     setMfaCode('');
     setError(undefined);
   }
@@ -73,7 +75,7 @@ export function LoginPage() {
       setError('login.error');
       return;
     }
-    if (mfaRequired && !/^\d{6}$/.test(mfaCode)) {
+    if (mfaRequired && !(recovery ? /^[A-Za-z0-9]{20}$/ : /^\d{6}$/).test(mfaCode)) {
       setError('login.invalidCode');
       codeInput.current?.focus();
       return;
@@ -195,23 +197,58 @@ export function LoginPage() {
 
             {mfaRequired && (
               <div className="space-y-1.5">
-                <Label htmlFor={mfaCodeId}>{t('login.mfaCode')}</Label>
-                <div className="relative">
-                  <KeyRound className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <VerificationCodeInput
-                    id={mfaCodeId}
-                    value={mfaCode}
-                    ref={codeInput}
-                    readOnly={submitting}
-                    aria-invalid={error === 'login.invalidCode'}
-                    onValueChange={(code) => {
-                      setMfaCode(code);
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor={mfaCodeId}>
+                    {t(recovery ? 'set.recoveryCode' : 'login.mfaCode')}
+                  </Label>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    disabled={submitting}
+                    onClick={() => {
+                      setRecovery(!recovery);
+                      setMfaCode('');
                       setError(undefined);
                     }}
-                    placeholder={t('login.mfaPlaceholder')}
-                    required
-                    className="pl-9 font-mono tabular-nums"
-                  />
+                  >
+                    {t(recovery ? 'login.mfaCode' : 'set.recoveryCode')}
+                  </Button>
+                </div>
+                <div className="relative">
+                  <KeyRound className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                  {recovery ? (
+                    <Input
+                      ref={codeInput}
+                      id={mfaCodeId}
+                      className="pl-9 font-mono"
+                      autoComplete="one-time-code"
+                      type="password"
+                      maxLength={20}
+                      readOnly={submitting}
+                      value={mfaCode}
+                      onChange={(e) => {
+                        setMfaCode(e.target.value.trim());
+                        setError(undefined);
+                      }}
+                      required
+                    />
+                  ) : (
+                    <VerificationCodeInput
+                      id={mfaCodeId}
+                      value={mfaCode}
+                      ref={codeInput}
+                      readOnly={submitting}
+                      aria-invalid={error === 'login.invalidCode'}
+                      onValueChange={(code) => {
+                        setMfaCode(code);
+                        setError(undefined);
+                      }}
+                      placeholder={t('login.mfaPlaceholder')}
+                      required
+                      className="pl-9 font-mono tabular-nums"
+                    />
+                  )}
                 </div>
               </div>
             )}

@@ -6,6 +6,7 @@ import { AsyncButton } from '@/components/common/async-button';
 import { CopyButton } from '@/components/common/copy-button';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Badge } from '@/components/ui/badge';
+import { PublishFields } from './publish-fields';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -33,6 +34,8 @@ import {
 } from './certificate';
 
 interface Detail extends CertItem {
+  push_dir: string;
+  post_hook: string;
   cert_pem: string;
   key_pem: string;
   panel_cert_path: string;
@@ -335,6 +338,14 @@ export function CertificateDetailDrawer({
                       ),
                   )}
               </dl>
+              {isAdmin && detail && (
+                <PublishFields
+                  key={detail.fingerprint}
+                  data={detail}
+                  busy={saving}
+                  setBusy={setSaving}
+                />
+              )}
             </TabsContent>
             {isAdmin &&
               detail &&

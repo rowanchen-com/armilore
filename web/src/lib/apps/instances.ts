@@ -68,6 +68,7 @@ const dedicatedActions = new Set([
   'https-guard-get',
   'https-guard-set',
   'extensions-list',
+  'extensions-apply',
   'extension-install',
   'extension-uninstall',
 ]);
@@ -82,12 +83,41 @@ export function isLocalSql(instance: InstalledAppInstance) {
   return instance.capabilities.includes('database.sql');
 }
 
+export function isWebEngine(instance: InstalledAppInstance) {
+  return instance.capabilities.some(
+    (capability) => capability === 'web.nginx' || capability === 'web.openresty',
+  );
+}
+
+export function instancePorts(instance: InstalledAppInstance) {
+  const ports = new Set([
+    ...(instance.ports ?? []),
+    Number(instance.port),
+    Number(instance.fpm_port),
+    Number(instance.https_port),
+  ]);
+  return [...ports].filter((port) => Number.isInteger(port) && port > 0 && port <= 65535);
+}
+
+export function validWebUI(value: string) {
+  if (!value) return true;
+  if (
+    !/^https?:\/\/[^/\\]/i.test(value) ||
+    /\s/.test(value) ||
+    new TextEncoder().encode(value).length > 2048 ||
+    !URL.canParse(value)
+  )
+    return false;
+  const parsed = new URL(value);
+  return !!parsed.hostname && !parsed.username && !parsed.password;
+}
+
 export function instanceAccessUrl(
   instance: InstalledAppInstance,
   hostIp?: string,
   webUi = instance.web_ui,
 ) {
-  if (webUi) return webUi;
+  if (webUi) return validWebUI(webUi) ? webUi : '';
   const { group, capabilities, port } = instance;
   if (!hostIp || !port || group === 'database' || group === 'cache') return '';
   const nonHttp = capabilities.some(

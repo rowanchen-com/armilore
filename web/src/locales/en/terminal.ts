@@ -2,6 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/terminal';
 
 export default {
+  'term.appearance': 'Terminal appearance',
+  'term.font': 'Font',
+  'term.height': 'Line height',
+  'term.cursor': 'Cursor',
+  'term.blink': 'Blinking cursor',
+  'term.lines': 'Scrollback lines',
+  'term.full': 'Toggle full screen',
+  'term.clear': 'Clear screen',
+  'term.hostKey': 'SSH host public key (verify on the server before pasting)',
+  'term.invalid': 'Choose a valid snippet JSON file up to 512 KiB.',
+  'term.paste': 'Confirm multiline paste',
   'term.sessionClosed': '[session closed]',
   'term.newTab': 'New Tab',
   'term.closeTab': 'Close Tab',

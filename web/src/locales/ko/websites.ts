@@ -2,6 +2,37 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/websites';
 
 export default {
+  'wb.defaultSite': '기본 사이트',
+  'wb.resources': '연결된 리소스',
+  'wb.permissions': '디렉터리 권한 복구',
+  'wb.permissionsHint': '숨김 항목을 제외하고 웹 서비스 그룹에 읽기 및 디렉터리 접근 권한을 부여합니다.',
+  'wb.forceDelete': '강제 삭제하고 위 일정에서 사이트 분리',
+  'wb.dropDatabase': '백업 검증 후 연결된 데이터베이스도 삭제',
+  'wb.autoindex': '디렉터리 목록',
+  'wb.isolate': 'PHP 파일 접근 제한',
+  'wb.rejectHttp': 'HTTP 요청 거부',
+  'wb.rejectCode': '거부 상태 코드',
+  'wb.skipLog': '차단된 요청 기록 안 함',
+  'wb.rotate': '매일 순환 및 보관 일수(0으로 끄기)',
+  'wb.upstreams': '부하 분산',
+  'wb.weighted': '가중 라운드 로빈',
+  'wb.from': '찾을 텍스트',
+  'wb.to': '바꿀 텍스트',
+  'runtime.fpmTargetReserved':
+    '컨테이너의 TCP 포트 9000은 PHP-FPM 전용입니다. 추가 매핑에는 다른 컨테이너 포트를 선택하세요.',
+  'runtime.siteUnavailable': '연결된 사이트를 찾을 수 없거나 기본 도메인이 변경되었습니다.',
+  'runtime.create': '런타임 만들기',
+  'runtime.sites': '연결된 사이트',
+  'runtime.source': '출처',
+  'runtime.store': 'Armilore 앱 스토어 · 컨테이너',
+  'runtime.version': '{name} 버전',
+  'runtime.pieLayer': '사용자 지정 PIE 레이어',
+  'runtime.buildTime':
+    '확장이 많을수록 빌드 시간이 길어집니다. 생성 후에도 관리 화면에서 확장을 추가하거나 삭제할 수 있습니다.',
+  'runtime.manageExtensions':
+    '설치된 확장과 템플릿은 관리 화면에서 관리할 수 있습니다. 이동하기 전에 변경한 매개변수를 저장하세요.',
+  'runtime.manualExtensions':
+    '확장 이름 또는 PIE 패키지 이름(vendor/package)을 쉼표로 구분하여 입력하세요.',
   'web.poolTaken': '다른 사이트에서 이 풀을 사용 중입니다.',
   'web.poolMissing': '대상 버전에서 이름이 같은 풀이 없거나 실행 중이 아닙니다.',
   'web.siteName': '사이트 이름',
@@ -21,18 +52,18 @@ export default {
   'web.batchDomains': '일괄 입력',
   'web.bindingDuplicate': '이미 등록된 도메인과 포트 조합입니다.',
   'web.bindingProtocol':
-    '포트당 프로토콜 하나만 사용할 수 있습니다. 80은 HTTP, 443은 HTTPS만 지원합니다.',
+    '포트당 프로토콜 하나만 사용할 수 있습니다. {http} 포트는 HTTP, {https} 포트는 HTTPS만 지원합니다.',
   'web.allowFirewall': '포트 열기',
   'web.firewallFailed': '사이트를 게시했습니다. 다음 포트의 방화벽 규칙을 확인하세요.',
   'web.bindingLines':
     '한 줄에 도메인 하나를 입력하세요. 포트나 HTTPS를 지정할 수 있습니다. 첫 번째가 기본 도메인입니다.',
   'web.https443':
-    '443 포트에는 HTTPS가 필요합니다. HTTPS를 끄려면 이 포트를 변경하거나 삭제하세요.',
+    '{https} 포트에는 HTTPS가 필요합니다. HTTPS를 끄려면 이 포트를 변경하거나 삭제하세요.',
   'web.favorite': '사이트를 즐겨찾기에 추가하고 고정',
   'web.unfavorite': '즐겨찾기에서 사이트 삭제',
   'web.siteAddresses': '접속 주소',
   'web.sharedPorts': '도메인별로 포트를 지정합니다. 같은 포트에는 동일한 프로토콜을 사용하세요.',
-  'web.auto443': '포트 80에 연결된 도메인은 HTTPS 포트 443도 사용합니다.',
+  'web.auto443': '{http} 포트에 연결된 도메인은 HTTPS 포트 {https}도 사용합니다.',
   'web.aliasDuplicate': '중복 도메인',
   'web.aliases': '추가 도메인',
   'web.editSite': '웹사이트 설정',

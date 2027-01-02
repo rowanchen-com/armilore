@@ -17,6 +17,8 @@ pub(crate) mod listeners;
 /// Every operation on a website uses one set of paths from the same deployment.
 #[derive(Debug, Clone)]
 pub struct NginxPaths {
+    pub(crate) listeners: crate::catalog::web::Listeners,
+    pub site_dir: PathBuf,
     pub instance_name: String,
     pub container_name: String,
     pub certificates: PathBuf,
@@ -48,18 +50,23 @@ impl NginxPaths {
                 && !provider.logs.is_symlink(),
             "invalid web server prefix"
         );
-        Ok(Self::under(
+        let mut paths = Self::under(
             root,
             &provider.instance_name,
             &provider.container_name,
             provider.config.clone(),
             provider.logs.clone(),
-        ))
+        );
+        paths.listeners = provider.listeners;
+        paths.site_dir = provider.site_dir.clone();
+        Ok(paths)
     }
 
     fn under(root: &Path, instance: &str, container: &str, conf: PathBuf, logs: PathBuf) -> Self {
         let conf_root = conf.parent().expect("configuration file has a parent");
         Self {
+            listeners: Default::default(),
+            site_dir: root.join("sites"),
             certificates: root.join("panel/cert/sites"),
             acme_webroot: crate::config::acme_webroot(root),
             auth_dir: root.join("docker/sites-runtime/auth"),
@@ -354,7 +361,7 @@ pub fn resolve_docroot(spec_root: Option<&str>, default: &Path) -> Result<PathBu
     ensure!(
         !raw.chars().any(|c| c.is_control()
             || c.is_whitespace()
-            || matches!(c, ';' | '{' | '}' | '"' | '\'' | '$' | '`')),
+            || matches!(c, ';' | '{' | '}' | '"' | '\'' | '\\' | '#' | '$' | '`')),
         "site root contains unsupported characters"
     );
     let path = PathBuf::from(raw);
@@ -380,6 +387,8 @@ pub struct NginxSiteRender<'a> {
 #[derive(Default, serde::Deserialize, serde::Serialize)]
 #[serde(default)]
 pub struct CorsConfig {
+    pub expose_headers: String,
+    pub max_age: Option<u32>,
     pub enabled: bool,
     pub allow_origins: String,
     pub allow_methods: String,
@@ -401,6 +410,12 @@ pub struct RealIpConfig {
 #[derive(Default, serde::Deserialize)]
 #[serde(default)]
 pub struct SiteOptions {
+    pub autoindex: bool,
+    pub open_basedir: bool,
+    pub upstreams: Vec<HttpUpstream>,
+    pub disable_access_log: bool,
+    pub disable_error_log: bool,
+    pub log_retention_days: u16,
     pub aliases: Vec<String>,
     pub(crate) bindings: Vec<listeners::Binding>,
     #[serde(default)]
@@ -463,6 +478,7 @@ impl SiteOptions {
             } else {
                 object.retain(|key, _| !key.starts_with("stream_"));
                 if kind != "php" {
+                    object.remove("open_basedir");
                     object.remove("page_cache");
                     object.remove("fastcgi_pool");
                     object.remove("php");
@@ -491,6 +507,7 @@ impl SiteOptions {
         }
         spec["ipv6"] = json!(options.ipv6);
         spec["proxy_rules"] = json!(options.proxy_rules);
+        spec["upstreams"] = json!(options.upstreams);
         spec["redirects"] = json!(options.redirects);
         spec["maintenance"] = json!(options.maintenance);
         spec["hotlink"] = json!(options.hotlink);
@@ -604,7 +621,7 @@ impl SiteOptions {
             opts.certificate_id.is_none() || !names.iter().any(|name| name.ends_with(".*")),
             "HTTPS cannot cover a wildcard top-level domain"
         );
-        listeners::validate(&mut opts, domain)?;
+        listeners::validate(&mut opts, domain, spec["provider_install_id"].is_i64())?;
         redirects::validate(&mut opts.redirects, domain, &opts.aliases)?;
         opts.maintenance.validate()?;
         if kind != "proxy" {
@@ -615,9 +632,9 @@ impl SiteOptions {
             );
             if opts.indexes.trim().is_empty() {
                 opts.indexes = if kind == "php" {
-                    "index.php index.html"
+                    "index.php index.html index.htm default.php default.htm default.html"
                 } else {
-                    "index.html index.htm"
+                    "index.html index.htm default.htm default.html"
                 }
                 .into();
             }
@@ -637,11 +654,29 @@ impl SiteOptions {
         }
         opts.client_max_body_size =
             presets::validate_client_max_body_size(&opts.client_max_body_size)?;
+        ensure!(
+            opts.log_retention_days <= 365,
+            "log retention exceeds 365 days"
+        );
+        ensure!(
+            !opts.open_basedir || kind == "php",
+            "open_basedir requires FastCGI"
+        );
+        HttpUpstream::validate_all(&mut opts.upstreams)?;
         ensure!(opts.proxy_rules.len() <= 32, "too many proxy rules");
         let mut validated_rules = Vec::with_capacity(opts.proxy_rules.len());
         let mut seen_paths = std::collections::HashSet::new();
         for rule in &opts.proxy_rules {
             let v = presets::validate_proxy_rule(rule, normalize_upstream)?;
+            if !v.group.is_empty() {
+                ensure!(
+                    opts.upstreams.iter().any(|u| u.name == v.group)
+                        && v.upstream
+                            .split_once("://")
+                            .is_some_and(|(_, host)| host == v.group),
+                    "invalid or missing upstream group"
+                );
+            }
             ensure!(
                 seen_paths.insert(v.path.clone()),
                 "duplicate proxy rule path: {}",
@@ -677,9 +712,30 @@ impl SiteOptions {
                 "X-Armilore-Cache is reserved for page cache status"
             );
         }
+        let ssl = &opts.ssl_policy;
+        ensure!(
+            ssl.tls_profile != "tls12" || !ssl.http3,
+            "HTTP/3 requires TLS 1.3"
+        );
+        ensure!(
+            ssl.ciphers.len() <= 1024
+                && ssl
+                    .ciphers
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b":+!_-@=.".contains(&b)),
+            "invalid cipher list"
+        );
+        ensure!(
+            !ssl.disable_http || (opts.certificate_id.is_some() && !opts.force_https),
+            "HTTP rejection requires TLS without redirects"
+        );
+        ensure!(
+            !ssl.preload || (ssl.hsts && ssl.hsts_subdomains && opts.force_https),
+            "HSTS preload requires redirects and subdomains"
+        );
         if !matches!(
             opts.ssl_policy.tls_profile.as_str(),
-            "modern" | "intermediate"
+            "modern" | "intermediate" | "tls12"
         ) {
             opts.ssl_policy.tls_profile = "intermediate".into();
         }
@@ -688,6 +744,8 @@ impl SiteOptions {
 }
 
 mod cors;
+mod upstream;
+use upstream::HttpUpstream;
 
 impl RealIpConfig {
     fn validate(mut self) -> Result<Self> {
@@ -772,6 +830,10 @@ fn render_nginx_site(site: &NginxSiteRender<'_>) -> Result<String> {
 const CHALLENGE_EXCEPTION: &str =
     r"    if ($uri ~ ^/\.well-known/acme-challenge/[a-zA-Z0-9_-]+$) { break; }";
 
+// FPM also recognizes this path on its primary socket when PATH_INFO is enabled.
+pub(super) const FPM_STATUS_GUARD: &str =
+    "        if ($armilore_path_info = /status) { return 404; }\n";
+
 pub fn render_site(
     site: &NginxSiteRender<'_>,
     opts: &SiteOptions,
@@ -855,7 +917,7 @@ pub fn render_site(
     ensure!(
         !docroot.chars().any(|c| c.is_control()
             || c.is_whitespace()
-            || matches!(c, ';' | '{' | '}' | '"' | '\'' | '$' | '`')),
+            || matches!(c, ';' | '{' | '}' | '"' | '\'' | '\\' | '#' | '$' | '`')),
         "site root contains unsupported characters"
     );
     let access_log = site.paths.logs.join(format!("site-{}.access.log", site.id));
@@ -872,7 +934,7 @@ pub fn render_site(
         "# Do not edit this file directly; changes are overwritten on apply."
     )
     .unwrap();
-    let ports = listeners::Plan::from_options(opts)?;
+    let ports = listeners::Plan::for_engine(opts, site.paths.listeners)?;
     let htpasswd_path = site
         .paths
         .auth_dir
@@ -883,6 +945,9 @@ pub fn render_site(
         cache.render_zone(&mut out, site.id, site.paths)?;
     }
     if !maintenance {
+        for group in &opts.upstreams {
+            group.render(&mut out, site.id);
+        }
         if opts.proxy_cache_enabled() {
             let id = site.id;
             let dir = site.paths.cache_dir.join(format!("proxy-{id}"));
@@ -897,6 +962,14 @@ pub fn render_site(
         opts.cors.render_maps(&mut out, site.id);
         opts.rate_limit.render_zones(&mut out, site.id);
         presets::render_hotlink_map(&mut out, site.id, &opts.hotlink);
+        if opts.hotlink.enabled && opts.hotlink.skip_log {
+            writeln!(
+                out,
+                "map $armilore_hotlink_s{0} $armilore_log_s{0} {{ default 1; 1 0; }}",
+                site.id
+            )
+            .unwrap();
+        }
         presets::render_basic_auth_maps(&mut out, site.id, &htpasswd_path, &opts.basic_auth);
     }
     let bound = ports.render_bindings(&mut out, site.id, opts)?;
@@ -926,18 +999,31 @@ pub fn render_site(
         writeln!(out, "    ssl_certificate_key {}.key;", cert.display()).unwrap();
         let protocols = if opts.ssl_policy.tls_profile == "modern" {
             "TLSv1.3"
+        } else if opts.ssl_policy.tls_profile == "tls12" {
+            "TLSv1.2"
         } else {
             "TLSv1.2 TLSv1.3"
         };
         writeln!(out, "    ssl_protocols {protocols};").unwrap();
         writeln!(out, "    ssl_prefer_server_ciphers off;").unwrap();
+        if !opts.ssl_policy.ciphers.is_empty() {
+            writeln!(out, "    ssl_ciphers {};", opts.ssl_policy.ciphers).unwrap();
+        }
+        if opts.ssl_policy.ocsp {
+            writeln!(out,"    ssl_stapling on;\n    ssl_stapling_verify on;\n    ssl_trusted_certificate {}.pem;",cert.display()).unwrap();
+        }
         if opts.ssl_policy.hsts {
             let scope = if opts.ssl_policy.hsts_subdomains {
                 "; includeSubDomains"
             } else {
                 ""
             };
-            let value = format!("max-age=31536000{scope}");
+            let preload = if opts.ssl_policy.preload {
+                "; preload"
+            } else {
+                ""
+            };
+            let value = format!("max-age=31536000{scope}{preload}");
             writeln!(
                 out,
                 "    add_header Strict-Transport-Security \"{value}\" always;"
@@ -956,8 +1042,32 @@ pub fn render_site(
         )
         .unwrap();
     }
-    writeln!(out, "    access_log {};", access_log.display()).unwrap();
-    writeln!(out, "    error_log {} warn;", error_log.display()).unwrap();
+    if opts.disable_access_log {
+        writeln!(out, "    access_log off;").unwrap();
+    } else if !maintenance && opts.hotlink.enabled && opts.hotlink.skip_log {
+        writeln!(
+            out,
+            "    access_log {} combined if=$armilore_log_s{};",
+            access_log.display(),
+            site.id
+        )
+        .unwrap();
+    } else {
+        writeln!(out, "    access_log {};", access_log.display()).unwrap();
+    }
+    if opts.disable_error_log {
+        writeln!(out, "    error_log /dev/null emerg;").unwrap();
+    } else {
+        writeln!(out, "    error_log {} warn;", error_log.display()).unwrap();
+    }
+    if opts.log_retention_days > 0 {
+        writeln!(
+            out,
+            "    # Daily log retention: {} days",
+            opts.log_retention_days
+        )
+        .unwrap();
+    }
     writeln!(
         out,
         "    client_max_body_size {};",
@@ -984,12 +1094,17 @@ pub fn render_site(
     writeln!(out, "    }}").unwrap();
     let force_https = opts.certificate_id.is_some() && opts.force_https;
     let preflight = !maintenance && opts.cors.enabled && opts.cors.preflight;
-    if preflight || force_https || (!maintenance && opts.redirects.iter().any(|rule| rule.enabled))
+    if preflight
+        || force_https
+        || opts.ssl_policy.disable_http
+        || (!maintenance && opts.redirects.iter().any(|rule| rule.enabled))
     {
         // Server rewrites run before location selection, including the ACME location.
         writeln!(out, "{CHALLENGE_EXCEPTION}").unwrap();
     }
-    if force_https && bound {
+    if opts.ssl_policy.disable_http {
+        writeln!(out, "    if ($scheme = http) {{ return 403; }}").unwrap();
+    } else if force_https && bound {
         writeln!(
             out,
             "    if ($armilore_binding_{0} ~ ^https:) {{ return 308 $armilore_binding_{0}; }}",
@@ -1042,6 +1157,9 @@ pub fn render_site(
     } else {
         writeln!(out, "    root {};", docroot).unwrap();
         writeln!(out, "    index {};", opts.indexes).unwrap();
+        if opts.autoindex {
+            writeln!(out, "    autoindex on;").unwrap();
+        }
         if opts.default_404 {
             writeln!(out, "    error_page 404 =404 @armilore_not_found;").unwrap();
             writeln!(
@@ -1060,6 +1178,7 @@ pub fn render_site(
             writeln!(out, "    location ~ \\.php(/|$) {{").unwrap();
             writeln!(out, "        fastcgi_split_path_info ^(.+?\\.php)(/.*)$;").unwrap();
             writeln!(out, "        set $armilore_path_info $fastcgi_path_info;").unwrap();
+            out.push_str(FPM_STATUS_GUARD);
             writeln!(out, "        try_files $fastcgi_script_name =404;").unwrap();
             writeln!(
                 out,
@@ -1075,6 +1194,26 @@ pub fn render_site(
             .unwrap();
             writeln!(out, "        fastcgi_param PATH_INFO $armilore_path_info;").unwrap();
             writeln!(out, "        fastcgi_param HTTP_PROXY \"\";").unwrap();
+            if opts.open_basedir {
+                let base = if opts.run_dir.is_empty() {
+                    site.docroot
+                } else {
+                    site.docroot
+                        .ancestors()
+                        .nth(opts.run_dir.split('/').count())
+                        .ok_or_else(|| anyhow::anyhow!("invalid website directory"))?
+                };
+                ensure!(
+                    base.parent().is_some() && !base.to_string_lossy().contains(':'),
+                    "invalid open_basedir path"
+                );
+                writeln!(
+                    out,
+                    "        fastcgi_param PHP_ADMIN_VALUE \"open_basedir={}/:/tmp/\";",
+                    base.display()
+                )
+                .unwrap();
+            }
             if let Some(cache) = page_cache {
                 cache.render_fastcgi(&mut out, site.id);
             }
@@ -1427,6 +1566,7 @@ mod tests {
         assert!(cfg.contains("location ~ \\.php(/|$) {"));
         assert!(cfg.contains("fastcgi_split_path_info ^(.+?\\.php)(/.*)$;"));
         assert!(cfg.contains("set $armilore_path_info $fastcgi_path_info;"));
+        assert!(cfg.contains(FPM_STATUS_GUARD));
         assert!(cfg.contains("try_files $fastcgi_script_name =404;"));
         assert!(cfg.contains("fastcgi_param PATH_INFO $armilore_path_info;"));
 

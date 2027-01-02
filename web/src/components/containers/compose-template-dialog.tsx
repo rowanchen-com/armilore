@@ -60,7 +60,7 @@ export function ComposeTemplateDialog({
     const draft = { name: name.trim(), description, content };
     try {
       await onSave(() =>
-        item
+        item?.id
           ? api.put(templatePath + '/' + item.id, draft, true)
           : api.post(templatePath, draft, true),
       );
@@ -85,7 +85,7 @@ export function ComposeTemplateDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {t(preview ? 'dk.tpl.preview' : item ? 'dk.tpl.edit' : 'dk.tpl.create')}
+            {t(preview ? 'dk.tpl.preview' : item?.id ? 'dk.tpl.edit' : 'dk.tpl.create')}
           </DialogTitle>
           {!preview && <DialogDescription>{t('dk.tpl.hint')}</DialogDescription>}
         </DialogHeader>
@@ -186,12 +186,25 @@ export function ComposeTemplateImport({ saving, onSave, close }: Props) {
       await onSave(async () => {
         let templates: unknown;
         try {
-          if (file.size <= 52 * 1024 * 1024) templates = JSON.parse(await file.text());
+          if (/\.ya?ml$/i.test(file.name)) {
+            if (file.size <= 256 * 1024)
+              templates = [
+                {
+                  name: file.name.replace(/\.ya?ml$/i, ''),
+                  description: '',
+                  content: new TextDecoder('utf-8', { fatal: true }).decode(
+                    await file.arrayBuffer(),
+                  ),
+                },
+              ];
+          } else if (file.size <= 52 * 1024 * 1024) templates = JSON.parse(await file.text());
         } catch {
           // A JSON parser may include unredacted input in its diagnostic.
         }
         if (!Array.isArray(templates) || !templates.length || templates.length > 100)
-          throw new Error(t('dk.tpl.invalidImport'));
+          throw new Error(
+            t(/\.ya?ml$/i.test(file.name) ? 'dk.tpl.invalidYaml' : 'dk.tpl.invalidImport'),
+          );
         const counts = await api.post<{ created: number; updated: number; skipped: number }>(
           templatePath + '/import',
           { templates, overwrite },
@@ -214,7 +227,9 @@ export function ComposeTemplateImport({ saving, onSave, close }: Props) {
       <DialogContent allowOutsideInteraction={!saving} showCloseButton={!saving}>
         <DialogHeader>
           <DialogTitle>{t('dk.tpl.importTitle')}</DialogTitle>
-          <DialogDescription>{t('dk.tpl.importHint')}</DialogDescription>
+          <DialogDescription>
+            {t('dk.tpl.importHint')} · YAML (.yaml / .yml ≤ 256 KiB)
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit}>
           <Input
@@ -222,7 +237,7 @@ export function ComposeTemplateImport({ saving, onSave, close }: Props) {
             required
             disabled={saving}
             aria-label={t('dk.tpl.importTitle')}
-            accept=".json,application/json"
+            accept=".json,application/json,.yml,.yaml,application/yaml"
             onChange={(e) => {
               setFile(e.target.files?.[0]);
               setError('');

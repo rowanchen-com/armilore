@@ -13,7 +13,13 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { DialogPresence, Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  DialogPresence,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import {
@@ -185,8 +191,22 @@ export function PanelAuditTab({
         disabled={working}
         className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border px-4 py-3"
       >
+        <Input
+          className="h-8 w-36"
+          value={filters.actor}
+          onChange={(e) => change({ actor: e.target.value })}
+          aria-label={t('logs.actor')}
+          placeholder={t('logs.actor')}
+        />
         {operations && (
           <>
+            <Input
+              className="h-8 w-36"
+              value={filters.action}
+              onChange={(e) => change({ action: e.target.value })}
+              aria-label={t('tasks.action')}
+              placeholder={t('tasks.action')}
+            />
             <NativeSelect
               size="sm"
               aria-label={t('logs.resource')}

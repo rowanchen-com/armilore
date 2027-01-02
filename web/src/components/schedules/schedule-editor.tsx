@@ -39,6 +39,7 @@ import { HttpRequests } from './http-requests';
 import { useSchedulePreview } from '@/hooks/use-schedule-preview';
 import { ScheduleNotice } from './schedule-notice';
 import { ScheduleTime } from './schedule-time';
+import { ScriptPicker } from './script-library';
 import type { StorageTarget } from '@/lib/backup-storage';
 import {
   Dialog,
@@ -288,6 +289,10 @@ export function ScheduleEditor({
 
               {draft.action === 'shell' && (
                 <FormSection>
+                  <ScriptPicker
+                    filled={!!draft.script}
+                    insert={(script) => edit({ ...draft, script })}
+                  />
                   <label className="block space-y-1.5">
                     <span className="text-sm font-medium">{t('jobs.shell')}</span>
                     <Textarea
@@ -542,8 +547,58 @@ export function ScheduleEditor({
                     <StorageSelect
                       targets={targets}
                       value={draft.storage_id ?? 0}
-                      onChange={(id) => edit({ ...draft, storage_id: id, local_retain: -1 })}
+                      onChange={(id) =>
+                        edit({
+                          ...draft,
+                          storage_id: id,
+                          mirrors: id ? draft.mirrors?.filter((n) => n !== id) : [],
+                          local_retain: -1,
+                        })
+                      }
                     />
+                    {cloud && (
+                      <div className="space-y-2 py-2 text-sm">
+                        {targets.length > 1 && (
+                          <fieldset className="space-y-1">
+                            <legend>{t('jobs.mirrors')}</legend>
+                            {targets
+                              .filter((item) => item.id !== draft.storage_id)
+                              .map((item) => (
+                                <label key={item.id} className="flex items-center gap-2">
+                                  <NativeInput
+                                    type="checkbox"
+                                    checked={draft.mirrors?.includes(item.id) ?? false}
+                                    disabled={
+                                      !draft.mirrors?.includes(item.id) &&
+                                      (draft.mirrors?.length ?? 0) >= 7
+                                    }
+                                    onChange={(event) =>
+                                      edit({
+                                        ...draft,
+                                        mirrors: event.target.checked
+                                          ? [...(draft.mirrors ?? []), item.id]
+                                          : draft.mirrors?.filter((n) => n !== item.id),
+                                      })
+                                    }
+                                  />
+                                  {item.name}
+                                </label>
+                              ))}
+                          </fieldset>
+                        )}
+                        <label className="flex items-center justify-between gap-2">
+                          {t('jobs.uploadRetries')}
+                          <NativeInput
+                            type="number"
+                            className="w-24"
+                            min={0}
+                            max={5}
+                            value={draft.retries ?? 0}
+                            onChange={(e) => edit({ ...draft, retries: Number(e.target.value) })}
+                          />
+                        </label>
+                      </div>
+                    )}
                     <p className="text-xs text-muted-foreground">
                       {t(
                         separate

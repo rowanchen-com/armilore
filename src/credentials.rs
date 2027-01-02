@@ -13,6 +13,7 @@ pub(crate) enum Store {
     Download,
     Terminal,
     Dns,
+    Authority,
     Registry,
 }
 
@@ -24,6 +25,7 @@ impl Store {
             Self::Download => "download",
             Self::Terminal => "terminal",
             Self::Dns => "dns",
+            Self::Authority => "authority",
             Self::Registry => "registry",
         }
     }
@@ -48,9 +50,15 @@ impl Store {
             out.write_all(&key)?;
             out.sync_all()?;
         }
-        let meta = path.symlink_metadata()?;
+        use std::io::Read;
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+        let mut file = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path)?;
+        let meta = file.metadata()?;
         ensure!(
-            meta.is_file() && meta.len() == 32,
+            meta.is_file() && meta.nlink() == 1 && meta.len() == 32,
             "invalid credentials key"
         );
         {
@@ -60,7 +68,9 @@ impl Store {
                 "credentials key must be owner-only"
             );
         }
-        let key = UnboundKey::new(&AES_256_GCM, &fs::read(path)?)
+        let mut raw = [0; 32];
+        file.read_exact(&mut raw)?;
+        let key = UnboundKey::new(&AES_256_GCM, &raw)
             .map_err(|_| anyhow::anyhow!("invalid storage key"))?;
         Ok(LessSafeKey::new(key))
     }

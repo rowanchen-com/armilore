@@ -2,6 +2,16 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/monitor';
 
 export default {
+  'mon.loginMinute': 'Anmeldungen in der letzten Minute',
+  'mon.badLoginMinute': 'Fehlanmeldungen in der letzten Minute',
+  'mon.passwordMinute': 'Passwortänderungen in der letzten Minute',
+  'mon.backupMinute': 'Fehlgeschlagene Backups in der letzten Minute',
+  'mon.recording': 'Monitoring-Einstellungen',
+  'mon.collect': 'Verlauf aufzeichnen',
+  'mon.collectHint': 'Pro Minute wird ein Mittelwert gespeichert. Live-Daten und Alarme bleiben bei einer Pause aktiv.',
+  'mon.period': 'Abtastintervall',
+  'mon.clearMetrics': 'Messdaten löschen',
+  'mon.clearMetricsHint': 'Messdaten von Host und Geräten endgültig löschen. Alarme bleiben erhalten.',
   'mon.allMetrics': 'Alle Metriken',
   'mon.ruleChanged':
     'Diese Regel wurde zwischenzeitlich geändert. Prüfen Sie die aktuellen Einstellungen, bevor Sie es erneut versuchen.',

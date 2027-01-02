@@ -63,7 +63,7 @@ fn clear(state: &AppState, record: &Pending) -> Result<()> {
     })
 }
 
-pub(super) fn ensure_idle(state: &AppState) -> Result<()> {
+pub(crate) fn ensure_idle(state: &AppState) -> Result<()> {
     ensure!(
         read(state)?.is_none(),
         "confirm or revert the pending firewall switch first"

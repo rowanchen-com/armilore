@@ -23,6 +23,8 @@ pub(crate) struct Change {
     pub database: String,
     host: Option<String>,
     charset: Option<String>,
+    #[serde(default)]
+    settings: crate::databases::creation::Options,
     password: Option<String>,
     privilege: Option<Privilege>,
     #[serde(default)]
@@ -99,7 +101,9 @@ impl Change {
             if mysql {
                 let host = self.host.as_deref().unwrap_or("localhost");
                 ensure!(
-                    matches!(host, "localhost" | "%") || host.parse::<std::net::IpAddr>().is_ok(),
+                    matches!(host, "localhost" | "%")
+                        || super::network_host(host)
+                        || host.parse::<std::net::IpAddr>().is_ok(),
                     "select localhost, all hosts or an IP address"
                 );
             }
@@ -116,20 +120,9 @@ impl Change {
             None
         };
         if create {
-            if mysql {
-                let charset = self.charset.as_deref().unwrap_or("utf8mb4");
-                ensure!(
-                    matches!(charset, "utf8mb4" | "utf8" | "latin1"),
-                    "unsupported MySQL character set"
-                );
-                run_mysql(
-                    p,
-                    &format!("CREATE DATABASE `{db}` CHARACTER SET {charset};"),
-                )
+            self.settings
+                .create(p, db, self.charset.as_deref().unwrap_or("utf8mb4"), true)
                 .await?;
-            } else {
-                pin.source.create_empty(db, None).await?;
-            }
         }
         if let Some(account) = account {
             if let Err(e) = account.create(p).await {

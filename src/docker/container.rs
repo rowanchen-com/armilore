@@ -3,7 +3,10 @@ use super::{Action, image, valid_name};
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 
+mod access;
+mod overrides;
 mod runtime;
+pub(crate) use runtime::hostname;
 pub(super) const ULIMITS: &[&str] = &[
     "nofile",
     "nproc",
@@ -30,7 +33,7 @@ pub(super) fn valid_env_key(key: &str) -> bool {
             .all(|(i, c)| c == b'_' || c.is_ascii_alphabetic() || (i > 0 && c.is_ascii_digit()))
 }
 
-pub(super) fn validate_environment(text: &str) -> Result<()> {
+pub(crate) fn validate_environment(text: &str) -> Result<()> {
     ensure!(
         text.len() <= 32 * 1024 && !text.contains('\0'),
         "invalid environment"
@@ -115,6 +118,12 @@ impl Action {
             t.len() >= 2,
             "container name must have at least two characters"
         );
+        if self.options.privileged
+            || !self.options.cap_add.is_empty()
+            || !self.options.devices.is_empty()
+        {
+            ensure!(self.confirm == t, "confirm privileged container name");
+        }
         ensure!(image(v), "invalid image");
         let mut args = vec!["run".into(), "-d".into(), "--name".into(), t.into()];
         self.append_platform(&mut args)?;
@@ -163,6 +172,11 @@ pub(super) struct CreateOptions {
     auto_remove: bool,
     no_new_privileges: bool,
     drop_caps: bool,
+    privileged: bool,
+    cap_add: Vec<String>,
+    cap_drop: Vec<String>,
+    devices: Vec<String>,
+    log_driver: String,
     stop_signal: String,
     stop_timeout: Option<u16>,
     extra_hosts: Vec<String>,
@@ -191,7 +205,8 @@ fn argument(s: &str) -> bool {
 }
 
 impl CreateOptions {
-    fn append(&self, args: &mut Vec<String>) -> Result<()> {
+    pub(super) fn append(&self, args: &mut Vec<String>) -> Result<()> {
+        self.append_access(args)?;
         if !self.hostname.is_empty() {
             ensure!(runtime::hostname(&self.hostname), "invalid hostname");
             args.extend(["--hostname".into(), self.hostname.clone()]);
@@ -249,15 +264,36 @@ impl CreateOptions {
             ensure!((1..=16777216).contains(&shm), "invalid shared memory size");
             args.extend(["--shm-size".into(), format!("{shm}m")]);
         }
+        let driver = self.log_driver.as_str();
+        ensure!(
+            matches!(
+                driver,
+                "" | "json-file" | "local" | "journald" | "none" | "syslog"
+            ),
+            "unsupported logging driver"
+        );
+        if !driver.is_empty() || self.log_size.is_some() {
+            args.extend([
+                "--log-driver".into(),
+                if driver.is_empty() {
+                    "json-file"
+                } else {
+                    driver
+                }
+                .into(),
+            ]);
+        }
         if let Some(size) = self.log_size {
+            ensure!(
+                matches!(driver, "" | "json-file" | "local"),
+                "selected driver does not support log rotation"
+            );
             let count = self.log_files.unwrap_or(3);
             ensure!(
                 (1..=1048576).contains(&size) && (1..=1000).contains(&count),
                 "invalid log rotation limits"
             );
             args.extend([
-                "--log-driver".into(),
-                "json-file".into(),
                 "--log-opt".into(),
                 format!("max-size={size}m"),
                 "--log-opt".into(),

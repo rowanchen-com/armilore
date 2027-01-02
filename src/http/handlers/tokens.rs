@@ -1,5 +1,5 @@
 //! API token issuance, source and expiry policies, suspension and revocation.
-//! Scope and ownership are immutable. Secrets are returned once at creation.
+//! Scope and ownership are immutable. Secrets are returned once at issuance or rotation.
 
 use crate::auth::{sha256_hex, tokens::normalize_sources};
 use crate::config::random_alnum;
@@ -117,6 +117,8 @@ pub async fn create_api_token(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PolicyRequest {
+    #[serde(default)]
+    rotate: bool,
     revision: i64,
     name: String,
     enabled: bool,
@@ -133,12 +135,16 @@ async fn update_policy(
 ) -> ApiResult {
     let name = req.name.trim();
     let sources = check_policy(&req.name, req.expires_at, &req.allowed_ips)?;
+    let token = req.rotate.then(|| format!("arm_{}", random_alnum(36)));
+    let hash = token.as_ref().map(sha256_hex);
     let changed = state.db.with_conn(|c| {
         Ok(c.execute(
-            "UPDATE api_tokens SET name=?1, enabled=?2, expires_at=?3, allowed_ips=?4, revision=revision+1
+            "UPDATE api_tokens SET name=?1, enabled=?2, expires_at=?3, allowed_ips=?4, revision=revision+1,
+             token_hash=coalesce(?8,token_hash), last_used_at=CASE WHEN ?8 IS NULL THEN last_used_at ELSE NULL END,
+             last_used_ip=CASE WHEN ?8 IS NULL THEN last_used_ip ELSE '' END
              WHERE id=?5 AND revision=?6
                AND EXISTS (SELECT 1 FROM users WHERE id=?7 AND enabled=1 AND role='admin')",
-            params![name, req.enabled, req.expires_at, sources, id, req.revision, user.id],
+            params![name, req.enabled, req.expires_at, sources, id, req.revision, user.id,hash],
         )?)
     })?;
     if changed == 0 {
@@ -146,7 +152,7 @@ async fn update_policy(
     }
     state.db.log_operation(
         "token",
-        "update",
+        if req.rotate { "rotate" } else { "update" },
         &format!(
             "{name} · #{id} · enabled={} · expires={} · sources={}",
             req.enabled,
@@ -157,7 +163,11 @@ async fn update_policy(
         &client_ip(&headers),
         "success",
     );
-    ok_value(json!({"id": id, "revision": req.revision + 1}))
+    let mut result = json!({"id": id, "revision": req.revision + 1});
+    if let Some(value) = token {
+        result["token"] = json!(value);
+    }
+    ok_value(result)
 }
 
 pub async fn delete_api_token(

@@ -47,6 +47,56 @@ impl VolumeOptions {
                     format!("o=size={size}m"),
                 ]);
             }
+            "cifs" => {
+                let IpAddr::V4(addr) = self.address.context("provide the SMB server IPv4")? else {
+                    anyhow::bail!("CIFS requires IPv4");
+                };
+                let share = self.export.trim_start_matches('/');
+                ensure!(
+                    super::valid_name(share) && self.mount_options.len() <= 512,
+                    "invalid SMB share or options"
+                );
+                // Docker stores driver options in plaintext and exposes them in inspect.
+                // Support guest shares without accepting a credential in the option list.
+                let mut mount = format!("o=addr={addr},guest");
+                for opt in self
+                    .mount_options
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    let (key, value) = opt.split_once('=').unwrap_or((opt, ""));
+                    ensure!(
+                        match key {
+                            "uid" | "gid" => value.parse::<u32>().is_ok(),
+                            "dir_mode" | "file_mode" =>
+                                matches!(u16::from_str_radix(value, 8), Ok(0..=0o777)),
+                            "vers" => matches!(value, "2.1" | "3.0" | "3.02" | "3.1.1"),
+                            _ => matches!(
+                                opt,
+                                "ro" | "rw"
+                                    | "nosuid"
+                                    | "nodev"
+                                    | "noexec"
+                                    | "nounix"
+                                    | "noperm"
+                                    | "seal"
+                            ),
+                        },
+                        "unsupported SMB option"
+                    );
+                    mount.push(',');
+                    mount.push_str(opt);
+                }
+                args.extend([
+                    "--opt".into(),
+                    "type=cifs".into(),
+                    "--opt".into(),
+                    format!("device=//{addr}/{share}"),
+                    "--opt".into(),
+                    mount,
+                ]);
+            }
             "nfs" | "nfs4" => {
                 let addr = self.address.context("provide the NFS server IP")?;
                 let export = &self.export;

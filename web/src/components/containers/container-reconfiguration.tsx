@@ -1,5 +1,5 @@
 import { RebuildLimits } from './container-reconfiguration-limits';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Plus, X } from '@phosphor-icons/react';
 import { useI18n } from '@/hooks/use-i18n';
 import { Button } from '@/components/ui/button';
@@ -9,7 +9,11 @@ import type { AgentTarget } from '@/lib/agent-target';
 import type { ContainerTools, MappingIssue } from '@/lib/docker/mappings';
 import type { EditableConfig, ConfigDraft } from '@/lib/docker/reconfiguration';
 import { ContainerMappings } from './container-mappings';
-import { OptionSection } from './container-options';
+import { OptionSection, StartupFields, HealthFields } from './container-options';
+import { ContainerUlimits } from './container-ulimits';
+import { EndpointFields } from './docker-resource-fields';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 
 type Props = {
   config: EditableConfig;
@@ -32,8 +36,16 @@ function EnvironmentChanges({ config, draft, change }: Pick<Props, 'config' | 'd
   }
   const selected = new Set(env.filter((row) => row.existing).map((row) => row.name));
   return (
-    <OptionSection title={t('containers.envCount')} open={!!env.length}>
+    <OptionSection title={t('containers.envCount')} open={!!env.length || !!draft.bulkEnv}>
       <p className="text-xs leading-relaxed text-muted-foreground">{t('containers.envPrivate')}</p>
+      <Textarea
+        aria-label={t('containers.environment')}
+        placeholder={t('containers.environment')}
+        value={draft.bulkEnv ?? ''}
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(event) => change({ ...draft, bulkEnv: event.target.value })}
+      />
       {config.env_names.length > 0 && (
         <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
           {config.env_names.map((name) => (
@@ -125,6 +137,7 @@ function EnvironmentChanges({ config, draft, change }: Pick<Props, 'config' | 'd
 }
 
 export function ContainerReconfiguration({ config, draft, change, node, tools, issue }: Props) {
+  const [network, setNetwork] = useState('');
   const { t } = useI18n();
   const { detach, mappings, replacePorts } = draft;
   return (
@@ -213,6 +226,51 @@ export function ContainerReconfiguration({ config, draft, change, node, tools, i
         />
       )}
       <EnvironmentChanges config={config} draft={draft} change={change} />
+      {config.flags && tools && (
+        <>
+          <label className="flex items-center justify-between gap-3">
+            {t('containers.startup')} · {t('containers.healthAndLogs')}
+            <Switch
+              checked={!!draft.runtime}
+              onCheckedChange={(runtime) => change({ ...draft, runtime })}
+            />
+          </label>
+          {draft.runtime && (
+            <>
+              <p className="text-sm text-muted-foreground">{t('containers.patchHint')}</p>
+              <StartupFields tools={tools} flags={config.flags} />
+              <HealthFields />
+              <ContainerUlimits kinds={tools.ulimits} />
+              <label className="grid gap-1">
+                {t('containers.labels')}
+                <Textarea name="opt.labels" placeholder="region=eu" />
+              </label>
+              <label className="grid gap-1">
+                DNS
+                <Textarea name="opt.dns" placeholder="192.168.1.1" />
+              </label>
+              <label className="grid gap-1">
+                {t('containers.network')}
+                <NativeSelect
+                  name="network"
+                  value={network}
+                  onChange={(e) => setNetwork(e.target.value)}
+                >
+                  <NativeSelectOption value="">{t('containers.unchanged')}</NativeSelectOption>
+                  {config.networks
+                    .filter((n) => !['bridge', 'host', 'none'].includes(n))
+                    .map((n) => (
+                      <NativeSelectOption key={n} value={n}>
+                        {n}
+                      </NativeSelectOption>
+                    ))}
+                </NativeSelect>
+              </label>
+              <EndpointFields key={network} network={network} />
+            </>
+          )}
+        </>
+      )}
     </>
   );
 }

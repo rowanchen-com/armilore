@@ -33,11 +33,16 @@ pub(crate) fn save(c: &Connection, layout: &Layout, id: i64, body: Option<&str>)
     Ok(())
 }
 
-async fn drain(mut pipe: impl AsyncRead + Unpin) -> std::io::Result<String> {
+async fn drain(
+    mut pipe: impl AsyncRead + Unpin,
+    live: Option<(&crate::db::Database, i64)>,
+) -> std::io::Result<String> {
     const LIMIT: usize = 65536;
     let mut buf = [0; 8192];
     let mut output = Vec::new();
     let mut truncated = false;
+    let mut sent = 0;
+    let mut last = std::time::Instant::now();
     loop {
         let n = pipe.read(&mut buf).await?;
         if n == 0 {
@@ -46,8 +51,21 @@ async fn drain(mut pipe: impl AsyncRead + Unpin) -> std::io::Result<String> {
         let take = n.min(LIMIT - output.len());
         truncated |= n > take;
         output.extend_from_slice(&buf[..take]);
+        if let Some((db, id)) = live
+            && take > 0
+            && (sent == 0
+                || last.elapsed() >= Duration::from_millis(250)
+                || output.len() - sent >= 4096)
+        {
+            let chunk = String::from_utf8_lossy(&output[sent..]);
+            if !chunk.ends_with('\u{fffd}') && crate::tasks::journal::append(db, id, &chunk).is_ok()
+            {
+                sent = output.len();
+                last = std::time::Instant::now();
+            }
+        }
     }
-    let mut output = String::from_utf8_lossy(&output).into_owned();
+    let mut output = String::from_utf8_lossy(&output[sent..]).into_owned();
     if truncated {
         output.push_str("\n[output truncated]\n");
     }
@@ -56,6 +74,13 @@ async fn drain(mut pipe: impl AsyncRead + Unpin) -> std::io::Result<String> {
 
 pub(super) async fn run(layout: &Layout, id: i64, encrypted: String) -> Result<String> {
     let body = script(layout, id, &encrypted)?;
+    execute(body, None).await
+}
+
+pub(crate) async fn execute(
+    body: String,
+    live: Option<(&crate::db::Database, i64)>,
+) -> Result<String> {
     let mut child = tokio::process::Command::new("/bin/bash")
         .args(["--noprofile", "--norc", "-s"])
         .env_clear()
@@ -81,7 +106,7 @@ pub(super) async fn run(layout: &Layout, id: i64, encrypted: String) -> Result<S
             drop(stdin);
             sent
         };
-        let (sent, out, err) = tokio::join!(write, drain(stdout), drain(stderr));
+        let (sent, out, err) = tokio::join!(write, drain(stdout, live), drain(stderr, live));
         let status = child.wait().await?;
         let output = format!("{}\n{}", out?, err?);
         ensure!(status.success(), "{status}\n{output}");

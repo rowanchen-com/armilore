@@ -5,7 +5,8 @@ import { formatAddress } from '@/lib/format';
 export const engines = {
   postgres: { name: 'PostgreSQL', port: 5432, username: 'postgres' },
   mysql: { name: 'MySQL / MariaDB', port: 3306, username: 'root' },
-  redis: { name: 'Redis / Valkey', port: 6379, username: '' },
+  mongodb: { name: 'MongoDB', port: 27017, username: 'root' },
+  redis: { name: 'Redis', port: 6379, username: '' },
 };
 
 export interface Connection {

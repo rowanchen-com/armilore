@@ -104,7 +104,10 @@ fn port_variables(dir: &Path) -> BTreeMap<String, String> {
     env
 }
 
-fn instance_directory(root: &Path, name: &str) -> Option<PathBuf> {
+pub(in crate::catalog::instances) fn instance_directory(
+    root: &Path,
+    name: &str,
+) -> Option<PathBuf> {
     if !crate::docker::project_name(name) {
         return None;
     }
@@ -180,13 +183,52 @@ pub(super) fn published(
             }
         }
     }
-    if host && ports.is_empty() && item.capabilities.iter().any(|c| c == "web.nginx") {
-        if let Some(dir) = directory() {
-            listeners(&dir, &mut ports);
-        }
-        if ports.is_empty() {
-            ports.extend([80, 443]);
+    if crate::catalog::web::is_server(&item.capabilities) {
+        let http = params.get("http_port").and_then(|v| number(v));
+        let https = params.get("https_port").and_then(|v| number(v));
+        let defaults = crate::catalog::web::Listeners::default();
+        if http.is_some() || https.is_some() {
+            ports.extend([
+                http.unwrap_or(defaults.http_port),
+                https.unwrap_or(defaults.https_port),
+            ]);
+        } else if ports.is_empty() {
+            // Legacy host-mode installs can predate listener parameters.
+            // Keep the published defaults visible if the template is missing.
+            if host && let Some(dir) = directory() {
+                listeners(&dir, &mut ports);
+            }
+            if ports.is_empty() {
+                ports.extend([defaults.http_port, defaults.https_port]);
+            }
         }
     }
     ports.into_iter().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn host_listeners_survive_missing_templates_and_merge_with_explicit_mappings() {
+        let app = InstalledAppInstance {
+            capabilities: vec!["web.nginx".into()],
+            ..Default::default()
+        };
+        let ports = BTreeMap::from([
+            ("http_port".into(), "8080".into()),
+            ("https_port".into(), "9443".into()),
+        ]);
+        assert_eq!(published(Path::new("/"), &app, &ports, ""), [8080, 9443]);
+        let compose = "services:\n  web:\n    ports: ['[::1]:8080:80', '127.0.0.1:8081:81']";
+        assert_eq!(
+            published(Path::new("/"), &app, &ports, compose),
+            [8080, 8081, 9443]
+        );
+        assert_eq!(
+            published(Path::new("/"), &app, &BTreeMap::new(), ""),
+            [80, 443]
+        );
+    }
 }

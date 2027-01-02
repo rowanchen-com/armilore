@@ -2,6 +2,22 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/files';
 
 export default {
+  'fs.share': 'Partage temporaire',
+  'fs.shares': 'Fichiers partagés',
+  'fs.shareHint': 'Seuls les membres connectés peuvent télécharger. Le lien apparaît une seule fois et expire si le fichier change ou après cinq codes incorrects.',
+  'fs.shareCode': 'Code d’accès (facultatif, 6 à 64 lettres ou chiffres)',
+  'fs.revokeShare': 'Révoquer le lien',
+  'fs.invalidShare': 'Lien expiré ou code incorrect. Rouvrez le lien d’origine.',
+  'fs.moveToBin': 'Déplacer vers la corbeille',
+  'fs.recycleDefault': 'Placer par défaut les fichiers supprimés dans la corbeille',
+  'fs.disableRecycle': 'Désactiver la corbeille ?',
+  'fs.disableRecycleHint': 'La suppression définitive sera choisie par défaut pour tous les administrateurs. Les éléments existants seront conservés.',
+  'fs.noUndo': 'Ces éléments seront supprimés définitivement.',
+  'fs.fontSize': 'Taille de police de l’éditeur',
+  'fs.reopenEncoding': 'Rouvrir avec cet encodage',
+  'fs.saveEncoding': 'Encodage d’enregistrement',
+  'fs.encodingError': 'Texte illisible. Vérifiez le format et l’encodage.',
+  'fs.unrepresentable': 'Cet encodage ne prend pas en charge certains caractères. Utilisez UTF-8.',
   'fs.openFailed': 'Impossible d’ouvrir ce chemin',
   'fs.defaultDirectory': 'Ouvrir le dossier par défaut',
   'fs.favoriteLabel': 'Nom du favori',

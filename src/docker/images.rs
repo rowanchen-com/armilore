@@ -57,6 +57,30 @@ pub(crate) fn image_paths(kind: &str, layout: &Layout) -> Option<Value> {
     )
 }
 
+pub(crate) async fn search_images(term: &str) -> Result<Vec<Value>> {
+    ensure!(
+        term.len() <= 128
+            && term
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_alphanumeric)
+            && term
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"/_-".contains(&c)),
+        "invalid Docker Hub query"
+    );
+    let data = run(
+        &["search", "--limit", "25", "--format", "{{json .}}", term],
+        20,
+        256 * 1024,
+    )
+    .await?;
+    Ok(super::rows(&data)?
+        .into_iter()
+        .filter(|v| v["Name"].as_str().is_some_and(image))
+        .collect())
+}
+
 fn check_tag(reference: &str) -> Result<()> {
     let (repo, tag) = reference
         .rsplit_once(':')

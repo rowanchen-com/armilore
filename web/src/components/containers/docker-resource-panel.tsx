@@ -20,6 +20,7 @@ import type { useContainerSamples } from './use-container-samples';
 import type { useContainerView } from './use-container-view';
 import type { useDockerDialogs } from './use-docker-dialogs';
 import type { useDockerRows } from './use-docker-rows';
+import { ComposeGroups } from './compose-groups';
 import type { useDockerTask } from './use-docker-task';
 import type { useVolumeSizes } from './use-volume-sizes';
 
@@ -142,6 +143,9 @@ export function DockerResourcePanel({
           <Button variant="outline" disabled={pending} onClick={() => setSnapshotsOpen(true)}>
             {t('containers.volumeSnapshots')}
           </Button>
+        )}
+        {tab === 'compose' && (
+          <ComposeGroups controller={list.groups} rows={rows} reset={() => changeFilter(filter)} />
         )}
         {tab === 'compose' && result.writable && result.compose_history && (
           <Button variant="outline" disabled={pending} onClick={() => setArchivesOpen(true)}>

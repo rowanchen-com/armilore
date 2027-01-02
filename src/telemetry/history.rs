@@ -119,10 +119,10 @@ impl MinuteAccumulator {
     }
 }
 
-pub(super) fn prune_old_metrics(db: &Database, now: i64) {
+pub(super) fn prune_old_metrics(db: &Database, now: i64, days: i64) {
     // A sample timestamp is the start of its minute. Keep the complete first
     // minute of the rolling window even if this tick ran a few seconds late.
-    let cutoff = now.div_euclid(60) * 60 - METRIC_RETENTION_SECS;
+    let cutoff = now.div_euclid(60) * 60 - days * 86400;
     if let Err(error) = db.with_conn(|c| {
         let tx = c.unchecked_transaction()?;
         tx.execute("DELETE FROM metric_samples WHERE ts < ?1", params![cutoff])?;
@@ -372,7 +372,7 @@ mod tests {
                 ..flushed.clone()
             },
         );
-        prune_old_metrics(&db, flushed.time);
+        prune_old_metrics(&db, flushed.time, 30);
         let rows = query_persisted_samples(&db, 0, 60);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].cpu, 20.0);

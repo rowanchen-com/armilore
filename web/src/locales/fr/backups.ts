@@ -2,6 +2,11 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/backups';
 
 export default {
+  'backups.scope': 'Instantanés du panneau',
+  'backups.scopeHint': 'Protégez ces copies contenant SQLite, la configuration et les clés privées. Sauvegardez les sites, bases et volumes séparément.',
+  'backups.trust': 'N’importez que des instantanés fiables de 1 Gio maximum. La restauration est séparée.',
+  'backups.restartRestore': 'Restaurer et redémarrer le panneau',
+  'bk.ftpWarning': 'FTP transmet les mots de passe et les sauvegardes en clair. Préférez SFTP.',
   'bk.importApp': 'Importer une sauvegarde',
   'bk.manageApp': 'Sauvegardes de l’application',
   'bk.appArchiveHint':
@@ -9,9 +14,6 @@ export default {
   'bk.appArchiveLimit': 'Sélectionnez un fichier .tar.gz, .tar.zst ou .zip de 2 Gio maximum.',
   'bk.appArchiveReady':
     'La sauvegarde n° {id} a été vérifiée. Vous pouvez la restaurer ci-dessous.',
-  'backups.scope': 'Instantanés de la base du panneau',
-  'backups.scopeHint':
-    'Ces instantanés couvrent uniquement les données SQLite du panneau. Sauvegardez séparément les fichiers des sites, les bases des applications et les volumes Docker.',
   'backups.business': 'Sauvegardes des bases applicatives',
   'backups.verified': 'Instantané vérifié',
   'backups.unregistered': 'Aucune somme de contrôle enregistrée',

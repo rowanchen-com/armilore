@@ -2,6 +2,16 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/monitor';
 
 export default {
+  'mon.loginMinute': 'Lượt đăng nhập trong phút qua',
+  'mon.badLoginMinute': 'Đăng nhập lỗi trong phút qua',
+  'mon.passwordMinute': 'Lần đổi mật khẩu trong phút qua',
+  'mon.backupMinute': 'Lỗi sao lưu trong phút qua',
+  'mon.recording': 'Cài đặt giám sát',
+  'mon.collect': 'Ghi lịch sử chỉ số',
+  'mon.collectHint': 'Lấy trung bình mỗi phút. Biểu đồ trực tiếp và cảnh báo vẫn hoạt động khi tạm dừng ghi.',
+  'mon.period': 'Chu kỳ lấy mẫu',
+  'mon.clearMetrics': 'Xóa lịch sử giám sát',
+  'mon.clearMetricsHint': 'Xóa vĩnh viễn dữ liệu máy chủ và thiết bị. Giữ lại lịch sử cảnh báo.',
   'mon.allMetrics': 'Tất cả chỉ số',
   'mon.ruleChanged': 'Quy tắc đã thay đổi. Hãy kiểm tra cài đặt mới nhất trước khi lưu lại.',
   'mon.history': 'Lịch sử giám sát',

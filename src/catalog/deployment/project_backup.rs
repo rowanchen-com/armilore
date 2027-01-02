@@ -23,7 +23,7 @@ async fn coverage(state: &AppState, instance: &str, id: &str, root: &Path) -> Re
     let root = root.canonicalize()?;
     let layout = &state.layout;
     let shared = [
-        layout.sites_dir.clone(),
+        crate::catalog::web::shared_site_dir(state)?,
         layout.site_cert_dir.clone(),
         crate::config::acme_webroot(&layout.root),
         layout.docker_dir.join("sites-runtime/auth"),

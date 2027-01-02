@@ -16,6 +16,7 @@ pub(crate) mod jobs;
 pub(crate) mod offline;
 pub(crate) mod restore;
 use restore::restore_backup;
+mod panel_files;
 pub(crate) mod retention;
 pub(crate) mod snapshots;
 mod source;
@@ -553,6 +554,11 @@ async fn create_locked(
                            AND s.action='object_backup' AND s.storage_id=?3),0)
                        WHERE id=?1",
                        params![id, task_id, storage_id])?;
+            tx.execute("INSERT INTO backup_mirrors(record_id,target_id)
+                       SELECT ?1,m.target_id FROM schedule_mirrors m JOIN schedule_runs r ON r.schedule_id=m.schedule_id
+                       JOIN schedules s ON s.id=r.schedule_id AND s.revision=r.schedule_revision
+                       WHERE r.task_id=?2 AND s.storage_id=?3 AND s.action='object_backup'",
+                       params![id,task_id,storage_id])?;
         }
         if let Some(BackupTask::Single(task_id)) = owner {
             tx.execute(

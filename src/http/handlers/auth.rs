@@ -17,6 +17,7 @@ use serde::Deserialize;
 use serde_json::json;
 use totp_rs::{Algorithm, Builder, Secret, Totp};
 
+mod sessions;
 pub(super) fn routes() -> axum::Router<crate::state::AppState> {
     use axum::routing::{get, post};
 
@@ -25,6 +26,7 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
         .route("/auth/logout", post(logout))
         .route("/auth/session", get(session_info))
         .route("/auth/password", post(change_password))
+        .route("/auth/sessions", get(sessions::list).post(sessions::revoke))
         .route("/auth/mfa", get(mfa_status).post(mfa_action))
 }
 
@@ -36,8 +38,7 @@ pub struct LoginRequest {
     code: String,
 }
 
-fn session_cookie(token: &str, tls: bool) -> HeaderValue {
-    let max_age = if token.is_empty() { 0 } else { 604800 };
+fn session_cookie(token: &str, tls: bool, max_age: i64) -> HeaderValue {
     let secure = if tls { "; Secure" } else { "" };
     HeaderValue::from_str(&format!(
         "{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"
@@ -147,12 +148,15 @@ pub async fn login(
     if mfa_enabled != 0 && mfa_secret.is_empty() {
         return Err(ApiError::forbidden("MFA configuration unavailable"));
     }
+    let mut recovery = None;
     if mfa_enabled != 0 && !mfa_secret.is_empty() {
         let code = req.code.trim();
         if code.is_empty() {
             return ok_value(json!({ "mfa_required": true }));
         }
-        if !verify_totp_code(&mfa_secret, &uname, code) {
+        if code.len() == 20 && code.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            recovery = Some(code);
+        } else if !verify_totp_code(&mfa_secret, &uname, code) {
             state
                 .db
                 .log_panel_login(&uname, &client, &ua, "failed", "invalid_mfa");
@@ -162,7 +166,7 @@ pub async fn login(
 
     // The entrance may have changed while the password was being verified.
     // Serialize issuance with rotation so an old request cannot reopen the gate.
-    let token = {
+    let (token, ttl) = {
         let cfg = state
             .config
             .read()
@@ -170,8 +174,31 @@ pub async fn login(
         if cfg.entrance != entrance {
             return Err(ApiError::not_found("404 Not Found"));
         }
-        create_session(&state.db, user_id, &client, &hash, &mfa_secret, attempt)?
+        let ttl = i64::from(cfg.policy.session_minutes.clamp(5, 10080)) * 60;
+        (
+            create_session(
+                &state.db,
+                user_id,
+                &client,
+                &hash,
+                &mfa_secret,
+                attempt,
+                crate::auth::SessionOptions { ttl, recovery },
+            )?,
+            ttl,
+        )
     };
+    let Some(token) = token else {
+        state
+            .db
+            .log_panel_login(&uname, &client, &ua, "failed", "invalid_mfa");
+        return Err(ApiError::unauthorized("invalid verification code"));
+    };
+    if recovery.is_some() {
+        state
+            .db
+            .log_operation("auth", "mfa_recovery", &uname, &uname, &client, "success");
+    }
     state
         .db
         .log_panel_login(&uname, &client, &ua, "success", "");
@@ -179,7 +206,7 @@ pub async fn login(
         .db
         .log_operation("auth", "login", &uname, &uname, &client, "success");
 
-    let tls = state.panel_tls.is_some();
+    let tls = crate::http::middleware::secure(&state, &headers);
     let mut resp = ok_value(json!({
         "mfa_required": false,
         "user": {
@@ -190,7 +217,7 @@ pub async fn login(
         }
     }))?;
     resp.headers_mut()
-        .append(header::SET_COOKIE, session_cookie(&token, tls));
+        .append(header::SET_COOKIE, session_cookie(&token, tls, ttl));
     resp.headers_mut()
         .append(header::SET_COOKIE, entrance_cookie(&entrance, tls));
     Ok(resp)
@@ -204,7 +231,7 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> ApiRes
     let mut resp = ok_value(json!({}))?;
     resp.headers_mut().append(
         header::SET_COOKIE,
-        session_cookie("", state.panel_tls.is_some()),
+        session_cookie("", crate::http::middleware::secure(&state, &headers), 0),
     );
     Ok(resp)
 }
@@ -363,6 +390,10 @@ pub async fn mfa_action(
                 return Err(ApiError::bad_request("invalid verification code"));
             }
             let now = Timestamp::now().as_second();
+            let codes = (0..8)
+                .map(|_| crate::config::random_alnum(20))
+                .collect::<Vec<_>>();
+            let hashes = serde_json::to_string(&codes.iter().map(sha256_hex).collect::<Vec<_>>())?;
             state.db.with_conn(|c| {
                 let tx = c.unchecked_transaction()?;
                 anyhow::ensure!(
@@ -374,8 +405,8 @@ pub async fn mfa_action(
                 );
                 anyhow::ensure!(
                     tx.execute(
-                        "UPDATE users SET mfa_enabled=1,mfa_secret=?1,updated_at=?2 WHERE id=?3 AND mfa_enabled=0",
-                        params![req.secret, now, user.id],
+                        "UPDATE users SET mfa_enabled=1,mfa_secret=?1,mfa_recovery=?4,updated_at=?2 WHERE id=?3 AND mfa_enabled=0",
+                        params![req.secret, now, user.id,hashes],
                     )? == 1,
                     "MFA state changed"
                 );
@@ -394,7 +425,7 @@ pub async fn mfa_action(
                 &client_ip(&headers),
                 "success",
             );
-            ok_value(json!({ "enabled": true }))
+            ok_value(json!({ "enabled": true,"recovery_codes":codes }))
         }
         "disable" if user.mfa_enabled => {
             let active: String = state.db.with_conn(|c| {
@@ -404,7 +435,8 @@ pub async fn mfa_action(
                     })?,
                 )
             })?;
-            if !verify_totp_code(&active, &user.username, req.code.trim()) {
+            let recovery = req.code.trim().len() == 20;
+            if !recovery && !verify_totp_code(&active, &user.username, req.code.trim()) {
                 return Err(ApiError::bad_request("invalid verification code"));
             }
             let hash: String = state.db.with_conn(|c| {
@@ -417,9 +449,12 @@ pub async fn mfa_action(
             let now = Timestamp::now().as_second();
             state.db.with_conn(|c| {
                 let tx = c.unchecked_transaction()?;
+                if recovery{
+                    anyhow::ensure!(crate::auth::take_recovery(&tx,user.id,req.code.trim())?,"invalid verification code");
+                }
                 anyhow::ensure!(
                     tx.execute(
-                        "UPDATE users SET mfa_enabled=0,mfa_secret='',updated_at=?1 WHERE id=?2 AND mfa_secret=?3 AND password_hash=?4",
+                        "UPDATE users SET mfa_enabled=0,mfa_secret='',mfa_recovery='',updated_at=?1 WHERE id=?2 AND mfa_secret=?3 AND password_hash=?4",
                         params![now, user.id, active, hash],
                     )? == 1,
                     "MFA state changed"

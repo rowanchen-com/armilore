@@ -1,6 +1,7 @@
 //! File listing, search, text reads and workspace favorites.
 pub mod mutations;
 mod scans;
+mod shares;
 pub use scans::{find_text, inspect, stream_search};
 pub mod transfer;
 pub mod uploads;
@@ -19,11 +20,13 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
     use axum::routing::{delete, get, post, put};
 
     axum::Router::new()
+        .merge(shares::routes())
         .route("/files", get(list_files))
         .route(
             "/files/recovery",
             get(recovery).post(mutations::recover_files),
         )
+        .route("/files/recycle", get(recycle).put(update_recycle))
         .route("/files/history", get(file_history))
         .route("/files/read", get(read_file_content))
         .route("/files/preview", get(preview_text))
@@ -61,6 +64,40 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
                         .layer(DefaultBodyLimit::max(crate::files::EDIT_LIMIT)),
                 ),
         )
+}
+
+// A default for new deletion confirmations only. Legacy clients must never silently purge.
+const RECYCLE: &str = "files.recycle";
+#[derive(Deserialize)]
+struct Recycle {
+    enabled: bool,
+}
+async fn recycle(State(state): State<AppState>, _: AdminUser) -> ApiResult {
+    blocking(move || {
+        Ok(json!({"enabled":state.db.get_setting(RECYCLE)?.as_deref()!=Some("false")}))
+    })
+    .await
+}
+async fn update_recycle(
+    State(state): State<AppState>,
+    AdminUser(user): AdminUser,
+    headers: axum::http::HeaderMap,
+    Json(req): Json<Recycle>,
+) -> ApiResult {
+    blocking(move || {
+        let value = req.enabled.to_string();
+        state.db.set_setting(RECYCLE, &value)?;
+        state.db.log_operation(
+            "files",
+            "recycle.default",
+            &value,
+            &user.username,
+            &crate::http::extract::client_ip(&headers),
+            "success",
+        );
+        Ok(json!({"enabled":req.enabled}))
+    })
+    .await
 }
 
 #[derive(Deserialize)]

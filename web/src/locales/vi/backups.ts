@@ -2,15 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/backups';
 
 export default {
+  'backups.scope': 'Ảnh chụp bảng điều khiển',
+  'backups.scopeHint': 'Bảo vệ bản chụp chứa SQLite, cấu hình và khóa riêng. Sao lưu riêng trang web, CSDL và ổ đĩa.',
+  'backups.trust': 'Chỉ nhập ảnh chụp đáng tin cậy tối đa 1 GiB. Khôi phục là bước riêng.',
+  'backups.restartRestore': 'Khôi phục và khởi động lại bảng điều khiển',
+  'bk.ftpWarning': 'FTP truyền mật khẩu và bản sao lưu dưới dạng văn bản thuần. Nên dùng SFTP.',
   'bk.importApp': 'Nhập bản sao lưu',
   'bk.manageApp': 'Bản sao lưu ứng dụng',
   'bk.appArchiveHint':
     'Khôi phục từ lịch sử bên dưới hoặc tải lên bản sao lưu {name} từ nguồn tin cậy. Nếu không có bản ghi gốc, tên thư mục phiên bản, tệp Compose, .env và các điểm gắn kết phải khớp với cấu hình hiện tại. Hãy dừng ứng dụng và xác nhận trước khi khôi phục.',
   'bk.appArchiveLimit': 'Chọn tệp .tar.gz, .tar.zst hoặc .zip có dung lượng tối đa 2 GiB.',
   'bk.appArchiveReady': 'Đã xác minh bản sao lưu #{id}. Bạn có thể khôi phục ở bên dưới.',
-  'backups.scope': 'Bản chụp cơ sở dữ liệu bảng điều khiển',
-  'backups.scopeHint':
-    'Bản chụp chỉ gồm SQLite của bảng điều khiển. Hãy sao lưu riêng tệp trang, cơ sở dữ liệu ứng dụng và ổ Docker.',
   'backups.business': 'Sao lưu cơ sở dữ liệu ứng dụng',
   'backups.verified': 'Đã kiểm tra bản chụp',
   'backups.unregistered': 'Chưa đăng ký mã kiểm tra',

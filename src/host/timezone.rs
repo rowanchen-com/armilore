@@ -56,7 +56,7 @@ pub(crate) fn current() -> String {
     {
         return tz;
     }
-    fs::read_to_string("/etc/timezone")
+    crate::ops::reader::text("/etc/timezone")
         .unwrap_or_default()
         .trim()
         .to_string()

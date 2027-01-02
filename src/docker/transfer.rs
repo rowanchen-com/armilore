@@ -11,6 +11,7 @@ pub(super) struct Transfer<'a> {
 
 #[derive(Default)]
 struct State {
+    compose: bool,
     layers: Vec<(String, String)>,
     build: Option<std::collections::VecDeque<String>>,
     summary: String,
@@ -27,6 +28,59 @@ impl State {
             return;
         }
         if let Some(lines) = &mut self.build {
+            // Compose can echo expanded commands, environment and diagnostics.
+            // Publish only lifecycle records and BuildKit step numbers/status.
+            let event;
+            let text = if self.compose {
+                let mut words = text.split_ascii_whitespace();
+                let first = words.next().unwrap_or_default();
+                let second = words.next().unwrap_or_default();
+                let third = words.next().unwrap_or_default();
+                if matches!(first, "Image" | "Container" | "Network" | "Volume")
+                    && super::image(second)
+                    && matches!(
+                        third,
+                        "Pulling"
+                            | "Pulled"
+                            | "Building"
+                            | "Built"
+                            | "Creating"
+                            | "Created"
+                            | "Recreating"
+                            | "Recreated"
+                            | "Starting"
+                            | "Started"
+                            | "Waiting"
+                            | "Healthy"
+                            | "Stopping"
+                            | "Stopped"
+                            | "Running"
+                            | "Error"
+                    )
+                {
+                    event = format!("{first} {second} {third}");
+                } else if first
+                    .strip_prefix('#')
+                    .is_some_and(|n| n.parse::<u32>().is_ok())
+                {
+                    event = format!(
+                        "Build {first} {}",
+                        if matches!(second, "DONE" | "CACHED" | "ERROR" | "CANCELED") {
+                            second
+                        } else {
+                            "…"
+                        }
+                    );
+                } else {
+                    return;
+                }
+                if lines.back() == Some(&event) {
+                    return;
+                }
+                event.as_str()
+            } else {
+                text
+            };
             if lines.len() == 24 {
                 lines.pop_front();
             }
@@ -84,6 +138,17 @@ impl<'a> Transfer<'a> {
         Self {
             publish,
             state: Mutex::new(State {
+                build: Some(Default::default()),
+                ..Default::default()
+            }),
+        }
+    }
+
+    pub(super) fn compose(publish: &'a (dyn Fn(String) + Sync)) -> Self {
+        Self {
+            publish,
+            state: Mutex::new(State {
+                compose: true,
                 build: Some(Default::default()),
                 ..Default::default()
             }),

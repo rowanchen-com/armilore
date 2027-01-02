@@ -2,6 +2,37 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/websites';
 
 export default {
+  'wb.defaultSite': 'デフォルトサイト',
+  'wb.resources': '関連リソース',
+  'wb.permissions': 'ディレクトリ権限の修復',
+  'wb.permissionsHint': '隠し項目を除き Web サービスのグループに変更し、読み取りとディレクトリの通過を許可します。',
+  'wb.forceDelete': '強制削除し、上記のスケジュールからサイトを外す',
+  'wb.dropDatabase': 'バックアップの検証後に関連データベースも削除',
+  'wb.autoindex': 'ディレクトリ一覧',
+  'wb.isolate': 'PHP のファイルアクセスを制限',
+  'wb.rejectHttp': 'HTTP 要求を拒否',
+  'wb.rejectCode': '拒否ステータス',
+  'wb.skipLog': '拒否したアクセスを記録しない',
+  'wb.rotate': '毎日ローテーション、保存日数（0 で無効）',
+  'wb.upstreams': '負荷分散',
+  'wb.weighted': '重み付きラウンドロビン',
+  'wb.from': '検索文字列',
+  'wb.to': '置換文字列',
+  'runtime.fpmTargetReserved':
+    'コンテナの TCP ポート 9000 は PHP-FPM 専用です。追加のマッピングには別のコンテナポートを選んでください。',
+  'runtime.siteUnavailable': '関連サイトが見つからないか、プライマリドメインが変更されています。',
+  'runtime.create': '実行環境を作成',
+  'runtime.sites': '関連サイト',
+  'runtime.source': '提供元',
+  'runtime.store': 'Armilore アプリストア · コンテナ',
+  'runtime.version': '{name} のバージョン',
+  'runtime.pieLayer': 'カスタム PIE レイヤー',
+  'runtime.buildTime':
+    '拡張機能が多いほどビルドに時間がかかります。作成後も管理画面で追加・削除できます。',
+  'runtime.manageExtensions':
+    'インストール済みの拡張機能とテンプレートは管理画面で変更できます。移動する前にパラメーターを保存してください。',
+  'runtime.manualExtensions':
+    '拡張機能名または PIE パッケージ名（vendor/package）を半角カンマで区切って入力してください。',
   'web.poolTaken': '別のサイトがこのプールを使用しています。',
   'web.poolMissing': '切り替え先に同名のプールがないか、停止しています。',
   'web.siteName': 'サイト名',
@@ -22,20 +53,20 @@ export default {
   'web.batchDomains': '一括入力',
   'web.bindingDuplicate': 'このドメインとポートは登録済みです。',
   'web.bindingProtocol':
-    '各ポートで使えるプロトコルは 1 つです。80 は HTTP、443 は HTTPS を使用します。',
+    '各ポートで使えるプロトコルは 1 つです。{http} は HTTP、{https} は HTTPS を使用します。',
   'web.allowFirewall': 'ポート開放',
   'web.firewallFailed':
     'サイトは公開されました。以下のポートのファイアウォール設定を確認してください。',
   'web.bindingLines':
     '1 行に 1 ドメインを入力します。ポートや HTTPS も指定できます。先頭がメインドメインです。',
   'web.https443':
-    'ポート 443 は HTTPS が必須です。無効にするには、このポートを変更または削除してください。',
+    'ポート {https} は HTTPS が必須です。無効にするには、このポートを変更または削除してください。',
   'web.favorite': 'サイトをお気に入りに追加して固定',
   'web.unfavorite': 'お気に入りから削除',
   'web.siteAddresses': 'アクセス先',
   'web.sharedPorts':
     'ドメインごとにポートを設定します。同じポートでは同一のプロトコルを使用してください。',
-  'web.auto443': 'ポート 80 のドメインでは HTTPS のポート 443 も使用します。',
+  'web.auto443': 'ポート {http} のドメインでは HTTPS のポート {https} も使用します。',
   'web.aliasDuplicate': '重複するドメイン',
   'web.aliases': '追加ドメイン',
   'web.editSite': 'サイト設定',

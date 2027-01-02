@@ -9,7 +9,7 @@ use anyhow::{Context, Result, bail, ensure};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::Timestamp;
-use rcgen::{CertificateParams, DistinguishedName, KeyPair};
+use rcgen::{CertificateParams, DistinguishedName};
 use rusqlite::params;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -24,6 +24,8 @@ pub fn directory_for_provider(provider: &str) -> Result<&'static str> {
         "letsencrypt" => Ok(DIRECTORY_LETSENCRYPT),
         "letsencrypt_staging" => Ok(DIRECTORY_LETSENCRYPT_STAGING),
         "zerossl" => Ok(DIRECTORY_ZEROSSL),
+        "google" => Ok("https://dv.acme-v02.api.pki.goog/directory"),
+        "buypass" => bail!("Buypass Go SSL has discontinued issuance"),
         other => bail!("unsupported ACME CA provider: {other}"),
     }
 }
@@ -51,6 +53,17 @@ fn response_problem(bytes: &[u8]) -> String {
     problem(&value).to_owned()
 }
 
+fn request(method: &str, url: &str) -> Result<HttpRequest> {
+    ensure!(
+        http_client::public_endpoint(url)?.scheme() == "https",
+        "ACME requires public HTTPS"
+    );
+    let mut req = HttpRequest::new(method, url);
+    req.block_private_ips = true;
+    req.max_response_bytes = 1024 * 1024;
+    Ok(req)
+}
+
 struct AcmeSession {
     key: AcmeKey,
     nonce_url: String,
@@ -69,7 +82,7 @@ impl AcmeSession {
         eab_kid: &str,
         eab_hmac: &str,
     ) -> Result<Self> {
-        let dir_resp = http_client::send(&HttpRequest::new("GET", directory_url)).await?;
+        let dir_resp = http_client::send(&request("GET", directory_url)?).await?;
         ensure!(
             dir_resp.status == 200,
             "ACME directory HTTP {}: {}",
@@ -90,7 +103,7 @@ impl AcmeSession {
             .context("ACME directory missing newOrder")?
             .to_string();
 
-        let nonce_resp = http_client::send(&HttpRequest::new("HEAD", &nonce_url)).await?;
+        let nonce_resp = http_client::send(&request("HEAD", &nonce_url)?).await?;
         let nonce = nonce_resp
             .header("replay-nonce")
             .context("ACME server did not return replay-nonce")?
@@ -134,7 +147,7 @@ impl AcmeSession {
     }
 
     async fn refresh_nonce(&mut self) -> Result<()> {
-        let resp = http_client::send(&HttpRequest::new("HEAD", &self.nonce_url)).await?;
+        let resp = http_client::send(&request("HEAD", &self.nonce_url)?).await?;
         self.nonce = resp
             .header("replay-nonce")
             .context("ACME replay-nonce missing")?
@@ -155,7 +168,7 @@ impl AcmeSession {
                 None
             };
             let body = self.key.sign_jws(url, &self.nonce, kid, payload)?;
-            let req = HttpRequest::new("POST", url)
+            let req = request("POST", url)?
                 .header("Content-Type", "application/jose+json")
                 .body(body);
             let resp = http_client::send(&req).await?;
@@ -173,9 +186,31 @@ impl AcmeSession {
     }
 }
 
-/// Issues or renews a certificate for an existing `acme_orders` row, storing the resulting
-/// fullchain PEM + private key in `certificates` for subsequent deployment.
-pub(super) async fn issue(state: &AppState, order_id: i64, task_id: i64) -> Result<i64> {
+/// Local propagation timeouts do not invalidate a manual ACME authorization.
+#[derive(Debug)]
+pub(super) struct PendingTxt;
+impl std::fmt::Display for PendingTxt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Manual TXT verification pending")
+    }
+}
+
+pub(super) async fn issue(state: &AppState, order_id: i64, task_id: i64) -> Result<Option<i64>> {
+    let (options, manual): (String, String) = state.db.with_conn(|c| {
+        Ok(c.query_row(
+            "SELECT options_json,manual_json FROM acme_orders WHERE id=?1 AND last_task_id=?2",
+            params![order_id, task_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
+    })?;
+    let options: dns::resolver::Options = serde_json::from_str(&options)?;
+    options.validate()?;
+    let saved: Value = if manual.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_str(&manual)?
+    };
+    let resume = saved["order"].as_str();
     let (cert_id, account_id, dns_provider_id, domains_json, challenge_type, email, directory_url, key_pem, account_url, eab_kid, eab_hmac, provider_name) = state.db.with_conn(|c| {
         c.query_row(
             "SELECT o.certificate_id, o.account_id, o.dns_provider_id, o.domains_json, o.challenge_type,
@@ -245,24 +280,32 @@ pub(super) async fn issue(state: &AppState, order_id: i64, task_id: i64) -> Resu
         .iter()
         .map(|d| json!({ "type": "dns", "value": d }))
         .collect();
-    let order_resp = session
-        .signed_post(
-            &session.new_order_url.clone(),
-            true,
-            Some(&json!({ "identifiers": identifiers })),
-        )
-        .await?;
+    let order_resp = if let Some(url) = resume {
+        session.signed_post(url, true, None).await?
+    } else {
+        session
+            .signed_post(
+                &session.new_order_url.clone(),
+                true,
+                Some(&json!({ "identifiers": identifiers })),
+            )
+            .await?
+    };
     ensure!(
         order_resp.status == 201 || order_resp.status == 200,
         "ACME newOrder failed ({}): {}",
         order_resp.status,
         response_problem(&order_resp.body)
     );
-    let order_url = order_resp
-        .header("location")
+    let order_url = resume
+        .or_else(|| order_resp.header("location"))
         .context("ACME order missing Location")?
         .to_string();
     let order_body: Value = serde_json::from_slice(&order_resp.body)?;
+    ensure!(
+        matches!(order_body["status"].as_str(), Some("pending" | "ready")),
+        "ACME order expired or closed"
+    );
     let authz_urls: Vec<String> = order_body["authorizations"]
         .as_array()
         .context("ACME order missing authorizations")?
@@ -278,6 +321,7 @@ pub(super) async fn issue(state: &AppState, order_id: i64, task_id: i64) -> Resu
         .context("ACME order missing finalize URL")?
         .to_string();
 
+    let mut pending = Vec::new();
     let mut created_http_files = Vec::new();
     let mut created_dns_handles = Vec::new();
 
@@ -301,7 +345,7 @@ pub(super) async fn issue(state: &AppState, order_id: i64, task_id: i64) -> Resu
                 stage(state, task_id, "validated", ident_domain);
                 continue;
             }
-            let want_type = if challenge_type == "dns01" {
+            let want_type = if challenge_type != "http01" {
                 "dns-01"
             } else {
                 "http-01"
@@ -333,11 +377,34 @@ pub(super) async fn issue(state: &AppState, order_id: i64, task_id: i64) -> Resu
                 created_http_files.push(ChallengeFile::publish(&state.layout, token, &ka)?);
             } else {
                 let txt = session.key.dns01_txt_value(token)?;
-                let handle =
-                    dns::create_txt_record(&dns_provider, &dns_creds, ident_domain, &txt).await?;
-                created_dns_handles.push(handle);
-                if let Some(record) = created_dns_handles.last() {
-                    dns::wait_for_change(record, &dns_creds).await?;
+                let target = options.target(ident_domain).await?;
+                if challenge_type == "manual_dns01" {
+                    let entry = json!({"name":target,"value":txt});
+                    if resume.is_none() {
+                        pending.push(entry);
+                        continue;
+                    }
+                    ensure!(
+                        saved["records"]
+                            .as_array()
+                            .is_some_and(|records| records.contains(&entry)),
+                        "DNS challenge changed, start a new order"
+                    );
+                } else {
+                    let handle =
+                        dns::create_txt_record(&dns_provider, &dns_creds, &target, &txt).await?;
+                    created_dns_handles.push(handle);
+                    if !options.skip_propagation
+                        && let Some(record) = created_dns_handles.last()
+                    {
+                        dns::wait_for_change(record, &dns_creds).await?;
+                    }
+                }
+                let verification = options.wait(&target, &txt).await;
+                if challenge_type == "manual_dns01" {
+                    verification.context(PendingTxt)?;
+                } else {
+                    verification?;
                 }
             }
 
@@ -398,6 +465,14 @@ pub(super) async fn issue(state: &AppState, order_id: i64, task_id: i64) -> Resu
         }
     }
     verify_result?;
+    if !pending.is_empty() {
+        let saved = json!({"records":pending,"order":order_url}).to_string();
+        state.db.with_conn(|c|{
+            ensure!(c.execute("UPDATE acme_orders SET manual_json=?3 WHERE id=?1 AND last_task_id=?2 AND status='issuing'",params![order_id,task_id,saved])?==1,"order changed");
+            Ok(())
+        })?;
+        return Ok(None);
+    }
 
     let mut ready = false;
     for _ in 0..15 {
@@ -426,7 +501,7 @@ pub(super) async fn issue(state: &AppState, order_id: i64, task_id: i64) -> Resu
     // Generate CSR with rcgen
     let mut params_csr = CertificateParams::new(domains.clone())?;
     params_csr.distinguished_name = DistinguishedName::new();
-    let leaf_key = KeyPair::generate()?;
+    let leaf_key = tokio::task::spawn_blocking(move || options.key_type.generate()).await??;
     let csr = params_csr.serialize_request(&leaf_key)?;
     let csr_b64 = URL_SAFE_NO_PAD.encode(csr.der());
     let fin_resp = session
@@ -508,7 +583,7 @@ pub(super) async fn issue(state: &AppState, order_id: i64, task_id: i64) -> Resu
             c.last_insert_rowid()
         };
         let changed = c.execute(
-            "UPDATE acme_orders SET certificate_id=?2, status='deploying', last_error='', last_attempt_at=?3, updated_at=?3 WHERE id=?1 AND status='issuing'",
+            "UPDATE acme_orders SET certificate_id=?2, manual_json='', status='deploying', last_error='', last_attempt_at=?3, updated_at=?3 WHERE id=?1 AND status='issuing'",
             params![order_id, final_cert_id, now],
         )?;
         ensure!(changed == 1, "ACME order removed during issuance");
@@ -516,5 +591,5 @@ pub(super) async fn issue(state: &AppState, order_id: i64, task_id: i64) -> Resu
         Ok(final_cert_id)
     })?;
 
-    Ok(final_cert_id)
+    Ok(Some(final_cert_id))
 }

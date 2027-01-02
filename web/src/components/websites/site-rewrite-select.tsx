@@ -1,5 +1,8 @@
 import { useCallback, useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { AsyncButton } from '@/components/common/async-button';
+import { Input } from '@/components/ui/input';
+import { api } from '@/lib/api';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/hooks/use-i18n';
@@ -32,6 +35,7 @@ export function SiteRewriteSelect({ kind, value, label, onChange, content, onEdi
   const id = useId();
   const { t } = useI18n();
   const [all, setAll] = useState<Preset[]>([]);
+  const [name, setName] = useState('');
   const readPresets = useCallback(async (read: PollFetcher) => {
     setAll(await read<Preset[]>('/websites/presets'));
   }, []);
@@ -40,9 +44,23 @@ export function SiteRewriteSelect({ kind, value, label, onChange, content, onEdi
     pollMs: 0,
     delayMs: 0,
   });
-  const choices = all.filter((item) => item.kind === 'all' || item.kind === kind);
+  const choices = all.filter(
+    (item) =>
+      item.kind === 'all' || (item.kind === kind && (onEdit || !item.id.startsWith('custom:'))),
+  );
   const current = labels.get(value);
   const snippet = choices.find((item) => item.id === value)?.snippet;
+  const saved = choices.find((p) => p.id.startsWith('custom:') && p.snippet === content);
+  const existing = choices.some((p) => p.id === 'custom:' + name.trim());
+  async function save(remove = false) {
+    await api.put('/websites/presets', {
+      kind,
+      name: name.trim(),
+      snippet: remove ? '' : content || snippet,
+    });
+    if (remove) setName('');
+    await refresh();
+  }
   return (
     <div className="min-w-0 space-y-1.5">
       <Label htmlFor={id} className="text-sm font-medium text-subtle-foreground">
@@ -50,11 +68,13 @@ export function SiteRewriteSelect({ kind, value, label, onChange, content, onEdi
       </Label>
       <NativeSelect
         id={id}
-        value={value}
+        value={saved?.id ?? value}
         disabled={!choices.length}
         onChange={(e) => {
-          onChange(e.target.value);
-          onEdit?.('');
+          const user = choices.find((p) => p.id === e.target.value && p.id.startsWith('custom:'));
+          onChange(user ? 'none' : e.target.value);
+          setName(user?.name ?? '');
+          onEdit?.(user?.snippet ?? '');
         }}
       >
         {!choices.some((item) => item.id === value) && (
@@ -84,6 +104,36 @@ export function SiteRewriteSelect({ kind, value, label, onChange, content, onEdi
               {t('web.pageReset')}
             </Button>
           )}
+          <div className="flex items-center gap-2">
+            <Input
+              placeholder={t('common.name')}
+              aria-label={t('wb.rewritePreset')}
+              value={name}
+              maxLength={64}
+              onChange={(event) => setName(event.target.value)}
+            />
+            <AsyncButton
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!name.trim() || !(content || snippet)}
+              confirm={existing ? { title: t('common.save') + ' · ' + name } : undefined}
+              onClick={() => save()}
+            >
+              {t('common.save')}
+            </AsyncButton>
+            {existing && (
+              <AsyncButton
+                type="button"
+                size="sm"
+                variant="ghost"
+                confirm={{ title: t('common.delete') + ' · ' + name, destructive: true }}
+                onClick={() => save(true)}
+              >
+                {t('common.delete')}
+              </AsyncButton>
+            )}
+          </div>
         </>
       )}
       {loadError && (

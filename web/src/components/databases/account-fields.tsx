@@ -76,7 +76,7 @@ export function AccountFields({
                 value={address}
                 className="min-w-40 flex-1"
                 maxLength={255}
-                placeholder="192.0.2.10"
+                placeholder="192.0.2.10 · 192.0.2.0/24"
                 onChange={(e) => onChange({ ...draft, address: e.target.value })}
                 required
                 aria-invalid={!validHost}

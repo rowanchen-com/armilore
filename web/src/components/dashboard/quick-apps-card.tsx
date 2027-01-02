@@ -16,7 +16,7 @@ import type { QuickAppItem } from './types';
 const DetachedTaskLog = lazy(async () => ({
   default: (await import('@/components/tasks/task-log-dialog')).TaskLogDialog,
 }));
-const QuickAppSettingsHost = lazy(() => import('./quick-app-settings-host'));
+const QuickAppSettingsHost = lazy(() => import('@/components/apps/quick-app-settings-host'));
 
 export function QuickAppsCard({
   apps,

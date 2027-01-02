@@ -35,12 +35,16 @@ type DialogState =
   | { mode: 'create'; item?: never }
   | { mode: 'edit' | 'preview'; item: ComposeTemplate };
 
-function exportTemplates(items: ComposeTemplate[]) {
+function exportTemplates(items: ComposeTemplate[], yaml = false) {
   const data = items.map(({ name, description, content }) => ({ name, description, content }));
-  const file = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const file = yaml
+    ? new Blob([data[0].content], { type: 'application/yaml' })
+    : new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(file);
-  link.download = 'compose-templates.json';
+  link.download = yaml
+    ? data[0].name.replace(/[^\p{L}\p{N}_.-]/gu, '_') + '.yaml'
+    : 'compose-templates.json';
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
@@ -246,6 +250,27 @@ export function ComposeTemplatesTab({
                         onClick={() => onSelect(item)}
                       >
                         {t('dk.tpl.use')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={disabled}
+                        onClick={() =>
+                          setDialog({
+                            mode: 'edit',
+                            item: { ...item, id: 0, name: item.name.slice(0, 96) + '-2' },
+                          })
+                        }
+                      >
+                        {t('common.copy')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={disabled}
+                        onClick={() => exportTemplates([item], true)}
+                      >
+                        <DownloadSimple /> YAML
                       </Button>
                       <Button
                         size="sm"

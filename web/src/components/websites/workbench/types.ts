@@ -13,6 +13,7 @@ export interface WorkbenchProps {
   certs: CertItem[];
   elapsed: number;
   initialTls: boolean;
+  initialDefault?: boolean;
   edit: () => void;
   onClose: () => void;
   onSaved: () => Promise<void>;
@@ -23,6 +24,7 @@ export type WorkbenchTab =
   | 'tls'
   | 'logs'
   | 'general'
+  | 'upstreams'
   | 'proxy'
   | 'redirects'
   | 'cache'

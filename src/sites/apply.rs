@@ -7,14 +7,17 @@ mod certificates;
 pub(crate) use certificates::replace_certificate;
 mod config_files;
 mod guard;
-pub(crate) use guard::{prepare_guard_redirects, prepare_proxy_timeouts};
+pub(crate) use guard::{prepare_guard_redirects, prepare_proxy_timeouts, protect_fastcgi_status};
 mod inventory;
 pub(crate) use inventory::check_provider_sites;
 pub(crate) mod http_challenge;
 pub(crate) mod project;
 mod review;
 pub(crate) use review::{ConfigView, ExpectedConfig, inspect_config, review_change};
+mod isolation;
+mod rotation;
 mod runtime;
+pub(crate) use rotation::rotate;
 #[cfg(test)]
 tokio::task_local! { pub(crate) static TEST_DOCKER: std::path::PathBuf; }
 mod sockets;
@@ -39,6 +42,15 @@ use tokio::sync::OwnedMutexGuard;
 /// Serializes every website and Nginx config mutation through the unified `ops` lock registry.
 pub async fn lock() -> OwnedMutexGuard<()> {
     crate::ops::lock_resource("website").await
+}
+
+pub(crate) async fn worker_group(paths: &NginxPaths) -> Result<u32, String> {
+    let runtime = nginx_runtime(paths).await?;
+    runtime::effective_config(&runtime, true)
+        .await?
+        .group
+        .filter(|n| *n != 0)
+        .ok_or("missing web worker group".into())
 }
 
 /// A row of the `websites` table, as the apply needs it.
@@ -119,7 +131,20 @@ impl PreparedSite {
     fn matches_content(&self, content: &[u8]) -> bool {
         std::iter::once(self.config.as_str())
             .chain(self.before_redirect_map.as_deref())
-            .any(|config| config.as_bytes() == content || self.matches_old_timeout(config, content))
+            .any(|config| {
+                config.as_bytes() == content
+                    || self.matches_old_timeout(config, content)
+                    || self.matches_before_status_guard(config, content)
+            })
+    }
+
+    fn matches_before_status_guard(&self, config: &str, content: &[u8]) -> bool {
+        let line = nginx::FPM_STATUS_GUARD;
+        self.site_type == "php"
+            && config.len() == content.len() + line.len()
+            && config.split_once(line).is_some_and(|(before, after)| {
+                content.starts_with(before.as_bytes()) && content.ends_with(after.as_bytes())
+            })
     }
 
     fn matches_old_timeout(&self, config: &str, content: &[u8]) -> bool {
@@ -352,9 +377,8 @@ fn prepare_redirects(
     }
     .map_err(|err| err.to_string())?;
     let paths = site.paths(state).map_err(|err| err.to_string())?;
-    let default_docroot = state
-        .layout
-        .sites_dir
+    let default_docroot = paths
+        .site_dir
         .join(crate::sites::nginx::site_folder(&domain));
     let mut docroot = if site_type == "stream" {
         PathBuf::new()
@@ -365,8 +389,7 @@ fn prepare_redirects(
         )
         .map_err(|err| err.to_string())?
     };
-    if site_type != "stream"
-        && (!docroot.starts_with(&state.layout.sites_dir) || docroot == state.layout.sites_dir)
+    if site_type != "stream" && (!docroot.starts_with(&paths.site_dir) || docroot == paths.site_dir)
     {
         return Err("site root must be inside the panel sites directory".into());
     }
@@ -431,7 +454,7 @@ fn prepare_redirects(
         page_cache: opts.active_cache(&site_type).is_some(),
         proxy_cache: opts.proxy_cache_enabled(),
         socket,
-        listeners: sockets::Listeners::for_site(&opts, &site_type)
+        listeners: sockets::Listeners::for_site(&opts, &site_type, paths.listeners)
             .map_err(|err| err.to_string())?,
         site_type,
         enabled: site.enabled,
@@ -495,7 +518,8 @@ async fn checked_runtime(
     site: &Site,
     prepared: &PreparedSite,
 ) -> Result<NginxRuntime, String> {
-    nginx::listeners::check_active(state, site).map_err(|e| e.to_string())?;
+    nginx::listeners::check_active(state, site, prepared.paths.listeners)
+        .map_err(|e| e.to_string())?;
     let runtime = nginx_runtime(&prepared.paths).await?;
     if prepared.enabled
         && site.custom_config.is_empty()
@@ -507,7 +531,7 @@ async fn checked_runtime(
         for path in prepared
             .docroot
             .ancestors()
-            .take_while(|p| *p != state.layout.sites_dir.as_path())
+            .take_while(|p| *p != prepared.paths.site_dir.as_path())
         {
             if path.exists() && !path.is_dir() {
                 return Err(format!(
@@ -871,11 +895,19 @@ async fn publish(
             Some(
                 super::defaults::InitialPages::create(
                     &state.db,
-                    &state.layout.sites_dir,
+                    &prepared.paths.site_dir,
                     &prepared.docroot,
                     index,
                 )
                 .map_err(|e| format!("cannot initialize website pages: {e:#}"))?,
+            )
+        } else {
+            None
+        };
+        let isolation = if mode == Publication::Website && site.custom_config.is_empty() {
+            Some(
+                isolation::Change::stage(state, site)
+                    .map_err(|e| format!("cannot prepare .user.ini: {e:#}"))?,
             )
         } else {
             None
@@ -903,6 +935,9 @@ async fn publish(
             .map_err(|e| format!("cannot commit website: {e}"))?;
         if let Some(pages) = pages {
             pages.commit();
+        }
+        if let Some(change) = isolation {
+            change.commit();
         }
         Ok::<_, String>(report)
     }
@@ -1000,6 +1035,10 @@ async fn cleanup_site_files(state: &AppState, site: &Site) -> Result<(), String>
                     [site.id],
                 )?;
                 tx.execute(
+                    "UPDATE schedules SET enabled=0 WHERE id IN (SELECT schedule_id FROM schedule_site_targets WHERE website_id=?1)
+                        AND NOT EXISTS(SELECT 1 FROM schedule_site_targets t WHERE t.schedule_id=schedules.id AND t.website_id IS NOT ?1)",[site.id])?;
+                tx.execute("DELETE FROM schedule_site_targets WHERE website_id=?1",[site.id])?;
+                tx.execute(
                     "UPDATE schedules SET enabled=0 WHERE action='object_backup'
                      AND backup_scope='website' AND website_id=?1 AND enabled=1",
                     [site.id],
@@ -1026,6 +1065,7 @@ async fn cleanup_site_files(state: &AppState, site: &Site) -> Result<(), String>
         )
         .await);
     }
+    isolation::remove_previous(state, site);
     super::page_cache::retire(&prepared.paths, site.id, old_config.as_deref(), true).await;
     super::page_cache::retire(&prepared.paths, site.id, old_config.as_deref(), false).await;
     for path in [

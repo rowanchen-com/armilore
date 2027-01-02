@@ -11,6 +11,8 @@ import { isAgentTarget, type AgentTarget } from '@/lib/agent-target';
 
 export interface TerminalTarget {
   label: string;
+  ssh?: number;
+  revision?: number;
   node?: AgentTarget;
   container?: string;
   shell?: string;

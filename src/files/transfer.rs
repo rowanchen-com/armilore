@@ -298,7 +298,7 @@ impl StagedUpload {
                 super::RevisionConflict
             );
             {
-                let file = fs::File::open(source)?;
+                let file = crate::ops::reader::open(source)?;
                 super::staging::preserve_permissions(source, &current)?;
                 file.sync_all()?;
             }
@@ -325,7 +325,7 @@ impl StagedUpload {
                 return Err(err.into());
             }
         }
-        fs::File::open(destination.parent().context("invalid upload path")?)
+        crate::ops::reader::directory(destination.parent().context("invalid upload path")?)
             .and_then(|dir| dir.sync_all())
             .context(Published)?;
         let published = target.symlink_metadata().context(Published)?;

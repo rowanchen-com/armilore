@@ -2,8 +2,11 @@
 //! single set of TXT values per name and require a read before each change.
 
 pub(crate) mod accounts;
+mod external;
 mod godaddy;
 mod huaweicloud;
+pub(crate) mod records;
+pub(crate) mod resolver;
 mod route53;
 
 use crate::http_client::{self, HttpRequest};
@@ -243,6 +246,12 @@ async fn dnspod_rpc(sid: &str, key: &str, action: &str, body: Value) -> Result<V
         .body(payload.into_bytes());
     let response = http_client::send(&req).await?;
     let data: Value = serde_json::from_slice(&response.body)?;
+    if response.status == 200
+        && action == "DescribeRecordList"
+        && data["Response"]["Error"]["Code"] == "ResourceNotFound.NoDataOfRecord"
+    {
+        return Ok(json!({"Response":{"RecordList":[]}}));
+    }
     ensure!(
         response.status == 200 && data["Response"]["Error"].is_null(),
         "DNSPod {action} failed: {}",
@@ -288,7 +297,13 @@ pub async fn create_txt_record(
     domain: &str,
     txt_value: &str,
 ) -> Result<DnsRecordHandle> {
-    let (domain, fqdn) = challenge_name(domain)?;
+    ensure!(resolver::valid_name(domain), "invalid challenge name");
+    let fqdn = domain.to_owned();
+    let domain = fqdn
+        .split_once('.')
+        .context("missing DNS zone")?
+        .1
+        .to_owned();
     ensure!(
         !txt_value.is_empty()
             && txt_value
@@ -297,6 +312,9 @@ pub async fn create_txt_record(
         "invalid DNS-01 challenge value"
     );
     match provider {
+        name if external::PROVIDERS.contains(&name) => {
+            external::create(provider, creds, &fqdn, txt_value).await
+        }
         "huaweicloud" | "route53" | "godaddy" => {
             let (zone_id, record_id) = match provider {
                 "huaweicloud" => huaweicloud::create(creds, &domain, &fqdn, txt_value).await?,
@@ -419,7 +437,6 @@ pub(super) async fn wait_for_change(handle: &DnsRecordHandle, creds: &Value) -> 
     if handle.provider == "route53" {
         return route53::wait(creds, &handle.record_id).await;
     }
-    tokio::time::sleep(std::time::Duration::from_secs(12)).await;
     Ok(())
 }
 
@@ -427,6 +444,7 @@ pub(super) async fn wait_for_change(handle: &DnsRecordHandle, creds: &Value) -> 
 /// and wildcard validations can share its owner name.
 pub async fn cleanup_txt_record(handle: &DnsRecordHandle, creds: &Value) -> Result<()> {
     match handle.provider.as_str() {
+        name if external::PROVIDERS.contains(&name) => external::cleanup(handle, creds).await?,
         "huaweicloud" => huaweicloud::cleanup(creds, handle).await?,
         "route53" => route53::cleanup(creds, handle).await?,
         "godaddy" => godaddy::cleanup(creds, handle).await?,

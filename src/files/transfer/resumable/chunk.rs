@@ -42,7 +42,7 @@ impl Upload {
     }
 
     fn ready(&self, start: u64) -> Result<Option<Hash>> {
-        match fs::read(self.marker(start)) {
+        match crate::ops::reader::bytes(self.marker(start)) {
             Ok(bytes) => Ok(Some(bytes.try_into().map_err(|_| UploadChanged)?)),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e.into()),
@@ -111,7 +111,9 @@ impl Upload {
         let end = start.saturating_add(CHUNK_BYTES).min(size);
         let mut expected = Hash::default();
         hex::decode_to_slice(digest, &mut expected).map_err(|_| ChecksumMismatch)?;
+        use std::os::unix::fs::OpenOptionsExt;
         let mut hashes = OpenOptions::new()
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
             .read(true)
             .write(true)
             .open(self.dir.join("hashes"))?;

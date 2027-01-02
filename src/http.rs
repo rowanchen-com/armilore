@@ -13,7 +13,7 @@ use crate::state::AppState;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Response, StatusCode, header};
-use axum::middleware::{from_fn, from_fn_with_state};
+use axum::middleware::from_fn_with_state;
 use axum::routing::{any, get};
 use tower_http::compression::CompressionLayer;
 
@@ -45,7 +45,7 @@ pub fn router(state: AppState) -> Router {
             middleware::bind_domain_check,
         ))
         .layer(from_fn_with_state(state.clone(), middleware::origin_check))
-        .layer(from_fn(middleware::pin_client_ip))
+        .layer(from_fn_with_state(state.clone(), middleware::pin_client_ip))
         .layer(CompressionLayer::new())
         .layer(from_fn_with_state(state, middleware::security_headers))
 }

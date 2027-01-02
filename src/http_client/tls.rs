@@ -24,10 +24,10 @@ fn load_system_roots() -> Result<RootCertStore> {
     }
     let mut loaded = 0usize;
     for path in candidates {
-        if !Path::new(&path).is_file() {
+        let Ok(bundle) = Path::new(&path).canonicalize() else {
             continue;
-        }
-        let Ok(bytes) = std::fs::read(&path) else {
+        };
+        let Ok(bytes) = crate::ops::reader::bytes(bundle) else {
             continue;
         };
         for cert in CertificateDer::pem_slice_iter(&bytes).flatten() {
@@ -67,7 +67,7 @@ fn load_client_identity(
     Ok((certs, key))
 }
 
-pub(super) fn system_tls(req: &HttpRequest) -> Result<Option<Arc<ClientConfig>>> {
+pub(crate) fn system_tls(req: &HttpRequest) -> Result<Option<Arc<ClientConfig>>> {
     let tls_cfg = if req.url.starts_with("https://") {
         let roots = load_system_roots().context(Failure::Tls("unable to load system CA roots"))?;
         let cfg = ClientConfig::builder_with_provider(Arc::new(crate::tls::crypto_provider()))

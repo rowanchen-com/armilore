@@ -17,7 +17,7 @@ use std::{
     collections::BTreeMap,
     fs,
     io::Read,
-    os::unix::fs::OpenOptionsExt,
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
 };
 
@@ -100,7 +100,7 @@ pub(crate) fn config(state: &AppState, install_id: i64) -> Result<InstalledAppCo
     Ok(cfg)
 }
 
-pub(in crate::catalog) fn read_file(path: &Path, limit: u64) -> Result<Vec<u8>> {
+pub(crate) fn read_file(path: &Path, limit: u64) -> Result<Vec<u8>> {
     let file = fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
@@ -108,7 +108,7 @@ pub(in crate::catalog) fn read_file(path: &Path, limit: u64) -> Result<Vec<u8>> 
         .with_context(|| format!("cannot read {}", path.display()))?;
     let meta = file.metadata()?;
     ensure!(
-        meta.is_file() && meta.len() <= limit,
+        meta.is_file() && meta.nlink() == 1 && meta.len() <= limit,
         "invalid configuration file {}",
         path.display()
     );

@@ -21,6 +21,12 @@ pub struct AppState {
 }
 
 impl AppState {
+    pub(crate) fn outbound_proxy(&self) -> anyhow::Result<String> {
+        self.config
+            .read()
+            .map(|cfg| cfg.policy.proxy.clone())
+            .map_err(|_| anyhow::anyhow!("config lock"))
+    }
     /// Resolve at request time so access settings take effect between samples.
     pub fn resolved_host_ip(&self, host: &crate::telemetry::HostInfo) -> String {
         let config = self.config.read().unwrap_or_else(|err| err.into_inner());

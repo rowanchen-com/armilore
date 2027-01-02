@@ -2,6 +2,32 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/settings';
 
 export default {
+  'set.offlineCheck': 'Offline prüfen',
+  'set.offlineHint':
+    'Über eine sichere Verbindung die offizielle Linux-Datei (max. 256 MiB) wählen und den separat bezogenen SHA-256 eingeben. Der Browser prüft nur Architektur und Hash. Das Upgrade auf dem Server ausführen.',
+  'set.binaryMismatch': 'Dateiformat, Architektur oder SHA-256 stimmt nicht überein',
+  'set.restartHost': 'Server neu starten',
+  'set.restartPanel': 'Panel neu starten',
+  'set.restartHint':
+    'Verbindungen werden getrennt. Speichern Sie Ihre Arbeit und prüfen Sie laufende Aufgaben.',
+  'set.scheduled': 'Neustart geplant. Nach dem Start die Seite neu laden.',
+  'set.followSystem': 'System',
+  'set.recoveryCode': 'Wiederherstellungscode',
+  'set.recoveryHint':
+    'Bewahren Sie diese Codes offline auf. Jeder gilt nur einmal und wird nach dem Schließen nicht mehr angezeigt.',
+  'set.rotateToken': 'Token beim Speichern erneuern',
+  'set.sessions': 'Aktive Sitzungen',
+  'set.thisSession': 'Dieses Gerät',
+  'set.endOthers': 'Alle anderen Sitzungen abmelden',
+  'set.connection': 'Sitzungen und Proxy',
+  'set.sessionMinutes': 'Sitzungsdauer (5–10080 Minuten)',
+  'set.outboundProxy': 'HTTP/HTTPS-Proxy für Store-Sync und Updateprüfung (ohne Zugangsdaten)',
+  'set.ipPolicy': 'Zugriffsrichtlinie',
+  'set.trustedProxies': 'Vertrauenswürdige Reverse-Proxys',
+  'set.proxyHint':
+    'Eine IP oder ein CIDR pro Zeile. Nur Proxys eintragen, die Weiterleitungsheader überschreiben. Leer lassen, um die Header zu ignorieren.',
+  'set.entranceResponse': 'Antwort bei fehlendem Zugangspfad',
+  'set.decoy': 'Neutrale Fehlerseite',
   'set.scopeMetrics': 'Nur Metriken',
   'set.metricsHint':
     'Nur für die Erfassung von Metriken durch Prometheus. Als Bearer-Token verwenden.',

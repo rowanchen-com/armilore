@@ -37,6 +37,11 @@ const examples: Record<StorageKind, string> = {
   oss: 'https://oss-cn-hangzhou.aliyuncs.com',
   webdav: 'https://cloud.example.com/dav',
   sftp: 'backup.example.com',
+  ftp: 'backup.example.com',
+  b2: 'https://s3.us-west-004.backblazeb2.com',
+  obs: 'https://obs.cn-north-4.myhuaweicloud.com',
+  kodo: 'https://s3-cn-east-1.qiniucs.com',
+  minio: 'https://storage.example.com',
 };
 
 export function StorageTargetDialog({
@@ -66,7 +71,8 @@ export function StorageTargetDialog({
     secret,
   } = draft;
   const sftp = kind === 'sftp';
-  const object = !sftp && kind !== 'webdav';
+  const fileServer = sftp || kind === 'ftp';
+  const object = !fileServer && kind !== 'webdav';
   const locked = !!target && linkedTarget(target);
   const requiresHost = kind === 'oss' || kind === 'cos';
   const retainSecret =
@@ -76,7 +82,8 @@ export function StorageTargetDialog({
     target.endpoint === endpoint.trim().replace(/\/+$/, '') &&
     target.bucket === bucket.trim() &&
     target.prefix === prefix.trim() &&
-    (!sftp || target.extra.port === Number(port)) &&
+    (!fileServer || target.extra.port === Number(port)) &&
+    (!sftp || draft.passwordAuth === !!target.extra.password_auth) &&
     (!object || target.extra.virtual_host === virtualHost);
 
   function change(patch: Partial<typeof draft>) {
@@ -103,8 +110,12 @@ export function StorageTargetDialog({
           username,
           prefix,
           secret,
-          extra: sftp
-            ? { port: Number(port), identity_file: keyFile.trim() || undefined }
+          extra: fileServer
+            ? {
+                port: Number(port),
+                identity_file: keyFile.trim() || undefined,
+                password_auth: sftp ? draft.passwordAuth : undefined,
+              }
             : object
               ? { virtual_host: virtualHost }
               : {},
@@ -191,9 +202,9 @@ export function StorageTargetDialog({
                   onChange={(e) => change({ endpoint: e.target.value })}
                 />
               </Label>
-              {sftp && (
+              {fileServer && (
                 <Label>
-                  {t('bk.sftpPort')}
+                  {kind === 'ftp' ? t('apps.port') : t('bk.sftpPort')}
                   <Input
                     required
                     type="number"
@@ -253,7 +264,21 @@ export function StorageTargetDialog({
                   onChange={(e) => change({ username: e.target.value })}
                 />
               </Label>
-              {sftp ? (
+              {kind === 'ftp' && (
+                <p className="text-sm text-warning sm:col-span-2">{t('bk.ftpWarning')}</p>
+              )}
+              {sftp && (
+                <label className="flex items-center justify-between gap-2 text-sm sm:col-span-2">
+                  {t('login.password')} · sshpass
+                  <Switch
+                    checked={draft.passwordAuth}
+                    onCheckedChange={(passwordAuth) =>
+                      change({ passwordAuth, keyFile: '', secret: '' })
+                    }
+                  />
+                </label>
+              )}
+              {sftp && !draft.passwordAuth ? (
                 <>
                   <Label className="sm:col-span-2">
                     {t('bk.sftpKeyPath')}
@@ -285,7 +310,7 @@ export function StorageTargetDialog({
                 <Label>
                   {object ? 'Secret Key' : t('login.password')}
                   <PasswordInput
-                    required={object && !retainSecret}
+                    required={(object || fileServer) && !retainSecret}
                     autoComplete="new-password"
                     value={secret}
                     placeholder={retainSecret ? t('bk.keepSecret') : ''}

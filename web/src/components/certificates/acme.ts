@@ -5,7 +5,14 @@ import { useI18n } from '@/hooks/use-i18n';
 import type { Website } from '@/components/websites/types';
 import { missingNames } from './certificate';
 
-export const ACME_PROVIDERS = ['letsencrypt', 'letsencrypt_staging', 'zerossl'] as const;
+export const ACME_PROVIDERS = [
+  'letsencrypt',
+  'letsencrypt_staging',
+  'zerossl',
+  'google',
+  'custom',
+  'buypass',
+] as const;
 
 export const DNS_FIELDS = {
   cloudflare: { api_token: 'API Token', zone_id: 'Zone ID' },
@@ -18,6 +25,14 @@ export const DNS_FIELDS = {
     zone_id: 'Hosted Zone ID',
   },
   godaddy: { api_token: 'Personal Access Token (PAT)' },
+  namecheap: { api_user: 'API User', api_key: 'API Key', client_ip: 'Client IPv4', zone: 'Zone' },
+  porkbun: { api_key: 'API Key', secret_api_key: 'Secret API Key', zone: 'Zone' },
+  clouddns: { client_id: 'Client ID', email: 'Email', password: 'Password', zone: 'Zone' },
+  baidu: { access_key: 'Access Key', secret_key: 'Secret Key', zone: 'Zone' },
+  volcengine: { access_key: 'Access Key', secret_key: 'Secret Key', zone: 'Zone', zid: 'ZID' },
+  powerdns: { endpoint: 'HTTPS API URL', api_key: 'API Key', server_id: 'Server ID', zone: 'Zone' },
+  westcn: { username: 'Username', api_password: 'API Password', zone: 'Zone' },
+  webhook: { endpoint: 'HTTPS URL', api_token: 'Bearer Token', zone: 'Zone' },
 } as const;
 export type DnsProvider = keyof typeof DNS_FIELDS;
 
@@ -27,6 +42,12 @@ export function acmeProviderName(provider: string, t: Translate) {
       return 'Let’s Encrypt · ' + t('acme.production');
     case 'letsencrypt_staging':
       return 'Let’s Encrypt · ' + t('acme.testEnvironment');
+    case 'google':
+      return 'Google Trust Services (EAB)';
+    case 'custom':
+      return t('acme.custom');
+    case 'buypass':
+      return 'Buypass · ' + t('common.disabled');
     case 'zerossl':
       return 'ZeroSSL (EAB)';
     case 'cloudflare':
@@ -39,6 +60,22 @@ export function acmeProviderName(provider: string, t: Translate) {
       return t('acme.huaweicloud');
     case 'route53':
       return 'AWS Route 53';
+    case 'namecheap':
+      return 'Namecheap';
+    case 'porkbun':
+      return 'Porkbun';
+    case 'clouddns':
+      return 'CloudDNS';
+    case 'baidu':
+      return 'Baidu Cloud';
+    case 'volcengine':
+      return 'Volcengine';
+    case 'powerdns':
+      return 'PowerDNS';
+    case 'westcn':
+      return 'WestCN';
+    case 'webhook':
+      return 'HTTP Webhook';
     case 'godaddy':
       return 'GoDaddy';
     default:
@@ -47,6 +84,8 @@ export function acmeProviderName(provider: string, t: Translate) {
 }
 
 export interface AcmeOrder {
+  records?: { name: string; value: string }[];
+  options?: { key_type?: string };
   id: number;
   account_id: number;
   dns_provider_id: number;

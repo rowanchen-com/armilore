@@ -31,6 +31,7 @@ pub(super) fn created(old: &Value, spec: &Value, new: &Value) -> Result<()> {
         "CpusetCpus",
         "PidsLimit",
         "ReadonlyRootfs",
+        "Privileged",
     ] {
         ensure!(
             new["HostConfig"][key] == host[key],

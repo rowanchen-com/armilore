@@ -1,13 +1,11 @@
 //! Read one localized guide or one pinned Compose file without executing the recipe.
 use super::{CatalogService, releases::Release, valid_app_id};
 use anyhow::Result;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 #[derive(serde::Serialize)]
 pub(crate) struct ComposeTemplate {
+    image: String,
     docker_compose: String,
     compose_revision: String,
 }
@@ -44,6 +42,7 @@ impl CatalogService {
         let docker_compose = release.compose(&dir)?;
         let compose_revision = release.compose_revision(&docker_compose)?;
         Ok(Some(ComposeTemplate {
+            image: release.image,
             docker_compose,
             compose_revision,
         }))
@@ -58,8 +57,9 @@ fn read_guide(dir: &Path, locale: &str) -> String {
         if !path.symlink_metadata().ok()?.is_file() {
             return None;
         }
-        fs::read_to_string(path)
+        super::instances::snapshots::read_file(&path, 2 * 1024 * 1024)
             .ok()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
             .filter(|s| !s.trim().is_empty())
     };
     let mut parts = locale.split('-');

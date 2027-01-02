@@ -1,5 +1,4 @@
 //! Read-only TCP listener snapshot for installation forms.
-use std::fs::File;
 use std::io::{BufRead, BufReader};
 
 pub(crate) fn listening_tcp_ports() -> Vec<u16> {
@@ -8,7 +7,7 @@ pub(crate) fn listening_tcp_ports() -> Vec<u16> {
     }
     let tables = ["/proc/net/tcp", "/proc/net/tcp6"]
         .into_iter()
-        .filter_map(|path| File::open(path).ok())
+        .filter_map(|path| crate::ops::reader::open(path).ok())
         .map(BufReader::new);
     collect_ports(tables)
 }

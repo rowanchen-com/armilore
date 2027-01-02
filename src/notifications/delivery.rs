@@ -4,7 +4,7 @@ use super::Destination;
 use crate::{
     config::Layout,
     db::Database,
-    http_client::{self, Failure, HttpRequest},
+    http_client::{self, Failure},
     state::AppState,
 };
 use anyhow::{Result, ensure};
@@ -107,24 +107,25 @@ impl Event {
         Ok(event)
     }
 
-    fn request(&self, layout: &Layout) -> Result<HttpRequest> {
-        let dest = Destination::unlock(layout, self.channel, &self.sealed)?;
-        let url = dest.endpoint()?;
-        let mut req = HttpRequest::new("POST", url.as_str())
-            .header("content-type", "application/json")
-            .header("idempotency-key", &self.event_id)
-            .body(self.body.clone());
-        if !dest.token.is_empty() {
-            req = req.header("authorization", format!("Bearer {}", dest.token));
-        }
-        req.block_private_ips = true;
-        req.timeout_secs = 10;
-        req.max_response_bytes = 64 * 1024;
-        Ok(req)
-    }
-
     async fn send(&self, layout: &Layout) -> (&'static str, String) {
-        let Ok(req) = self.request(layout) else {
+        let Ok(dest) = Destination::unlock(layout, self.channel, &self.sealed) else {
+            return ("failed", "credentials".into());
+        };
+        if dest.kind == super::providers::Kind::Smtp {
+            return match timeout(
+                Duration::from_secs(20),
+                super::smtp::send(&dest, &self.body, &self.event_id),
+            )
+            .await
+            {
+                Ok(Ok(())) => ("delivered", "smtp".into()),
+                failed => (
+                    if self.attempt < 3 { "queued" } else { "failed" },
+                    if failed.is_err() { "timeout" } else { "SMTP" }.into(),
+                ),
+            };
+        }
+        let Ok(req) = dest.request(&self.event_id, &self.body) else {
             return ("failed", "credentials".into());
         };
         let (retry, reason) = match timeout(Duration::from_secs(10), http_client::send(&req)).await
@@ -132,6 +133,9 @@ impl Event {
             Ok(Ok(result)) => {
                 let code = result.status;
                 if (200..300).contains(&code) {
+                    if !dest.accepted(&result) {
+                        return ("failed", "rejected".into());
+                    }
                     return ("delivered", code.to_string());
                 }
                 (
@@ -188,6 +192,32 @@ impl Event {
             Ok(())
         })
     }
+}
+
+pub(crate) async fn test(state: &AppState, id: i64, revision: i64) -> Result<String> {
+    let sealed = state.db.with_conn(|c| {
+        Ok(c.query_row(
+            "SELECT secret FROM notification_channels WHERE id=?1 AND revision=?2",
+            params![id, revision],
+            |r| r.get::<_, String>(0),
+        )?)
+    })?;
+    let event_id = uuid::Uuid::new_v4().simple().to_string();
+    let body = serde_json::to_vec(
+        &json!({"event":"test","name":"Armilore","event_id":event_id,"source":"armilore","status":"test"}),
+    )?;
+    let (status, receipt) = Event {
+        id: 0,
+        channel: id,
+        sealed,
+        event_id,
+        attempt: 3,
+        body,
+    }
+    .send(&state.layout)
+    .await;
+    ensure!(status == "delivered", "delivery failed ({receipt})");
+    Ok(receipt)
 }
 
 pub(crate) fn redrive(db: &Database, delivery: i64, id: &str, attempts: i64) -> Result<()> {

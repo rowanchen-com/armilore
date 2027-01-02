@@ -2,7 +2,7 @@
 //! extend a listed version, and Ubuntu is restricted to the listed LTS series.
 use anyhow::{Result, ensure};
 use serde::Serialize;
-use std::{fs, path::Path};
+use std::path::Path;
 
 #[derive(Serialize)]
 pub struct Distribution {
@@ -79,7 +79,7 @@ fn distribution(id: &str, version: &str) -> Option<&'static Distribution> {
 }
 
 pub fn detect() -> DistroProfile {
-    let raw = fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let raw = crate::ops::reader::system_text("/etc/os-release").unwrap_or_default();
     let field = |key: &str| {
         raw.lines()
             .filter_map(|line| line.split_once('='))
@@ -105,12 +105,12 @@ pub fn detect() -> DistroProfile {
         supported_systems: SYSTEMS,
         package_manager: os.map(|d| d.manager),
         init_system: systemd.then_some("systemd"),
-        selinux: match fs::read_to_string("/sys/fs/selinux/enforce") {
+        selinux: match crate::ops::reader::text("/sys/fs/selinux/enforce") {
             Ok(v) if v.trim() == "1" => "enforcing",
             Ok(_) => "permissive",
             Err(_) => "disabled",
         },
-        apparmor: match fs::read_to_string("/sys/module/apparmor/parameters/enabled") {
+        apparmor: match crate::ops::reader::text("/sys/module/apparmor/parameters/enabled") {
             Ok(v) if v.trim().eq_ignore_ascii_case("y") => "enabled",
             _ => "disabled",
         },

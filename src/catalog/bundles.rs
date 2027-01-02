@@ -60,7 +60,7 @@ pub(super) fn digest_tree(base: &Path, id: &str, dest: Option<&Path>) -> Result<
             meta.is_file() && meta.len() <= MAX_BYTES - total,
             "invalid or oversized package file"
         );
-        let data = fs::read(&source)?;
+        let data = super::instances::snapshots::read_file(&source, MAX_BYTES - total)?;
         ensure!(
             data.len() as u64 == meta.len(),
             "package changed during copy"
@@ -93,6 +93,74 @@ pub(super) fn digest_tree(base: &Path, id: &str, dest: Option<&Path>) -> Result<
 }
 
 impl CatalogService {
+    /// An administrator may adopt a new recipe for the *same* image and
+    /// release. Never silently substitute the live checkout for an installed
+    /// runner, or send an archived password to a new non-secret field.
+    pub(crate) fn recipe_update(
+        &self,
+        cfg: &super::InstalledAppConfig,
+    ) -> Result<Option<RecipeUpdate>> {
+        let id = &cfg.id;
+        if !self
+            .catalog_dir()
+            .join(id)
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_dir())
+        {
+            return Ok(None);
+        }
+        let revision = digest_tree(self.catalog_dir(), id, None)?;
+        if revision == self.management_key(id, cfg.install_id)? {
+            return Ok(None);
+        }
+        let package = self.package_for_upgrade(cfg)?;
+        if !package.versions.contains(&cfg.version) || cfg.params.get("tag") != Some(&cfg.version) {
+            return Ok(None);
+        }
+        let current = self.management_dir(id, cfg.install_id)?;
+        let incoming = self.catalog_dir().join(id);
+        let release = super::releases::Release::read(&incoming, &cfg.version)?;
+        let mut previous = Self::checked_manifest(id, &current)?.raw;
+        let old = previous
+            .actions
+            .iter_mut()
+            .find(|a| a.id == "install")
+            .context("missing installation action")?;
+        let new = package
+            .actions
+            .iter()
+            .find(|a| a.id == "install")
+            .context("missing installation action")?;
+        if new.accepts_legacy_password()
+            && !old.fields.iter().any(|f| f.key == "root_password")
+            && let Some(field) = old
+                .fields
+                .iter_mut()
+                .find(|f| f.key == "password" && f.kind == "password" && f.install_only)
+        {
+            field.key = "root_password".into();
+        }
+        if super::releases::Release::read(&current, &cfg.version)?.image != release.image
+            || old.fields.iter().any(|f| {
+                !new.fields.iter().any(|n| {
+                    n.key == f.key && n.kind == f.kind && (!f.install_only || n.install_only)
+                })
+            })
+            || new
+                .fields
+                .iter()
+                .any(|f| f.kind == "password" && !old.fields.iter().any(|n| n.key == f.key))
+        {
+            return Ok(None);
+        }
+        Ok(Some(RecipeUpdate {
+            revision,
+            fields: new.fields.clone(),
+            compose: release.compose(&incoming)?,
+            package,
+        }))
+    }
+
     fn bundle_base(&self) -> PathBuf {
         self.root_dir.join("panel/data/packages")
     }
@@ -162,6 +230,15 @@ impl CatalogService {
         ensure!(manifest.raw.id == id, "wrong application package");
         Ok(manifest)
     }
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct RecipeUpdate {
+    pub revision: String,
+    pub compose: String,
+    fields: Vec<super::types::ActionField>,
+    #[serde(skip)]
+    pub package: super::AppPackage,
 }
 
 #[cfg(test)]

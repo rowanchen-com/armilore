@@ -1,6 +1,7 @@
 //! Domain rows describe one virtual host. Nginx resolves the protocol per
 //! listening socket, so all names sharing a port must agree about TLS.
 use super::{SiteOptions, normalize_site_domain};
+use crate::catalog::web::Listeners;
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,7 +16,7 @@ pub(crate) struct Binding {
     ssl: bool,
 }
 
-pub(super) fn validate(options: &mut SiteOptions, primary: &str) -> Result<()> {
+pub(super) fn validate(options: &mut SiteOptions, primary: &str, managed: bool) -> Result<()> {
     if options.bindings.is_empty() {
         return Ok(());
     }
@@ -42,23 +43,35 @@ pub(super) fn validate(options: &mut SiteOptions, primary: &str) -> Result<()> {
         names[1..] == options.aliases,
         "domain bindings and aliases disagree"
     );
-    Plan::from_options(options)?;
+    // Managed sites are checked against the selected engine before saving and
+    // rendering. During normalization we only know the domain rows.
+    Plan::binding_ports(options, (!managed).then(Listeners::default))?;
     Ok(())
 }
 
-pub(crate) struct Plan(BTreeMap<u16, bool>);
+pub(crate) struct Plan(BTreeMap<u16, bool>, Listeners);
 
 impl Plan {
-    pub(crate) fn from_options(opts: &SiteOptions) -> Result<Self> {
+    #[cfg(test)]
+    fn from_options(opts: &SiteOptions) -> Result<Self> {
+        Self::for_engine(opts, Listeners::default())
+    }
+
+    fn binding_ports(opts: &SiteOptions, engine: Option<Listeners>) -> Result<BTreeMap<u16, bool>> {
         let mut ports = BTreeMap::new();
-        if opts.bindings.is_empty() {
-            ports.insert(80, false);
-        }
         for row in &opts.bindings {
             let port = row.port;
             ensure!(port != 0, "port must be between 1 and 65535");
-            ensure!(port != 80 || !row.ssl, "port 80 requires HTTP");
-            ensure!(port != 443 || row.ssl, "port 443 requires HTTPS");
+            if let Some(engine) = engine {
+                ensure!(
+                    port != engine.http_port || !row.ssl,
+                    "port {port} requires HTTP"
+                );
+                ensure!(
+                    port != engine.https_port || row.ssl,
+                    "port {port} requires HTTPS"
+                );
+            }
             ensure!(
                 !row.ssl || opts.certificate_id.is_some(),
                 "HTTPS requires a certificate"
@@ -70,9 +83,17 @@ impl Plan {
                 );
             }
         }
+        Ok(ports)
+    }
+
+    pub(crate) fn for_engine(opts: &SiteOptions, engine: Listeners) -> Result<Self> {
+        let mut ports = Self::binding_ports(opts, Some(engine))?;
+        if ports.is_empty() {
+            ports.insert(engine.http_port, false);
+        }
         if opts.certificate_id.is_some() {
-            if ports.contains_key(&80) {
-                ports.insert(443, true);
+            if ports.contains_key(&engine.http_port) {
+                ports.insert(engine.https_port, true);
             } else if !ports.values().any(|ssl| *ssl) {
                 // Applying a certificate to a custom-port-only site upgrades
                 // those sockets in place instead of opening an unrelated port.
@@ -81,11 +102,20 @@ impl Plan {
                 }
             }
         }
-        Ok(Self(ports))
+        Ok(Self(ports, engine))
     }
 
     pub(crate) fn listens(&self, port: u16) -> bool {
         self.0.contains_key(&port)
+    }
+
+    pub(crate) fn listens_http(&self, opts: &SiteOptions, domain: &str, port: u16) -> bool {
+        self.0.get(&port) == Some(&false)
+            && (opts.bindings.is_empty()
+                || opts
+                    .bindings
+                    .iter()
+                    .any(|row| row.domain == domain && row.port == port))
     }
 
     pub(crate) fn ports(&self) -> impl Iterator<Item = u16> + '_ {
@@ -102,18 +132,29 @@ impl Plan {
     // Keep host-specific targets. Never send a name to a port which is bound
     // only to a different alias, even when both share one server block.
     fn custom_tls(&self, ports: &BTreeSet<u16>) -> Option<u16> {
-        ports.iter().copied().find(|p| *p != 443 && self.0[p])
+        ports
+            .iter()
+            .copied()
+            .find(|p| *p != self.1.https_port && self.0[p])
+    }
+
+    fn tls_suffix(port: u16) -> String {
+        if port == 443 {
+            String::new()
+        } else {
+            format!(":{port}")
+        }
     }
 
     fn redirect_suffix(&self, ports: &BTreeSet<u16>, id: i64, use_map: bool) -> Option<String> {
         let custom = self.custom_tls(ports);
-        if ports.contains(&443) {
+        if ports.contains(&self.1.https_port) {
             if use_map && let Some(port) = custom {
                 return Some(format!("$armilore_redirect_port_{id}_{port}"));
             }
-            return Some(String::new());
+            return Some(Self::tls_suffix(self.1.https_port));
         }
-        custom.map(|p| format!(":{p}"))
+        custom.map(Self::tls_suffix)
     }
 
     // A shared server_name directive otherwise exposes every alias on every
@@ -128,20 +169,19 @@ impl Plan {
         for row in &opts.bindings {
             let ports = hosts.entry(&row.domain).or_default();
             ports.insert(row.port);
-            if row.port == 80 && opts.certificate_id.is_some() {
-                ports.insert(443);
+            if row.port == self.1.http_port && opts.certificate_id.is_some() {
+                ports.insert(self.1.https_port);
             }
         }
         if opts.redirect_map && opts.force_https {
             let mut mapped = BTreeSet::new();
-            for ports in hosts
-                .values()
-                .filter(|ports| ports.contains(&443) && ports.iter().any(|p| !self.0[p]))
-            {
+            for ports in hosts.values().filter(|ports| {
+                ports.contains(&self.1.https_port) && ports.iter().any(|p| !self.0[p])
+            }) {
                 if let Some(port) = self.custom_tls(ports)
                     && mapped.insert(port)
                 {
-                    writeln!(out,"map $armilore_custom_port_redirect $armilore_redirect_port_{id}_{port} {{ default \"\"; 1 \":{port}\"; }}").unwrap();
+                    writeln!(out,"map $armilore_custom_port_redirect $armilore_redirect_port_{id}_{port} {{ default \"{}\"; 1 \"{}\"; }}", Self::tls_suffix(self.1.https_port), Self::tls_suffix(port)).unwrap();
                 }
             }
         }
@@ -175,10 +215,18 @@ impl Plan {
     }
 
     pub(super) fn render(&self, out: &mut String, opts: &SiteOptions, tls: bool) {
+        let wildcard = self.1.bind_host == std::net::Ipv4Addr::UNSPECIFIED;
+        let address = |port: u16| {
+            if wildcard {
+                port.to_string()
+            } else {
+                std::net::SocketAddr::new(self.1.bind_host, port).to_string()
+            }
+        };
         if tls {
             for port in self.quic(opts) {
-                writeln!(out, "    listen {port} quic;").unwrap();
-                if opts.ipv6 {
+                writeln!(out, "    listen {} quic;", address(port)).unwrap();
+                if wildcard && opts.ipv6 {
                     writeln!(out, "    listen [::]:{port} quic;").unwrap();
                 }
             }
@@ -200,8 +248,8 @@ impl Plan {
             if ssl != tls {
                 continue;
             }
-            writeln!(out, "    listen {port}{protocol}{default};").unwrap();
-            if opts.ipv6 {
+            writeln!(out, "    listen {}{protocol}{default};", address(port)).unwrap();
+            if wildcard && opts.ipv6 {
                 writeln!(out, "    listen [::]:{port}{protocol}{default};").unwrap();
             }
         }
@@ -222,7 +270,7 @@ impl Plan {
     }
 
     fn check_peer(&self, default: bool, peer: &SiteOptions, name: &str) -> Result<()> {
-        let other = Self::from_options(peer)?;
+        let other = Self::for_engine(peer, self.1)?;
         for (port, ssl) in &self.0 {
             if let Some(other_ssl) = other.0.get(port) {
                 ensure!(
@@ -242,6 +290,7 @@ impl Plan {
 pub(crate) fn check_active(
     state: &crate::state::AppState,
     site: &crate::sites::apply::Site,
+    engine: Listeners,
 ) -> Result<()> {
     if !site.enabled || !site.custom_config.is_empty() {
         return Ok(());
@@ -249,9 +298,9 @@ pub(crate) fn check_active(
     let opts: SiteOptions = serde_json::from_value(site.spec.clone())?;
     let stream = site.site_type == "stream";
     let plan = if stream {
-        Plan(BTreeMap::new())
+        Plan(BTreeMap::new(), engine)
     } else {
-        Plan::from_options(&opts)?
+        Plan::for_engine(&opts, engine)?
     };
     let tcp: BTreeSet<_> = if stream && !opts.stream_udp {
         opts.stream_ports.iter().copied().collect()
@@ -266,6 +315,24 @@ pub(crate) fn check_active(
     for port in crate::firewall::panel_ports(state)? {
         ensure!(!tcp.contains(&port), "port {port} belongs to the panel");
     }
+    let engines: BTreeMap<_, _> = crate::catalog::web::providers(state, None, None)?
+        .into_iter()
+        .map(|provider| (provider.id, provider.listeners))
+        .collect();
+    let active = site.spec["provider_install_id"].as_i64();
+    // The engine's fallback servers reserve both TCP ports even before any
+    // website has been published. A stream cannot share those HTTP sockets.
+    for (&id, &other) in &engines {
+        if !stream && (Some(id) == active || !engine.overlaps(other)) {
+            continue;
+        }
+        for port in [other.http_port, other.https_port] {
+            ensure!(
+                !tcp.contains(&port),
+                "TCP port {port} is reserved by a web engine"
+            );
+        }
+    }
     state.db.with_conn(|c| {
         let mut q = c.prepare("SELECT primary_domain, site_type, spec_json, json_extract(spec_json,'$.provider_install_id') FROM websites WHERE enabled=1 AND id<>?1 AND custom_config=''")?;
         let mut rows = q.query([site.id])?;
@@ -278,9 +345,14 @@ pub(crate) fn check_active(
                 for port in &other.stream_ports {
                     ensure!(!ports.contains(port), "port {port} is already used by {name}");
                 }
-            } else if stream || row.get::<_,Option<i64>>(3)? != site.spec["provider_install_id"].as_i64() {
+            } else if stream || row.get::<_,Option<i64>>(3)? != active {
                 // A TCP/UDP listener can only be shared by vhosts of one master.
-                let peer = Plan::from_options(&other)?;
+                let id = row.get::<_,Option<i64>>(3)?;
+                let settings = id.and_then(|id| engines.get(&id)).copied().unwrap_or_default();
+                if !stream && !engine.overlaps(settings) {
+                    continue;
+                }
+                let peer = Plan::for_engine(&other, settings)?;
                 for port in peer.ports() {
                     ensure!(!tcp.contains(&port), "TCP port {port} is already used by {name}");
                 }
@@ -299,6 +371,64 @@ pub(crate) fn check_active(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn engine_address_and_ports_drive_redirects_and_alias_challenges() {
+        let engine = Listeners {
+            http_port: 8080,
+            https_port: 9443,
+            bind_host: "127.0.0.1".parse().unwrap(),
+        };
+        let mut opts = SiteOptions::parse(
+            &json!({"provider_install_id":7,"certificate_id":2,"force_https":true,
+            "ipv6":true,"aliases":["b.test"],"bindings":[
+                {"domain":"a.test","port":8080},
+                {"domain":"a.test","port":443,"ssl":true},
+                {"domain":"b.test","port":8080},
+                {"domain":"b.test","port":80}
+            ]}),
+            "a.test",
+            "static",
+        )
+        .unwrap();
+        opts.redirect_map = true;
+        let plan = Plan::for_engine(&opts, engine).unwrap();
+        assert!(!plan.listens_http(&opts, "a.test", 80));
+        assert!(plan.listens_http(&opts, "b.test", 80));
+        let mut cfg = String::new();
+        assert!(plan.render_bindings(&mut cfg, 7, &opts).unwrap());
+        plan.render(&mut cfg, &opts, false);
+        plan.render(&mut cfg, &opts, true);
+        assert!(cfg.contains("listen 127.0.0.1:8080;"));
+        assert!(cfg.contains("listen 127.0.0.1:9443 ssl;"));
+        assert!(!cfg.contains("listen [::]"));
+        assert!(cfg.contains(r#"default ":9443"; 1 "";"#));
+        assert!(cfg.contains("80:b.test https://$host:9443$request_uri;"));
+    }
+
+    #[test]
+    fn unbound_names_follow_the_engine_and_explicit_protocol_overrides_are_checked() {
+        let engine = Listeners {
+            http_port: 8080,
+            https_port: 8443,
+            bind_host: "::1".parse().unwrap(),
+        };
+        let opts = SiteOptions::parse(&json!({"certificate_id":1}), "a.test", "static").unwrap();
+        let plan = Plan::for_engine(&opts, engine).unwrap();
+        let mut cfg = String::new();
+        plan.render(&mut cfg, &opts, false);
+        plan.render(&mut cfg, &opts, true);
+        plan.redirect(&mut cfg, 1, false);
+        assert!(cfg.contains("listen [::1]:8080;"));
+        assert!(cfg.contains("listen [::1]:8443 ssl;"));
+        assert!(cfg.contains("https://$host:8443$request_uri"));
+        for (port, ssl) in [(8080, true), (8443, false)] {
+            let spec = json!({"provider_install_id":1, "certificate_id":1,
+                "bindings":[{"domain":"a.test","port":port,"ssl":ssl}]});
+            let invalid = SiteOptions::parse(&spec, "a.test", "static").unwrap();
+            assert!(Plan::for_engine(&invalid, engine).is_err());
+        }
+    }
 
     #[test]
     fn names_and_ports_are_deduplicated_independently() {

@@ -107,6 +107,7 @@ export function VolumeFields() {
           <NativeSelectOption value="local">{t('containers.localVolume')}</NativeSelectOption>
           <NativeSelectOption value="nfs">NFS</NativeSelectOption>
           <NativeSelectOption value="nfs4">NFSv4</NativeSelectOption>
+          <NativeSelectOption value="cifs">CIFS / SMB</NativeSelectOption>
           <NativeSelectOption value="tmpfs">tmpfs</NativeSelectOption>
         </NativeSelect>
       </label>
@@ -118,6 +119,28 @@ export function VolumeFields() {
             {t('containers.tmpfsNote')}
           </span>
         </label>
+      )}
+      {kind === 'cifs' && (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1.5 text-sm font-medium">
+              SMB · IPv4
+              <Input name="address" required placeholder="192.168.1.10" />
+            </label>
+            <label className="grid gap-1.5 text-sm font-medium">
+              {t('common.name')}
+              <Input name="export" required placeholder="share" maxLength={255} />
+            </label>
+          </div>
+          <label className="grid gap-1.5 text-sm font-medium">
+            {t('containers.cifsOptions')}
+            <Input
+              name="mount_options"
+              maxLength={512}
+              placeholder="ro,vers=3.1.1,uid=1000,gid=1000"
+            />
+          </label>
+        </>
       )}
       {(kind === 'nfs' || kind === 'nfs4') && (
         <>

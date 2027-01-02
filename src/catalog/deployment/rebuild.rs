@@ -28,6 +28,12 @@ pub(crate) async fn review(state: &AppState, id: i64) -> Result<Plan> {
             .catalog
             .installed_package(&cfg.id, &cfg.deployment, id)?;
         recipe.check_compatibility()?;
+        cfg.advanced.runtime_overlay(
+            &copy,
+            &recipe.capabilities,
+            &cfg.instance_name,
+            &cfg.params,
+        )?;
         ensure!(
             recipe.actions.iter().any(|a| a.id == "rebuild"),
             "rebuild is not supported by this installation"

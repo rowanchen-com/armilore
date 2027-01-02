@@ -4,6 +4,7 @@ mod archive;
 mod batch;
 mod copy;
 mod editor;
+mod encoding;
 mod favorites;
 mod inspection;
 mod listing;
@@ -168,15 +169,19 @@ pub(crate) fn resolve_mutation(state: &AppState, raw: &str, create: bool) -> Res
 
 /// Open for reading without following a replaced symlink or blocking on a FIFO.
 fn open_regular(path: &Path) -> Result<fs::File> {
-    let mut options = fs::OpenOptions::new();
-    options.read(true);
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    }
-    let file = options.open(path)?;
-    ensure!(file.metadata()?.is_file(), "expected a regular file");
-    Ok(file)
+    Ok(crate::ops::reader::open(path)?)
+}
+
+pub(crate) fn open_shared(path: &Path) -> Result<fs::File> {
+    let parent = path.parent().context("missing parent")?;
+    let dir = if parent == Path::new("/") {
+        staging::directory(parent)?
+    } else {
+        crate::sites::defaults::open_root(Path::new("/"), parent)?
+    };
+    open_regular(
+        &crate::sites::defaults::pinned(&dir).join(path.file_name().context("missing name")?),
+    )
 }
 
 fn identity(meta: &fs::Metadata) -> String {
@@ -236,6 +241,20 @@ fn save_copy(path: &Path, data: &[u8]) -> Result<()> {
 
 /// Applies one change: `mkdir`, `create`, `save`, `rename`, `copy`, `move`, `chmod`,
 /// `compress`, `extract`, `extract_into`, `delete` (needs `confirm`), or `restore`.
+pub(crate) fn save_text(
+    state: &AppState,
+    req: &EditRequest,
+    source: &str,
+    encoding: &str,
+) -> Result<String> {
+    let _lock = WRITER
+        .lock()
+        .map_err(|_| anyhow::anyhow!("file writer unavailable"))?;
+    let (_, bin) = roots(state)?;
+    let path = resolve_mutation(state, &req.path, false)?;
+    editor::save(&bin, &path, req, source, encoding)
+}
+
 pub fn edit(state: &AppState, req: &EditRequest) -> Result<()> {
     if matches!(req.action.as_str(), "extract" | "extract_into") {
         return ExtractionPlan::run_edit(state, req);
@@ -255,13 +274,16 @@ pub fn edit(state: &AppState, req: &EditRequest) -> Result<()> {
     )?;
     if matches!(
         req.action.as_str(),
-        "rename" | "move" | "copy" | "compress" | "delete"
+        "rename" | "move" | "copy" | "compress" | "delete" | "purge"
     ) && path.is_dir()
     {
         resumable::ensure_idle_subtree(state, &path)?;
     }
     if !req.revision.is_empty()
-        && matches!(req.action.as_str(), "rename" | "move" | "copy" | "delete")
+        && matches!(
+            req.action.as_str(),
+            "rename" | "move" | "copy" | "delete" | "purge"
+        )
     {
         ensure!(
             crate::ops::file_revision(&path.symlink_metadata()?)? == req.revision,
@@ -271,7 +293,9 @@ pub fn edit(state: &AppState, req: &EditRequest) -> Result<()> {
     match req.action.as_str() {
         "mkdir" => fs::create_dir(path)?,
         "create" => save_copy(&path, b"")?,
-        "save" => editor::save(&bin, &path, req)?,
+        "save" => {
+            editor::save(&bin, &path, req, "UTF-8", "UTF-8")?;
+        }
         "rename" | "move" | "copy" => {
             let target = resolve_mutation(state, &req.target, true)?;
             let moving_dir = req.action != "copy" && path.is_dir();
@@ -302,9 +326,18 @@ pub fn edit(state: &AppState, req: &EditRequest) -> Result<()> {
             let dst = resolve_mutation(state, &target_raw, true)?;
             compress_entry(&path, &dst, fmt)?;
         }
-        "delete" => {
+        "delete" | "purge" => {
             ensure!(req.confirm, "confirmation required");
-            keep(&bin, &path, Revision::Delete)?;
+            let permanent = req.action == "purge";
+            ensure!(
+                !permanent || !req.revision.is_empty(),
+                "permanent deletion requires a reviewed revision"
+            );
+            // Isolate the exact entry before unlinking. If cleanup fails it remains recoverable.
+            let id = keep(&bin, &path, Revision::Delete)?;
+            if permanent {
+                recovery::purge_deleted(&bin, &id)?;
+            }
         }
         _ => anyhow::bail!("unsupported file action"),
     }

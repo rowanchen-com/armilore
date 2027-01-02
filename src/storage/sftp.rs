@@ -14,6 +14,7 @@ pub(super) struct SftpConfig<'a> {
     user: &'a str,
     remote_dir: &'a str,
     identity_file: Option<Identity>,
+    password: Option<&'a str>,
 }
 
 pub(super) fn remote_dir(raw: &str) -> Result<String> {
@@ -55,7 +56,14 @@ pub(super) fn validate(target: &super::StorageTarget) -> Result<()> {
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')),
         "invalid SFTP username"
     );
-    if let Some(path) = &target.extra.identity_file {
+    if target.extra.password_auth == Some(true) {
+        ensure!(
+            target.extra.identity_file.is_none()
+                && target.secret.len() <= 1024
+                && !target.secret.chars().any(char::is_control),
+            "invalid SFTP credentials"
+        );
+    } else if let Some(path) = &target.extra.identity_file {
         ensure!(
             target.secret.is_empty(),
             "choose a private key file or paste a key, not both"
@@ -86,19 +94,37 @@ impl<'a> SftpConfig<'a> {
             remote_dir(&target.prefix)? == target.prefix,
             "invalid SFTP destination"
         );
-        let identity_file = if let Some(path) = &target.extra.identity_file {
-            Some(Identity {
-                path: PathBuf::from(path),
-                temporary: false,
-            })
-        } else if !target.secret.is_empty() {
+        let password = (target.extra.password_auth == Some(true)).then_some(target.secret.as_str());
+        let identity_file = if password.is_none()
+            && (target.extra.identity_file.is_some() || !target.secret.is_empty())
+        {
+            let material = if let Some(p) = &target.extra.identity_file {
+                use std::os::unix::fs::MetadataExt;
+                let f = super::open_source(Path::new(p))?;
+                let meta = f.metadata()?;
+                ensure!(
+                    meta.uid() == 0 && meta.mode() & 0o077 == 0 && meta.len() <= 65536,
+                    "expected a private SFTP key owned by root"
+                );
+                let mut key = String::new();
+                std::io::Read::read_to_string(&mut std::io::Read::take(f, 65537), &mut key)?;
+                ensure!(
+                    key.len() <= 65536
+                        && key.starts_with("-----BEGIN ")
+                        && key.contains("PRIVATE KEY-----"),
+                    "invalid SFTP key"
+                );
+                key
+            } else {
+                format!("{}\n", target.secret)
+            };
             std::fs::create_dir_all(cert_dir)?;
             let path = cert_dir.join(format!(
                 ".sftp-{}-{}.key",
                 target.id,
                 uuid::Uuid::new_v4().simple()
             ));
-            crate::ops::write_atomic(&path, format!("{}\n", target.secret).as_bytes())?;
+            crate::ops::write_atomic(&path, material.as_bytes())?;
             Some(Identity {
                 path,
                 temporary: true,
@@ -112,6 +138,7 @@ impl<'a> SftpConfig<'a> {
             user: &target.username,
             remote_dir: &target.prefix,
             identity_file,
+            password,
         })
     }
 }
@@ -144,14 +171,46 @@ fn filename(name: &str) -> Result<()> {
 }
 
 async fn batch(cfg: &SftpConfig<'_>, commands: &str, seconds: u64) -> Result<()> {
+    use std::os::fd::AsRawFd;
     use std::process::Stdio;
-    let mut cmd = Command::new("sftp");
+    let mut password_input = None;
+    let mut cmd = if let Some(password) = cfg.password {
+        ensure!(!password.is_empty(), "SFTP password required");
+        let (reader, mut writer) = std::io::pipe()?;
+        std::io::Write::write_all(&mut writer, format!("{password}\n").as_bytes())?;
+        let fd = reader.as_raw_fd();
+        let mut cmd = Command::new("sshpass");
+        cmd.args([
+            "-d",
+            &fd.to_string(),
+            "sftp",
+            "-o",
+            "BatchMode=no",
+            "-o",
+            "PreferredAuthentications=password",
+            "-o",
+            "NumberOfPasswordPrompts=1",
+        ]);
+        // SAFETY: only clear CLOEXEC on this child's dedicated, bounded password pipe.
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::fcntl(fd, libc::F_SETFD, 0) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            })
+        };
+        password_input = Some(reader);
+        cmd
+    } else {
+        let mut cmd = Command::new("sftp");
+        cmd.args(["-o", "BatchMode=yes"]);
+        cmd
+    };
     cmd.args([
         "-q",
         "-b",
         "-",
-        "-o",
-        "BatchMode=yes",
         "-o",
         "StrictHostKeyChecking=accept-new",
         "-o",
@@ -172,7 +231,10 @@ async fn batch(cfg: &SftpConfig<'_>, commands: &str, seconds: u64) -> Result<()>
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    let mut child = cmd.spawn().context("OpenSSH sftp client not available")?;
+    let mut child = cmd
+        .spawn()
+        .context("OpenSSH sftp or sshpass (password mode) not available")?;
+    drop(password_input);
     let mut input = child.stdin.take().context("missing sftp batch input")?;
     tokio::time::timeout(Duration::from_secs(seconds), async move {
         let writer = async move {
@@ -286,6 +348,7 @@ mod tests {
             user: "backup",
             remote_dir: "/",
             identity_file: None,
+            password: None,
         };
         assert_eq!(cfg.remote_path("site.tar"), "/site.tar");
         cfg.remote_dir = "/srv/backups";

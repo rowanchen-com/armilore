@@ -2,6 +2,25 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/system';
 
 export default {
+  'sysx.processes': 'Процессы',
+  'sysx.sockets': 'Подключения',
+  'sysx.local': 'Локальный адрес',
+  'sysx.remote': 'Удалённый адрес',
+  'sysx.openFiles': 'Открытые файлы',
+  'sysx.procSearch': 'Поиск по процессу, порту, адресу или состоянию',
+  'sysx.partial': 'Показана только часть большого результата',
+  'sysx.tools': 'Системные инструменты',
+  'sysx.diag': 'Диагностика сети',
+  'sysx.scan': 'Проверить',
+  'sysx.clean': 'Очистить',
+  'sysx.packages': 'Кэш пакетов',
+  'sysx.expiredLogs': 'Журнал старше 14 дней',
+  'sysx.dockerCache': 'Неиспользуемый кэш сборки старше 7 дней',
+  'sysx.connected': 'Активные сеансы SSH',
+  'sysx.disconnect': 'Завершить сеанс',
+  'sysx.keypair': 'Создать пару ключей',
+  'sysx.keyDownload': 'Скачать закрытый ключ и подставить открытый',
+  'sysx.sshRisk': 'Доступ по SSH может прерваться. Подготовьте запасной способ входа.',
   'runtimes.auto': 'Определять по команде запуска',
   'runtimes.assignHint':
     'Среду выполнения можно указать вручную при редактировании проекта или процесса.',

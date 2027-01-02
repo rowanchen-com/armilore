@@ -2,6 +2,37 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/websites';
 
 export default {
+  'wb.defaultSite': 'Trang mặc định',
+  'wb.resources': 'Tài nguyên liên kết',
+  'wb.permissions': 'Sửa quyền thư mục',
+  'wb.permissionsHint': 'Gán các mục không ẩn cho nhóm dịch vụ web với quyền đọc và truy cập thư mục.',
+  'wb.forceDelete': 'Buộc xóa và gỡ trang khỏi các lịch trên',
+  'wb.dropDatabase': 'Xóa cả cơ sở dữ liệu liên kết sau khi xác minh bản sao lưu',
+  'wb.autoindex': 'Liệt kê thư mục',
+  'wb.isolate': 'Giới hạn truy cập tệp PHP',
+  'wb.rejectHttp': 'Từ chối yêu cầu HTTP',
+  'wb.rejectCode': 'Mã từ chối',
+  'wb.skipLog': 'Bỏ qua nhật ký truy cập bị chặn',
+  'wb.rotate': 'Xoay hằng ngày, số ngày lưu (0 để tắt)',
+  'wb.upstreams': 'Cân bằng tải',
+  'wb.weighted': 'Luân phiên có trọng số',
+  'wb.from': 'Tìm văn bản',
+  'wb.to': 'Thay bằng',
+  'runtime.fpmTargetReserved':
+    'Cổng TCP 9000 của container dành riêng cho PHP-FPM. Hãy chọn cổng container khác cho ánh xạ bổ sung.',
+  'runtime.siteUnavailable': 'Không tìm thấy trang web liên kết hoặc tên miền chính đã thay đổi.',
+  'runtime.create': 'Tạo môi trường chạy',
+  'runtime.sites': 'Trang web liên kết',
+  'runtime.source': 'Nguồn',
+  'runtime.store': 'Kho ứng dụng Armilore · Container',
+  'runtime.version': 'Phiên bản {name}',
+  'runtime.pieLayer': 'Lớp PIE tùy chỉnh',
+  'runtime.buildTime':
+    'Càng nhiều tiện ích mở rộng, thời gian dựng càng lâu. Bạn có thể thêm hoặc gỡ tiện ích sau khi tạo trong bảng quản lý.',
+  'runtime.manageExtensions':
+    'Quản lý các tiện ích đã cài đặt và mẫu trong bảng quản lý. Hãy lưu các thay đổi thông số trước khi chuyển trang.',
+  'runtime.manualExtensions':
+    'Nhập tên tiện ích hoặc gói PIE (vendor/package), phân cách bằng dấu phẩy.',
   'web.poolTaken': 'Một trang khác đang sử dụng nhóm này.',
   'web.poolMissing': 'Phiên bản đích không có nhóm cùng tên đang chạy.',
   'web.siteName': 'Tên trang web',
@@ -20,18 +51,19 @@ export default {
   'web.aliasLimit': 'Có thể thêm tối đa 64 tên miền khác.',
   'web.batchDomains': 'Nhập nhiều tên miền',
   'web.bindingDuplicate': 'Tên miền và cổng này đã có trong danh sách.',
-  'web.bindingProtocol': 'Mỗi cổng chỉ dùng một giao thức. Cổng 80 dùng HTTP và 443 dùng HTTPS.',
+  'web.bindingProtocol':
+    'Mỗi cổng chỉ dùng một giao thức. Cổng {http} dùng HTTP và {https} dùng HTTPS.',
   'web.allowFirewall': 'Mở cổng',
   'web.firewallFailed': 'Đã xuất bản trang web. Hãy kiểm tra quy tắc tường lửa cho các cổng sau.',
   'web.bindingLines':
     'Mỗi dòng một tên miền, có thể kèm cổng hoặc HTTPS. Dòng đầu là tên miền chính.',
-  'web.https443': 'Cổng 443 yêu cầu HTTPS. Hãy đổi hoặc xóa cổng này để tắt HTTPS.',
+  'web.https443': 'Cổng {https} yêu cầu HTTPS. Hãy đổi hoặc xóa cổng này để tắt HTTPS.',
   'web.favorite': 'Yêu thích và ghim trang web',
   'web.unfavorite': 'Bỏ yêu thích trang web',
   'web.siteAddresses': 'Địa chỉ trang web',
   'web.sharedPorts':
     'Mỗi tên miền sử dụng các cổng đã gán. Các tên miền dùng chung cổng phải dùng cùng giao thức.',
-  'web.auto443': 'Tên miền dùng cổng 80 cũng lắng nghe HTTPS trên cổng 443.',
+  'web.auto443': 'Tên miền dùng cổng {http} cũng lắng nghe HTTPS trên cổng {https}.',
   'web.aliasDuplicate': 'Tên miền bị trùng',
   'web.aliases': 'Tên miền bổ sung',
   'web.editSite': 'Cài đặt trang web',

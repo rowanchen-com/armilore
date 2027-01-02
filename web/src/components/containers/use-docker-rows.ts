@@ -1,4 +1,5 @@
 import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
+import { useComposeGroups } from './use-compose-groups';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useI18n } from '@/hooks/use-i18n';
@@ -20,7 +21,11 @@ export function useDockerRows(
   items: DockerRow[] | undefined,
   hidden: Set<MessageKey>,
   initialQuery = '',
+  node = 0,
 ) {
+  const groups = useComposeGroups(tab === 'compose', node);
+  const group = tab === 'compose' ? groups.current : '';
+  const assignments = groups.review?.groups.assignments;
   const { t } = useI18n();
   const [query, setQuery] = usePanelCacheState(
     'search',
@@ -40,6 +45,13 @@ export function useDockerRows(
     if (!tab) return empty;
     const matches = rows.filter((row) => {
       if (!matchesResource(row, filter)) return false;
+      if (
+        group &&
+        assignments &&
+        row.Name &&
+        (Object.hasOwn(assignments, row.Name) ? assignments[row.Name] : '*') !== group
+      )
+        return false;
       if (!search) return true;
       if (tab === 'containers' && initialQuery && query === initialQuery)
         return resourceName(row, tab).replace(/^\//, '') === initialQuery;
@@ -68,7 +80,7 @@ export function useDockerRows(
       return row.Ports && containerPorts(row.Ports).some((port) => matchesPort(port, search));
     });
     return sortResources(matches, tab, order);
-  }, [rows, filter, search, tab, order, t, initialQuery, query]);
+  }, [rows, filter, search, tab, order, t, initialQuery, query, group, assignments]);
   const current = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
   const visible = filtered.slice((current - 1) * pageSize, current * pageSize);
   const selectedIds = new Set(checked);
@@ -117,6 +129,7 @@ export function useDockerRows(
     setChecked((previous) => previous.filter((id) => retryable.has(id)));
   }
   return {
+    groups,
     rows,
     query,
     search,

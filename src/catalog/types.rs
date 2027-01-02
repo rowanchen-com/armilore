@@ -126,6 +126,20 @@ pub struct ContainerAdvancedConfig {
     #[serde(default)]
     pub cpu_quota: f64,
     #[serde(default)]
+    pub cpu_shares: u32,
+    #[serde(default)]
+    pub blkio_weight: u16,
+    #[serde(default)]
+    pub remark: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_ports: Vec<RuntimePort>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mounts: Vec<RuntimeMount>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub environment: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub extra_hosts: String,
+    #[serde(default)]
     pub memory_limit: f64,
     #[serde(default = "default_memory_unit")]
     pub memory_unit: String,
@@ -143,12 +157,36 @@ impl Default for ContainerAdvancedConfig {
             specify_ip: String::new(),
             restart_policy: default_restart_policy(),
             cpu_quota: 0.0,
+            cpu_shares: 0,
+            blkio_weight: 0,
+            remark: String::new(),
+            extra_ports: vec![],
+            mounts: vec![],
+            environment: String::new(),
+            extra_hosts: String::new(),
             memory_limit: 0.0,
             memory_unit: default_memory_unit(),
             pull_image: true,
             edit_compose: false,
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimePort {
+    pub host: u16,
+    pub target: u16,
+    pub protocol: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeMount {
+    pub source: String,
+    pub target: String,
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -214,10 +252,14 @@ pub struct WorkbenchSpec {
     pub config_path: String,
     #[serde(default)]
     pub secondary_config_path: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub global_config_path: String,
     #[serde(default)]
     pub secondary_label: String,
     #[serde(default)]
     pub log_path: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub slow_log_path: String,
     #[serde(default)]
     pub tune_fields: Vec<WorkbenchTuneField>,
 }
@@ -387,6 +429,10 @@ pub struct AvailableUpdate {
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct InstalledAppInstance {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub fpm_port: Option<u16>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub remark: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fastcgi_socket: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) unavailable: Option<Unavailable>,
@@ -414,6 +460,8 @@ pub struct InstalledAppInstance {
     pub service_status: String,
     pub port: String,
     pub ports: Vec<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub https_port: Option<u16>,
     pub container_name: String,
     pub web_ui: String,
     pub install_dir: String,
@@ -434,6 +482,8 @@ pub struct InstalledAppInstance {
 /// Saved per-instance configuration returned to the Params & Compose Diff drawer.
 #[derive(Debug, Clone, Serialize)]
 pub struct InstalledAppConfig {
+    pub image: String,
+    pub custom_layer: bool,
     #[serde(skip)]
     pub(crate) fastcgi_socket: String,
     pub install_id: i64,

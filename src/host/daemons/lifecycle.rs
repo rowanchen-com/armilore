@@ -19,7 +19,7 @@ pub(crate) enum Edit {
 
 fn read_version(path: &Path, expected: &str) -> Result<String> {
     ensure!(path.symlink_metadata()?.is_file(), "invalid unit");
-    let raw = fs::read_to_string(path)?;
+    let raw = crate::ops::reader::text(path)?;
     ensure!(
         crate::auth::sha256_hex(&raw) == expected,
         "unit changed; refresh before continuing"

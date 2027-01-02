@@ -9,6 +9,7 @@ pub(crate) mod git;
 pub(crate) mod ip;
 pub(crate) mod mounts;
 mod process;
+pub(crate) mod reader;
 mod space;
 pub(crate) mod stream;
 pub(crate) mod uri;

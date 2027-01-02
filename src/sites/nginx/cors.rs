@@ -88,6 +88,13 @@ impl CorsConfig {
         } else {
             tokens(&self.allow_headers)?
         };
+        if !self.expose_headers.is_empty() {
+            self.expose_headers = tokens(&self.expose_headers)?;
+        }
+        ensure!(
+            self.max_age.unwrap_or_default() <= 31_536_000,
+            "CORS max age exceeds one year"
+        );
         Ok(self)
     }
 
@@ -119,9 +126,13 @@ impl CorsConfig {
             "Allow-Origin",
             "Allow-Methods",
             "Allow-Headers",
+            "Expose-Headers",
             "Allow-Credentials",
             "Max-Age",
         ] {
+            if name == "Expose-Headers" && self.expose_headers.is_empty() {
+                continue;
+            }
             writeln!(out, "    proxy_hide_header Access-Control-{name};").unwrap();
             if kind == "php" {
                 writeln!(out, "    fastcgi_hide_header Access-Control-{name};").unwrap();
@@ -152,6 +163,14 @@ impl CorsConfig {
             )
             .unwrap();
         }
+        if !self.expose_headers.is_empty() {
+            writeln!(
+                out,
+                "    add_header Access-Control-Expose-Headers \"{}\" always;",
+                self.expose_headers
+            )
+            .unwrap();
+        }
         if self.allow_credentials {
             writeln!(
                 out,
@@ -160,7 +179,12 @@ impl CorsConfig {
             .unwrap();
         }
         if self.preflight {
-            writeln!(out, "    add_header Access-Control-Max-Age 1728000 always;").unwrap();
+            writeln!(
+                out,
+                "    add_header Access-Control-Max-Age {} always;",
+                self.max_age.unwrap_or(1728000)
+            )
+            .unwrap();
             writeln!(out, "    if ($armilore_preflight_s{id}) {{ return 204; }}").unwrap();
         }
     }

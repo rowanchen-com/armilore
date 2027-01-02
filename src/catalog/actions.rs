@@ -20,7 +20,47 @@ impl ActionField {
     }
 }
 
+/// Expand only the root placeholder of an installation directory. Other fields
+/// (including passwords and Compose expressions) must remain literal.
+pub(super) fn resolved_actions(actions: &[ActionSpec], root: &str) -> Vec<ActionSpec> {
+    let mut resolved = actions.to_vec();
+    for action in resolved.iter_mut().filter(|a| a.id == "install") {
+        for field in &mut action.fields {
+            if field.key == "site_dir"
+                && let Some(path) = &mut field.default
+            {
+                *path = path.replace("${ARMILORE_ROOT}", root);
+            }
+        }
+    }
+    resolved
+}
+
 impl ActionSpec {
+    // Older single-admin recipes called this initialization secret "password".
+    // Only migrate it into an immutable secret slot, never into text or env.
+    pub(crate) fn accepts_legacy_password(&self) -> bool {
+        self.id == "install"
+            && self.fields.iter().all(|f| f.key != "password")
+            && self
+                .fields
+                .iter()
+                .any(|f| f.key == "root_username" && f.install_only)
+            && self
+                .fields
+                .iter()
+                .any(|f| f.key == "root_password" && f.kind == "password" && f.install_only)
+    }
+
+    pub(crate) fn migrate_install_params(&self, params: &mut BTreeMap<String, String>) {
+        if self.accepts_legacy_password()
+            && !params.contains_key("root_password")
+            && let Some(secret) = params.remove("password")
+        {
+            params.insert("root_password".into(), secret);
+        }
+    }
+
     pub(crate) fn can_reuse_upgrade(&self, edit_compose: bool) -> bool {
         self.id == "upgrade"
             && !edit_compose
@@ -60,8 +100,8 @@ pub fn prepare_container_advanced(
 
     ensure!(
         cfg.cpu_quota.is_finite()
-            && cfg.cpu_quota >= 0.0
-            && cfg.cpu_quota <= max_cpu_cores.max(1.0) * 2.0,
+            && (cfg.cpu_quota == 0.0 || cfg.cpu_quota >= 0.01)
+            && cfg.cpu_quota <= max_cpu_cores.max(1.0),
         "invalid cpu_quota"
     );
     if cfg.cpu_quota > 0.0 {
@@ -74,15 +114,31 @@ pub fn prepare_container_advanced(
         );
     }
 
-    let unit = if cfg.memory_unit.eq_ignore_ascii_case("G")
-        || cfg.memory_unit.eq_ignore_ascii_case("GB")
-    {
-        "G"
-    } else {
-        "M"
+    ensure!(
+        cfg.remark.chars().count() <= 255 && !cfg.remark.chars().any(char::is_control),
+        "invalid instance remark"
+    );
+    if cfg.cpu_shares != 0 {
+        ensure!(
+            (2..=262_144).contains(&cfg.cpu_shares),
+            "invalid cpu_shares"
+        );
+        extra.insert("ARMILORE_CPU_SHARES".into(), cfg.cpu_shares.to_string());
+    }
+    if cfg.blkio_weight != 0 {
+        ensure!(
+            (10..=1000).contains(&cfg.blkio_weight),
+            "invalid blkio_weight"
+        );
+        extra.insert("ARMILORE_BLKIO_WEIGHT".into(), cfg.blkio_weight.to_string());
+    }
+    let unit = match cfg.memory_unit.to_ascii_uppercase().as_str() {
+        "G" | "GB" => "G",
+        "M" | "MB" => "M",
+        _ => bail!("invalid memory_unit"),
     };
     ensure!(
-        cfg.memory_limit.is_finite() && cfg.memory_limit >= 0.0,
+        cfg.memory_limit.is_finite() && (cfg.memory_limit == 0.0 || cfg.memory_limit >= 0.01),
         "invalid memory_limit"
     );
     let mem_mb = if unit == "G" {
@@ -91,7 +147,7 @@ pub fn prepare_container_advanced(
         cfg.memory_limit
     };
     ensure!(
-        mem_mb <= max_memory_mb.max(1024.0) * 2.0,
+        mem_mb <= max_memory_mb.ceil(),
         "memory_limit exceeds host capacity"
     );
     if cfg.memory_limit > 0.0 {
@@ -187,6 +243,13 @@ pub fn prepare_action(
                 "expected an unlocked extension or a PIE vendor/package"
             );
         }
+        "extensions-apply" => ensure!(
+            package
+                .capabilities
+                .iter()
+                .any(|c| c == "runtime.extensions"),
+            "missing extension capability"
+        ),
         _ => {}
     }
     if matches!(action.id.as_str(), "install" | "upgrade") {
@@ -252,6 +315,10 @@ pub fn prepare_action(
 
         if !value.is_empty() {
             if field.key == "port" || field.key.ends_with("_port") {
+                ensure!(
+                    value.bytes().all(|c| c.is_ascii_digit()),
+                    "invalid port number"
+                );
                 let port = value
                     .parse::<u16>()
                     .ok()
@@ -287,6 +354,24 @@ pub fn prepare_action(
         }
     }
 
+    if action.id == "extensions-apply" {
+        let preset = package
+            .extensions
+            .as_ref()
+            .and_then(|catalog| {
+                catalog
+                    .presets_for(version)
+                    .into_iter()
+                    .find(|p| params.get("preset") == Some(&p.id))
+            })
+            .ok_or_else(|| anyhow::anyhow!("unknown or incompatible extension preset"))?;
+        let selection = preset.extensions.join(",");
+        ensure!(
+            selection.len() <= MAX_PARAM_LEN,
+            "extension preset too large"
+        );
+        env.insert("ARG_EXTENSIONS".into(), selection);
+    }
     let stdin = if has_password {
         let mut payload = passwords.join("\n");
         payload.push('\n');
@@ -352,6 +437,44 @@ mod tests {
             kind: kind.into(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn ports_and_advanced_limits_have_one_contract() {
+        let install = ActionSpec {
+            id: "install".into(),
+            destructive: false,
+            label: HashMap::new(),
+            resource: String::new(),
+            fields: vec![field("port", "text"), field("alternate_port", "text")],
+        };
+        let pair = |port: &str| {
+            prepare_action(
+                &package(),
+                &install,
+                "0.6.83",
+                &BTreeMap::from([
+                    ("port".to_owned(), "9000".to_owned()),
+                    ("alternate_port".to_owned(), port.to_owned()),
+                ]),
+            )
+        };
+        assert_eq!(pair("65535").unwrap().env["ARG_ALTERNATE_PORT"], "65535");
+        for invalid in ["9000", "0", "65536", "+443", "443/tcp"] {
+            assert!(pair(invalid).is_err());
+        }
+        let mut cfg: ContainerAdvancedConfig = serde_json::from_str("{}").unwrap();
+        let env = |c: &ContainerAdvancedConfig| prepare_container_advanced(c, 2.0, 2048.0);
+        assert!(!env(&cfg).unwrap().contains_key("ARMILORE_CPU_SHARES"));
+        cfg.cpu_shares = 1024;
+        cfg.blkio_weight = 100;
+        assert_eq!(env(&cfg).unwrap()["ARMILORE_CPU_SHARES"], "1024");
+        assert_eq!(env(&cfg).unwrap()["ARMILORE_BLKIO_WEIGHT"], "100");
+        cfg.blkio_weight = 9;
+        assert!(env(&cfg).is_err());
+        cfg.blkio_weight = 0;
+        cfg.cpu_shares = 262145;
+        assert!(env(&cfg).is_err());
     }
 
     #[test]

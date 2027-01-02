@@ -2,6 +2,52 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
+  'apps.fpm.general': 'Allgemein',
+  'apps.fpm.functions': 'Deaktivierte Funktionen',
+  'apps.fpm.uploads': 'Uploadlimits',
+  'apps.fpm.timeouts': 'Zeitlimits',
+  'apps.fpm.performance': 'Leistung',
+  'apps.fpm.status': 'FPM-Status',
+  'apps.fpm.slowLog': 'Langsame Anfragen',
+  'apps.fpm.container': 'Container',
+  'apps.fpm.source': 'Quelltext und Verlauf',
+  'apps.fpm.sessions': 'Sitzungen',
+  'apps.fpm.startFirst':
+    'Starten Sie die Laufzeitumgebung, um die Konfiguration zu prüfen und Live-Daten abzurufen.',
+  'apps.fpm.invalidValue': 'Ungültiger Wert für {key}. Verwenden Sie einen Wert wie {example}.',
+  'apps.fpm.postLimit':
+    'post_max_size muss mindestens upload_max_filesize betragen. 0 hebt das Limit auf.',
+  'apps.fpm.poolLimits':
+    'Im dynamischen Modus muss die Startanzahl zwischen der minimalen und der maximalen Anzahl freier Prozesse liegen. Die maximale Anzahl darf pm.max_children nicht überschreiten.',
+  'apps.fpm.recommendedChildren': 'Empfohlenes Prozesslimit · {count}',
+  'apps.fpm.addFunction': 'Funktionen hinzufügen',
+  'apps.fpm.searchFunctions': 'Deaktivierte Funktionen suchen',
+  'apps.fpm.invalidFunction':
+    'Prüfen Sie die Funktionsnamen, entfernen Sie Duplikate und achten Sie auf die maximale Listenlänge.',
+  'apps.fpm.restoreFunctions': 'Empfohlene Liste wiederherstellen',
+  'apps.fpm.functionHint':
+    'Trennen Sie Namen durch Kommas. Die empfohlene Liste ersetzt Ihren Entwurf. Prüfen Sie vor dem Speichern, ob Ihre Apps diese Funktionen benötigen.',
+  'apps.fpm.pool': 'Prozesspool',
+  'apps.fpm.manager': 'Prozessverwaltung',
+  'apps.fpm.started': 'Startzeit',
+  'apps.fpm.active': 'Aktive Prozesse',
+  'apps.fpm.idle': 'Freie Prozesse',
+  'apps.fpm.total': 'Prozesse gesamt',
+  'apps.fpm.accepted': 'Angenommene Verbindungen',
+  'apps.fpm.queue': 'Wartende Verbindungen',
+  'apps.fpm.peakQueue': 'Längste Warteschlange',
+  'apps.fpm.peakActive': 'Max. aktive Prozesse',
+  'apps.fpm.limitReached': 'Prozesslimit erreicht',
+  'apps.fpm.slow': 'Langsame Anfragen',
+  'apps.fpm.slowThreshold': 'Schwelle für langsame Anfragen',
+  'apps.fpm.applyPreset': 'Erweiterungsvorlage anwenden',
+  'apps.fpm.presetHint': '{names} installieren und geladene Erweiterungen beibehalten.',
+  'apps.fpm.installExtension': 'Erweiterung installieren',
+  'apps.fpm.uninstallExtension': 'Erweiterung deinstallieren',
+  'apps.fpm.validation':
+    'Beim Speichern und Wiederherstellen führt der Container php-fpm -t aus. Bei Erfolg wird der Dienst neu geladen. Schlägt die Prüfung fehl, wird die ursprüngliche Konfiguration wiederhergestellt.',
+  'apps.fpm.containerLog': 'Containerprotokoll',
+  'apps.fpm.errorLog': 'FPM-Fehlerprotokoll',
   'apps.tab.modules': 'Module',
   'apps.tab.extensions': 'Erweiterungen',
   'apps.tab.guard': 'HTTPS-Schutz',
@@ -274,14 +320,46 @@ export default {
   'apps.serviceControl': 'Dienststeuerung',
   'apps.output': 'Aufgabenprotokoll',
   'apps.back': 'Zurück',
+  'apps.remark': 'Notiz',
+  'apps.scheduling': 'Ressourcengewichtung',
+  'apps.cpuShares': 'CPU-Gewichtung',
+  'apps.ioWeight': 'Gewichtung der Datenträger-E/A',
+  'apps.unlimitedHint': '0 für unbegrenzt',
+  'apps.weightHint': 'Ganze Zahl von {min} bis {max}, 0 für das Standardgewicht.',
+  'apps.enginePortChange':
+    'Änderungen an Ports oder Bindungsadresse betreffen bestehende Websites. Verschieben Sie zuerst die verknüpften Websites und prüfen Sie die Firewallregeln.',
+  'apps.useNewRecipe': 'Aktuelle Einstellungen und Vorlage aus dem Store verwenden',
+  'apps.useNewRecipeHint':
+    'Beim Umschalten wird der Entwurf zurückgesetzt. Beim Speichern wird der Container mit neuen Skripten für dieselbe Version neu erstellt. Die alte Konfiguration bleibt für ein Rollback erhalten.',
+  'apps.ignoredUpdates': 'Ignorierte Updates',
+  'apps.upgradable': 'Aktualisierbar',
+  'apps.clearStoreCache': 'Store-Cache leeren',
+  'apps.cacheCleared': 'Cache für Metadaten und Symbole geleert',
+  'apps.importStore': 'Offline-Katalog importieren',
+  'apps.storeSettings.statusOffline': 'Offline importiert',
+  'apps.suggestedPort':
+    'Port {port} ist belegt. Der freie Port {next} wurde automatisch ausgewählt.',
+  'apps.compareRecipe': 'Aktuelle Compose-Datei mit neuer Vorlage vergleichen',
+  'apps.restoreReminders': 'Update-Hinweise wieder aktivieren ({count})',
+  'apps.importAutoSync':
+    'Die automatische Synchronisierung ist aktiv. Sie kann den importierten Katalog beim nächsten Lauf ersetzen. Stellen Sie auf manuelle Synchronisierung um, um den Offline-Katalog zu behalten.',
+  'apps.invalidArchive':
+    'Wählen Sie ein nicht leeres Katalogarchiv im Format .tar.gz oder .tgz mit maximal 32 MiB.',
+  'apps.trustedDigest': 'SHA-256 des vertrauenswürdigen Herausgebers',
+  'apps.digestMismatch': 'Die SHA-256-Prüfsumme ist ungültig oder passt nicht zur Datei.',
+  'apps.invalidWebUI':
+    'Geben Sie eine HTTP- oder HTTPS-URL ohne Anmeldedaten oder Leerzeichen ein (maximal 2048 Byte).',
+  'apps.importRisk':
+    'Nur vertrauenswürdige Pakete importieren. App-Skripte laufen als root. Der aktuelle Katalog wird ersetzt und das bisherige Verzeichnis als Sicherung aufbewahrt.',
   'apps.advanced': 'Erweiterte Einstellungen',
   'apps.containerName': 'Containername',
   'apps.containerNamePlaceholder': 'Standardmäßig der Instanzname ({id}), frei änderbar',
   'apps.allowPort': 'Externer Portzugriff',
   'apps.allowPortHint':
-    'Gibt den Port nach außen frei. Deaktivieren, um ihn nur an 127.0.0.1 zu binden (hinter OpenResty empfohlen).',
-  'apps.specifyIP': 'IP-Adresse zum Binden',
-  'apps.specifyIPPlaceholder': 'Leer lassen für 0.0.0.0 oder IP einer Hostschnittstelle angeben',
+    'Externen Zugriff auf freigegebene Ports erlauben. Bei deaktivierter Option werden die Ports nur an 127.0.0.1 gebunden.',
+  'apps.specifyIP': 'Host-IP binden',
+  'apps.specifyIPPlaceholder':
+    'Host- oder Schnittstellen-IP für die Portbindung. Im Zweifelsfall leer lassen.',
   'apps.restartPolicy': 'Neustartverhalten',
   'apps.restart.always': 'Immer (always)',
   'apps.restart.unlessStopped': 'Außer bei manuellem Stopp (unless-stopped)',
@@ -295,7 +373,8 @@ export default {
   'apps.pullImage': 'Image abrufen',
   'apps.pullImageHint': 'Vor dem Containerstart docker compose pull ausführen.',
   'apps.editCompose': 'Compose-Datei bearbeiten',
-  'apps.editComposeHint': 'docker-compose.yml vor der Bereitstellung direkt anpassen.',
+  'apps.editComposeHint':
+    'Änderungen an der Compose-Datei können die Bereitstellung verhindern. Vor dem Speichern die Unterschiede prüfen.',
   'apps.resetCompose': 'Vorlage zurücksetzen',
   'apps.showDiff': 'Änderungen anzeigen',
   'apps.composeDiffTitle': 'Docker-Compose-Vergleich',
@@ -355,7 +434,7 @@ export default {
   'apps.resetComposeWarn':
     'Beim Speichern wird Ihre eigene Compose-Datei durch die Standardvorlage der installierten Version ersetzt und der Container neu erstellt.',
   'apps.reconfigureWarn':
-    'Beim Speichern der geänderten Parameter wird die App neu erstellt und neu gestartet.',
+    'Änderungen können den App-Start verhindern. Legen Sie vorher eine Sicherung an.',
   'apps.portRange': 'Geben Sie einen ganzzahligen Port von 1 bis 65535 ein.',
   'apps.portConflict': 'Wählen Sie für jeden Dienst einen eigenen Hostport.',
   'apps.hostPortBusy': 'TCP-Port {port} ist auf diesem Host bereits belegt.',
@@ -462,7 +541,7 @@ export default {
   'apps.storeSettings.uninstall': 'Standardoptionen für die Deinstallation',
   'apps.storeSettings.installAllowPort': '„Externer Portzugriff“ standardmäßig aktivieren',
   'apps.storeSettings.installAllowPortDesc':
-    'Hinter einem OpenResty-Reverse-Proxy deaktiviert lassen, um Ports nur an 127.0.0.1 zu binden.',
+    'Neue Installationen erlauben standardmäßig externen Zugriff auf Ports. Andernfalls gilt der Standard der jeweiligen App.',
   'apps.storeSettings.upgradeBackup': 'Konfiguration vor Upgrades sichern',
   'apps.storeSettings.upgradeDeleteImage': 'Altes Docker-Image nach dem Upgrade entfernen',
   'apps.storeSettings.uninstallDeleteImage':

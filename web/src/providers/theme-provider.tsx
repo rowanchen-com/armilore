@@ -4,13 +4,18 @@ import {
   useMemo,
   useState,
   type ReactNode,
-  type SetStateAction,
+  useSyncExternalStore,
 } from 'react';
 import { flushSync } from 'react-dom';
 
 import { ACCENTS, type Accent } from '@/config/appearance';
-import { ThemeContext } from '@/hooks/use-theme';
+import { ThemeContext, type ThemeMode } from '@/hooks/use-theme';
 
+const system = window.matchMedia('(prefers-color-scheme: dark)');
+function watch(listener: () => void) {
+  system.addEventListener('change', listener);
+  return () => system.removeEventListener('change', listener);
+}
 const THEME_KEY = 'armilore_theme';
 const ACCENT_KEY = 'armilore_accent_v4';
 
@@ -20,7 +25,13 @@ function readAccent(): Accent {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [dark, applyDark] = useState(() => localStorage.getItem(THEME_KEY) === 'dark');
+  const [mode, applyMode] = useState<ThemeMode>(() => {
+    const saved = localStorage.getItem(THEME_KEY);
+    return saved === 'system' || saved === 'dark' ? saved : 'light';
+  });
+  const prefersDark = useSyncExternalStore(watch, () => system.matches);
+  const dark = mode === 'system' ? prefersDark : mode === 'dark';
+  useLayoutEffect(() => localStorage.setItem(THEME_KEY, mode), [mode]);
   const [accent, setAccent] = useState(readAccent);
 
   useLayoutEffect(() => {
@@ -32,7 +43,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     if (fade) root.dataset.themeChanging = '';
     root.classList.toggle('dark', dark);
     root.style.removeProperty('color-scheme');
-    localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light');
     if (!fade) return;
 
     const timer = window.setTimeout(() => {
@@ -51,21 +61,22 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(ACCENT_KEY, accent);
   }, [accent]);
 
-  const setDark = useCallback((next: SetStateAction<boolean>) => {
+  const setMode = useCallback((next: ThemeMode) => {
     if (
       !document.startViewTransition ||
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
-      applyDark(next);
+      applyMode(next);
       return;
     }
     // Capture the new palette and chart colors in the same frame.
-    document.startViewTransition(() => flushSync(() => applyDark(next)));
+    document.startViewTransition(() => flushSync(() => applyMode(next)));
   }, []);
-  const toggleDark = useCallback(() => setDark((value) => !value), [setDark]);
+  const setDark = useCallback((value: boolean) => setMode(value ? 'dark' : 'light'), [setMode]);
+  const toggleDark = useCallback(() => setDark(!dark), [dark, setDark]);
   const value = useMemo(
-    () => ({ dark, setDark, toggleDark, accent, setAccent }),
-    [dark, setDark, toggleDark, accent],
+    () => ({ mode, setMode, dark, setDark, toggleDark, accent, setAccent }),
+    [mode, setMode, dark, setDark, toggleDark, accent],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

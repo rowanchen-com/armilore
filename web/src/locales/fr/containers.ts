@@ -2,6 +2,18 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/containers';
 
 export default {
+  'containers.privileged': 'Mode privilégié',
+  'containers.accessWarning': 'Les privilèges, périphériques et capacités peuvent donner accès à l’hôte. Vérifiez la source de l’image et les droits.',
+  'containers.patchHint': 'Les champs vides gardent leur valeur. Les cases s’appliquent telles quelles. Une nouvelle liste de périphériques remplace l’ancienne.',
+  'containers.cifsOptions': 'Options SMB (partages invités uniquement, sans mot de passe)',
+  'containers.searchHub': 'Rechercher sur Docker Hub',
+  'containers.importDir': 'Importer depuis un dossier de l’hôte',
+  'containers.importHint': 'Copier le fichier Compose et .env dans un nouveau projet. Vérifiez les chemins relatifs. Le dossier source reste inchangé.',
+  'daemon.reloadHint': 'Recharger les paramètres Docker pris en charge. Les autres nécessitent un redémarrage.',
+  'containers.runtimeBadEnv': 'La variable de la ligne {line} est invalide, en double ou réservée.',
+  'containers.runtimeBadHost': 'Ligne {line}, indiquez un nom d’hôte unique et une adresse IP ou host-gateway.',
+  'containers.runtimeSource': 'Nom du volume ou chemin absolu de l’hôte',
+  'containers.runtimeMountHint': 'Les volumes nommés sont stockés sous volumes dans l’instance. Les chemins de l’hôte doivent exister et ne pas viser des fichiers système ou gérés.',
   'containers.environment': 'Environnement (une entrée KEY=value par ligne)',
   'containers.addPort': 'Ajouter un mappage de port',
   'containers.ram': 'Mémoire / limite',

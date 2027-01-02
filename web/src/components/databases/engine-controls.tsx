@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { ArrowsClockwise, Pause, Play, SlidersHorizontal } from '@phosphor-icons/react';
 import { DialogPresence } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -6,10 +6,13 @@ import { Spinner } from '@/components/ui/spinner';
 import { InstanceStatus } from '@/components/apps/instance-status';
 import { InstanceTask } from '@/components/apps/instance-task';
 import { useInstanceAction } from '@/components/apps/use-instance-action';
-import { EngineConfigDrawer } from '@/components/apps/workbench/engine-config-drawer';
+import { DatabaseTools } from './database-tools';
+import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
 import { useI18n } from '@/hooks/use-i18n';
 import { useAuth } from '@/hooks/use-auth';
 import type { InstalledAppInstance } from '@/lib/apps/types';
+
+const QuickAppSettingsHost = lazy(() => import('@/components/apps/quick-app-settings-host'));
 
 export function EngineControls({
   instance,
@@ -20,7 +23,8 @@ export function EngineControls({
 }) {
   const { t } = useI18n();
   const { isAdmin } = useAuth();
-  const [config, setConfig] = useState(false);
+  const [view, setView] = useState<'params' | 'config'>();
+  const [detached, setDetached] = useState<{ id: number; title: string }>();
   const { run, busy, task, runningActionId } = useInstanceAction(instance, reload, () => {});
   const running = instance.service_status === 'running';
   const actions = [running ? 'stop' : 'start', 'restart'] as const;
@@ -35,6 +39,10 @@ export function EngineControls({
         </span>
         {isAdmin && (
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            <DatabaseTools target={instance} />
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => setView('params')}>
+              {t('apps.params')}
+            </Button>
             {actions.map((id) => {
               const action = instance.actions.find((a) => a.id === id);
               if (!action) return null;
@@ -53,7 +61,7 @@ export function EngineControls({
               );
             })}
             {instance.deep_manage && (
-              <Button size="sm" variant="outline" onClick={() => setConfig(true)}>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => setView('config')}>
                 <SlidersHorizontal />
                 {t('web.engineConfigure')}
               </Button>
@@ -63,13 +71,29 @@ export function EngineControls({
       </div>
       {runningActionId && task && <InstanceTask task={task} />}
       <DialogPresence>
-        {config && (
-          <EngineConfigDrawer
-            engine={instance}
-            onClose={() => {
-              setConfig(false);
-              reload();
-            }}
+        {isAdmin && view && (
+          <Suspense fallback={<Spinner />}>
+            <QuickAppSettingsHost
+              initialView={view}
+              installId={instance.install_id}
+              onClose={() => setView(undefined)}
+              onUpdated={reload}
+              onDetachedTask={(id, title) => {
+                setView(undefined);
+                setDetached({ id, title });
+                reload();
+              }}
+            />
+          </Suspense>
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {isAdmin && detached && (
+          <TaskLogDialog
+            taskId={detached.id}
+            title={detached.title}
+            onClose={() => setDetached(undefined)}
+            onCompleted={reload}
           />
         )}
       </DialogPresence>

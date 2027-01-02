@@ -2,6 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/terminal';
 
 export default {
+  'term.appearance': 'Вид терминала',
+  'term.font': 'Шрифт',
+  'term.height': 'Высота строки',
+  'term.cursor': 'Курсор',
+  'term.blink': 'Мигание курсора',
+  'term.lines': 'Строк в буфере',
+  'term.full': 'Во весь экран',
+  'term.clear': 'Очистить экран',
+  'term.hostKey': 'Открытый ключ узла SSH (сверьте на сервере)',
+  'term.invalid': 'Выберите корректный файл команд JSON до 512 КиБ.',
+  'term.paste': 'Подтвердите вставку нескольких строк',
   'term.sessionClosed': '[сеанс завершён]',
   'term.newTab': 'Новая вкладка',
   'term.closeTab': 'Закрыть вкладку',

@@ -9,7 +9,6 @@ use axum::http::HeaderMap;
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::BTreeMap;
-use std::fs;
 use std::time::Duration;
 
 pub async fn timezones(_: AdminUser) -> ApiResult {
@@ -81,7 +80,7 @@ pub async fn get_host_toolbox(State(state): State<AppState>, _: AdminUser) -> Ap
     let snap = state.telemetry.snapshot();
     let mut dns_servers = Vec::new();
     let sysctl_vals = tuning::current();
-    if let Ok(resolv) = fs::read_to_string("/etc/resolv.conf") {
+    if let Ok(resolv) = crate::ops::reader::system_text("/etc/resolv.conf") {
         for line in resolv.lines() {
             if let Some(ns) = line.trim().strip_prefix("nameserver ") {
                 dns_servers.push(ns.trim().to_string());

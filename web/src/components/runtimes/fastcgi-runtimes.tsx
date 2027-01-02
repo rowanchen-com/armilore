@@ -8,8 +8,9 @@ import { AppParamsDialog } from '@/components/apps/app-params-dialog';
 import { AppUninstallDialog } from '@/components/apps/app-uninstall-dialog';
 import { AppUpgradeDialog } from '@/components/apps/app-upgrade-dialog';
 import { DeploymentRebuild } from '@/components/apps/deployment-rebuild';
-import { useAppCatalog } from '@/components/apps/use-app-catalog';
+import type { useAppCatalog } from '@/components/apps/use-app-catalog';
 import { AppWorkbench } from '@/components/apps/workbench';
+import type { Website } from '@/components/websites/types';
 import { LoadStatus } from '@/components/common/load-status';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { SearchField } from '@/components/common/search-field';
@@ -39,23 +40,51 @@ import type { InstalledAppInstance } from '@/lib/apps/types';
 import { dockerList, type DockerList } from '@/lib/docker/api';
 import type { DockerRow } from '@/lib/docker/resources';
 import { ExtensionPresetsDialog } from './extension-presets-dialog';
+import { runtimeProtocol } from './runtime-types';
 import { RuntimeRow, type RuntimeDialog, type RuntimeView } from './runtime-row';
 
 const ContainerExecDialog = lazy(async () => ({
   default: (await import('@/components/containers/container-exec-dialog')).ContainerExecDialog,
 }));
 
-function isRuntime(item: { capabilities: string[] }) {
-  return (
-    item.capabilities.includes('runtime.fastcgi') ||
-    item.capabilities.includes('runtime.extensions')
-  );
-}
+const runtimeViews: RuntimeView[] = [
+  'status',
+  'tune',
+  'functions',
+  'uploads',
+  'timeouts',
+  'pool',
+  'fpm-status',
+  'slow-log',
+  'extensions',
+  'container',
+  'config',
+  'logs',
+  'backups',
+];
 
-function initialView(view: string | null): RuntimeView {
-  return view === 'logs' || view === 'extensions' || view === 'tune' || view === 'config'
-    ? view
-    : 'status';
+function useRuntimeSites() {
+  const [groups, setGroups] = useState<Map<number, Website[]>>();
+  const status = usePolling(
+    useCallback(async (read: PollFetcher) => {
+      const byInstance = new Map<number, Website[]>();
+      for (const site of await read<Website[]>('/websites')) {
+        // Match dependent_domains by installation ID even when the instance
+        // has changed ports since this proxy was created.
+        const id =
+          site.site_type === 'proxy'
+            ? Number(site.spec?.deployment_target_key?.match(/^app:(\d+):/)?.[1])
+            : site.php_install_id;
+        if (!id) continue;
+        const group = byInstance.get(id) ?? [];
+        group.push(site);
+        byInstance.set(id, group);
+      }
+      setGroups(byInstance);
+    }, []),
+    { pollMs: 30000, timeoutMs: 30000 },
+  );
+  return { ...status, groups };
 }
 
 function useRuntimeContainers() {
@@ -82,11 +111,17 @@ function useRuntimeContainers() {
   return { ...status, inventory, groups };
 }
 
-export function FastCgiRuntimes() {
+interface Props {
+  catalog: ReturnType<typeof useAppCatalog>;
+  protocol: string;
+  tab: string;
+}
+
+export function FastCgiRuntimes({ catalog, protocol, tab }: Props) {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
-  const catalog = useAppCatalog({ pollIdle: true, trackProgress: true });
   const docker = useRuntimeContainers();
+  const sites = useRuntimeSites();
   const { apps, installed, instancesLoaded, instancesReady, storeSettings, hostLimits, pkgById } =
     catalog;
   const [query, setQuery] = useState('');
@@ -95,11 +130,11 @@ export function FastCgiRuntimes() {
   const [presetSource, setPresetSource] = useState<string | null>(null);
   const [prune, setPrune] = useState(false);
   const [pruning, setPruning] = useState(false);
-  const [dialog, setDialog] = useState<{ id: number; kind: RuntimeDialog }>();
+  const [dialog, setDialog] = useState<{ id: number; kind: RuntimeDialog; release?: string }>();
   const [terminal, setTerminal] = useState<{ target: string; name: string }>();
   const [task, setTask] = useState<{ id: number; title: string }>();
 
-  const packages = apps.filter(isRuntime);
+  const packages = apps.filter((app) => runtimeProtocol(app) === protocol);
   const source =
     packages.find((app) => app.id === packageId) ??
     packages.find((app) => !app.unavailable && app.extensions) ??
@@ -109,8 +144,9 @@ export function FastCgiRuntimes() {
     source && !source.unavailable && source.actions.some(({ id }) => id === 'install');
   const hasPresets = source?.capabilities.includes('runtime.extensions') && !!source.extensions;
   const presets = pkgById(presetSource)?.extensions;
-  const runtimes = installed.filter(isRuntime);
+  const runtimes = installed.filter((item) => runtimeProtocol(item) === protocol);
   const requested = params.get('instance');
+  const view = params.get('view');
   const selected = instancesReady
     ? runtimes.find((item) => String(item.install_id) === requested)
     : undefined;
@@ -120,16 +156,21 @@ export function FastCgiRuntimes() {
     ? runtimes.filter((item) =>
         [
           item.name,
+          item.container_name,
+          item.remark,
           item.app_name,
           item.version,
           item.image_tag,
           item.install_dir,
           item.fastcgi_socket,
           item.port,
+          item.fpm_port?.toString(),
+          item.ports?.join(' '),
+          ...(sites.groups?.get(item.install_id) ?? []).map((site) => site.primary_domain),
         ].some((value) => value?.toLowerCase().includes(needle)),
       )
     : runtimes;
-  const { rows, pagination } = useTablePage(matches, needle, 'runtimes.fastcgi');
+  const { rows, pagination } = useTablePage(matches, needle, 'runtimes.' + tab);
   const dockerError =
     docker.loadError ||
     docker.inventory?.error ||
@@ -138,6 +179,7 @@ export function FastCgiRuntimes() {
   function refresh() {
     catalog.handleRefresh();
     docker.refresh();
+    sites.refresh();
   }
   async function onUpdated() {
     await Promise.all([catalog.loadAll(), docker.refreshSilent()]);
@@ -147,11 +189,14 @@ export function FastCgiRuntimes() {
     void catalog.loadAll();
   }
   function closeWorkbench() {
-    setParams({ tab: 'php' }, { replace: true });
+    setParams({ tab }, { replace: true });
   }
-  function openDialog(item: InstalledAppInstance, kind: RuntimeDialog) {
+  function openWorkbench(item: InstalledAppInstance, view: RuntimeView) {
+    setParams({ tab, instance: String(item.install_id), view }, { replace: true });
+  }
+  function openDialog(item: InstalledAppInstance, kind: RuntimeDialog, release?: string) {
     if (requested !== null) closeWorkbench();
-    setDialog({ id: item.install_id, kind });
+    setDialog({ id: item.install_id, kind, release });
   }
   const actionProps = {
     pkg: pkgById(active?.package ?? null),
@@ -180,6 +225,14 @@ export function FastCgiRuntimes() {
           error={dockerError}
           refreshing={docker.loading}
           onRefresh={docker.refresh}
+        />
+      )}
+      {sites.loadError && (
+        <LoadStatus
+          ready
+          error={t('runtime.sites') + ' · ' + sites.loadError}
+          refreshing={sites.loading}
+          onRefresh={sites.refresh}
         />
       )}
       {instancesReady && requested !== null && !selected && (
@@ -214,16 +267,18 @@ export function FastCgiRuntimes() {
               onClick={() => setInstall(source.id)}
             >
               <Plus className="size-4" weight="bold" />
-              {t('common.create')}
+              {t('runtime.create')}
             </Button>
-            <Button
-              variant="outline"
-              disabled={!hasPresets}
-              onClick={() => setPresetSource(source.id)}
-            >
-              <Stack className="size-4" />
-              {t('runtimes.presets')}
-            </Button>
+            {(hasPresets || source?.capabilities.includes('runtime.extensions')) && (
+              <Button
+                variant="outline"
+                disabled={!hasPresets}
+                onClick={() => setPresetSource(source.id)}
+              >
+                <Stack className="size-4" />
+                {t('runtimes.presets')}
+              </Button>
+            )}
             <Button
               variant="outline"
               disabled={!docker.inventory?.writable || !!dockerError || pruning}
@@ -237,28 +292,28 @@ export function FastCgiRuntimes() {
             <SearchField value={query} onChange={setQuery} label={t('runtimes.search')} />
             <RefreshButton
               compact
-              loading={catalog.refreshing || docker.loading}
+              loading={catalog.refreshing || docker.loading || sites.loading}
               onClick={refresh}
             />
           </div>
-          {catalog.loaded && (!canInstall || !hasPresets) && (
-            <p className="w-full text-xs text-muted-foreground">
-              {compatibilityMessage(t, source?.unavailable) || t('runtimes.syncHint')}
-            </p>
-          )}
+          {catalog.loaded &&
+            (!canInstall ||
+              (source?.capabilities.includes('runtime.extensions') && !hasPresets)) && (
+              <p className="w-full text-xs text-muted-foreground">
+                {compatibilityMessage(t, source?.unavailable) || t('runtimes.syncHint')}
+              </p>
+            )}
         </CardHeader>
         {instancesLoaded && (
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>{t('common.name')}</TableHead>
-                <TableHead>{t('fs.folder')}</TableHead>
                 <TableHead>{t('apps.version')}</TableHead>
-                <TableHead>{t('containers.image')}</TableHead>
                 <TableHead>{t('runtimes.endpoint')}</TableHead>
                 <TableHead>{t('common.status')}</TableHead>
-                <TableHead>{t('apps.tab.logs')}</TableHead>
-                <TableHead>{t('apps.installedAt')}</TableHead>
+                <TableHead>{t('runtime.sites')}</TableHead>
+                <TableHead>{t('common.created')}</TableHead>
                 <TableHead className="text-right">{t('common.actions')}</TableHead>
               </TableRow>
             </TableHeader>
@@ -267,21 +322,17 @@ export function FastCgiRuntimes() {
                 <RuntimeRow
                   key={item.install_id}
                   item={item}
+                  sites={sites.groups && (sites.groups.get(item.install_id) ?? [])}
                   containers={docker.groups.get('armilore-' + item.name) ?? []}
-                  onView={(view) =>
-                    setParams(
-                      { tab: 'php', instance: String(item.install_id), view },
-                      { replace: true },
-                    )
-                  }
-                  onDialog={(kind) => openDialog(item, kind)}
+                  onView={(view) => openWorkbench(item, view)}
+                  onDialog={(kind, release) => openDialog(item, kind, release)}
                   onTerminal={(target, name) => setTerminal({ target, name })}
                   onTask={showTask}
                 />
               ))}
               {!rows.length && (
                 <TableRow>
-                  <TableCell colSpan={9} className="py-12 text-center text-muted-foreground">
+                  <TableCell colSpan={7} className="py-12 text-center text-muted-foreground">
                     {t(needle ? 'common.noResults' : 'common.empty')}
                   </TableCell>
                 </TableRow>
@@ -307,7 +358,7 @@ export function FastCgiRuntimes() {
         instance={selected ?? null}
         pkg={pkgById(selected?.package ?? null)}
         hostLimits={hostLimits}
-        initialTab={initialView(params.get('view'))}
+        initialTab={runtimeViews.find((tab) => tab === view) ?? 'status'}
         onClose={closeWorkbench}
         onUpdated={onUpdated}
         onOpenParams={(item) => openDialog(item, 'edit')}
@@ -317,6 +368,8 @@ export function FastCgiRuntimes() {
       <AppParamsDialog
         {...actionProps}
         instance={dialog?.kind === 'edit' ? (active ?? null) : null}
+        installedInstances={installed}
+        onOpenExtensions={active ? () => openWorkbench(active, 'extensions') : undefined}
         initialEdit
         hostLimits={hostLimits}
         onUpdated={onUpdated}
@@ -330,6 +383,7 @@ export function FastCgiRuntimes() {
         {dialog?.kind === 'rebuild' && active && (
           <DeploymentRebuild
             instance={active}
+            suggestedRelease={dialog.release}
             onClose={actionProps.onClose}
             onUpdated={onUpdated}
             onSettings={() => openDialog(active, 'edit')}

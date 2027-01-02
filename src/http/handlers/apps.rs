@@ -94,6 +94,10 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
             get(get_store_settings).put(update_store_settings),
         )
         .route("/apps/sync", post(sync_app_store))
+        .route(
+            "/apps/store/offline",
+            post(store::import_store).layer(axum::extract::DefaultBodyLimit::max(32 * 1024 * 1024)),
+        )
         .route("/apps/host-limits", get(host_limits))
         .route("/apps/{id}/logo", get(app_logo))
         .route("/apps/{id}/guide", get(app_guide))

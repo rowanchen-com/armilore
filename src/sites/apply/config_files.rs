@@ -16,7 +16,7 @@ pub(super) fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
     opts.create_new(true).write(true);
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o644);
+        opts.mode(0o644).custom_flags(libc::O_NOFOLLOW);
     }
     let mut file = opts.open(&tmp)?;
     let result = (|| -> std::io::Result<()> {
@@ -118,7 +118,8 @@ pub(super) fn read_owned_config(
     let enabled_path = paths.enabled.join(&file);
     let config = match fs::symlink_metadata(path) {
         Ok(meta) if meta.is_file() && meta.len() <= 4 * 1024 * 1024 => {
-            let bytes = fs::read(path).map_err(|e| e.to_string())?;
+            let bytes = crate::catalog::instances::snapshots::read_file(path, 4 * 1024 * 1024)
+                .map_err(|e| e.to_string())?;
             if !bytes.starts_with(format!("# Managed by Armilore. site_id={id};").as_bytes()) {
                 return Err(format!(
                     "refusing to modify an unmanaged config: {}",

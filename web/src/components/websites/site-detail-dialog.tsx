@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useI18n } from '@/hooks/use-i18n';
 import { api } from '@/lib/api';
 import type { Website } from './types';
+import { useSiteResources } from './use-site-resources';
 
 export type SiteDetail = { site: Website; action: 'remark' | 'delete' };
 
@@ -31,6 +32,10 @@ export function SiteDetailDialog({
   const deleting = action === 'delete';
   const [remark, setRemark] = useState(site.remark);
   const [files, setFiles] = useState(false);
+  const [database, setDatabase] = useState(false);
+  const [force, setForce] = useState(false);
+  const { value, loadError, refresh } = useSiteResources(site, deleting);
+  const plans = value?.plans ?? [];
   const [saving, setSaving] = useState(false);
   const independent =
     (['static', 'php'].includes(site.site_type) ||
@@ -44,8 +49,16 @@ export function SiteDetailDialog({
         const query = new URLSearchParams({
           revision: String(site.revision),
           delete_files: String(files),
+          delete_database: String(database),
+          force: String(force && plans.length > 0),
         });
-        const result = await api.delete<{ cleanup_error?: string }>(path + '?' + query);
+        const result = await api.delete<{
+          cleanup_error?: string;
+          database_error?: string;
+          database_task_id?: number;
+        }>(path + '?' + query);
+        if (result.database_task_id) toast.info(t('nav.tasks') + ' #' + result.database_task_id);
+        if (result.database_error) toast.error(result.database_error);
         if (result.cleanup_error) toast.warning(t('web.deleted') + ' · ' + result.cleanup_error);
         else toast.success(t('web.deleted'));
       } else {
@@ -78,6 +91,48 @@ export function SiteDetailDialog({
             <p className="text-muted-foreground">
               {!files && independent && t('web.deleteDesc')} {t('bk.afterDeletion')}
             </p>
+            {loadError && (
+              <Button variant="link" onClick={refresh}>
+                {loadError} · {t('common.refresh')}
+              </Button>
+            )}
+            {value && value.revision !== site.revision && (
+              <p role="alert">{t('siteLink.changed')}</p>
+            )}
+            {plans.length > 0 && (
+              <div className="space-y-2 rounded-md border p-3">
+                <p>
+                  {t('nav.schedules')} · {plans.map((p) => p.name).join(', ')}
+                </p>
+                <label className="flex items-start gap-2 text-destructive">
+                  <NativeInput
+                    type="checkbox"
+                    className="mt-1 size-4"
+                    checked={force}
+                    disabled={saving}
+                    onChange={(e) => setForce(e.target.checked)}
+                  />
+                  {t('wb.forceDelete')}
+                </label>
+              </div>
+            )}
+            {site.spec?.database && (
+              <label className="flex items-start gap-2 rounded-md border p-3">
+                <NativeInput
+                  type="checkbox"
+                  className="mt-1 size-4"
+                  checked={database}
+                  disabled={saving}
+                  onChange={(e) => setDatabase(e.target.checked)}
+                />
+                <span>
+                  {t('wb.dropDatabase')}
+                  <code className="block">
+                    {site.spec.database.profile} / {site.spec.database.name}
+                  </code>
+                </span>
+              </label>
+            )}
             {independent && (
               <label className="flex cursor-pointer items-start gap-2 rounded-md border border-border-strong p-3">
                 <NativeInput
@@ -111,7 +166,11 @@ export function SiteDetailDialog({
           </Button>
           <AsyncButton
             variant={deleting ? 'destructive' : 'default'}
-            disabled={!deleting && remark === site.remark}
+            disabled={
+              deleting
+                ? value?.revision !== site.revision || (!!plans.length && !force)
+                : remark === site.remark
+            }
             onClick={save}
           >
             {t(deleting ? 'common.delete' : 'common.save')}

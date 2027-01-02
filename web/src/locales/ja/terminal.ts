@@ -2,6 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/terminal';
 
 export default {
+  'term.appearance': '端末の外観',
+  'term.font': 'フォント',
+  'term.height': '行の高さ',
+  'term.cursor': 'カーソル',
+  'term.blink': 'カーソルの点滅',
+  'term.lines': 'スクロールバック行数',
+  'term.full': '全画面切替',
+  'term.clear': '画面を消去',
+  'term.hostKey': 'SSH ホスト公開鍵（サーバーで確認して貼り付け）',
+  'term.invalid': '512 KiB 以下の有効なコマンド JSON を選択してください。',
+  'term.paste': '複数行の貼り付けを確認',
   'term.sessionClosed': '[セッションが終了しました]',
   'term.newTab': '新しいタブ',
   'term.closeTab': 'タブを閉じる',

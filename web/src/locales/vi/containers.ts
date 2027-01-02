@@ -2,6 +2,18 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/containers';
 
 export default {
+  'containers.privileged': 'Chế độ đặc quyền',
+  'containers.accessWarning': 'Đặc quyền, thiết bị và quyền bổ sung có thể cho phép truy cập máy chủ. Hãy kiểm tra nguồn ảnh và quyền.',
+  'containers.patchHint': 'Ô trống giữ giá trị cũ. Áp dụng trạng thái đã chọn. Danh sách thiết bị mới thay thế danh sách cũ.',
+  'containers.cifsOptions': 'Tùy chọn SMB (chỉ chia sẻ khách, không dùng mật khẩu)',
+  'containers.searchHub': 'Tìm trên Docker Hub',
+  'containers.importDir': 'Nhập từ thư mục máy chủ',
+  'containers.importHint': 'Sao chép tệp Compose và .env vào dự án mới. Kiểm tra đường dẫn tương đối. Thư mục gốc không thay đổi.',
+  'daemon.reloadHint': 'Nạp lại các thiết lập Docker được hỗ trợ. Các thay đổi khác cần khởi động lại.',
+  'containers.runtimeBadEnv': 'Biến ở dòng {line} không hợp lệ, bị trùng hoặc do môi trường quản lý.',
+  'containers.runtimeBadHost': 'Dòng {line} cần tên máy chủ duy nhất cùng địa chỉ IP hoặc host-gateway.',
+  'containers.runtimeSource': 'Tên ổ đĩa hoặc đường dẫn tuyệt đối trên máy chủ',
+  'containers.runtimeMountHint': 'Ổ đĩa có tên được lưu trong thư mục volumes của phiên bản. Đường dẫn máy chủ phải tồn tại và không được trỏ đến tệp hệ thống hoặc tệp được quản lý.',
   'containers.environment': 'Môi trường (mỗi dòng một KEY=value)',
   'containers.addPort': 'Thêm ánh xạ cổng',
   'containers.ram': 'Bộ nhớ / giới hạn',

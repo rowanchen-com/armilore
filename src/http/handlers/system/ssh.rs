@@ -22,6 +22,10 @@ struct SshConfigView {
 #[serde(deny_unknown_fields)]
 pub struct SshSettings {
     port: u16,
+    #[serde(default)]
+    listen_address: String,
+    #[serde(default)]
+    use_dns: bool,
     permit_root_login: String,
     password_auth: bool,
     pubkey_auth: bool,
@@ -55,6 +59,31 @@ impl SshSettings {
         };
         Ok(Self {
             port: field("port")?.parse()?,
+            listen_address: {
+                let mut addresses = raw
+                    .lines()
+                    .filter_map(|s| s.strip_prefix("listenaddress "))
+                    .filter_map(|v| {
+                        v.split_whitespace()
+                            .next()?
+                            .parse::<std::net::SocketAddr>()
+                            .ok()
+                    })
+                    .map(|v| v.ip())
+                    .collect::<Vec<_>>();
+                addresses.sort_unstable();
+                addresses.dedup();
+                if addresses.len() == 2 && addresses.iter().all(|ip| ip.is_unspecified()) {
+                    String::new()
+                } else {
+                    addresses
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(",")
+                }
+            },
+            use_dns: enabled("usedns")?,
             permit_root_login: root.to_owned(),
             password_auth: enabled("passwordauthentication")?,
             pubkey_auth: enabled("pubkeyauthentication")?,
@@ -63,10 +92,18 @@ impl SshSettings {
     }
 
     async fn apply(&self) -> Result<()> {
+        let current = Self::effective().await?;
+        if self.port != current.port {
+            crate::firewall::exposure::ssh_allowed(self.port).await?;
+            ensure!(
+                !crate::host::ports::listening_tcp_ports().contains(&self.port),
+                "requested SSH port is in use"
+            );
+        }
         let main = FsPath::new("/etc/ssh/sshd_config");
         let dropin = FsPath::new("/etc/ssh/sshd_config.d/99-armilore.conf");
-        let updated = ensure_sshd_include_directive(&fs::read_to_string(main)?);
-        let body = format!(
+        let updated = ensure_sshd_include_directive(&crate::host::read_config(main)?);
+        let mut body = format!(
             "# Managed by Armilore\nPort {}\nPermitRootLogin {}\nPasswordAuthentication {}\nPubkeyAuthentication {}\nMaxAuthTries {}\n",
             self.port,
             self.permit_root_login,
@@ -74,7 +111,25 @@ impl SshSettings {
             if self.pubkey_auth { "yes" } else { "no" },
             self.max_auth_tries,
         );
+        body.push_str(if self.use_dns {
+            "UseDNS yes\n"
+        } else {
+            "UseDNS no\n"
+        });
+        if !self.listen_address.is_empty() {
+            ensure!(self.listen_address.len() <= 1024, "too many SSH listeners");
+            for address in self.listen_address.split(',') {
+                let ip = address.parse::<std::net::IpAddr>()?;
+                body.push_str(&format!("ListenAddress {ip}\n"));
+            }
+        }
         fs::create_dir_all("/etc/ssh/sshd_config.d")?;
+        ensure!(
+            FsPath::new("/etc/ssh/sshd_config.d")
+                .symlink_metadata()?
+                .is_dir(),
+            "invalid sshd config directory"
+        );
         let mut writes = vec![(dropin, body.as_bytes())];
         if let Some(text) = &updated {
             writes.push((main, text.as_bytes()));
@@ -96,6 +151,7 @@ impl SshSettings {
             backup
                 .rollback()
                 .map_err(|rb| anyhow::anyhow!("{e}; rollback failed: {rb}"))?;
+            let _ = reload_ssh().await;
             return Err(e);
         }
         Ok(())
@@ -112,10 +168,11 @@ fn authorized_keys_path() -> PathBuf {
 
 pub async fn get_ssh_toolbox(_: AdminUser) -> ApiResult {
     let settings = SshSettings::effective().await?;
-    let content = match fs::read_to_string(authorized_keys_path()) {
-        Ok(keys) => keys,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(ApiError::internal(e.to_string())),
+    let path = authorized_keys_path();
+    let content = if path.parent().is_some_and(|p| p.exists()) {
+        crate::host::read_config(&path)?
+    } else {
+        String::new()
     };
     let authorized_keys = content
         .lines()
@@ -172,7 +229,7 @@ pub async fn save_ssh_config(
     .await
 }
 
-async fn reload_ssh() -> Result<()> {
+pub(super) async fn reload_ssh() -> Result<()> {
     for unit in ["sshd", "ssh"] {
         if run_host("systemctl", &["is-active", "--quiet", unit])
             .await?
@@ -214,11 +271,7 @@ pub async fn add_ssh_key(
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| ApiError::internal(e.to_string()))?;
     }
-    let mut existing = match fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(ApiError::internal(e.to_string())),
-    };
+    let mut existing = crate::host::read_config(&path)?;
     if !existing.lines().any(|l| l.trim() == key) {
         if !existing.is_empty() && !existing.ends_with('\n') {
             existing.push('\n');
@@ -248,7 +301,7 @@ pub async fn delete_ssh_key(
 ) -> ApiResult {
     let _guard = crate::ops::lock_resource("system").await;
     let path = authorized_keys_path();
-    let existing = fs::read_to_string(&path).map_err(|e| ApiError::internal(e.to_string()))?;
+    let existing = crate::host::read_config(&path)?;
     let mut lines: Vec<_> = existing.split_inclusive('\n').collect();
     let (pos, line) = lines
         .iter()

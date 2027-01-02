@@ -31,9 +31,12 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ACCENTS } from '@/config/appearance';
+import { useSidebarItems } from '@/hooks/use-sidebar-items';
+import { PolicyCard, MaintenanceCard } from './panel-maintenance';
 import { useTheme } from '@/hooks/use-theme';
 import { useI18n } from '@/hooks/use-i18n';
 
+import { FileDefaults } from '@/components/common/recycle-setting';
 import { LanguageMenu } from '@/components/layout/language-menu';
 import { cn } from '@/lib/utils';
 
@@ -314,60 +317,87 @@ function PanelCacheRow() {
 export function GeneralSettingsTab() {
   const { isAdmin, branding } = useAuth();
   const { t } = useI18n();
-  const { dark, setDark, accent, setAccent } = useTheme();
+  const { mode, setMode, accent, setAccent } = useTheme();
+  const { options, hidden, setVisible } = useSidebarItems();
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('set.general')}</CardTitle>
-      </CardHeader>
-      <CardContent className="max-w-[780px] space-y-6">
-        {isAdmin && <PanelIdentity key={branding.name + branding.logo.length} />}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="font-medium">{t('set.theme')}</div>
-          <Tabs
-            value={dark ? 'dark' : 'light'}
-            onValueChange={(value) => setDark(value === 'dark')}
-          >
-            <TabsList>
-              <TabsTrigger value="light">{t('set.light')}</TabsTrigger>
-              <TabsTrigger value="dark">{t('set.dark')}</TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5">
-          <div>
-            <div className="font-medium">{t('set.accent')}</div>
+    <div className="space-y-grid">
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('set.general')}</CardTitle>
+        </CardHeader>
+        <CardContent className="max-w-[780px] space-y-6">
+          {isAdmin && <FileDefaults />}
+          {isAdmin && <PanelIdentity key={branding.name + branding.logo.length} />}
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="font-medium">{t('set.theme')}</div>
+            <Tabs
+              value={mode}
+              onValueChange={(value) =>
+                setMode(value === 'system' || value === 'dark' ? value : 'light')
+              }
+            >
+              <TabsList>
+                <TabsTrigger value="light">{t('set.light')}</TabsTrigger>
+                <TabsTrigger value="dark">{t('set.dark')}</TabsTrigger>
+                <TabsTrigger value="system">{t('set.followSystem')}</TabsTrigger>
+              </TabsList>
+            </Tabs>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            {ACCENTS.map(({ id, labelKey }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setAccent(id)}
-                title={t(labelKey)}
-                aria-label={t(labelKey)}
-                aria-pressed={accent === id}
-                className={cn(
-                  'size-6 cursor-pointer rounded-full border border-border/60 transition-opacity',
-                  accent === id
-                    ? 'ring-2 ring-foreground ring-offset-2 ring-offset-card'
-                    : 'hover:ring-2 hover:ring-border',
-                )}
-                style={{ backgroundColor: `var(--swatch-${id})` }}
-              />
-            ))}
+
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5">
+            <div>
+              <div className="font-medium">{t('set.accent')}</div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {ACCENTS.map(({ id, labelKey }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setAccent(id)}
+                  title={t(labelKey)}
+                  aria-label={t(labelKey)}
+                  aria-pressed={accent === id}
+                  className={cn(
+                    'size-6 cursor-pointer rounded-full border border-border/60 transition-opacity',
+                    accent === id
+                      ? 'ring-2 ring-foreground ring-offset-2 ring-offset-card'
+                      : 'hover:ring-2 hover:ring-border',
+                  )}
+                  style={{ backgroundColor: `var(--swatch-${id})` }}
+                />
+              ))}
+            </div>
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5">
-          <div className="font-medium">{t('set.language')}</div>
-          <LanguageMenu />
-        </div>
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5">
+            <div className="font-medium">{t('set.language')}</div>
+            <LanguageMenu />
+          </div>
 
-        <PanelCacheRow />
-      </CardContent>
-    </Card>
+          <PanelCacheRow />
+          <details className="border-t pt-5">
+            <summary className="cursor-pointer font-medium">{t('nav.modules')}</summary>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {options.map(({ path, labelKey }) => (
+                <label key={path} className="flex items-center gap-3 text-sm">
+                  <Switch
+                    checked={!hidden.has(path)}
+                    onCheckedChange={(v) => setVisible(path, v)}
+                  />
+                  {t(labelKey)}
+                </label>
+              ))}
+            </div>
+          </details>
+        </CardContent>
+      </Card>
+      {isAdmin && (
+        <>
+          <PolicyCard general />
+          <MaintenanceCard />
+        </>
+      )}
+    </div>
   );
 }

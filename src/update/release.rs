@@ -106,6 +106,7 @@ fn marker(body: &str, tag: &str) -> Option<(u64, String)> {
 }
 
 struct CacheEntry {
+    proxy: String,
     fetched_at: Instant,
     result: Result<Release, String>,
 }
@@ -120,7 +121,7 @@ pub enum Lookup {
     Revalidate,
 }
 
-pub async fn latest(lookup: Lookup) -> Result<Release> {
+pub async fn latest(lookup: Lookup, proxy: String) -> Result<Release> {
     ensure!(
         BUILD_CHANNEL == "stable",
         "No release channel for local builds"
@@ -129,7 +130,7 @@ pub async fn latest(lookup: Lookup) -> Result<Release> {
     // successes and failures. An installation must verify the reviewed target
     // against GitHub again, even during the normal metadata cache lifetime.
     let mut cache = RELEASE_CACHE.lock().await;
-    if let Some(entry) = cache.as_ref() {
+    if let Some(entry) = cache.as_ref().filter(|entry| entry.proxy == proxy) {
         let ttl = match (&entry.result, lookup) {
             (Ok(_), Lookup::Revalidate) => Duration::ZERO,
             (Ok(_), Lookup::Cached) => CACHE_TTL,
@@ -139,28 +140,77 @@ pub async fn latest(lookup: Lookup) -> Result<Release> {
             return entry.result.clone().map_err(anyhow::Error::msg);
         }
     }
-    let result = fetch_latest().await;
+    let result = fetch_latest(&proxy).await;
     *cache = Some(CacheEntry {
+        proxy,
         fetched_at: Instant::now(),
         result: result.as_ref().cloned().map_err(ToString::to_string),
     });
     result
 }
 
-async fn fetch_latest() -> Result<Release> {
-    let mut request = HttpRequest::new(
-        "GET",
-        format!("https://api.github.com/repos/{REPOSITORY}/releases/latest"),
-    );
-    request.block_private_ips = true;
-    request.max_response_bytes = 256 * 1024;
-    request.timeout_secs = 5;
-    let response = tokio::time::timeout(Duration::from_secs(8), http_client::send(&request))
+async fn fetch_latest(proxy: &str) -> Result<Release> {
+    let url = format!("https://api.github.com/repos/{REPOSITORY}/releases/latest");
+    let bytes = if proxy.is_empty() {
+        let mut request = HttpRequest::new("GET", url);
+        request.block_private_ips = true;
+        request.max_response_bytes = 256 * 1024;
+        request.timeout_secs = 5;
+        let response = tokio::time::timeout(Duration::from_secs(8), http_client::send(&request))
+            .await
+            .context("Release check timed out")??;
+        ensure!(response.status == 200, "Release metadata is unavailable");
+        response.body
+    } else {
+        // Fixed HTTPS origin, no redirects or curlrc. Bound the reader even
+        // on older curl releases which only enforce a declared Content-Length.
+        use std::process::Stdio;
+        use tokio::io::AsyncReadExt;
+        tokio::time::timeout(Duration::from_secs(8), async {
+            let mut child = tokio::process::Command::new("curl")
+                .args([
+                    "--disable",
+                    "--proto",
+                    "=https",
+                    "--proxy",
+                    proxy,
+                    "--noproxy",
+                    "",
+                    "--fail",
+                    "--silent",
+                    "--max-filesize",
+                    "262144",
+                    "--max-time",
+                    "6",
+                    "--write-out",
+                    "%{response_code}",
+                    &url,
+                ])
+                .kill_on_drop(true)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()?;
+            let mut bytes = Vec::new();
+            child
+                .stdout
+                .take()
+                .context("missing proxy output")?
+                .take(262148)
+                .read_to_end(&mut bytes)
+                .await?;
+            ensure!(
+                bytes.len() <= 262147 && child.wait().await?.success() && bytes.ends_with(b"200"),
+                "Release metadata is unavailable"
+            );
+            bytes.truncate(bytes.len() - 3);
+            Ok::<_, anyhow::Error>(bytes)
+        })
         .await
-        .context("Release check timed out")??;
-    ensure!(response.status == 200, "Release metadata is unavailable");
+        .context("Release check timed out")??
+    };
     let release: Published =
-        serde_json::from_slice(&response.body).context("Release metadata is unavailable")?;
+        serde_json::from_slice(&bytes).context("Release metadata is unavailable")?;
     ensure!(
         !release.draft && !release.prerelease,
         "not a stable release"

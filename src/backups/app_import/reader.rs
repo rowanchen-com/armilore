@@ -3,7 +3,6 @@
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     collections::BTreeMap,
-    fs::File,
     io::{BufReader, Read},
     path::Path,
 };
@@ -166,14 +165,15 @@ pub(super) fn zip(path: &Path, budget: &mut Budget, callback: &mut Visit<'_>) ->
         unstable::read::ZipIterable,
     };
     let mut archive = ZipIterable::try_new(
-        File::open(path)?,
+        crate::ops::reader::open(path)?,
         Config {
             archive_offset: ArchiveOffset::Known(0),
         },
     )?
     .enforce_header_consistency(true);
     ensure!(archive.len() <= budget.entries, "too many ZIP entries");
-    let mut files = archive.files_with_reader(File::open(path)?, ZipReadOptions::new())?;
+    let mut files =
+        archive.files_with_reader(crate::ops::reader::open(path)?, ZipReadOptions::new())?;
     let mut names = Names::default();
     let mut ranges = BTreeMap::new();
     while let Some(file) = files.next() {
@@ -215,6 +215,22 @@ pub(super) fn zip(path: &Path, budget: &mut Budget, callback: &mut Visit<'_>) ->
         visit(&mut file, member, budget, callback)?;
     }
     Ok(())
+}
+
+/// Visit an in-memory archive without interpreting member names as paths or
+/// restoring archive ownership and permissions. Consumers choose a smaller budget.
+pub(crate) fn visit_gzip(
+    mut input: &[u8],
+    max_bytes: u64,
+    mut visit: impl FnMut(&str, bool, u64, &mut dyn Read) -> Result<()>,
+) -> Result<()> {
+    let mut budget = Budget::new(input.len() as u64, max_bytes);
+    tar(
+        &mut input,
+        Format::Gzip,
+        &mut budget,
+        &mut |member, data, _| visit(&member.name, member.dir, member.size, data),
+    )
 }
 
 pub(super) fn tar(

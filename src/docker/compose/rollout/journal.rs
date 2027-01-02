@@ -46,7 +46,8 @@ pub(super) fn pending(layout: &Layout) -> Result<Vec<Ticket>> {
 }
 
 fn sync_parent(file: &std::path::Path) -> Result<()> {
-    fs::File::open(file.parent().context("missing journal directory")?)?.sync_all()?;
+    crate::ops::reader::directory(file.parent().context("missing journal directory")?)?
+        .sync_all()?;
     Ok(())
 }
 
@@ -61,8 +62,8 @@ pub(super) fn load(layout: &Layout, project: &str) -> Result<Option<Ticket>> {
         metadata.is_file() && metadata.len() <= 4 * 1024 * 1024,
         "invalid Compose recovery file"
     );
-    let record: Ticket =
-        serde_json::from_slice(&fs::read(file)?).context("cannot read Compose recovery file")?;
+    let record: Ticket = serde_json::from_slice(&crate::ops::reader::bytes(file)?)
+        .context("cannot read Compose recovery file")?;
     ensure!(
         record.project == project
             && valid_name(&record.service)

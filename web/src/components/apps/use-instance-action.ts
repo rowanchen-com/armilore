@@ -15,6 +15,7 @@ function running(id: number): TaskSnapshot {
 export type CapabilityAction =
   | { action: 'modules-apply'; modules: string[] }
   | { action: 'extensions-apply'; install: string[]; remove: string[] }
+  | { action: 'extensions-apply'; preset: string }
   | { action: 'extension-install' | 'extension-uninstall'; extension: string };
 
 function queueInstanceAction(installId: number, action: string, params?: Record<string, string>) {
@@ -41,7 +42,7 @@ export function useInstanceAction(
       active.current = false;
     };
   }, []);
-  const submitting = runningActionId !== null && !task;
+  const [submitting, setSubmitting] = useState(false);
   const serverId = instance.running_task_id;
   // A list refresh can drop running_task_id before the last log response.
   // Keep the subscription until we receive the final state from /tasks/:id.
@@ -74,44 +75,42 @@ export function useInstanceAction(
 
   function runCapability(change: CapabilityAction) {
     const root = '/apps/installed/' + instance.install_id;
-    const extensionTask = async (operation: 'install' | 'uninstall', extension: string) =>
-      (await api.post<{ task_id: number }>(root + '/extensions/' + operation, { extension }))
-        .task_id;
+    const submit = (path: string, body: Record<string, string | string[]>) => async () =>
+      (await api.post<{ task_id: number }>(root + path, body)).task_id;
+    if (change.action === 'modules-apply')
+      return runTask(change.action, submit('/modules', { modules: change.modules }));
     if (change.action === 'extensions-apply') {
+      if ('preset' in change)
+        return runTask(change.action, submit('/extensions/apply', { preset: change.preset }));
       return runTask(change.action, [
-        ...change.install.map((name) => () => extensionTask('install', name)),
-        ...change.remove.map((name) => () => extensionTask('uninstall', name)),
+        ...change.install.map((extension) => submit('/extensions/install', { extension })),
+        ...change.remove.map((extension) => submit('/extensions/uninstall', { extension })),
       ]);
     }
-    return runTask(change.action, async () => {
-      const { task_id } =
-        change.action === 'modules-apply'
-          ? await api.post<{ task_id: number }>(root + '/modules', { modules: change.modules })
-          : {
-              task_id: await extensionTask(
-                change.action === 'extension-install' ? 'install' : 'uninstall',
-                change.extension,
-              ),
-            };
-      return task_id;
-    });
+    const operation = change.action === 'extension-install' ? 'install' : 'uninstall';
+    return runTask(change.action, submit('/extensions/' + operation, { extension: change.extension }));
   }
 
   type Enqueue = () => Promise<number>;
   async function runTask(action: string, queue: Enqueue | Enqueue[]) {
-    if (!isAdmin || pending.current || busy) return;
+    const steps = Array.isArray(queue) ? queue : [queue];
+    if (!isAdmin || pending.current || busy || !steps.length) return;
     pending.current = true;
+    setSubmitting(true);
     setRunningActionId(action);
     setTask(undefined);
     let queued = false;
     try {
       // The runner locks one instance per operation. Don't queue removals
       // until all requested installs have completed and been verified.
-      for (const submit of Array.isArray(queue) ? queue : [queue]) {
+      for (const [index, submit] of steps.entries()) {
         if (!active.current) return;
         const id = await submit();
         queued = true;
         if (!active.current) return;
+        // The server can finish in the background once it has the final step.
+        const finalStep = index === steps.length - 1;
+        if (finalStep) setSubmitting(false);
         setTask(running(id));
         void refresh();
         const done = await waitForTaskWithOutput(id, () => !active.current, setTask);
@@ -121,21 +120,23 @@ export function useInstanceAction(
           return;
         }
         const notify = claimTaskNotice(done, 'inline');
-        if (notify && (!Array.isArray(queue) || submit === queue.at(-1)))
-          toast.success(t('apps.actionSuccess'));
+        if (notify && finalStep) toast.success(t('apps.actionSuccess'));
       }
       onSuccess(action);
     } catch (error) {
       if (active.current) {
         if (queued)
-          setTask(
-            (prev) => prev && { ...prev, status: 'unknown', cancelling: false, retrying: false },
-          );
+          setTask((prev) => prev && (prev.status === 'running' || prev.retrying)
+            ? { ...prev, status: 'unknown', cancelling: false, retrying: false }
+            : prev);
         toast.error(errorMessage(error));
       }
     } finally {
       pending.current = false;
-      if (active.current) setRunningActionId(null);
+      if (active.current) {
+        setSubmitting(false);
+        setRunningActionId(null);
+      }
       if (queued && active.current) await refresh();
     }
   }

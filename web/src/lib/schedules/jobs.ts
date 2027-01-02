@@ -95,6 +95,8 @@ export interface ScheduleItem {
   } | null;
   expected?: Connection;
   storage_id?: number;
+  mirrors?: number[];
+  retries?: number;
   next?: number;
   last_run?: number;
   last_status?: string;
@@ -145,6 +147,10 @@ export async function saveSchedule(row: ScheduleItem, targets: readonly StorageT
   await api.post('/schedules', {
     website_database: linked,
     storage_revision: destination?.revision ?? 0,
+    mirrors: destination
+      ? (row.mirrors ?? []).map((id) => [id, targets.find((t) => t.id === id)?.revision ?? -1])
+      : [],
+    retries: destination ? (row.retries ?? 0) : 0,
     include_site_databases:
       action === 'object_backup' && backup_scope === 'websites' && !!row.include_site_databases,
     id,

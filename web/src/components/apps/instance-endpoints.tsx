@@ -5,22 +5,26 @@ import { CopyButton } from '@/components/common/copy-button';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n } from '@/hooks/use-i18n';
-import { instanceAccessUrl } from '@/lib/apps/instances';
+import { instanceAccessUrl, instancePorts, isWebEngine } from '@/lib/apps/instances';
 import type { InstalledAppInstance } from '@/lib/apps/types';
 import { copyText } from '@/lib/clipboard';
 import { formatAddress } from '@/lib/format';
 
 function accessLinks(instance: InstalledAppInstance, host: string, ports: number[]) {
   const links = new Set<string>();
-  const engine = instance.capabilities.includes('web.nginx');
-  const explicit = engine ? instance.web_ui : instanceAccessUrl(instance, host);
+  const engine = isWebEngine(instance);
+  const explicit = instanceAccessUrl(instance, engine ? undefined : host);
   if (explicit && URL.canParse(explicit)) {
     const url = new URL(explicit);
     if (url.protocol === 'https:' || url.protocol === 'http:') links.add(url.href);
   }
   if (engine) {
     for (const port of ports) {
-      const scheme = port === 443 || port === 8443 ? 'https' : 'http';
+      const secure =
+        instance.https_port != null
+          ? port === instance.https_port
+          : port !== Number(instance.port) && (port === 443 || port === 8443);
+      const scheme = secure ? 'https' : 'http';
       const link = scheme + '://' + formatAddress(host, port);
       if (URL.canParse(link)) links.add(new URL(link).href);
     }
@@ -36,7 +40,7 @@ export function InstanceEndpoints({
   host: string;
 }) {
   const { t } = useI18n();
-  const ports = instance.ports ?? (Number(instance.port) ? [Number(instance.port)] : []);
+  const ports = instancePorts(instance);
   const links = accessLinks(instance, host, ports);
   async function copy(value: string) {
     if (await copyText(value)) toast.success(t('common.copied'));

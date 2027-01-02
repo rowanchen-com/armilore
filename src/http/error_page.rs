@@ -5,6 +5,63 @@ use axum::extract::Request;
 use axum::http::{Method, Response, StatusCode, header};
 use std::sync::LazyLock;
 
+pub(super) fn entrance_error(req: &Request, code: u16) -> Response<Body> {
+    if code == 0 {
+        return restricted(req, StatusCode::NOT_FOUND);
+    }
+    let (status, title, message) = match code {
+        400 => (
+            StatusCode::BAD_REQUEST,
+            "Bad Request",
+            "The request could not be processed.",
+        ),
+        403 => (
+            StatusCode::FORBIDDEN,
+            "Forbidden",
+            "Access to this resource is denied.",
+        ),
+        444 => {
+            return Response::builder()
+                .status(444)
+                .header(header::CACHE_CONTROL, "no-store")
+                .body(Body::empty())
+                .unwrap();
+        }
+        500 => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Internal Server Error",
+            "The server could not complete this request.",
+        ),
+        _ => (
+            StatusCode::NOT_FOUND,
+            "Not Found",
+            "The requested resource could not be found.",
+        ),
+    };
+    let label = format!("{} · {title}", status.as_u16());
+    let html = wants_html(req);
+    let body = if !html {
+        format!("{} {title}", status.as_u16())
+    } else if code == 1 {
+        "<!doctype html><html lang=\"en\"><title>404 Not Found</title><body><h1>404 Not Found</h1><hr></body></html>".to_string()
+    } else {
+        render(&label, title, message, "", "")
+    };
+    Response::builder()
+        .status(status)
+        .header(header::CACHE_CONTROL, "no-store")
+        .header(
+            header::CONTENT_TYPE,
+            if html {
+                "text/html; charset=utf-8"
+            } else {
+                "text/plain; charset=utf-8"
+            },
+        )
+        .body(Body::from(body))
+        .unwrap()
+}
+
 pub(super) fn restricted(req: &Request, status: StatusCode) -> Response<Body> {
     let html = wants_html(req);
     let mime = if html {
@@ -81,6 +138,11 @@ static DOMAIN_PAGE: LazyLock<String> = LazyLock::new(|| {
 });
 
 fn render(badge: &str, title: &str, message: &str, label: &str, hint: &str) -> String {
+    let command = if label.is_empty() {
+        String::new()
+    } else {
+        format!(r#"<div class="command">{label}<code>armilore status</code></div>"#)
+    };
     format!(
         r#"<!doctype html>
 <html lang="en">
@@ -103,10 +165,7 @@ fn render(badge: &str, title: &str, message: &str, label: &str, hint: &str) -> S
   <span>{badge}</span>
   <h1>{title}</h1>
   <p>{message}</p>
-  <div class="command">
-    {label}
-    <code>armilore status</code>
-  </div>
+  {command}
   {hint}
 </main>
 </body>

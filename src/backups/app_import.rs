@@ -2,6 +2,7 @@
 //! restore plan and confirmed restore job can replace an application directory.
 mod archive;
 mod reader;
+pub(crate) use reader::visit_gzip;
 
 use super::{app_settings::AppSettings, jobs, snapshots, source};
 use crate::{

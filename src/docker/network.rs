@@ -212,6 +212,27 @@ pub(super) struct Endpoint {
 }
 
 impl Endpoint {
+    pub(super) fn apply_overrides(
+        &self,
+        spec: &mut serde_json::Value,
+        network: &str,
+    ) -> Result<()> {
+        let endpoint = &mut spec["NetworkingConfig"]["EndpointsConfig"][network];
+        ensure!(
+            endpoint.is_object() && !matches!(network, "host" | "none" | "bridge"),
+            "select an existing custom network"
+        );
+        if let Some(ip) = self.ip {
+            endpoint["IPAMConfig"]["IPv4Address"] = serde_json::json!(ip);
+        }
+        if let Some(ip) = self.ip6 {
+            endpoint["IPAMConfig"]["IPv6Address"] = serde_json::json!(ip);
+        }
+        if !self.aliases.is_empty() {
+            endpoint["Aliases"] = serde_json::json!(self.aliases);
+        }
+        Ok(())
+    }
     pub(super) fn append(&self, args: &mut Vec<String>, network: &str, create: bool) -> Result<()> {
         if self.ip.is_none() && self.ip6.is_none() && self.aliases.is_empty() {
             return Ok(());

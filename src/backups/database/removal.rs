@@ -81,6 +81,40 @@ impl RemovalTarget {
 }
 
 impl Removal {
+    /// Resolve from the locked website. The worker rechecks identity and
+    /// dependencies after the site is gone and again after the safety dump.
+    pub(crate) async fn from_website(
+        state: &AppState,
+        site: &crate::sites::apply::Site,
+    ) -> Result<Self> {
+        let binding = &site.spec["database"];
+        let profile = binding["profile"]
+            .as_str()
+            .context("missing linked profile")?;
+        let database = binding["name"]
+            .as_str()
+            .context("missing linked database")?;
+        let credentials = crate::databases::load_profile(state, profile)?;
+        let target = RemovalTarget {
+            profile: profile.into(),
+            database: database.into(),
+            expected: credentials.connection,
+            created_at: credentials.created_at,
+        };
+        let db = target.load(state)?;
+        let mut review = target.inspect(state, &db).await?;
+        ensure!(
+            review.bindings.sites.remove(&site.primary_domain),
+            "database binding changed"
+        );
+        review.bindings.ensure_unused()?;
+        ensure!(review.sessions == 0, "database is still in use");
+        Ok(Self {
+            target,
+            revision: review.revision,
+        })
+    }
+
     pub(in crate::backups) fn label(&self) -> Result<String> {
         ensure!(
             self.revision.len() == 64 && self.revision.bytes().all(|c| c.is_ascii_hexdigit()),

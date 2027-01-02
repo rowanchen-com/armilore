@@ -139,10 +139,36 @@ fn plan(state: &AppState, id: i64) -> Result<Option<Plan>> {
         "previous deployment does not match the saved installation"
     );
     let recovery = crate::catalog::CatalogService::checked_manifest(&cfg.id, &runner)?;
+    advanced.runtime_overlay(
+        state,
+        &recovery.raw.capabilities,
+        &cfg.instance_name,
+        &params,
+    )?;
     ensure!(
         recovery.raw.deployment == cfg.deployment,
         "rollback deployment does not match the instance"
     );
+    if crate::catalog::web::is_server(&recovery.raw.capabilities) {
+        crate::catalog::web::check_settings(state, Some(id), &params, &advanced)?;
+    }
+    // A pre-TCP FastCGI bundle restores host networking without knowing
+    // about the second pool. Use the verified dual-pool runner for the
+    // transition. The receipt still restores the original bundle and image.
+    let has_tcp = |m: &crate::catalog::CachedManifest| {
+        m.raw
+            .actions
+            .iter()
+            .any(|a| a.id == "install" && a.fields.iter().any(|f| f.key == "fpm_port"))
+    };
+    let runner =
+        if crate::catalog::fastcgi::valid_socket(&cfg.fastcgi_socket) && !has_tcp(&recovery) {
+            let current = state.catalog.management_dir(&cfg.id, id)?;
+            let active = crate::catalog::CatalogService::checked_manifest(&cfg.id, &current)?;
+            if has_tcp(&active) { current } else { runner }
+        } else {
+            runner
+        };
     let scope = &recovery.raw.lifecycle;
     let active_tag = cfg.params.get("tag").unwrap_or(&cfg.version);
     let needs_migration = !scope.permits_upgrade(active_tag, &previous.tag);

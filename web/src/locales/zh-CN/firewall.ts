@@ -1,4 +1,7 @@
 export default {
+  'fw.inputPolicy': '默认入站策略',
+  'fw.dockerHint': '仅限制经过 DOCKER-USER 的转发流量。同一协议和端口的所有映射都会受影响。重启后请复核。',
+  'fw.whitelist': '永久白名单',
   'fw.searchRules': '按端口、地址或备注搜索',
   'fw.searchAddress': '搜索封禁地址',
   'fw.noMatch': '没有匹配的规则',

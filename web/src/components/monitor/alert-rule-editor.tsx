@@ -146,6 +146,11 @@ export function AlertRuleEditor({
                   onChange={(e) => {
                     const metric = e.target.value as Metric;
                     const next = unit(metric);
+                    if (next === 'count' && metric !== 'website_5xx') {
+                      setThreshold('1');
+                      patch({ metric, target: '', operator: 'gte', hits: 1, clear_hits: 1 });
+                      return;
+                    }
                     if (
                       metric !== rule.metric &&
                       (metric === 'website_error' || metric === 'website_5xx')
@@ -187,7 +192,11 @@ export function AlertRuleEditor({
                       ? t('mon.expiryLimit')
                       : t('mon.threshold') +
                         ' ' +
-                        (suffix === 'count' ? t('mon.requests') : suffix)}
+                        (suffix === 'count'
+                          ? rule.metric === 'website_5xx'
+                            ? t('mon.requests')
+                            : ''
+                          : suffix)}
                   </Label>
                   <div className="flex gap-1.5">
                     {!isExpiry && (

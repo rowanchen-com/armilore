@@ -2,19 +2,30 @@ import { pickLocalized } from '@/lib/apps/fields';
 import { type WorkbenchProfile } from '@/lib/apps/types';
 
 export type WorkbenchTab =
+  | FastcgiTab
   | 'status'
-  | 'tune'
-  | 'config'
   | 'readme'
   | 'tools'
   | 'logs'
   | 'backups'
   | 'modules'
-  | 'extensions'
   | 'https-guard';
+
+export type FastcgiTab =
+  | 'tune'
+  | 'functions'
+  | 'uploads'
+  | 'timeouts'
+  | 'pool'
+  | 'fpm-status'
+  | 'slow-log'
+  | 'extensions'
+  | 'container'
+  | 'config';
 
 interface TuneFieldDef {
   key: string;
+  directive?: string;
   label: string;
   type: 'text' | 'select' | 'textarea' | 'password';
   placeholder?: string;
@@ -46,9 +57,11 @@ export function getTuneSchema(
   for (const group of profile?.tuning_form?.groups ?? []) {
     const fields: TuneFieldDef[] = [];
     for (const field of group.fields) {
+      const directive = remaining.get(field.key)?.directive;
       if (!remaining.delete(field.key)) continue;
       fields.push({
         key: field.key,
+        directive,
         label: pickLocalized(field.label, locale, field.key),
         type: field.type ?? 'text',
         placeholder: field.placeholder,
@@ -67,6 +80,7 @@ export function getTuneSchema(
       label: fallback,
       fields: [...remaining.values()].map((f) => ({
         key: f.key,
+        directive: f.directive,
         label: f.label || f.directive || f.key,
         type: 'text',
         placeholder: f.default_value || f.hint || '',

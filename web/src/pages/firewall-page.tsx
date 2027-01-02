@@ -10,6 +10,9 @@ import { HostRules } from '@/components/firewall/host-rules';
 import { IpRulesTab } from '@/components/firewall/ip-rules-tab';
 import { PortRuleDialog } from '@/components/firewall/port-rule-dialog';
 import { PortRules } from '@/components/firewall/port-rules';
+import { DockerRules, TransferRules } from '@/components/firewall/docker-rules';
+import { AsyncButton } from '@/components/common/async-button';
+import { api } from '@/lib/api';
 import { useFirewall } from '@/components/firewall/use-firewall';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -20,8 +23,8 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useI18n } from '@/hooks/use-i18n';
 
-type FirewallTab = 'ports' | 'forwards' | 'ip' | 'fail2ban';
-const FIREWALL_TABS: FirewallTab[] = ['ports', 'forwards', 'ip', 'fail2ban'];
+type FirewallTab = 'ports' | 'forwards' | 'ip' | 'fail2ban' | 'docker';
+const FIREWALL_TABS: FirewallTab[] = ['ports', 'forwards', 'ip', 'fail2ban', 'docker'];
 
 export function FirewallPage() {
   const { t } = useI18n();
@@ -107,6 +110,11 @@ export function FirewallPage() {
                 </Badge>
               )}
             </div>
+            {data?.input_policy && (
+              <p className="text-sm">
+                {t('fw.inputPolicy')} · {data.input_policy}
+              </p>
+            )}
             {hint && <p className="text-xs text-muted-foreground">{t(hint)}</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -132,6 +140,20 @@ export function FirewallPage() {
                   onCheckedChange={handlePing}
                 />
               </div>
+            )}
+            {data && ['ufw', 'firewalld'].includes(data.backend) && (
+              <AsyncButton
+                variant="outline"
+                disabled={!enabled || blocked || writing}
+                confirm={{ title: t('apps.reload') + ' · ' + data.backend }}
+                onClick={() =>
+                  change(async () => {
+                    await api.post('/firewall/reload', {});
+                  })
+                }
+              >
+                {t('apps.reload')}
+              </AsyncButton>
             )}
             <RefreshButton
               size="default"
@@ -191,11 +213,14 @@ export function FirewallPage() {
           <TabsTrigger value="ports">{t('fwx.tabPorts')}</TabsTrigger>
           <TabsTrigger value="forwards">{t('fwx.tabForwards')}</TabsTrigger>
           <TabsTrigger value="ip">{t('fwx.tabIpRules')}</TabsTrigger>
+          <TabsTrigger value="docker">Docker</TabsTrigger>
           <TabsTrigger value="fail2ban">{t('fwx.tabFail2ban')}</TabsTrigger>
         </TabsList>
       </Tabs>
 
-      {fwTab === 'forwards' ? (
+      {fwTab === 'docker' ? (
+        <DockerRules {...tabProps} disabled={blocked || writing} />
+      ) : fwTab === 'forwards' ? (
         <>
           {data && !data.forwardable && (
             <Alert>
@@ -210,6 +235,7 @@ export function FirewallPage() {
         <Fail2banTab {...tabProps} disabled={blocked || !data} />
       ) : data ? (
         <>
+          <TransferRules data={data} disabled={!canEdit || writing} change={change} />
           <PortRules data={data} disabled={blocked} change={change} onAdd={() => setModal(true)} />
           <HostRules data={data} />
         </>

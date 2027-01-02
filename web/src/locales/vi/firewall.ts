@@ -2,6 +2,9 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/firewall';
 
 export default {
+  'fw.inputPolicy': 'Chính sách mặc định cho lưu lượng vào',
+  'fw.dockerHint': 'Chỉ lọc lưu lượng chuyển tiếp qua DOCKER-USER cho mọi ánh xạ cùng cổng và giao thức. Kiểm tra lại sau khi khởi động lại.',
+  'fw.whitelist': 'Danh sách cho phép vĩnh viễn',
   'fw.searchRules': 'Tìm cổng, địa chỉ hoặc ghi chú',
   'fw.searchAddress': 'Tìm địa chỉ bị chặn',
   'fw.noMatch': 'Không có quy tắc phù hợp',

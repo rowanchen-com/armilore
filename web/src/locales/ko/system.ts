@@ -2,6 +2,25 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/system';
 
 export default {
+  'sysx.processes': '프로세스',
+  'sysx.sockets': '네트워크 연결',
+  'sysx.local': '로컬 주소',
+  'sysx.remote': '상대 주소',
+  'sysx.openFiles': '열린 파일',
+  'sysx.procSearch': '프로세스, 포트, 주소 또는 상태 검색',
+  'sysx.partial': '결과가 많아 일부만 표시합니다',
+  'sysx.tools': '시스템 도구',
+  'sysx.diag': '연결 진단',
+  'sysx.scan': '스캔',
+  'sysx.clean': '정리',
+  'sysx.packages': '패키지 캐시',
+  'sysx.expiredLogs': '14일 이전 시스템 로그',
+  'sysx.dockerCache': '7일 이상 사용하지 않은 빌드 캐시',
+  'sysx.connected': '활성 SSH 세션',
+  'sysx.disconnect': '세션 연결 끊기',
+  'sysx.keypair': '키 쌍 생성',
+  'sysx.keyDownload': '개인 키 다운로드 및 공개 키 채우기',
+  'sysx.sshRisk': 'SSH 접근이 중단될 수 있습니다. 다른 로그인 수단을 준비하세요.',
   'runtimes.auto': '시작 명령으로 감지',
   'runtimes.assignHint':
     '프로젝트 또는 프로세스 편집 화면에서 실행 환경을 직접 지정할 수 있습니다.',

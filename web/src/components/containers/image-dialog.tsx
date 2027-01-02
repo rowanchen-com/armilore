@@ -13,6 +13,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useI18n } from '@/hooks/use-i18n';
+import { api, errorMessage } from '@/lib/api';
 import { useRequestReview } from '@/hooks/use-request-review';
 import {
   registryHost,
@@ -35,6 +36,22 @@ import type { DockerOperationProps } from './use-docker-task';
 export function ImagePullFields({ local, initial = '' }: { local: boolean; initial?: string }) {
   const { t } = useI18n();
   const [image, setImage] = useState(initial);
+  const [results, setResults] =
+    useState<{ Name: string; Description: string; StarCount: string }[]>();
+  const [searching, setSearching] = useState(false);
+  const [failure, setFailure] = useState('');
+  async function search() {
+    setSearching(true);
+    setFailure('');
+    setResults(undefined);
+    try {
+      setResults(await api.post('/containers/image-search', { query: image.trim() }, true));
+    } catch (e) {
+      setFailure(errorMessage(e));
+    } finally {
+      setSearching(false);
+    }
+  }
   const { review, error, loading } = useRequestReview<RegistryList>(registryPath, local);
   const host = registryHost(image.trim());
   const selected = review?.registries.find((registry) => registry.download_url === host);
@@ -78,6 +95,47 @@ export function ImagePullFields({ local, initial = '' }: { local: boolean; initi
           placeholder="nginx:alpine"
         />
       </label>
+      {local && (
+        <div className="grid gap-2 text-sm">
+          <Button
+            type="button"
+            className="w-fit"
+            variant="outline"
+            disabled={searching || !/^\w[\w/-]{0,127}$/.test(image.trim())}
+            onClick={() => void search()}
+          >
+            {searching ? t('common.loading') : t('containers.searchHub')}
+          </Button>
+          {failure && (
+            <p role="alert" className="text-destructive">
+              {failure}
+            </p>
+          )}
+          {results && (
+            <div className="max-h-52 divide-y overflow-auto rounded-lg border">
+              {!results.length && (
+                <p className="p-3 text-muted-foreground">{t('common.noResults')}</p>
+              )}
+              {results.map((r) => (
+                <button
+                  type="button"
+                  key={r.Name}
+                  className="grid w-full gap-1 p-2 text-left hover:bg-muted"
+                  onClick={() => {
+                    setImage(r.Name);
+                    setResults(undefined);
+                  }}
+                >
+                  <strong>
+                    {r.Name} · ★ {r.StarCount}
+                  </strong>
+                  <span className="truncate text-muted-foreground">{r.Description}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </>
   );
 }

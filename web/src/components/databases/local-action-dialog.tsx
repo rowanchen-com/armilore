@@ -12,6 +12,8 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { CreationOptions } from './creation-options';
+import { creationValues, initialOptions } from './creation-values';
 import { useI18n } from '@/hooks/use-i18n';
 import type { InstalledAppInstance } from '@/lib/apps/types';
 import {
@@ -43,7 +45,7 @@ export function LocalActionDialog({
 }: Props) {
   const { t } = useI18n();
   const [target, setTarget] = useState('');
-  const [charset, setCharset] = useState('utf8mb4');
+  const [options, setOptions] = useState(initialOptions);
   const [confirmation, setConfirmation] = useState('');
   const [withAccount, enable] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -91,7 +93,7 @@ export function LocalActionDialog({
           change: {
             action: creating && withAccount ? 'provision' : op,
             database: database || undefined,
-            charset: creating && mysql ? charset : undefined,
+            ...(creating ? creationValues(options, mysql) : {}),
             user: adding ? username : op === 'drop' ? undefined : name || undefined,
             host: adding ? host : operation.host,
             privilege: adding || op === 'grant' ? privilege : undefined,
@@ -164,20 +166,7 @@ export function LocalActionDialog({
                         : t('dbops.nameRule', { max })}
                   </span>
                 </label>
-                <label className="grid content-start gap-1.5 font-medium">
-                  {t('sql.encoding')}
-                  {mysql ? (
-                    <NativeSelect value={charset} onChange={(e) => setCharset(e.target.value)}>
-                      {['utf8mb4', 'utf8', 'latin1'].map((c) => (
-                        <NativeSelectOption key={c} value={c}>
-                          {c}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  ) : (
-                    <Input readOnly value="UTF8" />
-                  )}
-                </label>
+                <CreationOptions mysql={mysql} value={options} onChange={setOptions} />
                 <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border/80 bg-muted/25 px-3 py-2.5 font-medium select-none sm:col-span-2">
                   <NativeInput
                     type="checkbox"

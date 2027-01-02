@@ -18,6 +18,7 @@ type SearchMode = 'names' | 'content' | 'both';
 export interface Options {
   query: string;
   mode: SearchMode;
+  kind: string;
   extensions: string;
   recursive: boolean;
   case_sensitive: boolean;

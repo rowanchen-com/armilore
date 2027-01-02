@@ -259,7 +259,7 @@ impl PreparedDirectory {
         {
             let parent = _target.parent().context("missing restore parent")?;
             for dir in [parent, self.stage.as_path()] {
-                fs::File::open(dir)?.sync_all()?;
+                crate::ops::reader::directory(dir)?.sync_all()?;
             }
         }
         Ok(())

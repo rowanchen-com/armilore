@@ -6,7 +6,7 @@ use anyhow::{Context, Result, ensure};
 use jiff::{Timestamp, tz::TimeZone};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs::{File, OpenOptions},
+    fs::File,
     hash::{DefaultHasher, Hasher},
     io::{BufRead, BufReader, Read, Seek, SeekFrom},
     path::Path,
@@ -169,13 +169,7 @@ struct LogFile {
 
 impl LogFile {
     fn open(path: &Path) -> std::io::Result<Self> {
-        let mut options = OpenOptions::new();
-        options.read(true);
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-        }
-        let file = options.open(path)?;
+        let file = crate::ops::reader::open(path)?;
         let meta = file.metadata()?;
         if !meta.is_file() {
             return Err(std::io::Error::other("not a regular log"));

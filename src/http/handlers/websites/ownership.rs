@@ -1,5 +1,5 @@
 //! The preview and the writer use the same domain and document root ownership rules.
-use super::{apply, document_root};
+use super::{apply, site_root};
 use crate::state::AppState;
 use anyhow::{Result, ensure};
 use serde_json::Value;
@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 #[derive(Default)]
 pub(super) struct Owners {
+    pub(super) sites_dir: PathBuf,
     domains: HashMap<String, String>,
     roots: BTreeMap<PathBuf, String>,
     relations: HashMap<PathBuf, (i64, Option<i64>)>,
@@ -16,8 +17,9 @@ pub(super) struct Owners {
 impl Owners {
     /// Read once for a whole import. Do not hold SQLite while inspecting directories.
     pub(super) fn load(state: &AppState, except: Option<i64>) -> Result<Self> {
+        let dir = crate::catalog::web::shared_site_dir(state)?;
         state.db.with_conn(|c| {
-            let mut owners = Self::default();
+            let mut owners = Self { sites_dir: dir, ..Self::default() };
             let mut stmt = c.prepare(
                 "SELECT primary_domain, site_type, json_extract(spec_json,'$.aliases'),
                         json_extract(spec_json,'$.root'), id, json_extract(spec_json,'$.subsite_parent_id')
@@ -34,7 +36,7 @@ impl Owners {
                 }
                 let root: Option<String> = row.get(3)?;
                 if crate::sites::nginx::uses_directory(&row.get::<_, String>(1)?, root.as_deref()) {
-                    let path = super::site_root(state, &primary, root.as_deref())?;
+                    let path = site_root(&owners.sites_dir, &primary, root.as_deref())?;
                     owners.relations.insert(path.clone(), (row.get(4)?,row.get(5)?));
                     owners.roots.insert(path, primary);
                 }
@@ -84,7 +86,7 @@ pub(super) fn check_site_conflicts(
         }
     }
     let target = crate::sites::nginx::uses_directory(kind, spec["root"].as_str())
-        .then(|| document_root(state, domain, spec))
+        .then(|| site_root(&owners.sites_dir, domain, spec["root"].as_str()))
         .transpose()?;
     let parent = spec["subsite_parent_id"].as_i64();
     for (root, (id, owner_parent)) in &owners.relations {

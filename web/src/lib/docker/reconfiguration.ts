@@ -17,6 +17,7 @@ export const resourceLimits = [
 ] as const;
 type LimitKey = (typeof resourceLimits)[number][0];
 export interface EditableConfig {
+  flags?: Record<string, boolean>;
   limits?: Record<LimitKey, number>;
   env_names: string[];
   ports: Record<string, Binding[] | null> | null;
@@ -34,6 +35,8 @@ export interface EditableConfig {
 }
 
 export interface ConfigDraft {
+  bulkEnv?: string;
+  runtime?: boolean;
   limits: Partial<Record<LimitKey, { mode: 'keep' | 'set' | 'remove'; text: string }>>;
   replacePorts: boolean;
   mappings: MappingDraft;
@@ -162,7 +165,9 @@ export function configurationPatch(
   }
   if (
     !replacePorts &&
+    !draft.runtime &&
     !env.length &&
+    !draft.bulkEnv?.trim() &&
     !detach.length &&
     !mappings.mounts.length &&
     !Object.keys(limits).length
@@ -185,6 +190,18 @@ export function configurationPatch(
   const names = new Set<string>();
   const unset: string[] = [];
   const lines: string[] = [];
+  for (const line of draft.bulkEnv?.split(/\r?\n/) ?? []) {
+    if (!line.trim()) continue;
+    const name = line.slice(0, line.indexOf('='));
+    if (
+      !/^[A-Za-z_][A-Za-z0-9_]*=/.test(line) ||
+      names.has(name) ||
+      config.env_names.includes(name)
+    )
+      return { issue: 'containers.envKeyConflict' };
+    names.add(name);
+    lines.push(line);
+  }
   for (const row of env) {
     if (
       !/^[A-Za-z_][A-Za-z0-9_]*$/.test(row.name) ||
@@ -201,7 +218,13 @@ export function configurationPatch(
       ...limits,
       ...mapping.value,
       environment: lines.join('\n'),
-      reconfigure: { keep_image: keepImage, replace_ports: replacePorts, detach, unset },
+      reconfigure: {
+        keep_image: keepImage,
+        replace_ports: replacePorts,
+        detach,
+        unset,
+        runtime: draft.runtime || undefined,
+      },
     },
   };
 }

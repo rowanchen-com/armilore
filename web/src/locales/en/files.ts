@@ -2,6 +2,22 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/files';
 
 export default {
+  'fs.share': 'Temporary share',
+  'fs.shares': 'Shared files',
+  'fs.shareHint': 'Only signed-in panel members can download. The link is shown once and expires if the file changes or the code is entered incorrectly five times.',
+  'fs.shareCode': 'Access code (optional, 6–64 letters or digits)',
+  'fs.revokeShare': 'Revoke link',
+  'fs.invalidShare': 'The link expired or the code was incorrect. Reopen the original link.',
+  'fs.moveToBin': 'Move to recycle bin',
+  'fs.recycleDefault': 'Move deleted items to the recycle bin by default',
+  'fs.disableRecycle': 'Turn off the recycle bin?',
+  'fs.disableRecycleHint': 'Permanent deletion will be selected by default for all admins. Existing records will be kept.',
+  'fs.noUndo': 'These items will be permanently deleted and cannot be restored.',
+  'fs.fontSize': 'Editor font size',
+  'fs.reopenEncoding': 'Reopen with encoding',
+  'fs.saveEncoding': 'Save with encoding',
+  'fs.encodingError': 'Cannot decode this text. Check the file type and encoding.',
+  'fs.unrepresentable': 'Some characters cannot be saved in this encoding. Use UTF-8.',
   'fs.openFailed': 'Could not open this path',
   'fs.defaultDirectory': 'Open default folder',
   'fs.favoriteLabel': 'Favorite name',

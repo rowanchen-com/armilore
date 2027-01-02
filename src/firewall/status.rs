@@ -15,6 +15,7 @@ pub(crate) async fn collect_firewall_status(state: &AppState) -> Result<Value> {
         tokio::join!(backend::refresh(&host, &mut managed_rules), diagnostics());
     Ok(json!({
         "backend": host.manager,
+        "input_policy":super::exposure::policy(&host).await,
         "enabled": host.switch_enabled(),
         "toggleable": host.toggle,
         "can_forget": true,

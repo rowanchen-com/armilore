@@ -18,7 +18,7 @@ pub(crate) fn normalize_sources(entries: &[String]) -> Result<String> {
     Ok(networks.into_iter().collect::<Vec<_>>().join("\n"))
 }
 
-fn permitted(sources: &str, peer: &str) -> bool {
+pub(crate) fn permitted(sources: &str, peer: &str) -> bool {
     if sources.is_empty() {
         return true;
     }

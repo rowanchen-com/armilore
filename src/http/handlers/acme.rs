@@ -27,6 +27,7 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
             "/acme/dns-providers/{id}",
             delete(delete_dns_provider).put(update_dns_provider),
         )
+        .route("/acme/dns-providers/{id}/records", post(dns_records))
         .route("/acme/orders", get(list_orders).post(create_order))
         .route("/acme/orders/{id}/renew", post(renew_order))
         .route("/acme/orders/{id}/deploy", post(deploy_order))
@@ -65,6 +66,8 @@ pub struct CreateAcmeAccountRequest {
     eab_kid: String,
     #[serde(default)]
     eab_hmac: String,
+    #[serde(default)]
+    directory_url: String,
 }
 
 fn default_ca() -> String {
@@ -84,13 +87,29 @@ pub async fn create_account(
             "valid account name and email required",
         ));
     }
-    let directory =
-        directory_for_provider(&req.provider).map_err(|e| ApiError::bad_request(e.to_string()))?;
-    let use_eab = req.provider.trim().eq_ignore_ascii_case("zerossl");
+    let provider = req.provider.trim().to_ascii_lowercase();
+    let directory = if provider == "custom" {
+        let url = crate::http_client::public_endpoint(req.directory_url.trim())
+            .map_err(|_| ApiError::bad_request("public HTTPS ACME directory required"))?;
+        if url.scheme() != "https" || url.query().is_some() {
+            return Err(ApiError::bad_request(
+                "ACME requires HTTPS without credentials or query",
+            ));
+        }
+        url.to_string()
+    } else {
+        directory_for_provider(&provider)
+            .map_err(|e| ApiError::bad_request(e.to_string()))?
+            .to_owned()
+    };
+    let use_eab = matches!(provider.as_str(), "zerossl" | "google")
+        || (provider == "custom"
+            && (!req.eab_kid.trim().is_empty() || !req.eab_hmac.trim().is_empty()));
+    if req.eab_kid.len() > 1024 || req.eab_hmac.len() > 4096 {
+        return Err(ApiError::bad_request("invalid EAB credentials"));
+    }
     if use_eab && (req.eab_kid.trim().is_empty() || req.eab_hmac.trim().is_empty()) {
-        return Err(ApiError::bad_request(
-            "ZeroSSL requires both EAB credentials",
-        ));
+        return Err(ApiError::bad_request("both EAB credentials required"));
     }
     let key = AcmeKey::generate().map_err(|e| ApiError::internal(e.to_string()))?;
     let now = Timestamp::now().as_second();
@@ -258,6 +277,48 @@ pub async fn delete_dns_provider(
     ok_value(json!({ "deleted": id }))
 }
 
+async fn dns_records(
+    State(state): State<AppState>,
+    Path((_, id)): Path<(String, i64)>,
+    crate::http::extract::AdminSession(user): crate::http::extract::AdminSession,
+    headers: HeaderMap,
+    Json(req): Json<crate::acme::dns::records::Request>,
+) -> ApiResult {
+    let ip = client_ip(&headers);
+    let target = format!("dns-provider#{id}");
+    let action = req.action();
+    let _lease = crate::ops::try_lock_resource("acme")
+        .ok_or_else(|| ApiError::conflict("DNS or ACME operation in progress"))?;
+    let (provider, creds) = state
+        .db
+        .with_conn(|c| crate::acme::dns::accounts::load(c, &state.layout, id))?;
+    state.db.try_log_operation(
+        "certificate",
+        action,
+        &target,
+        &user.username,
+        &ip,
+        "requested",
+    )?;
+    let result = req.execute(&provider, &creds).await;
+    state.db.try_log_operation(
+        "certificate",
+        action,
+        &target,
+        &user.username,
+        &ip,
+        if result.is_ok() { "success" } else { "failed" },
+    )?;
+    let mut response = ok_value(result.map_err(|_| {
+        ApiError::bad_request("check DNS credentials, zone, record and permissions")
+    })?)?;
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    Ok(response)
+}
+
 pub async fn list_orders(State(state): State<AppState>, _: AdminUser) -> ApiResult {
     let now = Timestamp::now().as_second();
     let items = state.db.with_conn(|c| {
@@ -272,7 +333,8 @@ pub async fn list_orders(State(state): State<AppState>, _: AdminUser) -> ApiResu
                     COALESCE(cert.not_after, 0), o.created_at,
                     COALESCE(cert.not_before, 0), o.last_task_id, t.id, cert.source, COALESCE(b.domains, '[]'),
                     (SELECT json_group_array(json_extract(value, '$.domain')) FROM json_each(o.pending_sites)),
-                    a.provider='letsencrypt_staging', COALESCE(cert.bound_panel,0)
+                    a.provider='letsencrypt_staging', COALESCE(cert.bound_panel,0),o.options_json,
+                    CASE WHEN o.status='waiting_dns' THEN json_extract(o.manual_json,'$.records') END
              FROM acme_orders o
              JOIN acme_accounts a ON a.id = o.account_id
              LEFT JOIN acme_dns_providers d ON d.id = o.dns_provider_id
@@ -303,6 +365,8 @@ pub async fn list_orders(State(state): State<AppState>, _: AdminUser) -> ApiResu
                 "challenge_type": r.get::<_, String>(7)?,
                 "auto_renew": auto,
                 "next_renewal": next,
+                "options":serde_json::from_str::<Value>(&r.get::<_,String>(23)?).unwrap_or_default(),
+                "records":r.get::<_,Option<String>>(24)?.and_then(|raw|serde_json::from_str::<Vec<Value>>(&raw).ok()).unwrap_or_default(),
                 "staging": r.get::<_, bool>(21)?,
                 "bound_panel": r.get::<_, bool>(22)?,
                 "can_deploy": managed && r.get::<_, i64>(15)? <= now && expires > now,
@@ -320,11 +384,18 @@ pub async fn list_orders(State(state): State<AppState>, _: AdminUser) -> ApiResu
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     })?;
-    ok_json(items)
+    let mut response = ok_json(items)?;
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    Ok(response)
 }
 
 #[derive(Deserialize)]
 pub struct CreateAcmeOrderRequest {
+    #[serde(default)]
+    options: crate::acme::dns::resolver::Options,
     account_id: i64,
     #[serde(default)]
     dns_provider_id: i64,
@@ -358,10 +429,11 @@ pub async fn create_order(
     Json(req): Json<CreateAcmeOrderRequest>,
 ) -> ApiResult {
     let challenge = req.challenge_type.trim().to_ascii_lowercase();
-    if !matches!(challenge.as_str(), "http01" | "dns01") {
-        return Err(ApiError::bad_request(
-            "challenge_type must be http01 or dns01",
-        ));
+    req.options
+        .validate()
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    if !matches!(challenge.as_str(), "http01" | "dns01" | "manual_dns01") {
+        return Err(ApiError::bad_request("invalid challenge_type"));
     }
     if req.domains.is_empty() || req.domains.len() > 32 {
         return Err(ApiError::bad_request("1 to 32 domains required"));
@@ -370,7 +442,7 @@ pub async fn create_order(
     for raw in &req.domains {
         let trimmed = raw.trim().to_ascii_lowercase();
         let domain = if let Some(rest) = trimmed.strip_prefix("*.") {
-            if challenge != "dns01" {
+            if challenge == "http01" {
                 return Err(ApiError::bad_request(
                     "wildcard certificates require dns01 challenge",
                 ));
@@ -412,9 +484,9 @@ pub async fn create_order(
             anyhow::ensure!(present, "ACME account or DNS provider no longer exists");
             let pending = deployment::plan(&tx, &req.sites, &normalized)?;
             tx.execute(
-                "INSERT INTO acme_orders (account_id, dns_provider_id, domains_json, challenge_type, auto_renew, renew_before_days, status, created_at, updated_at, pending_sites)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending', ?7, ?7, ?8)",
-                params![req.account_id, dns, domains_json, challenge, req.auto_renew, req.renew_before_days, now, pending],
+                "INSERT INTO acme_orders (account_id, dns_provider_id, domains_json, challenge_type, auto_renew, renew_before_days, status, created_at, updated_at, pending_sites, options_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending', ?7, ?7, ?8, ?9)",
+                params![req.account_id, dns, domains_json, challenge, req.auto_renew && challenge!="manual_dns01", req.renew_before_days, now, pending,serde_json::to_string(&req.options)?],
             )?;
             let id = tx.last_insert_rowid();
             let job = if req.issue_now { Some(orders::reserve(&tx, id, 0, false)?) } else { None };
@@ -438,6 +510,8 @@ pub async fn create_order(
 
 #[derive(Deserialize)]
 pub struct Attempt {
+    #[serde(default)]
+    verify_dns: bool,
     last_task_id: i64,
     #[serde(default)]
     sites: Vec<deployment::Selection>,
@@ -475,6 +549,9 @@ fn start_attempt(
         .db
         .with_conn(|c| {
             let tx = c.unchecked_transaction()?;
+            if req.verify_dns {
+                anyhow::ensure!(!deploy && tx.execute("UPDATE acme_orders SET status='pending' WHERE id=?1 AND last_task_id=?2 AND status='waiting_dns' AND challenge_type='manual_dns01' AND manual_json<>''",params![id,req.last_task_id])?==1,"DNS challenge changed");
+            }
             let job = orders::reserve(&tx, id, req.last_task_id, deploy)?;
             if !req.sites.is_empty() {
                 anyhow::ensure!(deploy, "select sites using the deployment action");
@@ -534,7 +611,7 @@ pub async fn update_policy(
         Ok(c.execute(
             "UPDATE acme_orders SET auto_renew=?2,renew_before_days=?3,updated_at=?4,
              pending_sites=CASE WHEN ?8 THEN '[]' ELSE pending_sites END
-         WHERE id=?1 AND last_task_id=?5 AND auto_renew=?6 AND renew_before_days=?7 AND status NOT IN ('issuing','deploying')",
+         WHERE id=?1 AND last_task_id=?5 AND auto_renew=?6 AND renew_before_days=?7 AND status NOT IN ('issuing','deploying') AND (?2=0 OR challenge_type<>'manual_dns01')",
             params![
                 id,
                 req.auto_renew,

@@ -38,6 +38,8 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
         .route("/monitor/alerts/{id}/evidence", get(evidence::read))
         .route("/monitor/alerts/{id}/ack", post(alerts::acknowledge))
         .route("/monitor/alerts/{id}/deliveries", get(alerts::deliveries))
+        .route("/monitor/recording", get(recording).put(save_recording))
+        .route("/monitor/history/clear", post(clear_metrics))
         .route("/monitor/history", get(metric_history))
         .route("/dashboard/memo", put(save_memo))
         .route("/dashboard/quick-apps", put(save_quick_apps))
@@ -146,8 +148,70 @@ pub async fn overview(
         },
         "quick_apps": apps.quick_apps,
         "recent_tasks": recent_tasks,
+        "recording":state.telemetry.policy(),
         "memo": memo
     }))
+}
+
+async fn recording(State(state): State<AppState>, _: AuthUser) -> ApiResult {
+    ok_json(state.telemetry.policy())
+}
+
+#[derive(Deserialize)]
+struct ChangeRecording {
+    settings: crate::telemetry::Policy,
+    previous: crate::telemetry::Policy,
+}
+
+async fn save_recording(
+    State(state): State<AppState>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Json(req): Json<ChangeRecording>,
+) -> ApiResult {
+    state
+        .telemetry
+        .update_policy(req.settings, req.previous)
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    state.db.log_operation(
+        "monitor",
+        "recording.update",
+        "metrics",
+        &user.username,
+        &client_ip(&headers),
+        "success",
+    );
+    ok_json(state.telemetry.policy())
+}
+
+#[derive(Deserialize)]
+struct ClearMetrics {
+    confirm: bool,
+}
+async fn clear_metrics(
+    State(state): State<AppState>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Json(req): Json<ClearMetrics>,
+) -> ApiResult {
+    if !req.confirm {
+        return Err(ApiError::bad_request("confirmation required"));
+    }
+    tokio::task::spawn_blocking(move || {
+        let result = state.telemetry.clear_metrics();
+        state.db.log_operation(
+            "monitor",
+            "history.clear",
+            "metrics",
+            &user.username,
+            &client_ip(&headers),
+            if result.is_ok() { "success" } else { "failed" },
+        );
+        result
+    })
+    .await
+    .map_err(|e| ApiError::internal(e.to_string()))??;
+    ok_value(json!({"ok":true}))
 }
 
 pub async fn metric_history(
@@ -219,6 +283,7 @@ pub async fn system_info(State(state): State<AppState>, _: AuthUser) -> ApiResul
 #[derive(Deserialize)]
 pub struct KillProcessRequest {
     pid: u32,
+    started: Option<u64>,
 }
 
 /// The monitoring table and this endpoint operate on process leaders only.
@@ -233,6 +298,15 @@ pub async fn kill_process(
             "refusing to terminate system process",
         ));
     }
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    // Pin the process before reading its identity so recycling a PID cannot
+    // redirect the signal to an unrelated process.
+    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, req.pid, 0) as i32 };
+    if fd < 0 {
+        return Err(ApiError::bad_request("cannot pin process identity"));
+    }
+    // SAFETY: pidfd_open returned a new descriptor owned by this request.
+    let handle = unsafe { OwnedFd::from_raw_fd(fd) };
     let mut sys = sysinfo::System::new().map_err(|e| ApiError::internal(e.to_string()))?;
     let pid = sysinfo::Pid::from_u32(req.pid);
     sys.refresh_processes_specifics(
@@ -243,12 +317,26 @@ pub async fn kill_process(
     let process = sys
         .process(pid)
         .ok_or_else(|| ApiError::not_found("process not found"))?;
-    if !crate::telemetry::can_terminate(process) {
+    if !crate::telemetry::can_terminate(process)
+        || req
+            .started
+            .is_some_and(|start| start != process.start_time())
+    {
         return Err(ApiError::bad_request(
             "refusing to terminate protected process or thread",
         ));
     }
-    if process.kill() {
+    // SAFETY: send a normal termination request only to the pinned process.
+    if unsafe {
+        libc::syscall(
+            libc::SYS_pidfd_send_signal,
+            handle.as_raw_fd(),
+            libc::SIGTERM,
+            std::ptr::null::<libc::siginfo_t>(),
+            0,
+        )
+    } == 0
+    {
         state.db.log_operation(
             "system",
             "kill_process",

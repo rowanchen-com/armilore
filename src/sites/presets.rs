@@ -13,6 +13,18 @@ use std::path::Path;
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct ProxyRule {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub group: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub sni: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub response_headers: Vec<CustomHeader>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub substitutions: Vec<Replacement>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub cache_key: String,
+    #[serde(skip_serializing_if = "zero_epoch")]
+    pub cache_epoch: u64,
     pub path: String,
     pub upstream: String,
     pub host_header: String,
@@ -22,9 +34,22 @@ pub struct ProxyRule {
     pub request_headers: Vec<CustomHeader>,
 }
 
+fn zero_epoch(value: &u64) -> bool {
+    *value == 0
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Replacement {
+    pub from: String,
+    pub to: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct HotlinkConfig {
+    pub reject_code: u16,
+    pub skip_log: bool,
     pub enabled: bool,
     pub allow_empty_referer: bool,
     pub domains: Vec<String>,
@@ -64,6 +89,10 @@ pub struct CustomHeader {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SslPolicy {
+    pub preload: bool,
+    pub ocsp: bool,
+    pub disable_http: bool,
+    pub ciphers: String,
     pub http2: bool,
     pub http3: bool,
     pub hsts: bool,
@@ -79,6 +108,10 @@ impl Default for SslPolicy {
             http3: false,
             hsts: false,
             hsts_subdomains: false,
+            preload: false,
+            ocsp: false,
+            disable_http: false,
+            ciphers: String::new(),
             tls_profile: "intermediate".into(),
         }
     }
@@ -102,7 +135,7 @@ pub const REWRITE_PRESETS: &[RewritePreset] = &[
     },
     RewritePreset {
         id: "spa",
-        name: "SPA (React / Vue / Vite)",
+        name: "SPA (React / Vue / Nuxt / Vite)",
         kind: "static",
         description: "Fallback unknown routes to /index.html for History API apps.",
         snippet: "    location / {\n        try_files $uri $uri/ /index.html;\n    }\n",
@@ -123,7 +156,7 @@ pub const REWRITE_PRESETS: &[RewritePreset] = &[
     },
     RewritePreset {
         id: "laravel",
-        name: "Laravel / Symfony",
+        name: "Laravel",
         kind: "php",
         description: "Front controller rewrite with clean query forwarding.",
         snippet: "    location / {\n        try_files $uri $uri/ /index.php?$query_string;\n    }\n    location = /favicon.ico { access_log off; log_not_found off; }\n    location = /robots.txt  { access_log off; log_not_found off; }\n",
@@ -148,6 +181,69 @@ pub const REWRITE_PRESETS: &[RewritePreset] = &[
         kind: "php",
         description: "Drupal clean URLs and private file protection.",
         snippet: "    location / {\n        try_files $uri /index.php?$query_string;\n    }\n    location ~ ^/sites/.*/private/ {\n        return 403;\n    }\n",
+    },
+    RewritePreset {
+        id: "discuz",
+        name: "Discuz",
+        kind: "php",
+        description: "Forum and thread links.",
+        snippet: "    location / {\n        rewrite ^/forum-([0-9]+)-([0-9]+)\\.html$ /forumdisplay.php?fid=$1&page=$2 last;\n        rewrite ^/thread-([0-9]+)-([0-9]+)-[0-9]+\\.html$ /viewthread.php?tid=$1&page=$2 last;\n        try_files $uri $uri/ =404;\n    }\n",
+    },
+    RewritePreset {
+        id: "discuzx",
+        name: "Discuz X",
+        kind: "php",
+        description: "Forum, thread and portal links.",
+        snippet: "    location / {\n        rewrite ^/forum-([0-9]+)-([0-9]+)\\.html$ /forum.php?mod=forumdisplay&fid=$1&page=$2 last;\n        rewrite ^/thread-([0-9]+)-([0-9]+)-[0-9]+\\.html$ /forum.php?mod=viewthread&tid=$1&page=$2 last;\n        rewrite ^/article-([0-9]+)-([0-9]+)\\.html$ /portal.php?mod=view&aid=$1&page=$2 last;\n        try_files $uri $uri/ =404;\n    }\n",
+    },
+    RewritePreset {
+        id: "flarum",
+        name: "Flarum",
+        kind: "php",
+        description: "Use the public directory.",
+        snippet: "    location / { try_files $uri $uri/ /index.php?$args; }\n    location = /config.php { return 404; }\n",
+    },
+    RewritePreset {
+        id: "joomla",
+        name: "Joomla",
+        kind: "php",
+        description: "Site and API routes.",
+        snippet: "    location / { try_files $uri $uri/ /index.php?$args; }\n    location /api/ { try_files $uri /api/index.php?$args; }\n",
+    },
+    RewritePreset {
+        id: "symfony",
+        name: "Symfony",
+        kind: "php",
+        description: "Use the public directory.",
+        snippet: "    location / { try_files $uri /index.php$is_args$args; }\n",
+    },
+    RewritePreset {
+        id: "codeigniter",
+        name: "CodeIgniter",
+        kind: "php",
+        description: "Pass routes as PATH_INFO.",
+        snippet: "    location / { try_files $uri $uri/ /index.php$uri$is_args$args; }\n",
+    },
+    RewritePreset {
+        id: "yii2",
+        name: "Yii 2",
+        kind: "php",
+        description: "Use the web directory.",
+        snippet: "    location / { try_files $uri $uri/ /index.php?$args; }\n",
+    },
+    RewritePreset {
+        id: "zblog",
+        name: "Z-BlogPHP",
+        kind: "php",
+        description: "Use the blog router.",
+        snippet: "    location / { try_files $uri $uri/ /index.php?$query_string; }\n    location /zb_users/data/ { return 404; }\n",
+    },
+    RewritePreset {
+        id: "halo",
+        name: "Halo (static export)",
+        kind: "static",
+        description: "Serve exported HTML routes.",
+        snippet: "    location / { try_files $uri $uri/ $uri.html =404; }\n",
     },
 ];
 
@@ -185,7 +281,7 @@ pub fn rewrite_snippet(site_type: &str, preset_id: &str) -> Result<&'static str>
 
 /// The structured editor is limited to routing. Other Nginx directives belong
 /// in the full configuration editor with its separate ownership checks.
-pub(super) fn validate_rewrite(text: &str) -> Result<()> {
+pub(crate) fn validate_rewrite(text: &str) -> Result<()> {
     ensure!(text.len() <= 32 * 1024, "rewrite rules are too large");
     let mut depth = 0_u8;
     let mut has_route = false;
@@ -282,6 +378,45 @@ pub fn validate_proxy_rule(
         rule.proxy_cache_seconds <= 86400 * 30,
         "proxy cache TTL too large"
     );
+    let response_headers = validate_custom_headers(&rule.response_headers)?;
+    for header in &response_headers {
+        let name = header.name.to_ascii_lowercase();
+        ensure!(
+            !name.starts_with("access-control-")
+                && !matches!(
+                    name.as_str(),
+                    "connection"
+                        | "transfer-encoding"
+                        | "content-length"
+                        | "upgrade"
+                        | "set-cookie"
+                        | "strict-transport-security"
+                        | "alt-svc"
+                ),
+            "managed response header: {}",
+            header.name
+        );
+    }
+    ensure!(rule.substitutions.len() <= 16, "too many substitutions");
+    for item in &rule.substitutions {
+        ensure!(
+            !item.from.is_empty()
+                && [&item.from, &item.to]
+                    .iter()
+                    .all(|s| s.len() <= 512 && no_nginx_meta(s) && !s.contains('$')),
+            "invalid replacement"
+        );
+    }
+    let sni = if rule.sni.is_empty() {
+        String::new()
+    } else {
+        ensure!(upstream.starts_with("https://"), "SNI requires HTTPS");
+        super::nginx::normalize_domain(&rule.sni)?
+    };
+    ensure!(
+        matches!(rule.cache_key.as_str(), "" | "uri" | "language" | "device"),
+        "invalid proxy cache key"
+    );
     let request_headers = validate_custom_headers(&rule.request_headers)?;
     let mut seen = std::collections::BTreeSet::new();
     for header in &request_headers {
@@ -297,7 +432,8 @@ pub fn validate_proxy_rule(
                     | "x-real-ip"
                     | "x-forwarded-for"
                     | "x-forwarded-proto"
-            ) && seen.insert(name),
+            ) && (rule.substitutions.is_empty() || name != "accept-encoding")
+                && seen.insert(name),
             "duplicate or managed request header: {}",
             header.name
         );
@@ -308,6 +444,12 @@ pub fn validate_proxy_rule(
         "turn off proxy caching for authenticated upstreams"
     );
     Ok(ProxyRule {
+        response_headers,
+        sni,
+        group: rule.group.clone(),
+        substitutions: rule.substitutions.clone(),
+        cache_key: rule.cache_key.clone(),
+        cache_epoch: rule.cache_epoch,
         path,
         upstream,
         host_header,
@@ -359,7 +501,13 @@ pub fn validate_hotlink(cfg: &HotlinkConfig) -> Result<HotlinkConfig> {
         domains.push(d);
     }
     ensure!(domains.len() <= 64, "too many hotlink domains");
+    ensure!(
+        matches!(cfg.reject_code, 0 | 403 | 404),
+        "invalid hotlink response"
+    );
     Ok(HotlinkConfig {
+        reject_code: if cfg.reject_code == 404 { 404 } else { 403 },
+        skip_log: cfg.skip_log,
         enabled: true,
         allow_empty_referer: cfg.allow_empty_referer,
         domains,
@@ -645,11 +793,18 @@ pub fn render_workbench_directives(
         writeln!(out, "    valid_referers {referers};").unwrap();
         writeln!(
             out,
-            "    if ($armilore_hotlink_s{site_id}) {{ return 403; }}"
+            "    if ($armilore_hotlink_s{site_id}) {{ return {}; }}",
+            hotlink.reject_code
         )
         .unwrap();
     }
 
+    // A location with add_header no longer inherits parent HSTS, CORS or Alt-Svc.
+    let inherited: String = out
+        .lines()
+        .filter(|line| line.starts_with("    add_header "))
+        .map(|l| format!("    {l}\n"))
+        .collect();
     for (idx, rule) in proxy_rules.iter().enumerate() {
         let host = if rule.host_header.is_empty() {
             "$host"
@@ -660,7 +815,21 @@ pub fn render_workbench_directives(
             hex::encode(&Sha256::digest(format!("{site_id}:{idx}:{}", rule.path).as_bytes())[..4]);
         writeln!(out, "    # Proxy rule #{idx} ({rule_tag})").unwrap();
         writeln!(out, "    location ^~ {} {{", rule.path).unwrap();
-        writeln!(out, "        proxy_pass {};", rule.upstream).unwrap();
+        if rule.group.is_empty() {
+            writeln!(out, "        proxy_pass {};", rule.upstream).unwrap();
+        } else {
+            let scheme = if rule.upstream.starts_with("https://") {
+                "https"
+            } else {
+                "http"
+            };
+            writeln!(
+                out,
+                "        proxy_pass {scheme}://armilore_http_{site_id}_{};",
+                rule.group
+            )
+            .unwrap();
+        }
         writeln!(out, "        proxy_http_version 1.1;").unwrap();
         writeln!(out, "        proxy_set_header Host {host};").unwrap();
         writeln!(out, "        proxy_set_header X-Real-IP $remote_addr;").unwrap();
@@ -672,6 +841,25 @@ pub fn render_workbench_directives(
         writeln!(out, "        proxy_set_header X-Forwarded-Proto $scheme;").unwrap();
         if rule.upstream.starts_with("https://") {
             writeln!(out, "        proxy_ssl_server_name on;").unwrap();
+            if !rule.sni.is_empty() {
+                writeln!(out, "        proxy_ssl_name {};", rule.sni).unwrap();
+            }
+        }
+        if !rule.response_headers.is_empty() {
+            out.push_str(&inherited);
+            for h in &rule.response_headers {
+                writeln!(out, "        add_header {} \"{}\" always;", h.name, h.value).unwrap();
+            }
+        }
+        if !rule.substitutions.is_empty() {
+            writeln!(
+                out,
+                "        proxy_set_header Accept-Encoding \"\";\n        sub_filter_once off;"
+            )
+            .unwrap();
+            for item in &rule.substitutions {
+                writeln!(out, "        sub_filter \"{}\" \"{}\";", item.from, item.to).unwrap();
+            }
         }
         for header in &rule.request_headers {
             writeln!(
@@ -691,9 +879,14 @@ pub fn render_workbench_directives(
                 &Sha256::digest(serde_json::to_vec(rule).expect("serializable proxy rule"))[..12],
             );
             writeln!(out, "        proxy_cache armilore_proxy_{site_id};").unwrap();
+            let variant = match rule.cache_key.as_str() {
+                "language" => ":$http_accept_language",
+                "device" => ":$http_user_agent",
+                _ => "",
+            };
             writeln!(
                 out,
-                "        proxy_cache_key \"{key}:$scheme:$http_host:$server_port:$request_uri\";"
+                "        proxy_cache_key \"{key}:$scheme:$http_host:$server_port:$request_uri{variant}\";"
             )
             .unwrap();
             writeln!(
@@ -765,6 +958,7 @@ mod tests {
             allow_empty_referer: true,
             domains: vec!["*.example.com".into()],
             extensions: "png,jpg,webp".into(),
+            ..Default::default()
         })
         .unwrap();
         assert_eq!(hl.extensions, "png|jpg|webp");

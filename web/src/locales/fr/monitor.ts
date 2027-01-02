@@ -2,6 +2,16 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/monitor';
 
 export default {
+  'mon.loginMinute': 'Connexions en une minute',
+  'mon.badLoginMinute': 'Échecs de connexion en une minute',
+  'mon.passwordMinute': 'Mots de passe modifiés en une minute',
+  'mon.backupMinute': 'Échecs de sauvegarde en une minute',
+  'mon.recording': 'Paramètres de suivi',
+  'mon.collect': 'Enregistrer les mesures',
+  'mon.collectHint': 'Les mesures sont moyennées par minute. Les graphiques en direct et les alertes restent actifs pendant la pause.',
+  'mon.period': 'Intervalle de mesure',
+  'mon.clearMetrics': 'Effacer les mesures',
+  'mon.clearMetricsHint': 'Supprimer définitivement les mesures de l’hôte et des périphériques. Les alertes seront conservées.',
   'mon.allMetrics': 'Toutes les métriques',
   'mon.ruleChanged':
     'Cette règle vient d’être modifiée. Vérifiez les derniers paramètres avant de réessayer.',

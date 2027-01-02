@@ -2,6 +2,22 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/files';
 
 export default {
+  'fs.share': 'Temporäre Freigabe',
+  'fs.shares': 'Freigaben',
+  'fs.shareHint': 'Nur angemeldete Mitglieder können Dateien herunterladen. Der Link wird einmal angezeigt und verfällt bei Dateiänderungen oder fünf falschen Codeeingaben.',
+  'fs.shareCode': 'Zugangscode (optional, 6–64 Buchstaben oder Ziffern)',
+  'fs.revokeShare': 'Link widerrufen',
+  'fs.invalidShare': 'Link abgelaufen oder Code falsch. Öffnen Sie den ursprünglichen Link erneut.',
+  'fs.moveToBin': 'In den Papierkorb verschieben',
+  'fs.recycleDefault': 'Gelöschte Dateien standardmäßig in den Papierkorb verschieben',
+  'fs.disableRecycle': 'Papierkorb deaktivieren?',
+  'fs.disableRecycleHint': 'Endgültiges Löschen wird für alle Administratoren vorausgewählt. Vorhandene Einträge bleiben erhalten.',
+  'fs.noUndo': 'Diese Einträge werden unwiderruflich gelöscht.',
+  'fs.fontSize': 'Schriftgröße im Editor',
+  'fs.reopenEncoding': 'Mit Kodierung erneut öffnen',
+  'fs.saveEncoding': 'Speicherkodierung',
+  'fs.encodingError': 'Dateityp und Kodierung prüfen. Der Text ist nicht lesbar.',
+  'fs.unrepresentable': 'Einige Zeichen sind nicht darstellbar. Verwenden Sie UTF-8.',
   'fs.openFailed': 'Pfad konnte nicht geöffnet werden',
   'fs.defaultDirectory': 'Standardordner öffnen',
   'fs.favoriteLabel': 'Name des Favoriten',

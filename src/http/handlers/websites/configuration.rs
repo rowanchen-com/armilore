@@ -27,8 +27,72 @@ pub(super) async fn preview_website(
     ok_value(json!({ "provider": site.provider, "config": config }))
 }
 
-pub(super) async fn rewrite_presets(_: AuthUser) -> ApiResult {
-    ok_json(crate::sites::presets::list_rewrite_presets())
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Rewrite {
+    name: String,
+    kind: String,
+    snippet: String,
+}
+
+fn templates(state: &AppState, id: i64) -> anyhow::Result<Vec<Rewrite>> {
+    let raw = state.db.get_setting(&format!("website.rewrites.{id}"))?;
+    Ok(serde_json::from_str(raw.as_deref().unwrap_or("[]"))?)
+}
+
+pub(super) async fn rewrite_presets(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+) -> ApiResult {
+    let mut list = crate::sites::presets::list_rewrite_presets();
+    if user.is_admin() {
+        for r in templates(&state, user.id)? {
+            list.push(json!({"id":format!("custom:{}",r.name),"name":r.name,"kind":r.kind,"snippet":r.snippet}));
+        }
+    }
+    ok_json(list)
+}
+
+/// Save a private recipe. Websites store a copy and survive edits or deletion.
+pub(super) async fn save_preset(
+    State(state): State<AppState>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Json(mut input): Json<Rewrite>,
+) -> ApiResult {
+    input.name = input.name.trim().to_owned();
+    if input.name.is_empty()
+        || input.name.chars().count() > 64
+        || input.name.chars().any(char::is_control)
+        || !matches!(input.kind.as_str(), "static" | "php")
+    {
+        return Err(ApiError::bad_request("invalid rewrite preset"));
+    }
+    if !input.snippet.is_empty() {
+        crate::sites::presets::validate_rewrite(&input.snippet)
+            .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    }
+    let key = format!("website.rewrites.{}", user.id);
+    let _guard = crate::ops::lock_resource(&key).await;
+    let mut rows = templates(&state, user.id)?;
+    rows.retain(|p| p.name != input.name || p.kind != input.kind);
+    let name = input.name.clone();
+    if !input.snippet.is_empty() {
+        rows.push(input)
+    }
+    if rows.len() > 64 {
+        return Err(ApiError::bad_request("rewrite preset limit reached"));
+    }
+    state.db.set_setting(&key, &serde_json::to_string(&rows)?)?;
+    state.db.log_operation(
+        "website",
+        "rewrite_preset",
+        &name,
+        &user.username,
+        &client_ip(&headers),
+        "success",
+    );
+    ok_value(json!({"saved":true}))
 }
 
 #[derive(Deserialize)]

@@ -24,20 +24,18 @@ pub async fn container_exec_ws(
             "Linux host access and administrator session required",
         ));
     }
-    if !valid_name(&target) {
+    if !valid_name(&target) || !crate::pty::exec_user(&q.user) {
         return Err(ApiError::bad_request("invalid container name or ID"));
     }
     let Some(shell) = allowed_shell(&q.shell) else {
-        return Err(ApiError::bad_request(
-            "shell must be /bin/sh, /bin/bash, /bin/ash, or /bin/zsh",
-        ));
+        return Err(ApiError::bad_request("unsupported container shell"));
     };
     let cols = q.cols;
     let rows = q.rows;
     Ok(ws.max_message_size(1024 * 1024).on_upgrade(move |socket| {
         crate::pty::serve(
             socket,
-            Target::Container(target, shell),
+            Target::Container(target, shell, q.user),
             cols,
             rows,
             move || {

@@ -2,6 +2,37 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/websites';
 
 export default {
+  'wb.defaultSite': 'Site par défaut',
+  'wb.resources': 'Ressources liées',
+  'wb.permissions': 'Réparer les permissions',
+  'wb.permissionsHint': 'Affecter les éléments visibles au groupe web et autoriser la lecture et la traversée des dossiers.',
+  'wb.forceDelete': 'Forcer la suppression et retirer le site des tâches indiquées',
+  'wb.dropDatabase': 'Supprimer aussi la base liée après vérification de la sauvegarde',
+  'wb.autoindex': 'Afficher le contenu des dossiers',
+  'wb.isolate': 'Limiter l’accès aux fichiers PHP',
+  'wb.rejectHttp': 'Refuser les requêtes HTTP',
+  'wb.rejectCode': 'Code de refus',
+  'wb.skipLog': 'Ignorer les accès bloqués dans le journal',
+  'wb.rotate': 'Rotation quotidienne, jours à conserver (0 désactivé)',
+  'wb.upstreams': 'Équilibrage de charge',
+  'wb.weighted': 'Tourniquet pondéré',
+  'wb.from': 'Rechercher',
+  'wb.to': 'Remplacer par',
+  'runtime.fpmTargetReserved':
+    'Le port TCP 9000 du conteneur est réservé à PHP-FPM. Choisissez un autre port du conteneur pour ce mappage supplémentaire.',
+  'runtime.siteUnavailable': 'Le site lié est introuvable ou son domaine principal a changé.',
+  'runtime.create': 'Créer un environnement',
+  'runtime.sites': 'Sites liés',
+  'runtime.source': 'Source',
+  'runtime.store': 'Boutique Armilore · Conteneur',
+  'runtime.version': 'Version de {name}',
+  'runtime.pieLayer': 'Couche PIE personnalisée',
+  'runtime.buildTime':
+    'Chaque extension peut rallonger la compilation. Vous pourrez en ajouter ou en supprimer plus tard dans l’espace de gestion.',
+  'runtime.manageExtensions':
+    'Gérez les extensions installées et les modèles dans l’espace de gestion. Enregistrez les paramètres avant de changer de vue.',
+  'runtime.manualExtensions':
+    'Saisissez des noms d’extensions ou de paquets PIE (vendor/package), séparés par des virgules.',
   'web.poolTaken': 'Un autre site utilise ce pool.',
   'web.poolMissing': 'Aucun pool de ce nom n’est actif dans la version cible.',
   'web.siteName': 'Nom du site',
@@ -21,18 +52,18 @@ export default {
   'web.batchDomains': 'Saisie groupée',
   'web.bindingDuplicate': 'Ce domaine et ce port figurent déjà dans la liste.',
   'web.bindingProtocol':
-    'Un seul protocole par port. HTTP est requis sur le port 80 et HTTPS sur le 443.',
+    'Un seul protocole par port. HTTP est requis sur le port {http} et HTTPS sur le {https}.',
   'web.allowFirewall': 'Ouvrir le port',
   'web.firewallFailed': 'Site publié. Vérifiez les règles du pare-feu pour les ports suivants.',
   'web.bindingLines':
     'Un domaine par ligne, avec éventuellement un port ou HTTPS. Le premier est le domaine principal.',
-  'web.https443': 'Le port 443 exige HTTPS. Modifiez ou retirez ce port pour désactiver HTTPS.',
+  'web.https443': 'Le port {https} exige HTTPS. Modifiez ou retirez ce port pour désactiver HTTPS.',
   'web.favorite': 'Épingler le site aux favoris',
   'web.unfavorite': 'Retirer le site des favoris',
   'web.siteAddresses': 'Adresses du site',
   'web.sharedPorts':
     'Chaque domaine utilise les ports qui lui sont associés. Un seul protocole est autorisé par port.',
-  'web.auto443': 'Les domaines liés au port 80 écoutent aussi sur le port HTTPS 443.',
+  'web.auto443': 'Les domaines liés au port {http} écoutent aussi sur le port HTTPS {https}.',
   'web.aliasDuplicate': 'Domaine en double',
   'web.aliases': 'Domaines supplémentaires',
   'web.editSite': 'Paramètres du site',

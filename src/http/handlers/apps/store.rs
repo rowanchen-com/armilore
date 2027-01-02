@@ -29,10 +29,13 @@ pub(super) fn operator_grants(state: &AppState, member: i64) -> anyhow::Result<H
 pub async fn list_apps(
     State(state): State<AppState>,
     Query(q): Query<ListAppsQuery>,
-    _: AuthUser,
+    AuthUser(user): AuthUser,
 ) -> ApiResult {
     super::read_catalog(move || {
         if matches!(q.refresh.as_deref(), Some("1") | Some("true")) {
+            if user.is_admin() {
+                state.db.set_setting("catalog_index_cache", "")?;
+            }
             state.catalog.invalidate_cache();
         }
         ok_json(state.catalog.list_packages()?)
@@ -169,6 +172,45 @@ pub async fn sync_app_store(
     ok_value(json!({ "id": task_id, "status": "running" }))
 }
 
+/// The administrator verifies the checksum against the trusted offline source.
+/// Package hooks have the same privileges as a configured Git checkout.
+pub(super) async fn import_store(
+    State(state): State<AppState>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    archive: axum::body::Bytes,
+) -> ApiResult {
+    let digest = headers
+        .get("x-archive-sha256")
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or_default();
+    if !archive.starts_with(&[0x1f, 0x8b])
+        || !digest.eq_ignore_ascii_case(&crate::auth::sha256_hex(&archive))
+    {
+        return Err(ApiError::bad_request(
+            "expected store.tar.gz and its SHA-256 checksum",
+        ));
+    }
+    let ip = client_ip(&headers);
+    let Some(mut job) = sync::queue_sync(&state.db, SyncKind::Offline, &user.username, &ip)? else {
+        return Err(ApiError::conflict(
+            "another app store synchronization task is already running",
+        ));
+    };
+    let task_id = job.task_id;
+    state.db.log_operation(
+        "appstore",
+        job.kind.action(),
+        digest,
+        &user.username,
+        &ip,
+        "started",
+    );
+    job.archive = Some(archive);
+    sync::spawn(state, job);
+    ok_value(json!({ "id": task_id, "status": "running" }))
+}
+
 /// Resource limits and occupied host ports for Compose installations.
 pub async fn host_limits(State(state): State<AppState>, _: AuthUser) -> ApiResult {
     const MIB: u64 = 1024 * 1024;
@@ -232,9 +274,11 @@ pub async fn compose_template(
 pub async fn get_installed_config(
     State(state): State<AppState>,
     Path((_entrance, install_id)): Path<(String, i64)>,
-    _: AdminUser,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
 ) -> ApiResult {
     use crate::catalog::instances::snapshots;
+    let db = state.db.clone();
     let data = super::read_catalog(move || {
         let Some(cfg) = state.catalog.load_installed_config(install_id)? else {
             return Err(ApiError::not_found("installed instance not found"));
@@ -243,6 +287,12 @@ pub async fn get_installed_config(
         match snapshots::compose_view(&state, &cfg) {
             Ok(view) => {
                 data["config_revision"] = json!(view.revision);
+                // A missing or unreadable checkout must not disable offline management.
+                if !view.pinned
+                    && let Ok(Some(update)) = state.catalog.recipe_update(&cfg)
+                {
+                    data["recipe_update"] = serde_json::to_value(update)?;
+                }
                 if let Some(yaml) = view.external {
                     data["compose_changed"] = json!(true);
                     data["advanced"]["edit_compose"] = json!(true);
@@ -253,6 +303,14 @@ pub async fn get_installed_config(
         }
         Ok(data)
     })
-    .await?;
-    super::history::private_json(data)
+    .await;
+    db.log_operation(
+        "app",
+        "config.read",
+        &install_id.to_string(),
+        &user.username,
+        &client_ip(&headers),
+        if data.is_ok() { "success" } else { "failed" },
+    );
+    super::history::private_json(data?)
 }

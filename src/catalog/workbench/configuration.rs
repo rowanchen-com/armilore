@@ -1,10 +1,14 @@
 //! Raw edits and tuning share one revision, one verification and one rollback.
-use super::{ConfigCheck, Target, hooks, overrides::Overrides, paths, tuning};
+use super::{ConfigCheck, Target, fastcgi, hooks, overrides::Overrides, paths, tuning};
 use crate::catalog::instances::snapshots::{self, Files, Origin};
 use crate::state::AppState;
 use anyhow::{Context, Result, bail, ensure};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, fmt, path::Path};
+use std::{
+    collections::BTreeMap,
+    fmt,
+    path::{Path, PathBuf},
+};
 
 const MAX_FILE: usize = 2 * 1024 * 1024;
 
@@ -27,6 +31,7 @@ pub(crate) enum Change {
     Files {
         primary: Option<String>,
         secondary: Option<String>,
+        global: Option<String>,
     },
     Tune(BTreeMap<String, String>),
 }
@@ -35,6 +40,7 @@ pub(crate) enum Change {
 pub(super) struct Snapshot {
     pub primary: String,
     pub secondary: String,
+    pub global: Option<(PathBuf, String)>,
     pub revision: String,
     pub overrides: Overrides,
 }
@@ -44,6 +50,9 @@ impl Snapshot {
         let mut files = Files::from([(primary.to_path_buf(), self.primary.clone())]);
         if let Some(path) = secondary {
             files.insert(path.to_path_buf(), self.secondary.clone());
+        }
+        if let Some((path, content)) = &self.global {
+            files.insert(path.clone(), content.clone());
         }
         for file in &self.overrides.files {
             files.insert(file.path.clone(), file.before.clone());
@@ -64,7 +73,7 @@ pub(in crate::catalog) fn recovery_source(
         RevisionConflict
     );
     let (primary, secondary, _) = selected.paths(state)?;
-    let current = snapshot(&selected, &primary, secondary.as_deref())?;
+    let current = snapshot(state, &selected, &primary, secondary.as_deref())?;
     Ok(Some((
         current.files(&primary, secondary.as_deref()),
         current.revision,
@@ -80,6 +89,7 @@ pub(super) fn read(path: &Path) -> Result<String> {
 }
 
 pub(super) fn snapshot(
+    state: &AppState,
     selected: &Target,
     primary: &Path,
     secondary: Option<&Path>,
@@ -91,6 +101,18 @@ pub(super) fn snapshot(
         .transpose()?
         .unwrap_or_default();
     let overrides = Overrides::load(primary, secondary, &selected.spec)?;
+    let global = if let Some(path) = selected.global_config(state)? {
+        ensure!(
+            path != primary
+                && Some(path.as_path()) != secondary
+                && overrides.files.iter().all(|file| file.path != path),
+            "duplicate global configuration path"
+        );
+        let content = read(&path)?;
+        Some((path, content))
+    } else {
+        None
+    };
     let mut digest = Sha256::new();
     let schema = serde_json::to_vec(&(&selected.spec.tune_fields, &selected.spec.tune_overrides))?;
     digest.update(selected.id.to_be_bytes());
@@ -110,11 +132,13 @@ pub(super) fn snapshot(
         digest.update((bytes.len() as u64).to_be_bytes());
         digest.update(bytes);
     }
-    for file in &overrides.files {
-        for bytes in [
-            file.path.as_os_str().as_encoded_bytes(),
-            file.before.as_bytes(),
-        ] {
+    for (path, content) in global.iter().map(|(path, content)| (path, content)).chain(
+        overrides
+            .files
+            .iter()
+            .map(|file| (&file.path, &file.before)),
+    ) {
+        for bytes in [path.as_os_str().as_encoded_bytes(), content.as_bytes()] {
             digest.update((bytes.len() as u64).to_be_bytes());
             digest.update(bytes);
         }
@@ -123,6 +147,7 @@ pub(super) fn snapshot(
         overrides,
         primary: main,
         secondary: other,
+        global,
         revision: hex::encode(digest.finalize()),
     })
 }
@@ -157,13 +182,13 @@ async fn begin_edit(
 
 /// A stopped container can be repaired, but cannot execute a check until it starts.
 async fn defer_reload(selected: &Target) -> Result<bool> {
-    let live =
-        crate::catalog::deployment::container::inspect(&selected.container_name, &selected.name)
-            .await?
-            .context("missing workbench container")?;
+    let live = selected.inspect().await?;
     match live.status.as_str() {
         "running" => Ok(false),
-        "exited" | "created" => Ok(true),
+        "exited" | "created" if !selected.fastcgi() => Ok(true),
+        "exited" | "created" => {
+            bail!("start FastCGI before saving so its configuration can be tested")
+        }
         _ => bail!("container state does not allow configuration edits"),
     }
 }
@@ -181,7 +206,7 @@ pub(crate) async fn save_configuration(
     let selected = &edit.selected;
     let reload_pending = defer_reload(selected).await?;
     let (primary, secondary, _) = selected.paths(state)?;
-    let mut before = snapshot(selected, &primary, secondary.as_deref())?;
+    let mut before = snapshot(state, selected, &primary, secondary.as_deref())?;
     ensure!(revision == before.revision, RevisionConflict);
     let live = before.files(&primary, secondary.as_deref());
     let origin = if matches!(&change, Change::Restore { .. }) {
@@ -189,15 +214,22 @@ pub(crate) async fn save_configuration(
     } else {
         Origin::Edit
     };
+    let mut next_global = None;
     let (main, other) = match change {
         Change::Files {
             primary,
             secondary: extra,
+            global,
         } => {
             ensure!(
-                primary.is_some() || extra.is_some(),
+                primary.is_some() || extra.is_some() || global.is_some(),
                 "select a configuration file"
             );
+            ensure!(
+                global.is_none() || before.global.is_some(),
+                "no global configuration file"
+            );
+            next_global = global;
             ensure!(
                 extra.is_none() || secondary.is_some(),
                 "no secondary configuration file"
@@ -222,6 +254,9 @@ pub(crate) async fn save_configuration(
             for file in &mut before.overrides.files {
                 file.after = saved.remove(&file.path).context("missing override file")?;
             }
+            if let Some((path, _)) = &before.global {
+                next_global = Some(saved.remove(path).context("missing global configuration")?);
+            }
             let main = saved
                 .remove(&primary)
                 .context("missing primary configuration")?;
@@ -237,6 +272,15 @@ pub(crate) async fn save_configuration(
                 values.values().all(|s| !s.contains(['\r', '\n', '\0'])),
                 "invalid multiline configuration value"
             );
+            ensure!(
+                values
+                    .keys()
+                    .all(|key| before.overrides.available(&selected.spec, key)),
+                "configured tuning section is not available"
+            );
+            if selected.fastcgi() {
+                fastcgi::validate_inputs(&values)?;
+            }
             before.overrides.apply_changes(&mut values);
             if values.is_empty() {
                 (before.primary.clone(), before.secondary.clone())
@@ -250,7 +294,17 @@ pub(crate) async fn save_configuration(
             }
         }
     };
+    if selected.fastcgi() {
+        ensure!(
+            selected.spec.config_check == Some(ConfigCheck::TestReload),
+            "missing FastCGI configuration check"
+        );
+        fastcgi::validate_limits(&main, &other)?;
+    }
     let mut changes = vec![(primary.as_path(), before.primary.as_str(), main.as_str())];
+    if let (Some((path, content)), Some(next)) = (&before.global, &next_global) {
+        changes.push((path.as_path(), content.as_str(), next.as_str()));
+    }
     if let Some(path) = secondary.as_deref() {
         changes.push((path, before.secondary.as_str(), other.as_str()));
     }
@@ -305,7 +359,7 @@ pub(crate) async fn save_configuration(
     // override. Re-read the complete configuration just before the first write.
     selected.paths(state)?;
     ensure!(
-        snapshot(selected, &primary, secondary.as_deref())?.revision == revision,
+        snapshot(state, selected, &primary, secondary.as_deref())?.revision == revision,
         RevisionConflict
     );
     for (path, original, _) in &site_changes {

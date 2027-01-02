@@ -2,6 +2,9 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/firewall';
 
 export default {
+  'fw.inputPolicy': 'Politique entrante par défaut',
+  'fw.dockerHint': 'Seul le trafic transféré via DOCKER-USER est filtré pour tous les mappages du port et du protocole. Vérifiez après redémarrage.',
+  'fw.whitelist': 'Liste d’autorisation permanente',
   'fw.searchRules': 'Rechercher un port, une adresse ou une note',
   'fw.searchAddress': 'Rechercher une adresse bannie',
   'fw.noMatch': 'Aucune règle correspondante',

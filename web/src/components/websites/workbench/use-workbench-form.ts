@@ -8,14 +8,34 @@ import type { CustomHeader, ProxyRule, RealIpConfig, SiteSpec } from '../types';
 import type { WorkbenchProps } from './types';
 
 // All drafts live for the lifetime of the dialog, even when their tab is unmounted.
-export function useWorkbenchForm({ site, certs, elapsed }: WorkbenchProps) {
+export function useWorkbenchForm({ site, certs, elapsed, initialDefault }: WorkbenchProps) {
   const spec: SiteSpec = site.spec ?? { provider_install_id: 0 };
   const stream = site.site_type === 'stream';
   const address = useSiteAddress(certs, elapsed, site);
   const [ipv6, setIpv6] = useState(!!spec.ipv6);
   const [root, setRoot] = useState(site.document_root);
   const [runDir, setRunDir] = useState(spec.run_dir ?? '');
-  const [indexes, setIndexes] = useState(spec.indexes ?? '');
+  const [indexes, setIndexes] = useState((spec.indexes ?? '').split(/\s+/).join('\n'));
+  const [advanced, setAdvanced] = useState({
+    autoindex: !!spec.autoindex,
+    open_basedir: !!spec.open_basedir,
+    disable_access_log: !!spec.disable_access_log,
+    disable_error_log: !!spec.disable_error_log,
+    log_retention_days: spec.log_retention_days ?? 0,
+    expose: spec.cors?.expose_headers ?? '',
+    maxAge: spec.cors?.max_age ?? 1728000,
+    reject: spec.hotlink?.reject_code || 403,
+    skip: !!spec.hotlink?.skip_log,
+    ciphers: spec.ssl_policy?.ciphers ?? '',
+    preload: !!spec.ssl_policy?.preload,
+    ocsp: !!spec.ssl_policy?.ocsp,
+    disableHttp: !!spec.ssl_policy?.disable_http,
+  });
+  const options = {
+    advanced,
+    change: (patch: Partial<typeof advanced>) => setAdvanced((prev) => ({ ...prev, ...patch })),
+  };
+  const [groups, setGroups] = useState(spec.upstreams ?? []);
   const [upstream, setUpstream] = useState(spec.proxy_pass ?? '');
   const [rewriteContent, setRewriteContent] = useState(spec.rewrite_content ?? '');
   const addressFields = JSON.stringify([
@@ -32,7 +52,9 @@ export function useWorkbenchForm({ site, certs, elapsed }: WorkbenchProps) {
   const [rewrite, setRewrite] = useState(
     spec.rewrite || (site.site_type === 'static' ? 'spa' : 'none'),
   );
-  const [defaultServer, setDefaultServer] = useState(Boolean(spec.default_server));
+  const [defaultServer, setDefaultServer] = useState(
+    initialDefault ?? Boolean(spec.default_server),
+  );
   const [maxBody, setMaxBody] = useState(spec.client_max_body_size || '64m');
 
   const [proxyRules, setProxyRules] = useState<ProxyRule[]>(spec.proxy_rules || []);
@@ -95,54 +117,56 @@ export function useWorkbenchForm({ site, certs, elapsed }: WorkbenchProps) {
   const [http2, setHttp2] = useState(spec.ssl_policy?.http2 ?? true);
   const [hsts, setHsts] = useState(Boolean(spec.ssl_policy?.hsts));
   const [hstsSub, setHstsSub] = useState(spec.ssl_policy?.hsts_subdomains ?? false);
-  const [tlsProfile, setTlsProfile] = useState<'modern' | 'intermediate'>(
-    spec.ssl_policy?.tls_profile === 'modern' ? 'modern' : 'intermediate',
-  );
+  const [tlsProfile, setTlsProfile] = useState(spec.ssl_policy?.tls_profile ?? 'intermediate');
 
-  const fields = JSON.stringify([
-    addressFields,
-    ipv6,
-    root,
-    runDir,
-    indexes,
-    upstream,
-    rewriteContent,
-    rewrite,
-    defaultServer,
-    maxBody,
-    proxyRules,
-    redirects,
-    hotlinkOn,
-    extensions,
-    limits,
-    cache,
-    hotlinkAllowEmpty,
-    hotlinkDomains,
-    authOn,
-    authPath,
-    authRealm,
-    authUser,
-    ipMode,
-    ipEntries,
-    headers,
-    corsOn,
-    corsOrigins,
-    corsMethods,
-    corsHeaders,
-    corsCredentials,
-    corsPreflight,
-    realIpOn,
-    realIpTrusted,
-    realIpHeader,
-    realIpCustomHeader,
-    realIpRecursive,
-    http2,
-    http3,
-    hsts,
-    hstsSub,
-    tlsProfile,
-  ]);
-  const [savedFields, setSavedFields] = useState(fields);
+  const snapshot = (defaultSite: boolean) =>
+    JSON.stringify([
+      advanced,
+      groups,
+      addressFields,
+      ipv6,
+      root,
+      runDir,
+      indexes,
+      upstream,
+      rewriteContent,
+      rewrite,
+      defaultSite,
+      maxBody,
+      proxyRules,
+      redirects,
+      hotlinkOn,
+      extensions,
+      limits,
+      cache,
+      hotlinkAllowEmpty,
+      hotlinkDomains,
+      authOn,
+      authPath,
+      authRealm,
+      authUser,
+      ipMode,
+      ipEntries,
+      headers,
+      corsOn,
+      corsOrigins,
+      corsMethods,
+      corsHeaders,
+      corsCredentials,
+      corsPreflight,
+      realIpOn,
+      realIpTrusted,
+      realIpHeader,
+      realIpCustomHeader,
+      realIpRecursive,
+      http2,
+      http3,
+      hsts,
+      hstsSub,
+      tlsProfile,
+    ]);
+  const fields = snapshot(defaultServer);
+  const [savedFields, setSavedFields] = useState(() => snapshot(Boolean(spec.default_server)));
   const settingsDirty = fields !== savedFields || !!authPass;
 
   function markSaved() {
@@ -180,7 +204,9 @@ export function useWorkbenchForm({ site, certs, elapsed }: WorkbenchProps) {
     cache,
     setCache,
     domains: { address, ipv6, setIpv6 },
+    options,
     tls: {
+      ...options,
       address,
       http2,
       setHttp2,
@@ -194,6 +220,7 @@ export function useWorkbenchForm({ site, certs, elapsed }: WorkbenchProps) {
       setTlsProfile,
     },
     general: {
+      ...options,
       site,
       spec,
       maintenance,
@@ -213,8 +240,9 @@ export function useWorkbenchForm({ site, certs, elapsed }: WorkbenchProps) {
       defaultServer,
       setDefaultServer,
     },
-    proxy: { site, spec, upstream, setUpstream, proxyRules, setProxyRules },
+    proxy: { groups, setGroups, site, spec, upstream, setUpstream, proxyRules, setProxyRules },
     security: {
+      ...options,
       securityId,
       corsOn,
       setCorsOn,

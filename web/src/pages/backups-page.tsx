@@ -28,7 +28,10 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { useBackupActions } from '@/components/backups/use-backup-actions';
-import { api, ApiRequestError, errorMessage } from '@/lib/api';
+import { api, apiUpload, ApiRequestError, errorMessage } from '@/lib/api';
+import { StorageSelect } from '@/components/backups/storage-select';
+import type { StorageTarget } from '@/lib/backup-storage';
+import { useConfirm } from '@/hooks/use-confirm';
 import { getCachedResponse } from '@/lib/query-cache';
 import { formatBytes, formatTimestamp } from '@/lib/format';
 
@@ -64,9 +67,14 @@ export function BackupsPage() {
   const [backups, setBackups] = useState(() => getCachedResponse<BackupsResponse>('/backups'));
   const { dir, root, items } = backups ?? { dir: '', root: '', items: [] };
   const snapshots = tab === 'snapshots';
+  const confirm = useConfirm();
+  const [accounts, setAccounts] = useState<StorageTarget[]>([]);
+  const [destination, setDestination] = useState(0);
+  const [queued, setQueued] = useState(false);
   const readSnapshots = useCallback(
     async (read: PollFetcher) => {
       if (snapshots) setBackups(await read<BackupsResponse>('/backups'));
+      if (snapshots) setAccounts(await read<StorageTarget[]>('/backup-targets'));
     },
     [snapshots],
   );
@@ -110,7 +118,20 @@ export function BackupsPage() {
         setCompleted((queue) => [...queue, { name, sha: sha256, restore }]);
         toast.success(t('common.backupVerified') + ' · ' + name);
       } else {
-        const { name } = await api.post<{ name: string }>('/backups', {});
+        const account = accounts.find((a) => a.id === destination);
+        const name = await (async () => {
+          if (!destination) return (await api.post<{ name: string }>('/backups', {})).name;
+          if (!account) throw new Error(t('common.refresh'));
+          const record = await api.post<{ filename: string; status: string; error: string }>(
+            '/backups/cloud',
+            { id: account.id, revision: account.revision },
+          );
+          if (record.status !== 'success') {
+            refresh();
+            throw new Error(record.error);
+          }
+          return record.filename;
+        })();
         refresh();
         toast.success(t('common.backupCreated') + ' · ' + name);
       }
@@ -167,10 +188,51 @@ export function BackupsPage() {
           )}
         </div>
         {tab === 'snapshots' && (
-          <AsyncButton onClick={() => check()}>
-            <Archive />
-            {t('jobs.backup')}
-          </AsyncButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <StorageSelect
+              targets={accounts}
+              value={destination}
+              onChange={setDestination}
+              className="max-w-52"
+            />
+            <Button asChild variant="outline" disabled={pending.has('import')}>
+              <label>
+                {t('bk.importApp')}
+                <NativeInput
+                  type="file"
+                  className="sr-only"
+                  accept=".sqlite"
+                  disabled={pending.has('import')}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    void run('import', async () => {
+                      if (
+                        !(await confirm({
+                          title: t('bk.importApp'),
+                          description: t('backups.trust') + ' ' + file.name,
+                        }))
+                      )
+                        return;
+                      await apiUpload(
+                        '/backups/import',
+                        file,
+                        new AbortController().signal,
+                        () => {},
+                      );
+                      refresh();
+                      toast.success(t('common.created'));
+                    });
+                  }}
+                />
+              </label>
+            </Button>
+            <AsyncButton onClick={() => check()}>
+              <Archive />
+              {t('jobs.backup')}
+            </AsyncButton>
+          </div>
         )}
       </CardHeader>
       {tab === 'objects' ? (
@@ -289,7 +351,7 @@ export function BackupsPage() {
       <Dialog
         open={snapshots && !!verified}
         onOpenChange={(open) => {
-          if (!open) {
+          if (!open && !pending.has('restore')) {
             setKeepAgents(false);
             setCompleted((queue) => queue.slice(1));
           }
@@ -327,6 +389,33 @@ export function BackupsPage() {
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {t('backups.procedure')}
               </p>
+              <Button
+                variant="destructive"
+                disabled={queued || pending.has('restore')}
+                onClick={() =>
+                  void run('restore', async () => {
+                    if (
+                      !(await confirm({
+                        title: t('backups.restartRestore'),
+                        description: t('backups.warning'),
+                        typeToConfirm: verified.name,
+                        destructive: true,
+                      }))
+                    )
+                      return;
+                    await api.post('/backups/restore', {
+                      name: verified.name,
+                      confirm: verified.name,
+                      sha: verified.sha,
+                      keep_agents: keepAgents,
+                    });
+                    setQueued(true);
+                    toast.success(t('jobs.queued'));
+                  })
+                }
+              >
+                {t(queued ? 'jobs.queued' : 'backups.restartRestore')}
+              </Button>
               <div className="min-w-0 max-w-full space-y-2">
                 {[
                   'systemctl stop armilore.service',

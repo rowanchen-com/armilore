@@ -90,6 +90,22 @@ pub(crate) async fn fail2ban_status(requested: Option<&str>) -> Result<Value> {
         "banned": banned, "jail_error": jail_error,
         "maxretry": maxretry, "bantime": bantime, "findtime": findtime
     });
+    if installed {
+        let raw = crate::host::read_config(FsPath::new(JAIL_CONFIG)).unwrap_or_default();
+        let mut settings = serde_json::Map::new();
+        for line in raw.lines() {
+            if let Some((key, value)) = line.split_once('=')
+                && matches!(
+                    key.trim(),
+                    "port" | "logpath" | "banaction" | "mode" | "ignoreip"
+                )
+            {
+                settings.insert(key.trim().to_owned(), json!(value.trim()));
+            }
+        }
+        status["settings"] = Value::Object(settings);
+        status["revision"] = json!(crate::auth::sha256_hex(&raw));
+    }
     if requested.is_none() {
         status["sshd_banned"] = if jail.is_some_and(|j| j == "sshd") {
             json!(banned)
@@ -145,7 +161,9 @@ fn parse_fail2ban_jail_ini(raw: &str) -> (u32, u32, u32) {
 
 fn read_fail2ban_jail_settings() -> (u32, u32, u32) {
     for path in [JAIL_CONFIG, "/etc/fail2ban/jail.local"] {
-        if let Ok(raw) = std::fs::read_to_string(path) {
+        if let Ok(raw) = crate::host::read_config(FsPath::new(path))
+            && !raw.is_empty()
+        {
             return parse_fail2ban_jail_ini(&raw);
         }
     }
@@ -154,6 +172,8 @@ fn read_fail2ban_jail_settings() -> (u32, u32, u32) {
 
 #[derive(Deserialize)]
 pub(crate) struct Fail2banActionRequest {
+    settings: Option<std::collections::BTreeMap<String, String>>,
+    revision: Option<String>,
     action: String,
     #[serde(default)]
     ip: String,
@@ -247,7 +267,7 @@ async fn save_ssh_jail(req: &Fail2banActionRequest) -> Result<()> {
         "findtime must be between 60 and 86400 seconds"
     );
     let running = service_active().await?;
-    let conf = format!(
+    let mut conf = format!(
         "# Managed by Armilore\n[sshd]\nenabled = true\nmaxretry = {maxretry}\nbantime = {bantime}\nfindtime = {findtime}\n"
     );
     let path = FsPath::new(JAIL_CONFIG);
@@ -255,6 +275,77 @@ async fn save_ssh_jail(req: &Fail2banActionRequest) -> Result<()> {
         std::fs::create_dir_all(p)?;
     }
 
+    let current = crate::host::read_config(path)?;
+    if let Some(revision) = &req.revision {
+        ensure!(
+            crate::auth::sha256_hex(&current) == *revision,
+            "jail changed, refresh before saving"
+        )
+    }
+    if let Some(settings) = &req.settings {
+        for (key, value) in settings {
+            let value = value.trim();
+            if value.is_empty() {
+                continue;
+            }
+            ensure!(
+                value.len() <= 2048 && !value.chars().any(char::is_control),
+                "invalid jail option"
+            );
+            match key.as_str() {
+                "port" => ensure!(
+                    value == "ssh"
+                        || value
+                            .split(',')
+                            .all(|n| n.parse::<u16>().is_ok_and(|n| n > 0)),
+                    "invalid SSH port"
+                ),
+                "logpath" => ensure!(
+                    value.starts_with("/var/log/")
+                        && !value.contains("..")
+                        && value
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"/._-*".contains(&b)),
+                    "invalid log path"
+                ),
+                "banaction" => ensure!(
+                    matches!(
+                        value,
+                        "iptables-multiport"
+                            | "nftables-multiport"
+                            | "nftables"
+                            | "firewallcmd-multiport"
+                            | "ufw"
+                    ),
+                    "unsupported jail action"
+                ),
+                "mode" => ensure!(
+                    matches!(value, "normal" | "ddos" | "extra" | "aggressive"),
+                    "invalid jail mode"
+                ),
+                "ignoreip" => {
+                    for address in value.split_whitespace() {
+                        super::validate_source(address)?;
+                        ensure!(!matches!(address, "*" | "any"), "invalid address");
+                    }
+                }
+                _ => bail!("unsupported jail field"),
+            }
+            conf.push_str(&format!("{key} = {value}\n"));
+        }
+    } else {
+        for line in current.lines() {
+            if line.split_once('=').is_some_and(|(key, _)| {
+                matches!(
+                    key.trim(),
+                    "port" | "logpath" | "banaction" | "mode" | "ignoreip"
+                )
+            }) {
+                conf.push_str(line);
+                conf.push('\n');
+            }
+        }
+    }
     let mut previous = crate::ops::FileBackup::capture_optional(&[path])?;
     previous.apply_writes(&[(path, conf.as_bytes())])?;
     let apply = |arg: &'static str| async move {

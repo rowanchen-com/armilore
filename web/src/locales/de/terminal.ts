@@ -2,6 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/terminal';
 
 export default {
+  'term.appearance': 'Terminaldarstellung',
+  'term.font': 'Schriftart',
+  'term.height': 'Zeilenhöhe',
+  'term.cursor': 'Cursor',
+  'term.blink': 'Blinkender Cursor',
+  'term.lines': 'Pufferzeilen',
+  'term.full': 'Vollbild umschalten',
+  'term.clear': 'Bildschirm leeren',
+  'term.hostKey': 'SSH-Hostschlüssel (zuvor auf dem Server prüfen)',
+  'term.invalid': 'Gültige Befehlsdatei im JSON-Format bis 512 KiB wählen.',
+  'term.paste': 'Mehrzeiliges Einfügen bestätigen',
   'term.sessionClosed': '[Sitzung beendet]',
   'term.newTab': 'Neuer Tab',
   'term.closeTab': 'Tab schließen',

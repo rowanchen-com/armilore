@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router';
 import { AccessSettingsTab } from '@/components/settings/access-tab';
 import { GeneralSettingsTab } from '@/components/settings/general-tab';
 import { MembersSettingsTab } from '@/components/settings/members-tab';
+import { SessionsCard } from '@/components/settings/sessions-card';
 import { PasswordMfaCard } from '@/components/settings/password-mfa-card';
 import { TokensSettingsTab } from '@/components/settings/tokens-tab';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -30,7 +31,12 @@ export function SettingsPage() {
         ['account', t('set.account')],
       ] as const);
 
-  const tab = usePanelTab<SettingsTab>('settings', params.get('tab'), tabs.map(([key]) => key), 'general');
+  const tab = usePanelTab<SettingsTab>(
+    'settings',
+    params.get('tab'),
+    tabs.map(([key]) => key),
+    'general',
+  );
 
   function changeTab(nextTab: string) {
     const next = new URLSearchParams(params);
@@ -65,6 +71,7 @@ export function SettingsPage() {
           </div>
           <div className="grid grid-cols-1 gap-grid xl:grid-cols-2">
             <PasswordMfaCard isAdmin={false} />
+            <SessionsCard />
           </div>
         </div>
       )}

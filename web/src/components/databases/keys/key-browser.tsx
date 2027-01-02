@@ -42,6 +42,7 @@ interface Props {
 interface Browse {
   db: number;
   pattern: string;
+  kind?: string;
   cursors: string[];
 }
 export function KeyBrowser({ profile, working, setWorking, initialDb, onDbChange }: Props) {
@@ -77,7 +78,13 @@ export function KeyBrowser({ profile, working, setWorking, initialDb, onDbChange
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void scan({ profile, db: query.db }, query.cursors.at(-1) ?? '0', query.pattern, signal)
+    void scan(
+      { profile, db: query.db },
+      query.cursors.at(-1) ?? '0',
+      query.pattern,
+      query.kind ?? '',
+      signal,
+    )
       .then((data) => {
         if (signal.aborted) return;
         setCount(data.databases);
@@ -152,11 +159,24 @@ export function KeyBrowser({ profile, working, setWorking, initialDb, onDbChange
             />
           </label>
         )}
+        <NativeSelect
+          aria-label={t('kv.kind')}
+          wrapperClassName="w-32"
+          value={query.kind ?? ''}
+          disabled={working}
+          onChange={(e) => setQuery({ ...query, kind: e.target.value, cursors: [] })}
+        >
+          {['', 'string', 'hash', 'list', 'set', 'zset', 'stream'].map((kind) => (
+            <NativeSelectOption value={kind} key={kind}>
+              {kind || t('kv.kind')}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
         <form
           className="flex min-w-48 flex-1 items-center gap-1"
           onSubmit={(e) => {
             e.preventDefault();
-            setQuery({ db, pattern: filter, cursors: [] });
+            setQuery({ ...query, pattern: filter, cursors: [] });
           }}
         >
           <Input
@@ -167,7 +187,7 @@ export function KeyBrowser({ profile, working, setWorking, initialDb, onDbChange
             disabled={working}
             onChange={(e) => {
               setFilter(e.target.value);
-              if (!e.target.value && pattern) setQuery({ db, pattern: '', cursors: [] });
+              if (!e.target.value && pattern) setQuery({ ...query, pattern: '', cursors: [] });
             }}
           />
           <Button
@@ -195,28 +215,33 @@ export function KeyBrowser({ profile, working, setWorking, initialDb, onDbChange
           <Plus className="size-4" />
           {t('kv.create')}
         </Button>
-        {page?.server_id && page.total != null && page.total > 0 && !pattern && !filter && (
-          <AsyncButton
-            variant="outline"
-            className="text-destructive"
-            disabled={working}
-            confirm={{
-              title: t('kv.clear') + ' · ' + label,
-              description: t('kv.clearWarning', { total: page.total, db }),
-              confirmText: t('kv.clear'),
-              destructive: true,
-            }}
-            onClick={() =>
-              change({
-                action: 'clear',
-                total: page.total!,
-                confirmation: label,
-              })
-            }
-          >
-            {t('kv.clear')}
-          </AsyncButton>
-        )}
+        {page?.server_id &&
+          page.total != null &&
+          page.total > 0 &&
+          !pattern &&
+          !filter &&
+          !query.kind && (
+            <AsyncButton
+              variant="outline"
+              className="text-destructive"
+              disabled={working}
+              confirm={{
+                title: t('kv.clear') + ' · ' + label,
+                description: t('kv.clearWarning', { total: page.total, db }),
+                confirmText: t('kv.clear'),
+                destructive: true,
+              }}
+              onClick={() =>
+                change({
+                  action: 'clear',
+                  total: page.total!,
+                  confirmation: label,
+                })
+              }
+            >
+              {t('kv.clear')}
+            </AsyncButton>
+          )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="min-w-0 break-all font-mono">

@@ -19,7 +19,7 @@ const FORWARD: &str = "net.ipv4.ip_forward";
 
 fn read_value(key: &str) -> Result<String> {
     let path = format!("/proc/sys/{}", key.replace('.', "/"));
-    Ok(fs::read_to_string(path)?.trim().to_owned())
+    Ok(crate::ops::reader::text(path)?.trim().to_owned())
 }
 
 pub(crate) fn current() -> BTreeMap<String, String> {
@@ -33,7 +33,7 @@ pub(crate) fn current() -> BTreeMap<String, String> {
 fn render(path: &Path, edits: &BTreeMap<String, String>) -> Result<String> {
     let mut lines = vec![MANAGED.to_owned()];
     if path.try_exists()? {
-        let existing = fs::read_to_string(path)?;
+        let existing = crate::ops::reader::text(path)?;
         let mut original = existing.lines();
         ensure!(
             original.next() == Some(MANAGED),
@@ -101,7 +101,8 @@ async fn apply_kernel(state: &AppState, edits: &BTreeMap<String, String>) -> Res
     let remove_forward = disabling
         && forwarding.try_exists()?
         && forwarding.symlink_metadata()?.is_file()
-        && fs::read_to_string(forwarding)?.starts_with("# Managed by Armilore NAT forwarding\n");
+        && crate::ops::reader::text(forwarding)?
+            .starts_with("# Managed by Armilore NAT forwarding\n");
     let mut applied = 0;
     let result: Result<()> = async {
         for (index, (key, _, val)) in changes.iter().enumerate() {
@@ -134,7 +135,7 @@ async fn apply_kernel(state: &AppState, edits: &BTreeMap<String, String>) -> Res
 }
 
 pub(crate) fn hostname() -> Result<String> {
-    Ok(fs::read_to_string("/proc/sys/kernel/hostname")?
+    Ok(crate::ops::reader::text("/proc/sys/kernel/hostname")?
         .trim()
         .to_owned())
 }

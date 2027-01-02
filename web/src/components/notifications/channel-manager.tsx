@@ -22,6 +22,11 @@ import { useChannels } from '@/hooks/use-notification-channels';
 import { api, errorMessage } from '@/lib/api';
 import { channelUrl, type Channel } from '@/lib/notifications';
 
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
+const providers = ['webhook', 'smtp', 'telegram', 'wecom', 'dingtalk', 'feishu', 'bark'] as const;
+const providerNames = ['Webhook', 'SMTP', 'Telegram', 'WeCom', 'DingTalk', 'Feishu', 'Bark'];
+const initial = { kind: 'webhook', recipient: '', sender: '', signing_key: '', template: '' };
 type ChannelRef = Pick<Channel, 'id' | 'revision'>;
 interface ChannelActions {
   onChanged: () => void;
@@ -58,12 +63,15 @@ function ChannelsDialog({
   const { channels, loading, loadError, refresh } = useChannels(true);
   const [draft, setDraft] = useState<Partial<Channel>>();
   const [replace, setReplace] = useState(false);
+  const [config, configure] = useState(initial);
+  const { kind } = config;
   const [url, setUrl] = useState('');
   const [showUrl, setShowUrl] = useState(false);
   const [token, setToken] = useState('');
   const [saving, setSaving] = useState(false);
   const edit = (item?: Channel) => {
     setDraft(item ?? { name: '' });
+    configure(initial);
     setReplace(!item);
     setShowUrl(false);
     setUrl('');
@@ -71,6 +79,7 @@ function ChannelsDialog({
   };
   const reset = () => {
     setDraft(undefined);
+    configure(initial);
     setShowUrl(false);
     setUrl('');
     setToken('');
@@ -96,7 +105,7 @@ function ChannelsDialog({
         id: draft.id,
         revision: draft.revision,
         name: draft.name.trim(),
-        destination: replace ? { url: url.trim(), token } : undefined,
+        destination: replace ? { ...config, url: url.trim(), token } : undefined,
       });
       onChanged();
       if (onSelect && (!draft.id || selectedIds?.includes(draft.id))) {
@@ -121,10 +130,12 @@ function ChannelsDialog({
         if (!v && !saving) close();
       }}
     >
-      <DialogContent className="max-w-xl" showCloseButton={!saving}>
+      <DialogContent className="max-h-[90dvh] max-w-xl overflow-y-auto" showCloseButton={!saving}>
         <DialogHeader>
           <DialogTitle>{t('notice.channels')}</DialogTitle>
-          <DialogDescription>{t('notice.payload')}</DialogDescription>
+          <DialogDescription>
+            {kind === 'webhook' && replace ? t('notice.payload') : t('notice.channels')}
+          </DialogDescription>
         </DialogHeader>
         {draft ? (
           <form
@@ -167,10 +178,28 @@ function ChannelsDialog({
               )}
               {replace && (
                 <>
-                  <CredentialUsername value={draft.name ?? ''} />
+                  <CredentialUsername value={config.sender || draft.name || ''} />
+                  <NativeSelect
+                    aria-label={t('common.protocol')}
+                    value={kind}
+                    onChange={(e) => {
+                      configure({ ...initial, kind: e.target.value });
+                      setToken('');
+                      setShowUrl(false);
+                      setUrl('');
+                    }}
+                  >
+                    {providers.map((v, i) => (
+                      <NativeSelectOption key={v} value={v}>
+                        {providerNames[i]}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <Label htmlFor={field + '-url'}>{t('notice.url')}</Label>
+                      <Label htmlFor={field + '-url'}>
+                        {kind === 'smtp' ? 'SMTP · TLS 465 / STARTTLS 587' : t('notice.url')}
+                      </Label>
                       <Button
                         type="button"
                         variant="ghost"
@@ -187,25 +216,83 @@ function ChannelsDialog({
                       autoComplete="off"
                       spellCheck={false}
                       required
-                      type={showUrl ? 'url' : 'password'}
-                      pattern="https://.+"
-                      placeholder="https://"
+                      type={showUrl ? 'text' : 'password'}
+                      pattern={kind === 'smtp' ? '.+:(465|587)' : 'https://.+'}
+                      placeholder={
+                        kind === 'smtp'
+                          ? 'smtp.example.org:465'
+                          : kind === 'telegram'
+                            ? 'https://api.telegram.org/bot…/sendMessage'
+                            : kind === 'bark'
+                              ? 'https://api.day.app/…'
+                              : 'https://'
+                      }
                       maxLength={4096}
                       value={url}
                       onChange={(e) => setUrl(e.target.value)}
                     />
                   </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor={field + '-token'}>{t('notice.token')}</Label>
-                    <PasswordInput
-                      id={field + '-token'}
-                      autoComplete="new-password"
-                      maxLength={4096}
-                      value={token}
-                      onChange={(e) => setToken(e.target.value)}
-                    />
-                  </div>
-                  <p className="text-xs text-muted-foreground">{t('notice.secret')}</p>
+                  {kind === 'smtp' && (
+                    <label className="block text-sm">
+                      {t('notice.sender')}
+                      <Input
+                        type="email"
+                        required
+                        value={config.sender}
+                        onChange={(e) => configure({ ...config, sender: e.target.value })}
+                      />
+                    </label>
+                  )}
+                  {(kind === 'smtp' || kind === 'telegram') && (
+                    <label className="block text-sm">
+                      {kind === 'smtp' ? t('notice.recipient') : 'Chat ID'}
+                      <Input
+                        type={kind === 'smtp' ? 'email' : 'text'}
+                        required
+                        value={config.recipient}
+                        onChange={(e) => configure({ ...config, recipient: e.target.value })}
+                      />
+                    </label>
+                  )}
+                  {(kind === 'smtp' || kind === 'webhook') && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor={field + '-token'}>
+                        {kind === 'smtp' ? t('dbops.password') : t('notice.token')}
+                      </Label>
+                      <PasswordInput
+                        id={field + '-token'}
+                        required={kind === 'smtp'}
+                        autoComplete="new-password"
+                        maxLength={4096}
+                        value={token}
+                        onChange={(e) => setToken(e.target.value)}
+                      />
+                    </div>
+                  )}
+                  {kind === 'webhook' && (
+                    <>
+                      <label className="block text-sm">
+                        {t('notice.template')}
+                        <Textarea
+                          className="font-mono"
+                          maxLength={16384}
+                          placeholder='{"title":"{{name}}","body":"{{payload}}"}'
+                          value={config.template}
+                          onChange={(e) => configure({ ...config, template: e.target.value })}
+                        />
+                      </label>
+                      <Label htmlFor={field + '-sign'}>{t('notice.signing')}</Label>
+                      <PasswordInput
+                        id={field + '-sign'}
+                        autoComplete="new-password"
+                        maxLength={4096}
+                        value={config.signing_key}
+                        onChange={(e) => configure({ ...config, signing_key: e.target.value })}
+                      />
+                      <p className="font-mono text-xs">X-Armilore-Signature · HMAC-SHA256</p>
+                      <p className="text-xs text-muted-foreground">{t('notice.secret')}</p>
+                    </>
+                  )}
                 </>
               )}
             </fieldset>
@@ -251,7 +338,27 @@ function ChannelsDialog({
                       {t('notice.bound', { n: item.subscribers })}
                     </p>
                   </div>
-                  <div className="flex gap-1">
+                  <div className="flex flex-wrap gap-1">
+                    <AsyncButton
+                      size="sm"
+                      variant="outline"
+                      onClick={async () => {
+                        setSaving(true);
+                        try {
+                          const res = await api.post<{ receipt: string }>(
+                            channelUrl + '/' + item.id + '/test',
+                            { revision: item.revision },
+                          );
+                          toast.success(
+                            t('notice.test') + ' · ' + t('common.success') + ' · ' + res.receipt,
+                          );
+                        } finally {
+                          setSaving(false);
+                        }
+                      }}
+                    >
+                      {t('notice.test')}
+                    </AsyncButton>
                     <Button size="sm" variant="ghost" type="button" onClick={() => edit(item)}>
                       {t('common.edit')}
                     </Button>

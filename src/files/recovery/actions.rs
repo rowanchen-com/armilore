@@ -21,6 +21,8 @@ pub(crate) struct Request {
     pub(crate) ids: Vec<String>,
     #[serde(default)]
     target: String,
+    #[serde(default)]
+    replace_revision: String,
     confirm: bool,
 }
 
@@ -59,6 +61,11 @@ impl Request {
             self.target.is_empty() || (self.ids.len() == 1 && self.action == Action::Restore),
             "invalid restore target"
         );
+        ensure!(
+            self.replace_revision.is_empty()
+                || (!self.target.is_empty() && self.replace_revision.len() == 64),
+            "invalid restore revision"
+        );
         let mut unique = HashSet::new();
         for id in &self.ids {
             ensure!(
@@ -85,7 +92,13 @@ impl Request {
                 match self.action {
                     Action::Purge => purge(&bin, &record),
                     Action::Restore => {
-                        restored.push(restore_record(state, &bin, &record, &self.target)?);
+                        restored.push(restore_record(
+                            state,
+                            &bin,
+                            &record,
+                            &self.target,
+                            &self.replace_revision,
+                        )?);
                         Ok(())
                     }
                 }
@@ -110,7 +123,7 @@ impl Request {
 
 // Only remove the known payload and its metadata. The recovery root also
 // contains active uploads and journals that must never be recursively cleared.
-fn purge(bin: &Path, record: &Record) -> Result<()> {
+pub(super) fn purge(bin: &Path, record: &Record) -> Result<()> {
     let dir = bin.join(&record.id);
     let data = dir.join("data");
     crate::ops::mounts::verify(&dir, false, &[])?;
@@ -135,7 +148,7 @@ pub(in crate::files) fn restore(
     id: &str,
     target: &str,
 ) -> Result<String> {
-    restore_record(state, bin, &entry(bin, id)?, target)
+    restore_record(state, bin, &entry(bin, id)?, target, "")
 }
 
 fn restore_record(
@@ -143,6 +156,7 @@ fn restore_record(
     bin: &Path,
     record: &Record,
     destination: &str,
+    replace_revision: &str,
 ) -> Result<String> {
     let folder = bin.join(&record.id);
     let data = folder.join("data");
@@ -171,7 +185,11 @@ fn restore_record(
         path
     };
     crate::ops::mounts::verify(&folder, false, &[])?;
-    copy_or_move(&data, &target, !copy)?;
+    if replace_revision.is_empty() {
+        copy_or_move(&data, &target, !copy)?;
+    } else {
+        crate::files::copy::restore_replacing(&data, &target, !copy, bin, replace_revision)?;
+    }
     if !copy {
         remove_metadata(&folder);
     }

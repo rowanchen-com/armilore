@@ -267,6 +267,7 @@ impl ProfileCreds {
             "mysql" => (run_mysql(self, "SELECT 1;").await?, "1"),
             "postgres" => (run_psql(self, "SELECT 1;").await?, "1"),
             "redis" => (super::redis::ping(self).await?, "PONG"),
+            "mongodb" => return super::mongo::probe(self).await,
             _ => bail!("unsupported database engine"),
         };
         ensure!(

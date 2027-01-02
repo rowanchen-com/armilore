@@ -16,13 +16,25 @@ pub(super) struct ProjectDocument {
 }
 
 fn read(path: &Path) -> Result<Option<String>> {
-    match path.symlink_metadata() {
-        Ok(meta) => {
+    use std::{io::Read, os::unix::fs::OpenOptionsExt};
+    match fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+    {
+        Ok(file) => {
+            let meta = file.metadata()?;
             ensure!(
                 meta.is_file() && meta.len() <= 256 * 1024,
                 "expected a regular Compose file of at most 256 KiB"
             );
-            Ok(Some(fs::read_to_string(path)?))
+            let mut value = String::new();
+            file.take(256 * 1024 + 1).read_to_string(&mut value)?;
+            ensure!(
+                value.len() <= 256 * 1024 && !value.contains('\0'),
+                "invalid Compose document"
+            );
+            Ok(Some(value))
         }
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(err.into()),
@@ -326,7 +338,7 @@ pub(super) async fn save(
         return Ok("Compose configuration saved".to_string());
     }
     publish("compose.deploying".into());
-    if let Err(error) = deploy(file, req).await {
+    if let Err(error) = deploy(file, req, publish).await {
         if previous.yaml.is_some() && next != previous {
             publish("compose.restoring".into());
             next.replace(file, &previous).with_context(|| {

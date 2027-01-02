@@ -79,6 +79,7 @@ impl Running {
             "mysql" | "mariadb" => "3306/tcp",
             "postgres" => "5432/tcp",
             "redis" => "6379/tcp",
+            "mongodb" => "27017/tcp",
             _ => bail!("unsupported database protocol"),
         };
         let mut command = tokio::process::Command::new("docker");
@@ -126,7 +127,13 @@ impl Client {
                     let mut services = Vec::new();
                     for item in catalog.list_installed_instances()? {
                         if item.deployment != "container"
-                            || !item.capabilities.iter().any(|c| c == "database.sql")
+                            || !item.capabilities.iter().any(|c| {
+                                c == if protocol == "mongodb" {
+                                    "database.mongo"
+                                } else {
+                                    "database.sql"
+                                }
+                            })
                             || port.is_some_and(|p| item.port.parse::<i64>().ok() != Some(p))
                         {
                             continue;
@@ -136,7 +143,9 @@ impl Client {
                         else {
                             continue;
                         };
-                        if diagnostics::instance_engine(&pkg) != Some(protocol.as_str()) {
+                        if protocol != "mongodb"
+                            && diagnostics::instance_engine(&pkg) != Some(protocol.as_str())
+                        {
                             continue;
                         }
                         let Ok(Some(cfg)) = catalog.load_installed_config(item.install_id) else {
@@ -159,7 +168,11 @@ impl Client {
                                     continue;
                                 }
                             }
-                            services.push(Self::sql_service(&cfg, &pkg)?);
+                            services.push(if protocol == "mongodb" {
+                                Service::new(&cfg, "mongodb")?
+                            } else {
+                                Self::sql_service(&cfg, &pkg)?
+                            });
                         }
                     }
                     Ok::<_, anyhow::Error>(services)
@@ -242,6 +255,70 @@ impl ProfileCreds {
                 .await?;
         }
         Ok(())
+    }
+
+    pub(super) async fn instance_container(&self) -> Result<&str> {
+        self.check_instance_endpoint().await?;
+        Ok(&self
+            .client
+            .running
+            .get()
+            .context("local instance required")?
+            .id)
+    }
+
+    /// A remote connection may borrow matching tools without changing its host.
+    pub(super) async fn mongo_command(
+        &self,
+        program: &str,
+    ) -> Result<(tokio::process::Command, String, String)> {
+        ensure!(
+            self.connection.engine == "mongodb"
+                && matches!(program, "mongosh" | "mongodump" | "mongorestore"),
+            "MongoDB client required"
+        );
+        let remote = || {
+            (
+                self.connection.host.clone(),
+                self.connection.port.to_string(),
+            )
+        };
+        let client = match &self.client.target {
+            Target::Instance(_) => {
+                self.check_instance_endpoint().await?;
+                self.client
+                    .running
+                    .get()
+                    .context("missing database container")?
+            }
+            Target::Profile(catalog) => {
+                if let Some(bin) = host_tool(program) {
+                    let (host, port) = remote();
+                    let mut cmd = if program == "mongosh" {
+                        tokio::process::Command::new(bin)
+                    } else {
+                        let mut cmd = tokio::process::Command::new("/bin/sh");
+                        cmd.args(["-ec", super::mongo::WRAPPER, "mongo"]).arg(bin);
+                        cmd
+                    };
+                    cmd.env_remove("MONGODB_URI");
+                    return Ok((cmd, host, port));
+                }
+                self.client.borrow(catalog, &self.connection).await?
+            }
+        };
+        let mut command = tokio::process::Command::new("docker");
+        command.args(["exec", "-i", &client.id]);
+        if program != "mongosh" {
+            command.args(["sh", "-ec", super::mongo::WRAPPER, "mongo"]);
+        }
+        command.arg(program);
+        let (host, port) = if client.internal {
+            ("127.0.0.1".into(), "27017".into())
+        } else {
+            remote()
+        };
+        Ok((command, host, port))
     }
 
     pub(crate) async fn sql_command(&self, program: &str) -> Result<Command> {

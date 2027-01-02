@@ -23,6 +23,7 @@ import type { CertItem } from '@/components/websites/types';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, apiRequest, errorMessage } from '@/lib/api';
 import { canonicalIp } from '@/lib/network';
+import { AuthoritySelect } from './ca-tab';
 import { applyPanel, day, primaryDomain } from './certificate';
 
 interface Props {
@@ -52,8 +53,17 @@ export function CertificateEditor({ cert, mode, onClose, reload }: Props) {
   const [key, setKey] = useState('');
   const [domains, setDomains] = useState(cert?.domains.join('\n') ?? '');
   const [organization, setOrganization] = useState(cert?.subject_org || 'Armilore');
+  const [ca, setCa] = useState(cert?.ca_id ?? 0);
   const [algorithm, setAlgorithm] = useState(
-    cert?.key_algorithm.startsWith('RSA') ? 'rsa_2048' : 'ecdsa_p256',
+    cert?.key_algorithm === 'ECDSA P-384'
+      ? 'ecdsa_p384'
+      : cert?.key_algorithm === 'RSA 4096'
+        ? 'rsa_4096'
+        : cert?.key_algorithm === 'RSA 3072'
+          ? 'rsa_3072'
+          : cert?.key_algorithm.startsWith('RSA')
+            ? 'rsa_2048'
+            : 'ecdsa_p256',
   );
   const originalDays = cert ? Math.round((cert.not_after - cert.not_before) / day) : 3650;
   const [duration, setDuration] = useState(
@@ -121,6 +131,7 @@ export function CertificateEditor({ cert, mode, onClose, reload }: Props) {
             organization: organization.trim() || 'Armilore',
             validity_days: validity,
             key_type: algorithm,
+            ca_id: ca || null,
           },
         );
         if (panel) {
@@ -245,6 +256,7 @@ export function CertificateEditor({ cert, mode, onClose, reload }: Props) {
             )}
             {signing && (
               <>
+                <AuthoritySelect value={ca} change={setCa} />
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Label htmlFor={id + 'domains'}>{t('cert.domains')}</Label>
@@ -331,7 +343,10 @@ export function CertificateEditor({ cert, mode, onClose, reload }: Props) {
                       disabled={saving}
                     >
                       <NativeSelectOption value="ecdsa_p256">ECDSA P-256</NativeSelectOption>
+                      <NativeSelectOption value="ecdsa_p384">ECDSA P-384</NativeSelectOption>
                       <NativeSelectOption value="rsa_2048">RSA 2048</NativeSelectOption>
+                      <NativeSelectOption value="rsa_3072">RSA 3072</NativeSelectOption>
+                      <NativeSelectOption value="rsa_4096">RSA 4096</NativeSelectOption>
                     </NativeSelect>
                   </div>
                 </div>

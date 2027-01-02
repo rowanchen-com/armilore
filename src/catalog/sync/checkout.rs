@@ -1,5 +1,5 @@
 //! Validate incoming content in a staging directory before switching the live catalog.
-use super::git::{detect_git_remote, find_git_repo_root, run_git};
+use super::git::{detect_git_remote, find_git_repo_root, run_git, run_remote};
 use super::{DEFAULT_REPO_URL, SyncJob, append_log, validate_branch, validate_repo_url};
 use crate::{catalog, state::AppState};
 use anyhow::{Result, ensure};
@@ -121,7 +121,7 @@ async fn update(
 ) -> Result<String> {
     let local = revision(repo, "HEAD^{commit}").await?;
     let refspec = format!("refs/heads/{branch}");
-    let (ok, out) = run_git(None, &["ls-remote", url, &refspec]).await?;
+    let (ok, out) = run_remote(state, None, &["ls-remote", url, &refspec]).await?;
     require_clean(repo).await?;
     ensure!(
         revision(repo, "HEAD^{commit}").await? == local,
@@ -136,7 +136,7 @@ async fn update(
         );
         return Ok(format!("已是最新 {short}"));
     }
-    let (ok, out) = run_git(Some(repo), &["fetch", "--no-tags", url, &refspec]).await?;
+    let (ok, out) = run_remote(state, Some(repo), &["fetch", "--no-tags", url, &refspec]).await?;
     if !out.is_empty() {
         append_log(&state.db, task_id, &out);
     }
@@ -191,7 +191,8 @@ async fn clone_store(state: &AppState, task_id: i64, repo_url: &str, branch: &st
     let stage = SyncStage(tmp_root.join(format!("appstore-sync-{}", uuid::Uuid::new_v4())));
     let staging = stage.0.clone();
     let staging_str = staging.to_string_lossy().to_string();
-    let (ok, out) = run_git(
+    let (ok, out) = run_remote(
+        state,
         None,
         &[
             "clone",
@@ -212,6 +213,74 @@ async fn clone_store(state: &AppState, task_id: i64, repo_url: &str, branch: &st
         "git clone 失败（请确认已安装 git 且网络可访问远程仓库）"
     );
     validate_staged(staging.join("apps")).await?;
+    activate(state, task_id, &stage).await
+}
+
+pub(super) async fn offline(
+    state: &AppState,
+    task_id: i64,
+    data: axum::body::Bytes,
+) -> Result<String> {
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+    let stage = SyncStage(
+        state
+            .layout
+            .tmp_dir()
+            .join(format!("catalog-import-{}", uuid::Uuid::new_v4())),
+    );
+    let (stage, digest) = tokio::task::spawn_blocking(move || -> Result<_> {
+        std::fs::DirBuilder::new().mode(0o700).create(&stage.0)?;
+        let digest = crate::auth::sha256_hex(&data);
+        let mut count = 0;
+        // A store contains executable lifecycle hooks. Extract only the
+        // package.sh layout in a new private directory, never in the live tree.
+        crate::backups::app_import::visit_gzip(
+            &data,
+            128 * 1024 * 1024,
+            |name, dir, size, content| {
+                count += 1;
+                ensure!(
+                    count <= 8192 && size <= 8 * 1024 * 1024,
+                    "store archive too large"
+                );
+                ensure!(
+                    ((name == "apps" && dir)
+                        || name.starts_with("apps/")
+                        || (name == "LICENSE" && !dir))
+                        && !name
+                            .split('/')
+                            .any(|part| part.eq_ignore_ascii_case(".git")),
+                    "unexpected store archive path"
+                );
+                let path = stage.0.join(name);
+                if dir {
+                    std::fs::create_dir_all(path)?;
+                } else {
+                    std::fs::create_dir_all(path.parent().expect("store member has parent"))?;
+                    let mut file = std::fs::OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .custom_flags(libc::O_NOFOLLOW)
+                        .mode(if name.ends_with(".sh") { 0o700 } else { 0o600 })
+                        .open(path)?;
+                    ensure!(
+                        std::io::copy(content, &mut file)? == size,
+                        "truncated store member"
+                    );
+                }
+                Ok(())
+            },
+        )?;
+        validate_checkout(&stage.0.join("apps"))?;
+        Ok((stage, digest))
+    })
+    .await??;
+    activate(state, task_id, &stage).await?;
+    Ok(format!("store.tar.gz SHA-256 {digest}"))
+}
+
+async fn activate(state: &AppState, task_id: i64, stage: &SyncStage) -> Result<()> {
+    let target_repo = state.layout.appstore_dir().to_path_buf();
     let mut revision = catalog::checkout_lock().write().await;
     let old = target_repo.with_file_name(format!("appstore-previous-{}", uuid::Uuid::new_v4()));
     let had_previous = target_repo.try_exists()?;
@@ -222,7 +291,7 @@ async fn clone_store(state: &AppState, task_id: i64, repo_url: &str, branch: &st
         );
         std::fs::rename(&target_repo, &old)?;
     }
-    if let Err(err) = std::fs::rename(&staging, &target_repo) {
+    if let Err(err) = std::fs::rename(&stage.0, &target_repo) {
         if had_previous {
             std::fs::rename(&old, &target_repo)?;
         }

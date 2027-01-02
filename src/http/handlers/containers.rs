@@ -2,6 +2,7 @@
 mod daemon;
 pub mod image_checks;
 pub mod image_import;
+mod projects;
 mod registries;
 mod templates;
 pub mod terminal;
@@ -28,6 +29,7 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
             get(terminal::container_exec_ws),
         )
         .route("/containers", get(list_containers))
+        .merge(projects::routes())
         .merge(registries::routes())
         .route("/containers/requirements", get(requirements))
         .route("/containers/overview", get(overview))

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { FloppyDisk as Save, Sparkle as Sparkles } from '@phosphor-icons/react';
 
 import { Button } from '@/components/ui/button';
@@ -23,6 +24,9 @@ interface WorkbenchTuneTabProps {
   editable: boolean;
   isAdmin: boolean;
   savingTune: boolean;
+  issue?: string;
+  recommendation?: string;
+  children?: ReactNode;
   onScenarioChange: (next: string) => void;
   onApplyPreset: () => void;
   onSaveTune: () => void;
@@ -43,6 +47,9 @@ export function WorkbenchTuneTab({
   editable,
   isAdmin,
   savingTune,
+  issue,
+  recommendation,
+  children,
   onScenarioChange,
   onApplyPreset,
   onSaveTune,
@@ -83,12 +90,15 @@ export function WorkbenchTuneTab({
               {t('apps.workbench.generatePreset')}
             </Button>
           )}
+          {recommendation && (
+            <span className="text-sm text-muted-foreground">{recommendation}</span>
+          )}
         </div>
 
         <Button
           type="button"
           size="default"
-          disabled={!isAdmin || !editable || savingTune || !changed}
+          disabled={!isAdmin || !editable || savingTune || !changed || !!issue}
           onClick={onSaveTune}
         >
           {savingTune ? <Spinner /> : <Save className="size-3.5" />}
@@ -96,6 +106,11 @@ export function WorkbenchTuneTab({
         </Button>
       </div>
 
+      {issue && (
+        <p role="alert" className="text-sm wrap-anywhere text-destructive">
+          {issue}
+        </p>
+      )}
       {restartRequired && (
         <p role="status" className="text-sm text-warning">
           {t('apps.workbench.restartRequired')}
@@ -103,96 +118,101 @@ export function WorkbenchTuneTab({
       )}
 
       {/* Sub-group Pills */}
-      <div className="flex flex-wrap gap-1.5">
-        {tuneGroups.map((g) => (
-          <button
-            key={g.id}
-            type="button"
-            aria-pressed={g.id === activeTuneGroup.id}
-            onClick={() => onSelectGroup(g.id)}
-            className={cn(
-              'cursor-pointer rounded-[6px] px-3 py-1.5 text-sm font-medium transition-colors',
-              activeTuneGroup.id === g.id
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-muted text-subtle-foreground hover:text-foreground',
-            )}
-          >
-            {g.label}
-            <span className="ml-1.5 text-xs tabular-nums opacity-75">{g.fields.length}</span>
-          </button>
-        ))}
-      </div>
+      {!children && tuneGroups.length > 1 && (
+        <div className="flex flex-wrap gap-1.5">
+          {tuneGroups.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              aria-pressed={g.id === activeTuneGroup.id}
+              onClick={() => onSelectGroup(g.id)}
+              className={cn(
+                'cursor-pointer rounded-[6px] px-3 py-1.5 text-sm font-medium transition-colors',
+                activeTuneGroup.id === g.id
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-muted text-subtle-foreground hover:text-foreground',
+              )}
+            >
+              {g.label}
+              <span className="ml-1.5 text-xs tabular-nums opacity-75">{g.fields.length}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Parameter Grid */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {activeTuneGroup.fields.map((field) => {
-          const val = tuneValues[field.key] ?? '';
-          return (
-            <div
-              key={field.key}
-              className={cn('min-w-0 space-y-1.5', field.type === 'textarea' && 'sm:col-span-2')}
-            >
-              <Label
-                htmlFor={'tune-' + field.key}
-                className="text-sm font-medium text-foreground wrap-anywhere"
+      {children ?? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {activeTuneGroup.fields.map((field) => {
+            const val = tuneValues[field.key] ?? '';
+            const directive = field.directive || field.key;
+            return (
+              <div
+                key={field.key}
+                className={cn('min-w-0 space-y-1.5', field.type === 'textarea' && 'sm:col-span-2')}
               >
-                {field.label}
-              </Label>
-              {!field.label.includes(field.key) && (
-                <code className="block text-xs text-muted-foreground wrap-anywhere">
-                  {field.key}
-                </code>
-              )}
-              {field.type === 'select' && field.options ? (
-                <NativeSelect
-                  id={'tune-' + field.key}
-                  value={val}
-                  disabled={!isAdmin || !editable || savingTune}
-                  className="font-mono text-sm"
-                  onChange={(e) => onChangeValue(field.key, e.target.value)}
+                <Label
+                  htmlFor={'tune-' + field.key}
+                  className="text-sm font-medium text-foreground wrap-anywhere"
                 >
-                  {!field.options.some((o) => o.value === val) && (
-                    <NativeSelectOption value={val} disabled={!val}>
-                      {val || '—'}
-                    </NativeSelectOption>
-                  )}
-                  {field.options.map((o) => (
-                    <NativeSelectOption key={o.value} value={o.value}>
-                      {o.label}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              ) : field.type === 'textarea' ? (
-                <Textarea
-                  id={'tune-' + field.key}
-                  value={val}
-                  rows={4}
-                  disabled={!isAdmin || !editable || savingTune}
-                  placeholder={field.placeholder}
-                  onChange={(e) => onChangeValue(field.key, e.target.value)}
-                  className="font-mono text-sm"
-                />
-              ) : (
-                <Input
-                  id={'tune-' + field.key}
-                  type={field.type === 'password' ? 'password' : 'text'}
-                  autoComplete={field.type === 'password' ? 'new-password' : undefined}
-                  value={val}
-                  disabled={!isAdmin || !editable || savingTune}
-                  placeholder={field.placeholder}
-                  onChange={(e) => onChangeValue(field.key, e.target.value)}
-                  className="font-mono text-sm"
-                />
-              )}
-              {sources[field.key] && (
-                <p className="break-all text-xs text-muted-foreground">
-                  {t('apps.workbench.settingSource')} <code>{sources[field.key]}</code>
-                </p>
-              )}
-            </div>
-          );
-        })}
-      </div>
+                  {field.label}
+                </Label>
+                {!field.label.includes(directive) && (
+                  <code className="block text-xs text-muted-foreground wrap-anywhere">
+                    {directive}
+                  </code>
+                )}
+                {field.type === 'select' && field.options ? (
+                  <NativeSelect
+                    id={'tune-' + field.key}
+                    value={val}
+                    disabled={!isAdmin || !editable || savingTune}
+                    className="font-mono text-sm"
+                    onChange={(e) => onChangeValue(field.key, e.target.value)}
+                  >
+                    {!field.options.some((o) => o.value === val) && (
+                      <NativeSelectOption value={val} disabled={!val}>
+                        {val || '—'}
+                      </NativeSelectOption>
+                    )}
+                    {field.options.map((o) => (
+                      <NativeSelectOption key={o.value} value={o.value}>
+                        {o.label}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                ) : field.type === 'textarea' ? (
+                  <Textarea
+                    id={'tune-' + field.key}
+                    value={val}
+                    rows={4}
+                    disabled={!isAdmin || !editable || savingTune}
+                    placeholder={field.placeholder}
+                    onChange={(e) => onChangeValue(field.key, e.target.value)}
+                    className="font-mono text-sm"
+                  />
+                ) : (
+                  <Input
+                    id={'tune-' + field.key}
+                    type={field.type === 'password' ? 'password' : 'text'}
+                    autoComplete={field.type === 'password' ? 'new-password' : undefined}
+                    value={val}
+                    disabled={!isAdmin || !editable || savingTune}
+                    placeholder={field.placeholder}
+                    onChange={(e) => onChangeValue(field.key, e.target.value)}
+                    className="font-mono text-sm"
+                  />
+                )}
+                {sources[field.key] && (
+                  <p className="break-all text-xs text-muted-foreground">
+                    {t('apps.workbench.settingSource')} <code>{sources[field.key]}</code>
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

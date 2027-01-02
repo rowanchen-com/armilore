@@ -31,7 +31,7 @@ pub(crate) fn recover(state: &AppState) -> Result<()> {
     state.db.with_conn(|c| {
         c.execute(
             "UPDATE acme_orders SET status=CASE WHEN status='deploying' THEN 'deploy_error' ELSE 'error' END,
-             last_error='Interrupted by panel restart', updated_at=?1 WHERE status IN ('issuing','deploying')",
+             manual_json='',last_error='Interrupted by panel restart', updated_at=?1 WHERE status IN ('issuing','deploying')",
             [Timestamp::now().as_second()],
         )?;
         Ok(())
@@ -51,7 +51,7 @@ pub(crate) fn reserve(
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
     )?;
     ensure!(
-        last == expected && !matches!(status.as_str(), "issuing" | "deploying"),
+        last == expected && !matches!(status.as_str(), "issuing" | "deploying" | "waiting_dns"),
         "order changed or is already running"
     );
     let now = Timestamp::now().as_second();
@@ -109,7 +109,10 @@ pub(crate) fn dispatch(state: &AppState, job: Job) -> i64 {
         let result = async {
             let certificate = match job.deploy {
                 Some(id) => id,
-                None => client::issue(&state, job.order, id).await?,
+                None => match client::issue(&state, job.order, id).await? {
+                    Some(cid) => cid,
+                    None => return Ok("[acme] waiting_dns\n".to_string()),
+                },
             };
             stage(&state, id, "deploying", &format!("#{certificate}"));
             let count = deployment::deploy(&state, job.order, certificate, id).await?;
@@ -119,18 +122,20 @@ pub(crate) fn dispatch(state: &AppState, job: Job) -> i64 {
             ))
         }
         .await;
+        let keep_txt = result.as_ref().is_err_and(|e| e.is::<client::PendingTxt>());
         let success = result.is_ok();
         let message = result.unwrap_or_else(|err| format!("{err:#}").chars().take(4096).collect());
         let now = Timestamp::now().as_second();
         if let Err(err) = state.db.with_conn(|c| {
             let tx = c.unchecked_transaction()?;
             tx.execute(
-                "UPDATE acme_orders SET status=CASE WHEN ?3 THEN 'valid'
+                "UPDATE acme_orders SET status=CASE WHEN (?3 OR ?7) AND manual_json<>'' AND status='issuing' THEN 'waiting_dns' WHEN ?3 THEN 'valid'
                  WHEN status='deploying' THEN 'deploy_error' ELSE 'error' END,
+                 manual_json=CASE WHEN ?3 OR ?7 THEN manual_json ELSE '' END,
                  last_error=CASE WHEN ?3 THEN '' ELSE ?4 END,
                  last_attempt_at=CASE WHEN ?6 THEN last_attempt_at ELSE ?5 END, updated_at=?5
                  WHERE id=?1 AND last_task_id=?2",
-                params![job.order, id, success, message, now, job.deploy.is_some()],
+                params![job.order, id, success, message, now, job.deploy.is_some(),keep_txt],
             )?;
             tx.execute(
                 "UPDATE tasks SET status=?2,output=output||?3,finished_at=?4 WHERE id=?1 AND status='running'",
@@ -155,7 +160,7 @@ pub(crate) fn renew_due(state: &AppState) -> Result<usize> {
                           AND o.updated_at<=?1-3600 AND cert.not_before<=?1 AND cert.not_after>?1
                  FROM acme_orders o JOIN certificates cert ON cert.id=o.certificate_id
                  LEFT JOIN tasks t ON t.id=o.last_task_id
-                 WHERE o.auto_renew=1 AND cert.source='acme' AND o.status NOT IN ('issuing','deploying')
+                 WHERE o.auto_renew=1 AND o.challenge_type<>'manual_dns01' AND cert.source='acme' AND o.status NOT IN ('issuing','deploying')
                  ORDER BY cert.not_after,o.id",
             )?;
             let rows = stmt.query_map([now], |r| {

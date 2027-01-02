@@ -196,6 +196,21 @@ export function DockerEditor({
         return;
       }
       Object.assign(payload, mapped.value);
+      const elevated =
+        data.has('opt.privileged') ||
+        String(data.get('opt.cap_add') ?? '').trim() ||
+        String(data.get('opt.devices') ?? '').trim();
+      if (
+        elevated &&
+        !(await confirm({
+          title: t('containers.privileged'),
+          description: t('containers.accessWarning'),
+          destructive: true,
+          typeToConfirm: payload.target,
+        }))
+      )
+        return;
+      if (elevated) payload.confirm = payload.target;
     }
     setSaving(true);
     try {

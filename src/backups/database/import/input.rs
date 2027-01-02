@@ -63,13 +63,7 @@ impl Input {
             },
             Self::Server { path } => {
                 let (resolved, name, bytes) = files::resolve_download(state, path)?;
-                let mut options = OpenOptions::new();
-                options.read(true);
-                {
-                    use std::os::unix::fs::OpenOptionsExt;
-                    options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-                }
-                let file = options.open(&resolved)?;
+                let file = crate::ops::reader::open(&resolved)?;
                 let meta = file.metadata()?;
                 ensure!(
                     meta.is_file() && meta.len() == bytes,

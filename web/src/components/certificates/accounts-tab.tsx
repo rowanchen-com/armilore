@@ -31,6 +31,7 @@ import { api } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
 import { acmeProviderName, type AcmeAccount, type AcmeDns, type AcmeOrder } from './acme';
 import { AddAcmeAccount } from './acme-account-dialog';
+import { DnsRecords } from './dns-records';
 import { DnsAccountAction } from './acme-dns-dialog';
 import { OrderStatus } from './acme-orders';
 import { CertificateDetailDrawer } from './certificate-detail-drawer';
@@ -184,7 +185,10 @@ export function AccountsTab({ tab }: { tab: 'dns' | 'acme' }) {
                   <TableCell className="text-right">
                     <div className="inline-flex items-center gap-1">
                       {!('email' in a) && (
-                        <DnsAccountAction account={a} onSaved={refresh} disabled={busy} />
+                        <>
+                          <DnsRecords account={a} />
+                          <DnsAccountAction account={a} onSaved={refresh} disabled={busy} />
+                        </>
                       )}
                       <span title={linked.length ? t('acme.inUse') : t('common.delete')}>
                         <AsyncButton

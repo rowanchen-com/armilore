@@ -2,6 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/databases';
 
 export default {
+  'sql.rdbSeconds': '간격(초)',
+  'sql.rdbWrites': '최소 쓰기 횟수',
+  'sql.connectionInfo': '연결 정보',
+  'sql.containerEndpoint': '컨테이너 주소',
+  'sql.controlWarning': '기존 연결에 영향을 주며 일부 서비스가 다시 시작될 수 있습니다. 먼저 백업하세요.',
+  'sql.roleWarning': 'SUPERUSER는 전체 관리 권한을 부여합니다. 신뢰할 수 있는 로그인 역할에만 부여하세요.',
+  'sql.clearSlow': '느린 쿼리 로그 지우기',
+  'sql.passwordRule': '영문자, 숫자 및 _!@%+=.:- 문자로 12~100자',
+  'sql.restoreArchive': '백업 복원',
+  'sql.restoreHint': '현재 데이터베이스를 먼저 백업하고 보관 파일과 이름이 같은 컬렉션을 교체합니다.',
+  'sql.template': '템플릿 데이터베이스',
   'sql.searchConnections': '이름, 엔진, 주소 또는 사용자 검색',
   'sql.invalidConnectionName':
     '연결 이름은 128바이트 이내여야 합니다. 슬래시와 단독 . 또는 ..은 사용할 수 없습니다.',

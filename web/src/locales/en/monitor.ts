@@ -2,6 +2,16 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/monitor';
 
 export default {
+  'mon.loginMinute': 'Panel logins in the last minute',
+  'mon.badLoginMinute': 'Failed logins in the last minute',
+  'mon.passwordMinute': 'Password changes in the last minute',
+  'mon.backupMinute': 'Backup failures in the last minute',
+  'mon.recording': 'Monitoring settings',
+  'mon.collect': 'Record metric history',
+  'mon.collectHint': 'Samples are averaged each minute. Live charts and alerts continue while recording is paused.',
+  'mon.period': 'Sampling interval',
+  'mon.clearMetrics': 'Clear metric history',
+  'mon.clearMetricsHint': 'Permanently remove host and device samples. Alert history will be kept.',
   'mon.allMetrics': 'All metrics',
   'mon.ruleChanged':
     'Another change to this rule was saved first. Review the latest settings before retrying.',

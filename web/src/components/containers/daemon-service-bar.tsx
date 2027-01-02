@@ -7,6 +7,7 @@ import { DockerIcon } from './docker-icon';
 
 const actions = [
   ['start', Play, 'containers.start', 'daemon.startHint'],
+  ['reload', ArrowClockwise, 'logs.act.reload', 'daemon.reloadHint'],
   ['stop', Stop, 'containers.stop', 'daemon.stopHint'],
   ['restart', ArrowClockwise, 'containers.restart', 'containers.restartWarning'],
 ] as const;

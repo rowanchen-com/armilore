@@ -42,14 +42,7 @@ fn open_file(path: &Path) -> Result<File> {
         path.symlink_metadata()?.is_file(),
         "expected a regular backup file"
     );
-    let mut opts = OpenOptions::new();
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    }
-    let file = opts.read(true).open(path)?;
-    ensure!(file.metadata()?.is_file(), "invalid volume backup file");
-    Ok(file)
+    Ok(crate::ops::reader::open(path)?)
 }
 
 fn load(dir: &Path, id: &str) -> Result<Snapshot> {
@@ -116,7 +109,7 @@ impl Drop for Staging {
 }
 
 fn sync_directory(path: &Path) -> Result<()> {
-    File::open(path)?.sync_all()?;
+    crate::ops::reader::directory(path)?.sync_all()?;
     Ok(())
 }
 

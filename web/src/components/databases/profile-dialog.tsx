@@ -36,12 +36,20 @@ import {
 interface Props {
   editing?: DbProfile;
   initial?: SqlProfile;
+  engine?: Connection['engine'];
   onClose: () => void;
   sqlOnly?: boolean;
   onSaved: (profile: SqlProfile, createdAt: number) => void;
 }
 
-export function ProfileDialog({ editing, initial, onClose, onSaved, sqlOnly }: Props) {
+export function ProfileDialog({
+  editing,
+  initial,
+  onClose,
+  onSaved,
+  sqlOnly,
+  engine: defaultEngine = 'postgres',
+}: Props) {
   const { t } = useI18n();
   const base = useId();
   const fields = useRef<HTMLFieldSetElement>(null);
@@ -53,10 +61,10 @@ export function ProfileDialog({ editing, initial, onClose, onSaved, sqlOnly }: P
     preset
       ? connectionOf(preset)
       : {
-          engine: 'postgres',
+          engine: defaultEngine,
           host: '127.0.0.1',
-          port: engines.postgres.port,
-          username: engines.postgres.username,
+          port: engines[defaultEngine].port,
+          username: engines[defaultEngine].username,
         },
   );
   const [password, setPassword] = useState('');
@@ -196,7 +204,7 @@ export function ProfileDialog({ editing, initial, onClose, onSaved, sqlOnly }: P
                     }}
                   >
                     {Object.entries(engines)
-                      .filter(([key]) => !sqlOnly || key !== 'redis')
+                      .filter(([key]) => !sqlOnly || key === 'mysql' || key === 'postgres')
                       .map(([value, item]) => (
                         <NativeSelectOption key={value} value={value}>
                           {item.name}

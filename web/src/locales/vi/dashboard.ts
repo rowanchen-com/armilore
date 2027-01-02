@@ -2,6 +2,8 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/dashboard';
 
 export default {
+  'dash.boot': 'Khởi động lúc',
+  'dash.folders': 'Thư mục',
   'dash.installedApps': 'Ứng dụng đã cài',
   'dash.websites': 'Trang web',
   'dash.databases': 'Cơ sở dữ liệu',

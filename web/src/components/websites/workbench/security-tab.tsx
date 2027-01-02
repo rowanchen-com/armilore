@@ -13,7 +13,34 @@ import type { RealIpConfig } from '../types';
 import { useI18n } from '@/hooks/use-i18n';
 import type { WorkbenchForm } from './use-workbench-form';
 
+// https://www.cloudflare.com/ips-v4 and https://www.cloudflare.com/ips-v6
+const cloudflare = [
+  '173.245.48.0/20',
+  '103.21.244.0/22',
+  '103.22.200.0/22',
+  '103.31.4.0/22',
+  '141.101.64.0/18',
+  '108.162.192.0/18',
+  '190.93.240.0/20',
+  '188.114.96.0/20',
+  '197.234.240.0/22',
+  '198.41.128.0/17',
+  '162.158.0.0/15',
+  '104.16.0.0/13',
+  '104.24.0.0/14',
+  '172.64.0.0/13',
+  '131.0.72.0/22',
+  '2400:cb00::/32',
+  '2606:4700::/32',
+  '2803:f800::/32',
+  '2405:b500::/32',
+  '2405:8100::/32',
+  '2a06:98c0::/29',
+  '2c0f:f248::/32',
+];
 export function SecurityTab({
+  advanced,
+  change,
   securityId,
   corsOn,
   setCorsOn,
@@ -100,6 +127,18 @@ export function SecurityTab({
                 onChange={(e) => setCorsOrigins(e.target.value)}
               />
             </FormField>
+            <FormField label="Access-Control-Expose-Headers">
+              <Input value={advanced.expose} onChange={(e) => change({ expose: e.target.value })} />
+            </FormField>
+            <FormField label="Access-Control-Max-Age">
+              <Input
+                type="number"
+                min={0}
+                max={31536000}
+                value={advanced.maxAge}
+                onChange={(e) => change({ maxAge: Number(e.target.value) })}
+              />
+            </FormField>
             <FormField label={t('wb.corsMethods')} htmlFor={securityId + '-corsMethods'}>
               <Input
                 id={securityId + '-corsMethods'}
@@ -158,6 +197,30 @@ export function SecurityTab({
                 onChange={(e) => setRealIpTrusted(e.target.value)}
               />
             </FormField>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setRealIpTrusted(cloudflare.join('\n'));
+                  setRealIpHeader('CF-Connecting-IP');
+                }}
+              >
+                Cloudflare IPv4 + IPv6
+              </Button>
+              <Button
+                variant="outline"
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setRealIpTrusted('10.0.0.0/8\n172.16.0.0/12\n192.168.0.0/16');
+                  setRealIpHeader('X-Forwarded-For');
+                }}
+              >
+                RFC 1918
+              </Button>
+            </div>
             <FormField label={t('wb.realIpHeader')} htmlFor={securityId + '-realIpHeader'}>
               <NativeSelect
                 id={securityId + '-realIpHeader'}
@@ -217,6 +280,19 @@ export function SecurityTab({
             <label className="flex cursor-pointer items-center gap-2 text-sm font-medium select-none">
               <Switch checked={hotlinkAllowEmpty} onCheckedChange={setHotlinkAllowEmpty} />
               {t('wb.hotlinkAllowEmpty')}
+            </label>
+            <FormField label={t('wb.rejectCode')}>
+              <NativeSelect
+                value={String(advanced.reject)}
+                onChange={(e) => change({ reject: Number(e.target.value) })}
+              >
+                <NativeSelectOption value="403">403</NativeSelectOption>
+                <NativeSelectOption value="404">404</NativeSelectOption>
+              </NativeSelect>
+            </FormField>
+            <label className="flex items-center gap-2">
+              <Switch checked={advanced.skip} onCheckedChange={(skip) => change({ skip })} />
+              {t('wb.skipLog')}
             </label>
           </div>
         )}

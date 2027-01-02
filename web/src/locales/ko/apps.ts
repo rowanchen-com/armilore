@@ -2,6 +2,51 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
+  'apps.fpm.general': '일반 설정',
+  'apps.fpm.functions': '비활성화한 함수',
+  'apps.fpm.uploads': '업로드 제한',
+  'apps.fpm.timeouts': '시간 제한',
+  'apps.fpm.performance': '성능 조정',
+  'apps.fpm.status': 'FPM 상태',
+  'apps.fpm.slowLog': '느린 요청 로그',
+  'apps.fpm.container': '컨테이너 설정',
+  'apps.fpm.source': '소스 및 기록',
+  'apps.fpm.sessions': '세션',
+  'apps.fpm.startFirst': '설정을 확인하고 실시간 데이터를 보려면 먼저 런타임을 시작하세요.',
+  'apps.fpm.invalidValue': '{key} 값이 올바르지 않습니다. {example} 형식으로 입력하세요.',
+  'apps.fpm.postLimit':
+    'post_max_size를 upload_max_filesize 이상으로 설정하세요. 0은 무제한입니다.',
+  'apps.fpm.poolLimits':
+    '동적 모드에서는 초기 프로세스 수가 최소 및 최대 유휴 프로세스 수 사이여야 합니다. 최대 유휴 프로세스 수는 pm.max_children을 초과할 수 없습니다.',
+  'apps.fpm.recommendedChildren': '권장 하위 프로세스 한도 · {count}개',
+  'apps.fpm.addFunction': '함수 추가',
+  'apps.fpm.searchFunctions': '비활성화한 함수 검색',
+  'apps.fpm.invalidFunction':
+    '함수 이름을 확인하고 중복을 제거하세요. 목록 길이가 한도를 넘지 않는지 확인하세요.',
+  'apps.fpm.restoreFunctions': '권장 목록 복원',
+  'apps.fpm.functionHint':
+    '함수 이름을 쉼표로 구분하세요. 권장 목록을 복원하면 현재 초안을 덮어씁니다. 저장하기 전에 앱에 해당 함수가 필요한지 확인하세요.',
+  'apps.fpm.pool': '프로세스 풀',
+  'apps.fpm.manager': '프로세스 관리 방식',
+  'apps.fpm.started': '시작 시간',
+  'apps.fpm.active': '활성 프로세스',
+  'apps.fpm.idle': '유휴 프로세스',
+  'apps.fpm.total': '전체 프로세스',
+  'apps.fpm.accepted': '누적 연결 수',
+  'apps.fpm.queue': '대기 중인 연결',
+  'apps.fpm.peakQueue': '최대 대기 연결 수',
+  'apps.fpm.peakActive': '최대 활성 프로세스 수',
+  'apps.fpm.limitReached': '프로세스 한도 도달 횟수',
+  'apps.fpm.slow': '느린 요청',
+  'apps.fpm.slowThreshold': '느린 요청 기준 시간',
+  'apps.fpm.applyPreset': '확장 프리셋 적용',
+  'apps.fpm.presetHint': '로드된 확장을 유지하고 {names}을(를) 설치합니다.',
+  'apps.fpm.installExtension': '확장 설치',
+  'apps.fpm.uninstallExtension': '확장 제거',
+  'apps.fpm.validation':
+    '저장하거나 복원할 때 컨테이너에서 php-fpm -t를 실행합니다. 검증에 성공하면 서비스를 다시 로드하고 실패하면 기존 설정을 복원합니다.',
+  'apps.fpm.containerLog': '컨테이너 로그',
+  'apps.fpm.errorLog': 'FPM 오류 로그',
   'apps.tab.modules': '모듈',
   'apps.tab.extensions': '확장 기능',
   'apps.tab.guard': 'HTTPS 보호',
@@ -266,15 +311,44 @@ export default {
   'apps.serviceControl': '서비스 제어',
   'apps.output': '실행 로그',
   'apps.back': '뒤로',
+  'apps.remark': '비고',
+  'apps.scheduling': '스케줄링 가중치',
+  'apps.cpuShares': 'CPU 상대 가중치',
+  'apps.ioWeight': '디스크 I/O 가중치',
+  'apps.unlimitedHint': '0으로 설정하면 제한 없음',
+  'apps.weightHint': '{min}~{max} 사이의 정수를 입력하세요. 0은 기본 가중치입니다.',
+  'apps.enginePortChange':
+    '엔진 포트나 바인딩 주소를 변경하면 기존 사이트에 영향을 줍니다. 먼저 연결된 사이트를 이전하고 방화벽 규칙을 확인하세요.',
+  'apps.useNewRecipe': '스토어의 새 설치 설정 및 템플릿 사용',
+  'apps.useNewRecipeHint':
+    '전환하면 초안이 초기화됩니다. 저장하면 같은 버전의 새 스크립트로 컨테이너를 재빌드하고 롤백용으로 이전 설정을 보관합니다.',
+  'apps.ignoredUpdates': '무시한 업데이트',
+  'apps.upgradable': '업그레이드 가능',
+  'apps.clearStoreCache': '스토어 캐시 지우기',
+  'apps.cacheCleared': '스토어 메타데이터 및 아이콘 캐시를 지웠습니다',
+  'apps.importStore': '오프라인 카탈로그 가져오기',
+  'apps.storeSettings.statusOffline': '오프라인 가져오기 완료',
+  'apps.suggestedPort': '포트 {port} 사용 중으로 빈 포트 {next}을(를) 자동 선택했습니다.',
+  'apps.compareRecipe': '현재 Compose 파일과 새 템플릿 비교',
+  'apps.restoreReminders': '업데이트 알림 다시 켜기({count}개)',
+  'apps.importAutoSync':
+    '자동 동기화가 켜져 있습니다. 다음 동기화에서 오프라인 카탈로그를 덮어쓸 수 있습니다. 가져온 카탈로그를 유지하려면 수동 동기화로 전환하세요.',
+  'apps.invalidArchive':
+    '32 MiB 이하의 비어 있지 않은 .tar.gz 또는 .tgz 카탈로그 파일을 선택하세요.',
+  'apps.trustedDigest': '신뢰할 수 있는 배포자가 제공한 SHA-256',
+  'apps.digestMismatch': 'SHA-256이 올바르지 않거나 선택한 파일과 일치하지 않습니다.',
+  'apps.invalidWebUI':
+    '인증 정보와 공백이 없는 HTTP 또는 HTTPS URL을 2048바이트 이내로 입력하세요.',
+  'apps.importRisk':
+    '신뢰하는 패키지만 가져오세요. 앱 스크립트는 root 권한으로 실행됩니다. 현재 카탈로그가 교체되고 이전 디렉터리의 백업이 보관됩니다.',
   'apps.advanced': '고급 설정',
   'apps.containerName': '컨테이너 이름',
   'apps.containerNamePlaceholder': '기본값은 인스턴스 이름({id})이며 변경할 수 있습니다',
   'apps.allowPort': '포트 외부 접근 허용',
-  'apps.allowPortHint':
-    '켜면 외부에서 매핑된 포트에 직접 접근할 수 있습니다. 끄면 127.0.0.1에서만 수신합니다. OpenResty 역방향 프록시와 함께 사용하는 것을 권장합니다.',
-  'apps.specifyIP': '바인딩할 IP 주소',
+  'apps.allowPortHint': '게시된 포트에 외부 접근을 허용합니다. 끄면 127.0.0.1에서만 수신합니다.',
+  'apps.specifyIP': '호스트 IP 바인딩',
   'apps.specifyIPPlaceholder':
-    '비워 두면 0.0.0.0에서 수신합니다. 특정 네트워크 인터페이스의 IP를 입력할 수도 있습니다.',
+    '포트를 연결할 호스트 또는 네트워크 인터페이스 IP를 지정하세요. 확실하지 않으면 비워 두세요.',
   'apps.restartPolicy': '다시 시작 정책',
   'apps.restart.always': '항상 다시 시작 (always)',
   'apps.restart.unlessStopped': '수동으로 중지한 경우 제외 (unless-stopped)',
@@ -289,7 +363,7 @@ export default {
   'apps.pullImageHint': '앱을 시작하기 전에 docker compose pull을 실행해 이미지를 가져옵니다.',
   'apps.editCompose': 'Compose 파일 편집',
   'apps.editComposeHint':
-    '켜면 이번 배포에 사용할 docker-compose.yml 파일을 직접 편집할 수 있습니다.',
+    'Compose 파일을 수정하면 배포가 실패할 수 있습니다. 저장 전에 변경 내용을 확인하세요.',
   'apps.resetCompose': '템플릿 복원',
   'apps.showDiff': '변경 사항 비교',
   'apps.composeDiffTitle': 'Compose 파일 변경 사항 비교',
@@ -347,7 +421,7 @@ export default {
   'apps.resetComposeWarn':
     '저장하면 직접 편집한 Compose 파일을 설치된 버전의 기본 템플릿으로 교체하고 컨테이너를 다시 생성합니다.',
   'apps.reconfigureWarn':
-    '변경한 매개변수를 저장하면 설정을 자동으로 업데이트하고 앱 서비스를 다시 빌드한 후 다시 시작합니다.',
+    '설정을 변경하면 앱이 시작되지 않을 수 있습니다. 진행하기 전에 백업하세요.',
   'apps.portRange': '포트는 1~65535 사이의 정수로 입력하세요.',
   'apps.portConflict': '서비스마다 서로 다른 호스트 포트를 선택하세요.',
   'apps.hostPortBusy': '호스트에서 TCP {port}번 포트를 이미 사용 중입니다.',
@@ -454,7 +528,7 @@ export default {
   'apps.storeSettings.uninstall': '제거 기본값',
   'apps.storeSettings.installAllowPort': '앱 설치 시 ‘포트 외부 접근 허용’을 기본으로 사용',
   'apps.storeSettings.installAllowPortDesc':
-    '끄면 기본적으로 127.0.0.1에서만 수신합니다. OpenResty 역방향 프록시와 함께 사용하는 것을 권장합니다.',
+    '새로 설치한 앱의 포트에 외부 접근을 기본으로 허용합니다. 끄면 각 앱 매니페스트의 기본값을 따릅니다.',
   'apps.storeSettings.upgradeBackup': '업그레이드 전 ‘현재 설정 백업’을 기본으로 선택',
   'apps.storeSettings.upgradeDeleteImage': '업그레이드 후 이전 버전 이미지 기본 삭제',
   'apps.storeSettings.uninstallDeleteImage': '제거 시 로컬 Docker 이미지 기본 삭제',

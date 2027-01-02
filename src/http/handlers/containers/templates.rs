@@ -53,7 +53,8 @@ struct List {
 
 async fn list(
     State(state): State<AppState>,
-    _: AdminUser,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
     Query(search): Query<Search>,
 ) -> ApiResult {
     let query = search.q.trim().to_lowercase();
@@ -85,6 +86,14 @@ async fn list(
         }
         Ok(result)
     })?;
+    state.db.log_operation(
+        "docker",
+        "template.read",
+        &format!("{} templates", templates.len()),
+        &user.username,
+        &client_ip(&headers),
+        "success",
+    );
     let mut response = ok_json(List { templates })?;
     response
         .headers_mut()

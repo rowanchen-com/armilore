@@ -34,7 +34,10 @@ import type { useDirectoryFavorites } from './use-directory-favorites';
 import type { useFileBrowser } from './use-file-browser';
 import type { useFileUpload } from './use-file-upload';
 
+import { RecycleSetting } from '@/components/common/recycle-setting';
+import type { useRecycleSetting } from '@/hooks/use-recycle-setting';
 interface Props {
+  recycle: ReturnType<typeof useRecycleSetting>;
   browser: ReturnType<typeof useFileBrowser>;
   favorites: ReturnType<typeof useDirectoryFavorites>;
   queue: ReturnType<typeof useFileUpload>;
@@ -44,6 +47,7 @@ interface Props {
   onFetch: () => void;
   onSearch: () => void;
   onRecovery: () => void;
+  onShares: () => void;
 }
 
 export function FileToolbar({
@@ -56,6 +60,8 @@ export function FileToolbar({
   onFetch,
   onSearch,
   onRecovery,
+  onShares,
+  recycle,
 }: Props) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -231,6 +237,10 @@ export function FileToolbar({
           <Button variant="outline" size="sm" className="sm:ml-auto" onClick={onRecovery}>
             <Trash className="size-4" />
             {t('fs.bin')}
+          </Button>
+          <RecycleSetting setting={recycle} compact />
+          <Button variant="outline" size="sm" onClick={onShares}>
+            {t('fs.shares')}
           </Button>
         </div>
       </div>

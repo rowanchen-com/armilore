@@ -6,7 +6,7 @@ import { ArrowsClockwise } from '@phosphor-icons/react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Input } from '@/components/ui/input';
 import { useI18n } from '@/hooks/use-i18n';
 import type { AgentTarget } from '@/lib/agent-target';
 import { wsUrl } from '@/lib/api';
@@ -27,6 +27,14 @@ export function ContainerExecDialog({ node, target, name, onClose }: Props) {
     term.writeln('\r\n' + t('term.sessionClosed')),
   );
   const [shell, setShell] = useState('/bin/sh');
+  const [user, setUser] = useState('');
+  const [draft, setDraft] = useState('/bin/sh');
+  const [login, setLogin] = useState('');
+  const valid =
+    /^(?:\/(?:usr\/(?:local\/)?)?bin\/)?(?:sh|bash|ash|zsh|fish|dash|ksh|tcsh|csh)$/.test(
+      draft.trim(),
+    ) &&
+    (!login || /^[\w.][\w.-]{0,127}(?::[\w.][\w.-]{0,127})?$/.test(login));
   const nodeId = node?.id;
   const binding = node?.binding;
   const [connected, setConnected] = useState(false);
@@ -46,7 +54,7 @@ export function ContainerExecDialog({ node, target, name, onClose }: Props) {
 
     const cols = term.cols || 120;
     const rows = term.rows || 36;
-    const query = new URLSearchParams({ shell, cols: String(cols), rows: String(rows) });
+    const query = new URLSearchParams({ shell, user, cols: String(cols), rows: String(rows) });
     if (nodeId !== undefined && binding) {
       query.set('binding', binding);
       query.set('kind', 'container');
@@ -86,7 +94,7 @@ export function ContainerExecDialog({ node, target, name, onClose }: Props) {
       ws.close();
       term.dispose();
     };
-  }, [target, shell, seed, nodeId, binding]);
+  }, [target, shell, user, seed, nodeId, binding]);
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -101,23 +109,32 @@ export function ContainerExecDialog({ node, target, name, onClose }: Props) {
                 {connected ? t('common.connected') : t('common.disconnected')}
               </Badge>
             </div>
-            <div className="flex items-center gap-2">
-              <NativeSelect
-                wrapperClassName="w-32"
-                value={shell}
-                onChange={(e) => {
-                  setConnected(false);
-                  setShell(e.target.value);
-                }}
-              >
-                <NativeSelectOption value="/bin/sh">/bin/sh</NativeSelectOption>
-                <NativeSelectOption value="/bin/bash">/bin/bash</NativeSelectOption>
-                <NativeSelectOption value="/bin/ash">/bin/ash</NativeSelectOption>
-                <NativeSelectOption value="/bin/zsh">/bin/zsh</NativeSelectOption>
-              </NativeSelect>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                list="exec-shells"
+                value={draft}
+                aria-label="Shell"
+                onChange={(e) => setDraft(e.target.value)}
+                className="w-44 font-mono"
+              />
+              <datalist id="exec-shells">
+                {['sh', 'bash', 'ash', 'zsh', 'dash', 'ksh', 'csh', 'tcsh', 'fish'].map((s) => (
+                  <option value={(s === 'fish' ? '/usr/bin/' : '/bin/') + s} key={s} />
+                ))}
+              </datalist>
+              <Input
+                placeholder={t('containers.user')}
+                aria-label={t('containers.user')}
+                value={login}
+                onChange={(e) => setLogin(e.target.value)}
+                className="w-36"
+              />
               <Button
                 variant="outline"
+                disabled={!valid}
                 onClick={() => {
+                  setShell(draft.trim());
+                  setUser(login);
                   setConnected(false);
                   setSeed((s) => s + 1);
                 }}

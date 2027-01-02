@@ -2,6 +2,37 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/websites';
 
 export default {
+  'wb.defaultSite': 'Default site',
+  'wb.resources': 'Linked resources',
+  'wb.permissions': 'Repair directory permissions',
+  'wb.permissionsHint': 'Assign visible entries to the web worker group with read and directory traversal access.',
+  'wb.forceDelete': 'Force deletion and detach this site from the listed schedules',
+  'wb.dropDatabase': 'Also remove the linked database after a verified backup',
+  'wb.autoindex': 'Directory listing',
+  'wb.isolate': 'Restrict PHP file access',
+  'wb.rejectHttp': 'Reject HTTP requests',
+  'wb.rejectCode': 'Rejection status',
+  'wb.skipLog': 'Omit blocked requests from access logs',
+  'wb.rotate': 'Daily rotation, days to keep (0 off)',
+  'wb.upstreams': 'Load balancing',
+  'wb.weighted': 'Weighted round robin',
+  'wb.from': 'Find text',
+  'wb.to': 'Replace with',
+  'runtime.fpmTargetReserved':
+    'Container TCP port 9000 is reserved for PHP-FPM. Choose another container port for the additional mapping.',
+  'runtime.siteUnavailable': 'The linked site is missing or its primary domain has changed.',
+  'runtime.create': 'Create runtime',
+  'runtime.sites': 'Linked sites',
+  'runtime.source': 'Source',
+  'runtime.store': 'Armilore App Store · Container',
+  'runtime.version': '{name} version',
+  'runtime.pieLayer': 'Custom PIE layer',
+  'runtime.buildTime':
+    'Adding more extensions increases build time. You can add or remove extensions later in the workbench.',
+  'runtime.manageExtensions':
+    'Manage installed extensions and presets in the workbench. Save your parameter changes before switching.',
+  'runtime.manualExtensions':
+    'Enter extension names or PIE packages (vendor/package), separated by commas.',
   'web.poolTaken': 'Another site uses this pool.',
   'web.poolMissing': 'The target version has no running pool with this name.',
   'web.siteName': 'Site name',
@@ -20,18 +51,19 @@ export default {
   'web.aliasLimit': 'Add up to 64 other domains.',
   'web.batchDomains': 'Enter multiple domains',
   'web.bindingDuplicate': 'This domain and port are already listed.',
-  'web.bindingProtocol': 'Use one protocol per port. Port 80 requires HTTP and 443 requires HTTPS.',
+  'web.bindingProtocol':
+    'Use one protocol per port. Port {http} requires HTTP and {https} requires HTTPS.',
   'web.allowFirewall': 'Open port',
   'web.firewallFailed': 'Site published. Check the firewall rules for the following ports.',
   'web.bindingLines':
     'One domain per line, optionally with a port or HTTPS scheme. The first domain is primary.',
-  'web.https443': 'Port 443 requires HTTPS. Change or remove it to turn HTTPS off.',
+  'web.https443': 'Port {https} requires HTTPS. Change or remove it to turn HTTPS off.',
   'web.favorite': 'Favorite and pin site',
   'web.unfavorite': 'Remove site from favorites',
   'web.siteAddresses': 'Site URLs',
   'web.sharedPorts':
     'Each domain uses its own bindings. All domains on the same port must use the same protocol.',
-  'web.auto443': 'Domains bound to port 80 also listen on HTTPS port 443.',
+  'web.auto443': 'Domains bound to port {http} also listen on HTTPS port {https}.',
   'web.aliasDuplicate': 'Duplicate domain',
   'web.aliases': 'Additional domains',
   'web.editSite': 'Website settings',

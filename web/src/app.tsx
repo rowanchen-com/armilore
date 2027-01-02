@@ -19,6 +19,7 @@ function lazyPage<K extends string>(load: () => Promise<Record<K, ComponentType>
 
 import { DashboardPage } from '@/pages/dashboard-page';
 
+const SharedFilePage=lazyPage(()=>import('@/pages/shared-file-page'),'SharedFilePage');
 const LoginPage = lazyPage(() => import('@/pages/login-page'), 'LoginPage');
 const AppsPage = lazyPage(() => import('@/pages/apps-page'), 'AppsPage');
 const MonitorPage = lazyPage(() => import('@/pages/monitor-page'), 'MonitorPage');
@@ -72,6 +73,7 @@ function AppRoutes() {
           <Route path="databases" element={admin(<DatabasesPage />)} />
           <Route path="containers" element={admin(<ContainersPage />)} />
           <Route path="files" element={admin(<FilesPage />)} />
+          <Route path="files/share" element={<SharedFilePage/>}/>
           <Route path="terminal" element={admin(<TerminalPage />)} />
           <Route path="schedules" element={admin(<SchedulesPage />)} />
           <Route path="firewall" element={admin(<FirewallPage />)} />

@@ -166,7 +166,13 @@ export function ResourceFields({
   );
 }
 
-export function StartupFields({ tools }: { tools: ContainerTools }) {
+export function StartupFields({
+  tools,
+  flags,
+}: {
+  tools: ContainerTools;
+  flags?: Record<string, boolean>;
+}) {
   const { t } = useI18n();
   return (
     <OptionSection title={t('containers.startup')}>
@@ -238,15 +244,30 @@ export function StartupFields({ tools }: { tools: ContainerTools }) {
       </label>
       <div className="flex flex-wrap gap-x-5 gap-y-2.5 rounded-md border border-border/70 bg-muted/20 px-3.5 py-2.5">
         <label className="flex cursor-pointer items-center gap-2 text-sm font-medium select-none">
-          <input type="checkbox" className="size-4 shrink-0 accent-primary" name="opt.init" />
+          <input
+            type="checkbox"
+            className="size-4 shrink-0 accent-primary"
+            name="opt.init"
+            defaultChecked={flags?.init}
+          />
           Init
         </label>
         <label className="flex cursor-pointer items-center gap-2 text-sm font-medium select-none">
-          <input type="checkbox" className="size-4 shrink-0 accent-primary" name="opt.tty" />
+          <input
+            type="checkbox"
+            className="size-4 shrink-0 accent-primary"
+            name="opt.tty"
+            defaultChecked={flags?.tty}
+          />
           TTY
         </label>
         <label className="flex cursor-pointer items-center gap-2 text-sm font-medium select-none">
-          <input type="checkbox" className="size-4 shrink-0 accent-primary" name="opt.read_only" />
+          <input
+            type="checkbox"
+            className="size-4 shrink-0 accent-primary"
+            name="opt.read_only"
+            defaultChecked={flags?.read_only}
+          />
           {t('containers.readOnlyRoot')}
         </label>
         {tools && (
@@ -256,6 +277,7 @@ export function StartupFields({ tools }: { tools: ContainerTools }) {
                 type="checkbox"
                 className="size-4 shrink-0 accent-primary"
                 name="opt.open_stdin"
+                defaultChecked={flags?.open_stdin}
               />
               {t('containers.openStdin')}
             </label>
@@ -275,9 +297,33 @@ export function StartupFields({ tools }: { tools: ContainerTools }) {
               />
               {t('containers.dropCaps')}
             </label>
+            <label className="flex items-center gap-2 text-sm font-medium text-destructive">
+              <NativeInput
+                type="checkbox"
+                name="opt.privileged"
+                defaultChecked={flags?.privileged}
+              />{' '}
+              {t('containers.privileged')}
+            </label>
           </>
         )}
       </div>
+      {tools && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1.5 text-sm">
+            Capabilities · --cap-add
+            <Textarea name="opt.cap_add" placeholder="NET_BIND_SERVICE" />
+          </label>
+          <label className="grid gap-1.5 text-sm">
+            Capabilities · --cap-drop
+            <Textarea name="opt.cap_drop" placeholder="NET_RAW" />
+          </label>
+          <label className="grid gap-1.5 text-sm sm:col-span-2">
+            {t('system.device')} · --device
+            <Textarea name="opt.devices" placeholder="/dev/dri/renderD128:/dev/dri/renderD128:rw" />
+          </label>
+        </div>
+      )}
     </OptionSection>
   );
 }
@@ -286,6 +332,7 @@ export function HealthFields() {
   const { t } = useI18n();
   const [health, setHealth] = useState('');
   const [rotate, setRotate] = useState(false);
+  const [driver, setDriver] = useState('');
   return (
     <OptionSection title={t('containers.healthAndLogs')}>
       <label className="grid gap-1.5 text-sm font-medium">
@@ -325,8 +372,27 @@ export function HealthFields() {
           <Numeric name="health.retries" label={t('containers.retries')} initial={3} max={1000} />
         </div>
       </fieldset>
+      <label className="grid gap-1.5 text-sm font-medium">
+        {t('dk.logDriver')}
+        <NativeSelect
+          name="opt.log_driver"
+          value={driver}
+          onChange={(e) => {
+            setDriver(e.target.value);
+            setRotate(false);
+          }}
+        >
+          <NativeSelectOption value="">{t('containers.inherit')}</NativeSelectOption>
+          {['json-file', 'local', 'journald', 'syslog', 'none'].map((d) => (
+            <NativeSelectOption value={d} key={d}>
+              {d}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </label>
       <label className="flex cursor-pointer items-center gap-2 text-sm font-medium select-none">
         <NativeInput
+          disabled={!['', 'json-file', 'local'].includes(driver)}
           type="checkbox"
           className="size-4 shrink-0 accent-primary"
           checked={rotate}

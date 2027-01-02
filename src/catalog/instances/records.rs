@@ -112,7 +112,7 @@ impl CatalogService {
         self.db.with_conn(|c| {
             let mut stmt = c.prepare(
                 "SELECT package, version, name, web_ui, service_status, installed_at, last_probed_at,
-                        CASE WHEN json_valid(params_json) THEN CAST(json_extract(params_json, '$.port') AS TEXT) END,
+                        CASE WHEN json_valid(params_json) THEN CAST(COALESCE(json_extract(params_json, '$.port'), json_extract(params_json, '$.http_port')) AS TEXT) END,
                         CASE WHEN deployment='container' AND json_valid(params_json)
                              THEN CAST(json_extract(params_json, '$.tag') AS TEXT) END
                    FROM app_installs ORDER BY package, id",

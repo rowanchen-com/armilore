@@ -202,7 +202,7 @@ fn stream_sql_dump_gzip(
 
 pub(super) fn validate_dump(path: &Path) -> Result<()> {
     validate_sql_file(
-        &mut File::open(path)?,
+        &mut crate::ops::reader::open(path)?,
         path.extension().is_some_and(|e| e == "gz"),
     )
 }

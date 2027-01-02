@@ -4,6 +4,7 @@ mod backup_results;
 mod editor;
 mod history;
 mod inventory;
+mod library;
 
 use crate::http::error::{ApiError, ApiResult, ok_value};
 use crate::http::extract::{AdminUser, client_ip};
@@ -24,6 +25,10 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
     use axum::routing::{delete, get, post, put};
 
     axum::Router::new()
+        .route(
+            "/schedules/library",
+            get(library::list).post(library::change),
+        )
         .route("/tasks/{id}/backup-results", get(report))
         .route("/schedules", get(list_schedules).post(create_schedule))
         .route("/schedules/preview", post(preview))

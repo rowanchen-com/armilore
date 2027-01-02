@@ -2,6 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/terminal';
 
 export default {
+  'term.appearance': 'Giao diện thiết bị cuối',
+  'term.font': 'Phông chữ',
+  'term.height': 'Chiều cao dòng',
+  'term.cursor': 'Con trỏ',
+  'term.blink': 'Con trỏ nhấp nháy',
+  'term.lines': 'Số dòng cuộn lại',
+  'term.full': 'Bật/tắt toàn màn hình',
+  'term.clear': 'Xóa màn hình',
+  'term.hostKey': 'Khóa công khai máy SSH (xác minh trên máy chủ trước khi dán)',
+  'term.invalid': 'Chọn tệp lệnh JSON hợp lệ tối đa 512 KiB.',
+  'term.paste': 'Xác nhận dán nhiều dòng',
   'term.sessionClosed': '[đã đóng phiên]',
   'term.newTab': 'Thẻ mới',
   'term.closeTab': 'Đóng thẻ',

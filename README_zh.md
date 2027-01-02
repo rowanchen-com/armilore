@@ -67,8 +67,22 @@ curl -fsSLo armilore-install.sh https://github.com/armilore/armilore/releases/la
 https://<主机>:<端口>/<安全入口>/api/v1/metrics
 ```
 
+### DNS-01 Webhook
+
+填写托管区域（如 `example.org`）、公网 HTTPS 地址和 Bearer 令牌。面板发送 JSON POST，字段包括 `action`（添加为 `present`，清理为 `cleanup`）、`zone`、`fqdn`、`value`、`ttl`（秒）和 `record_id`。成功时返回 HTTP 204，或 HTTP 200 与可选含 `id` 的 JSON 对象。清理时会传回该 ID，只应删除对应验证值，保留其他同名 TXT。PowerDNS 请填写不含 `/api/v1` 的服务根地址。Namecheap 会回写整个区域，请避开并发编辑。
+
+### Web 引擎与运行环境
+
+安装 Web 引擎时可指定 HTTP、HTTPS 端口和网站根目录。关联的运行环境需挂载同一绝对路径。网站默认使用实例的 Unix 套接字，独立 FastCGI 端口默认绑定 `127.0.0.1:9000`。仅在可信客户端需要访问时开放端口。PHP 同系列补丁更新需审核并确认重建，跨系列请并行创建新实例，验证后切换网站。
+
 ## 许可证
 
 Armilore © 2026 Rowan Chen。面板和安装器采用 [GNU AGPL 第 3 版](LICENSE)（仅此版本）。请保留[原作者署名](NOTICE)，品牌使用见[品牌说明](BRANDING.md)。第三方组件沿用各自的许可证。
 
 面板页脚可查看许可证和源码，离线可运行 `armilore license`。如果你修改面板并通过网络向用户提供服务，请在显眼位置向这些用户提供免费获取该修改版对应源码的入口。
+
+## 终端、日志与通知
+
+录入 SSH 主机时，请从目标服务器核实主机公钥。密码登录要求面板主机安装 `sshpass`。如需离线 IP 归属地，可在 `/etc/armilore-geoip.csv` 放置由 root 持有、权限为 0644 的数据文件。每行按 `起始IP,结束IP,归属地` 填写，区间不能重叠，上限 50 万行、32 MiB。替换后重启面板。
+
+SMTP 使用发件邮箱登录，支持 465 端口 TLS 和 587 端口 STARTTLS。机器人使用公网 HTTPS 地址，Telegram 填写含令牌和 `/sendMessage` 的完整地址，Bark 使用设备地址。Webhook JSON 模板可在字符串中引用 `{{payload}}` 或 `{{name}}` 等事件字段。配置签名密钥后，`X-Armilore-Signature` 包含 `sha256=` 前缀及请求正文原始字节的 HMAC-SHA256 小写十六进制值，接收端可按 `Idempotency-Key` 去重。

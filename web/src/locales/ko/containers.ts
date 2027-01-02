@@ -2,6 +2,18 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/containers';
 
 export default {
+  'containers.privileged': '권한 모드',
+  'containers.accessWarning': '특권, 장치 및 추가 권한으로 호스트에 접근할 수 있습니다. 이미지 출처와 권한을 확인하세요.',
+  'containers.patchHint': '빈 필드는 기존 값을 유지합니다. 체크 항목은 표시된 대로 적용되고 새 장치 목록은 이전 목록을 대체합니다.',
+  'containers.cifsOptions': 'SMB 옵션(게스트 공유만 가능, 비밀번호 금지)',
+  'containers.searchHub': 'Docker Hub 검색',
+  'containers.importDir': '호스트 디렉터리에서 가져오기',
+  'containers.importHint': 'Compose 파일과 .env를 새 프로젝트로 복사합니다. 상대 경로를 확인하세요. 원본 디렉터리는 변경되지 않습니다.',
+  'daemon.reloadHint': '지원되는 Docker 설정을 다시 불러옵니다. 다른 변경 사항은 재시작이 필요합니다.',
+  'containers.runtimeBadEnv': '{line}행의 변수가 잘못되었거나 중복되었거나 런타임에서 관리됩니다.',
+  'containers.runtimeBadHost': '{line}행에 고유한 호스트 이름과 IP 주소 또는 host-gateway를 입력하세요.',
+  'containers.runtimeSource': '볼륨 이름 또는 호스트 절대 경로',
+  'containers.runtimeMountHint': '이름이 있는 볼륨은 인스턴스의 volumes 아래에 저장됩니다. 호스트 경로는 이미 존재해야 하며 시스템 또는 관리 파일을 가리킬 수 없습니다.',
   'containers.environment': '환경 변수(한 줄에 KEY=value 하나씩)',
   'containers.addPort': '포트 매핑 추가',
   'containers.ram': '메모리 / 한도',

@@ -10,15 +10,88 @@ use std::path::PathBuf;
 
 pub(super) fn has_redirect_map(paths: &NginxPaths) -> bool {
     let path = paths.conf.with_file_name("armilore-http.conf");
-    path.symlink_metadata()
-        .is_ok_and(|m| m.is_file() && m.len() <= 65536)
-        && std::fs::read_to_string(path).is_ok_and(|s| {
+    crate::catalog::instances::snapshots::read_file(&path, 65536).is_ok_and(|bytes| {
+        std::str::from_utf8(&bytes).is_ok_and(|s| {
             s.lines()
                 .any(|line| line.starts_with("map $host $armilore_custom_port_redirect "))
         })
+    })
 }
 
 pub(crate) struct Redirects(Vec<(PathBuf, Vec<u8>)>);
+
+/// Before upgrading a Unix pool to status monitoring, protect every legacy
+/// managed vhost using that pool. The runner holds both website and Docker
+/// locks. Leave custom configurations untouched and fail closed on drift.
+pub(crate) async fn protect_fastcgi_status(state: &AppState, install_id: i64) -> Result<()> {
+    let ids = state.db.with_conn(|c| {
+        let mut stmt = c.prepare(
+            "SELECT w.id FROM websites w JOIN app_installs i ON i.id=?1
+             WHERE w.site_type='php' AND json_extract(w.spec_json,'$.php')=i.fastcgi_binding
+             ORDER BY w.id",
+        )?;
+        let rows = stmt.query_map([install_id], |row| row.get::<_, i64>(0))?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    })?;
+    let mut groups = std::collections::BTreeMap::new();
+    for id in ids {
+        let site = fetch_site(state, id)?.context("missing FastCGI site")?;
+        let engine = site.spec["provider_install_id"]
+            .as_i64()
+            .context("missing provider")?;
+        let paths = site.paths(state)?;
+        let (old, linked) =
+            read_owned_config(&paths, id, &site.site_type).map_err(anyhow::Error::msg)?;
+        let Some(old) = old else {
+            ensure!(!linked, "missing linked FastCGI configuration");
+            continue;
+        };
+        let text = std::str::from_utf8(&old)?;
+        if !text.contains("fastcgi_param PATH_INFO")
+            || text.contains(crate::sites::nginx::FPM_STATUS_GUARD)
+        {
+            continue;
+        }
+        ensure!(
+            site.custom_config.is_empty(),
+            "review FastCGI status access in the custom configuration for {}",
+            site.primary_domain
+        );
+        let prepared = prepare_site(state, &site).map_err(anyhow::Error::msg)?;
+        let updated = std::iter::once(&prepared.config)
+            .chain(prepared.before_redirect_map.as_ref())
+            .find(|new| prepared.matches_before_status_guard(new, &old))
+            .with_context(|| {
+                format!(
+                    "review changed FastCGI configuration for {}",
+                    site.primary_domain
+                )
+            })?;
+        groups
+            .entry((site.provider, engine))
+            .or_insert_with(Vec::new)
+            .push((prepared.config_path, old, updated.clone(), linked));
+    }
+    for ((provider, engine), changes) in groups {
+        let mut files = Redirects(Vec::new());
+        let mut reload = false;
+        for (path, old, updated, linked) in changes {
+            ensure!(
+                crate::catalog::instances::snapshots::read_file(&path, 4 * 1024 * 1024)? == old,
+                "FastCGI configuration changed during migration"
+            );
+            write_atomic(&path, updated.as_bytes())?;
+            files.0.push((path, old));
+            reload |= linked;
+        }
+        if reload {
+            let paths = crate::sites::engine::managed_paths(state, &provider, engine)?;
+            super::reload_engine(state, &provider, engine, &paths).await?;
+        }
+        files.commit();
+    }
+    Ok(())
+}
 
 /// Retire the per-location timeout only on exact legacy renderings. The
 /// workbench includes these writes in the engine's validation and rollback.
@@ -100,20 +173,27 @@ pub(crate) fn prepare_guard_redirects(
     for site_id in ids {
         let site = fetch_site(state, site_id)?.context("missing website")?;
         let opts = SiteOptions::parse(&site.spec, &site.primary_domain, &site.site_type)?;
-        let plan = Plan::from_options(&opts)?;
+        let paths = site.paths(state)?;
+        let engine = paths.listeners;
+        let plan = Plan::for_engine(&opts, engine)?;
         ensure!(
-            !(default_tls && site.enabled && opts.default_server && plan.listens(443)),
-            "default HTTPS site {} already owns port 443",
-            site.primary_domain
+            !(default_tls
+                && site.enabled
+                && opts.default_server
+                && plan.listens(engine.https_port)),
+            "default HTTPS site {} already owns port {}",
+            site.primary_domain,
+            engine.https_port
         );
         if !custom_port
             || !opts.force_https
-            || !plan.listens(443)
-            || !plan.ports().any(|p| p != 80 && p != 443)
+            || !plan.listens(engine.https_port)
+            || !plan
+                .ports()
+                .any(|p| p != engine.http_port && p != engine.https_port)
         {
             continue;
         }
-        let paths = site.paths(state)?;
         let (bytes, _) =
             read_owned_config(&paths, site_id, &site.site_type).map_err(anyhow::Error::msg)?;
         let Some(old) = bytes else { continue };

@@ -110,33 +110,74 @@ pub(crate) fn revoke_credentials(tx: &rusqlite::Transaction<'_>, user_id: i64) -
     Ok(())
 }
 
+pub(crate) fn take_recovery(
+    c: &rusqlite::Transaction<'_>,
+    user_id: i64,
+    code: &str,
+) -> Result<bool> {
+    let saved: String = c.query_row(
+        "SELECT mfa_recovery FROM users WHERE id=?1 AND mfa_enabled=1",
+        [user_id],
+        |r| r.get(0),
+    )?;
+    let mut hashes = serde_json::from_str::<Vec<String>>(&saved).unwrap_or_default();
+    let n = hashes.len();
+    let digest = CtOutput::<Sha256>::new(Sha256::digest(code.as_bytes()));
+    hashes.retain(|stored| {
+        let mut bytes = [0u8; 32];
+        hex::decode_to_slice(stored, &mut bytes).is_err()
+            || CtOutput::<Sha256>::new(bytes.into()) != digest
+    });
+    if hashes.len() == n {
+        return Ok(false);
+    }
+    c.execute(
+        "UPDATE users SET mfa_recovery=?1 WHERE id=?2",
+        params![serde_json::to_string(&hashes)?, user_id],
+    )?;
+    Ok(true)
+}
+
+pub(crate) struct SessionOptions<'a> {
+    pub ttl: i64,
+    pub recovery: Option<&'a str>,
+}
+
 /// Issues a session token and stores its hash.
 ///
 /// Fails if the account was disabled, or its password hash or MFA secret changed since the
 /// caller checked them. On success it also deletes the caller's own `login_failures` row
 /// (`attempt`), so a successful login does not count toward the rate limit.
-pub fn create_session(
+pub(crate) fn create_session(
     db: &Database,
     user_id: i64,
     client_ip: &str,
     password_hash: &str,
     mfa_secret: &str,
     attempt: i64,
-) -> Result<String> {
+    options: SessionOptions<'_>,
+) -> Result<Option<String>> {
     let token = format!(
         "{}{}",
         uuid::Uuid::new_v4().simple(),
         uuid::Uuid::new_v4().simple()
     );
     let now = Timestamp::now().as_second();
-    let exp = now + SESSION_TTL_SECS;
-    db.with_conn(|c| {
+    let exp = now + options.ttl;
+    db.with_conn(|conn| {
+        let c = conn.unchecked_transaction()?;
         let active: bool = c.query_row(
-            "SELECT EXISTS(SELECT 1 FROM users WHERE id=?1 AND password_hash=?2 AND mfa_secret=?3 AND enabled=1)",
+            "SELECT EXISTS(SELECT 1 FROM users
+             WHERE id=?1 AND password_hash=?2 AND mfa_secret=?3 AND enabled=1)",
             params![user_id, password_hash, mfa_secret],
             |r| r.get(0),
         )?;
         anyhow::ensure!(active, "account changed during login");
+        if let Some(code) = options.recovery
+            && !take_recovery(&c, user_id, code)?
+        {
+            return Ok(None);
+        }
         c.execute(
             "DELETE FROM login_failures WHERE rowid=?1 AND ip=?2",
             params![attempt, client_ip],
@@ -147,9 +188,9 @@ pub fn create_session(
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![sha256_hex(&token), user_id, exp, client_ip, now],
         )?;
-        Ok(())
-    })?;
-    Ok(token)
+        c.commit()?;
+        Ok(Some(token))
+    })
 }
 
 pub fn delete_session(db: &Database, token: &str) -> Result<()> {

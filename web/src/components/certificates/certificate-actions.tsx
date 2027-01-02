@@ -30,14 +30,18 @@ export function RenewalSwitch({ item, admin, reload }: Props) {
   const { t } = useI18n();
   const [saving, setSaving] = useState(false);
   const { order, cert } = item;
-  const disabled = !admin || !order || item.busy || saving;
-  const hint = !admin
-    ? t('auth.adminRequired')
-    : item.busy
-      ? t('cert.orderBusy')
-      : !order
-        ? t(item.source === 'acme' && cert?.bound_acme ? 'common.loading' : 'cert.renewHint')
-        : t('acme.autoRenew');
+  const disabled =
+    !admin || !order || item.busy || saving || order.challenge_type === 'manual_dns01';
+  const hint =
+    order?.challenge_type === 'manual_dns01'
+      ? t('acme.dnsInstructions')
+      : !admin
+        ? t('auth.adminRequired')
+        : item.busy
+          ? t('cert.orderBusy')
+          : !order
+            ? t(item.source === 'acme' && cert?.bound_acme ? 'common.loading' : 'cert.renewHint')
+            : t('acme.autoRenew');
   async function toggle(checked: boolean) {
     if (disabled || !order) return;
     setSaving(true);
@@ -92,7 +96,9 @@ export function CertificateActions({
   const canBind =
     item.valid &&
     !busy &&
-    (order ? order.can_deploy && !order.pending_sites.length : !cert?.bound_acme);
+    (order
+      ? order.status !== 'waiting_dns' && order.can_deploy && !order.pending_sites.length
+      : !cert?.bound_acme);
   async function change(action: 'apply' | 'delete') {
     if (!cert || working) return;
     const deleting = action === 'delete';
@@ -159,7 +165,15 @@ export function CertificateActions({
               disabled={busy}
               onClick={() => admin.start(order, retry ? 'deploy' : 'renew')}
             >
-              {t(retry ? 'acme.deploy' : cert ? 'acme.renew' : 'acme.firstIssue')}
+              {t(
+                order.status === 'waiting_dns'
+                  ? 'acme.verifyDns'
+                  : retry
+                    ? 'acme.deploy'
+                    : cert
+                      ? 'acme.renew'
+                      : 'acme.firstIssue',
+              )}
             </AsyncButton>
           ) : (
             cert?.source === 'acme' && (
@@ -204,7 +218,10 @@ export function CertificateActions({
                 </>
               )}
               {order && (
-                <DropdownMenuItem disabled={busy} onSelect={() => admin.policy(order)}>
+                <DropdownMenuItem
+                  disabled={busy || order.challenge_type === 'manual_dns01'}
+                  onSelect={() => admin.policy(order)}
+                >
                   {t('acme.policy')}
                 </DropdownMenuItem>
               )}

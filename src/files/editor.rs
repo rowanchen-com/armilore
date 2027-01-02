@@ -1,4 +1,4 @@
-//! The editor and history store require complete UTF-8 content. The paged
+//! Text is edited as UTF-8. Disk revisions and history preserve original bytes. The paged
 //! reader never submits its partial window as a replacement for a file.
 use super::{
     EditRequest, RevisionConflict, clean_path_str, open_regular, recovery, resolve, staging,
@@ -19,6 +19,8 @@ pub(crate) const EDIT_LIMIT: usize = 10 * 1024 * 1024;
 pub(crate) struct ReadText {
     path: String,
     at: Option<usize>,
+    #[serde(default)]
+    encoding: String,
     revision: Option<String>,
 }
 
@@ -29,17 +31,19 @@ impl ReadText {
         if let Some(revision) = self.revision {
             ensure!(ops::file_revision(&meta)? == revision, RevisionConflict);
         }
-        let content = read_complete(&path, &meta)?;
+        let bytes = read_complete(&path, &meta)?;
+        let (content, encoding) = super::encoding::decode(&bytes, &self.encoding)?;
         // The preview cursor counts bytes. A CodeMirror position counts
         // UTF-16 units after representing each CRLF as a single line break.
         let cursor = if let Some(at) = self.at {
+            ensure!(encoding == "UTF-8", "invalid text cursor");
             let prefix = content.get(..at).context("invalid text cursor")?;
             prefix.encode_utf16().count() - prefix.matches("\r\n").count()
         } else {
             0
         };
         let mut result = json!({
-            "path": clean_path_str(&path), "revision": sha256_hex(&content),
+            "path": clean_path_str(&path), "revision": sha256_hex(&bytes),"encoding":encoding,
             "edit_limit": EDIT_LIMIT, "size": content.len(), "cursor":cursor
         });
         result["content"] = Value::String(content);
@@ -48,10 +52,14 @@ impl ReadText {
 }
 
 pub(super) fn text(path: &Path) -> Result<String> {
-    read_complete(path, &path.symlink_metadata()?)
+    decoded(path, "UTF-8")
 }
 
-fn read_complete(path: &Path, meta: &fs::Metadata) -> Result<String> {
+pub(super) fn decoded(path: &Path, encoding: &str) -> Result<String> {
+    Ok(super::encoding::decode(&read_complete(path, &path.symlink_metadata()?)?, encoding)?.0)
+}
+
+fn read_complete(path: &Path, meta: &fs::Metadata) -> Result<Vec<u8>> {
     ensure!(meta.is_file(), "expected a regular file");
     ensure!(
         meta.len() <= EDIT_LIMIT as u64,
@@ -71,10 +79,16 @@ fn read_complete(path: &Path, meta: &fs::Metadata) -> Result<String> {
         RevisionConflict
     );
     ensure!(!bytes.contains(&0), "invalid text file");
-    String::from_utf8(bytes).map_err(|_| anyhow::anyhow!("invalid text file"))
+    Ok(bytes)
 }
 
-pub(super) fn save(bin: &Path, path: &Path, req: &EditRequest) -> Result<()> {
+pub(super) fn save(
+    bin: &Path,
+    path: &Path,
+    req: &EditRequest,
+    source: &str,
+    encoding: &str,
+) -> Result<String> {
     ensure!(
         req.content.len() <= EDIT_LIMIT && !req.content.contains('\0'),
         "invalid text file"
@@ -82,8 +96,10 @@ pub(super) fn save(bin: &Path, path: &Path, req: &EditRequest) -> Result<()> {
     let meta = path.symlink_metadata()?;
     let old = read_complete(path, &meta)?;
     ensure!(sha256_hex(&old) == req.revision, RevisionConflict);
-    if old == req.content {
-        return Ok(());
+    let (_, original) = super::encoding::decode(&old, source)?;
+    let encoded = super::encoding::encode(&req.content, encoding)?;
+    if old == encoded {
+        return Ok(req.revision.clone());
     }
     {
         use std::os::unix::fs::MetadataExt;
@@ -99,13 +115,13 @@ pub(super) fn save(bin: &Path, path: &Path, req: &EditRequest) -> Result<()> {
     let stage = staging::Staging::new(parent)?;
     let tmp = stage.path().join("content");
     let mut writer = super::create_private(&tmp)?;
-    writer.write_all(req.content.as_bytes())?;
+    writer.write_all(&encoded)?;
     staging::preserve_permissions(&tmp, &meta)?;
     writer.sync_all()?;
     drop(writer);
 
     ensure!(read_complete(&target, &meta)? == old, RevisionConflict);
-    recovery::keep(bin, path, recovery::Revision::Text(&old))?;
+    recovery::keep(bin, path, recovery::Revision::Text(&old, original))?;
     // A non-panel writer can change the target or replace its parent while
     // history is being synced. Both names must still refer to the original.
     ensure!(
@@ -114,5 +130,5 @@ pub(super) fn save(bin: &Path, path: &Path, req: &EditRequest) -> Result<()> {
         RevisionConflict
     );
     fs::rename(&tmp, &target)?;
-    Ok(())
+    Ok(sha256_hex(&encoded))
 }

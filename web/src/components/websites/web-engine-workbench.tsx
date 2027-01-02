@@ -90,6 +90,7 @@ export default function EngineWorkbench({
       <AppParamsDialog
         {...shared}
         instance={view.action === 'params' ? instance : null}
+        installedInstances={installed}
         hostLimits={hostLimits}
         onTaskStarted={onTaskStarted}
       />

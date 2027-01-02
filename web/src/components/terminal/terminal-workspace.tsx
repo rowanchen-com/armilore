@@ -3,6 +3,9 @@ import { Terminal } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import {
+  ArrowsOut,
+  Eraser,
+  GearSix,
   CheckCircle,
   Code,
   Minus,
@@ -26,9 +29,12 @@ import { attachTerminalAddons, observeTerminalSize } from '@/lib/xterm-addons';
 import { TerminalTargetDialog, type TerminalTarget } from './terminal-target-dialog';
 import { TerminalSnippetsPanel } from './terminal-snippets';
 
-/** Terminal background shared by xterm and its wrapper container. */
-const TERMINAL_BG = '#101114';
-const FONT_SIZE_KEY = 'armilore_term_font_size';
+import { toast } from 'sonner';
+import { useConfirm } from '@/hooks/use-confirm';
+import { SshHosts } from './ssh-hosts';
+import { useTerminalPreferences, terminalOptions, type Preferences } from './terminal-preferences';
+import { TerminalSettings } from './terminal-settings';
+
 const MIN_FONT_SIZE = 11;
 const MAX_FONT_SIZE = 20;
 const MAX_TABS = 8;
@@ -37,16 +43,6 @@ interface TerminalTab extends TerminalTarget {
   id: number;
   cwd?: string;
   seed: number;
-}
-
-function readFontSize() {
-  try {
-    const raw = Number(localStorage.getItem(FONT_SIZE_KEY));
-    if (Number.isFinite(raw) && raw >= MIN_FONT_SIZE && raw <= MAX_FONT_SIZE) return raw;
-  } catch {
-    // ignore storage errors
-  }
-  return 13;
 }
 
 function cwdLabel(cwd?: string) {
@@ -63,7 +59,10 @@ function TerminalPane({
   shell,
   cwd,
   seed,
-  fontSize,
+  prefs,
+  ssh,
+  revision,
+  register,
   dark,
   onStatusChange,
   registerSender,
@@ -74,7 +73,10 @@ function TerminalPane({
   node?: AgentTarget;
   cwd?: string;
   seed: number;
-  fontSize: number;
+  ssh?: number;
+  revision?: number;
+  prefs: Preferences;
+  register: (value: Terminal | null) => void;
   dark: boolean;
   onStatusChange: (connected: boolean) => void;
   registerSender: (send: ((text: string) => void) | null) => void;
@@ -84,8 +86,10 @@ function TerminalPane({
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
-  const darkRef = useRef(dark);
-  const fontSizeRef = useRef(fontSize);
+  const confirm = useConfirm();
+  const options = terminalOptions(prefs, dark);
+  const notifyTerm = useEffectEvent(register);
+  const optionsRef = useRef(options);
   const nodeId = node?.id;
   const binding = node?.binding;
 
@@ -96,23 +100,12 @@ function TerminalPane({
   });
 
   useEffect(() => {
-    darkRef.current = dark;
-    if (termRef.current) {
-      termRef.current.options.theme = {
-        background: TERMINAL_BG,
-        foreground: '#eceef2',
-        cursor: dark ? '#3b82f6' : '#2563eb',
-      };
-    }
-  }, [dark]);
-
-  useEffect(() => {
-    fontSizeRef.current = fontSize;
+    optionsRef.current = terminalOptions(prefs, dark);
     const term = termRef.current;
     const fit = fitRef.current;
     const ws = wsRef.current;
     if (term && fit) {
-      term.options.fontSize = fontSize;
+      term.options = optionsRef.current;
       if (active) {
         fit.fit();
         if (ws?.readyState === WebSocket.OPEN) {
@@ -120,7 +113,7 @@ function TerminalPane({
         }
       }
     }
-  }, [fontSize, active]);
+  }, [prefs, dark, active]);
 
   useEffect(() => {
     if (!active) return;
@@ -143,21 +136,18 @@ function TerminalPane({
     if (!containerRef.current) return;
     const term = new Terminal({
       allowProposedApi: true,
-      cursorBlink: true,
-      fontSize: fontSizeRef.current,
-      fontFamily: "'Cascadia Mono', 'JetBrains Mono', Consolas, monospace",
-      theme: {
-        background: TERMINAL_BG,
-        foreground: '#eceef2',
-        cursor: darkRef.current ? '#3b82f6' : '#2563eb',
-      },
+      ...optionsRef.current,
     });
+    notifyTerm(term);
     termRef.current = term;
     const fit = attachTerminalAddons(term, containerRef.current);
     fitRef.current = fit;
 
     const query = new URLSearchParams({ cols: String(term.cols), rows: String(term.rows) });
-    if (nodeId !== undefined && binding) {
+    if (ssh) {
+      query.set('ssh', String(ssh));
+      query.set('revision', String(revision));
+    } else if (nodeId !== undefined && binding) {
       query.set('binding', binding);
       query.set('kind', container ? 'container' : 'host');
       if (container) query.set('container', container);
@@ -205,6 +195,7 @@ function TerminalPane({
     const stopResize = observeTerminalSize(containerRef.current, term, fit, ws);
 
     return () => {
+      notifyTerm(null);
       notifySender(null);
       notifyStatus(false);
       stopResize();
@@ -218,14 +209,40 @@ function TerminalPane({
       term.dispose();
       termRef.current = null;
     };
-  }, [seed, nodeId, binding, cwd, container, shell]);
+  }, [seed, nodeId, binding, cwd, container, shell, ssh, revision]);
 
   return (
     <div
       ref={containerRef}
+      onContextMenu={async (e) => {
+        const term = termRef.current;
+        if (!term || !navigator.clipboard) return;
+        e.preventDefault();
+        try {
+          const selection = term.getSelection();
+          if (selection) {
+            await navigator.clipboard.writeText(selection);
+            toast.success(t('common.copied'));
+            term.clearSelection();
+            return;
+          }
+          const text = await navigator.clipboard.readText();
+          if (
+            /[\r\n]/.test(text) &&
+            !(await confirm({ title: t('term.paste'), description: text, destructive: true }))
+          )
+            return;
+          if (termRef.current === term && containerRef.current?.offsetWidth) {
+            term.paste(text);
+            term.focus();
+          }
+        } catch {
+          toast.error(t('common.copyManual'));
+        }
+      }}
       onClick={() => termRef.current?.focus()}
       className={cn('h-full w-full overflow-hidden p-2', active ? 'block' : 'hidden')}
-      style={{ backgroundColor: TERMINAL_BG }}
+      style={{ backgroundColor: options.theme.background }}
     />
   );
 }
@@ -239,7 +256,13 @@ export function TerminalWorkspace({
 }) {
   const { t } = useI18n();
   const { dark } = useTheme();
-  const [fontSize, setFontSize] = useState(readFontSize);
+  const [prefs, setPrefs] = useTerminalPreferences();
+  const { fontSize } = prefs;
+  const [drawer, setDrawer] = useState<'settings' | 'ssh'>();
+  const [full, setFull] = useState(false);
+  const terminals = useRef(new Map<number, Terminal>());
+  const setFontSize = (fn: (s: number) => number) =>
+    setPrefs((p) => ({ ...p, fontSize: fn(p.fontSize) }));
   const [snippetsOpen, setSnippetsOpen] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const nextIdRef = useRef(2);
@@ -258,12 +281,13 @@ export function TerminalWorkspace({
   const [connectedMap, setConnectedMap] = useState<Record<number, boolean>>({});
 
   useEffect(() => {
-    try {
-      localStorage.setItem(FONT_SIZE_KEY, String(fontSize));
-    } catch {
-      // ignore storage errors
-    }
-  }, [fontSize]);
+    if (!full || drawer || choosing) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) setFull(false);
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [full, drawer, choosing]);
 
   const activeTab = tabs.find((tab) => tab.id === activeId) ?? tabs[0];
   const activeConnected = Boolean(connectedMap[activeTab.id]);
@@ -318,7 +342,9 @@ export function TerminalWorkspace({
   );
 
   return (
-    <Card className="flex flex-col overflow-hidden">
+    <Card
+      className={cn('flex flex-col overflow-hidden', full && 'fixed inset-0 z-40 rounded-none')}
+    >
       <CardHeader className="pb-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">
           <CardTitle className="flex items-center gap-2">
@@ -339,6 +365,37 @@ export function TerminalWorkspace({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => setDrawer('ssh')}>
+            SSH
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="outline"
+            aria-label={t('term.appearance')}
+            title={t('term.appearance')}
+            onClick={() => setDrawer('settings')}
+          >
+            <GearSix />
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="outline"
+            aria-label={t('term.clear')}
+            title={t('term.clear')}
+            onClick={() => terminals.current.get(activeId)?.clear()}
+          >
+            <Eraser />
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="outline"
+            aria-label={t('term.full')}
+            title={t('term.full')}
+            aria-pressed={full}
+            onClick={() => setFull((v) => !v)}
+          >
+            <ArrowsOut />
+          </Button>
           <div className="inline-flex h-8 items-center rounded-md border border-input bg-card">
             <Button
               type="button"
@@ -456,9 +513,31 @@ export function TerminalWorkspace({
           />
         )}
       </DialogPresence>
-      <CardContent className="p-0">
-        <div className="flex h-[calc(100dvh-238px)] min-h-[420px] flex-col lg:flex-row">
-          <div className="relative min-h-0 min-w-0 flex-1" style={{ backgroundColor: TERMINAL_BG }}>
+      <DialogPresence>
+        {drawer === 'settings' && (
+          <TerminalSettings prefs={prefs} change={setPrefs} close={() => setDrawer(undefined)} />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {drawer === 'ssh' && (
+          <SshHosts
+            full={tabs.length >= MAX_TABS}
+            connect={addTab}
+            close={() => setDrawer(undefined)}
+          />
+        )}
+      </DialogPresence>
+      <CardContent className={cn('p-0', full && 'min-h-0 flex-1')}>
+        <div
+          className={cn(
+            'flex flex-col lg:flex-row',
+            full ? 'h-full' : 'h-[calc(100dvh-238px)] min-h-[420px]',
+          )}
+        >
+          <div
+            className="relative min-h-0 min-w-0 flex-1"
+            style={{ backgroundColor: terminalOptions(prefs, dark).theme.background }}
+          >
             {tabs.map((tab) => (
               <TerminalPane
                 key={tab.id}
@@ -468,7 +547,13 @@ export function TerminalWorkspace({
                 shell={tab.shell}
                 cwd={tab.cwd}
                 seed={tab.seed}
-                fontSize={fontSize}
+                prefs={prefs}
+                ssh={tab.ssh}
+                revision={tab.revision}
+                register={(v) => {
+                  if (v) terminals.current.set(tab.id, v);
+                  else terminals.current.delete(tab.id);
+                }}
                 dark={dark}
                 onStatusChange={(connected) =>
                   setConnectedMap((prev) =>

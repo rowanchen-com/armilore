@@ -2,6 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/databases';
 
 export default {
+  'sql.rdbSeconds': '時間範圍（秒）',
+  'sql.rdbWrites': '最少寫入次數',
+  'sql.connectionInfo': '連線資訊',
+  'sql.containerEndpoint': '容器位址',
+  'sql.controlWarning': '變更會影響現有連線，部分服務會重新啟動。請先備份。',
+  'sql.roleWarning': 'SUPERUSER 擁有全域管理權限。僅授權給受信任的登入角色。',
+  'sql.clearSlow': '清空慢查詢日誌',
+  'sql.passwordRule': '12–100 碼，允許英數字與 _!@%+=.:-',
+  'sql.restoreArchive': '還原備份',
+  'sql.restoreHint': '還原前會先備份現有資料庫，再替換封存檔中的同名集合。',
+  'sql.template': '範本資料庫',
   'sql.searchConnections': '搜尋名稱、引擎、位址或使用者名稱',
   'sql.invalidConnectionName': '請輸入連線名稱，最多 128 位元組，不含斜線，且不能為 . 或 ..。',
   'sql.invalidHost': '請輸入主機名稱或 IP 位址，連接埠另填。',

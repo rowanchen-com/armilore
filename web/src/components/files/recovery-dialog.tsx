@@ -77,14 +77,16 @@ export function RecoveryDialog({
   const { t } = useI18n();
   const [filter, setFilter] = useState('');
   const [kind, setKind] = useState<RecoveryKind | ''>('');
-  const [target, setTarget] = useState<FileVersion>();
+  const [targets, setTargets] = useState<FileVersion[]>([]);
+  const target = targets[0];
   const params = new URLSearchParams({ filter });
   if (kind) params.set('kind', kind);
   const view = useRecoveryPage('/files/recovery?' + params, filter ? 200 : 0);
   const { progress, run, selected, select, reset } = useRecoveryActions(
     view.refresh,
     onRestore,
-    setTarget,
+    (row) => setTargets([row]),
+    setTargets,
   );
   const rows = view.page?.entries ?? [];
   const checked = rows.filter((row) => selected.has(row.id)).length;
@@ -112,186 +114,187 @@ export function RecoveryDialog({
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-5 py-4 sm:px-6">
           <div className="flex flex-wrap items-center gap-2" inert={busy}>
-          <NativeSelect
-            aria-label={t('fs.bin')}
-            wrapperClassName="w-fit max-w-full"
-            value={kind}
-            onChange={(e) => {
-              reset();
-              setKind(e.target.value as RecoveryKind | '');
-            }}
-          >
-            <NativeSelectOption value="">
-              {t('fs.allVersions')}
-              {all === undefined ? '' : ' (' + all + ')'}
-            </NativeSelectOption>
-            {kinds.map((key) => (
-              <NativeSelectOption value={key} key={key}>
-                {t(labels[key])}
-                {counts ? ' (' + (counts[key] ?? 0) + ')' : ''}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-          <SearchField
-            label={t('fs.findRecovery')}
-            className="min-w-32 flex-1 sm:w-auto"
-            value={filter}
-            onChange={(value) => {
-              reset();
-              setFilter(value);
-            }}
-          />
-          <RefreshButton
-            compact
-            loading={view.loading}
-            onClick={() => {
-              reset();
-              view.refresh();
-            }}
-          />
-        </div>
-        <div
-          className="flex flex-wrap items-center gap-2 text-sm"
-          inert={busy || view.loading}
-        >
-          <label className="flex cursor-pointer items-center gap-2 px-1">
-            <NativeInput
-              type="checkbox"
-              className="accent-primary"
-              disabled={!rows.length}
-              checked={!!rows.length && checked === rows.length}
-              ref={(input) => {
-                if (input) input.indeterminate = checked > 0 && checked < rows.length;
+            <NativeSelect
+              aria-label={t('fs.bin')}
+              wrapperClassName="w-fit max-w-full"
+              value={kind}
+              onChange={(e) => {
+                reset();
+                setKind(e.target.value as RecoveryKind | '');
               }}
-              onChange={(event) => select(rows, event.target.checked)}
+            >
+              <NativeSelectOption value="">
+                {t('fs.allVersions')}
+                {all === undefined ? '' : ' (' + all + ')'}
+              </NativeSelectOption>
+              {kinds.map((key) => (
+                <NativeSelectOption value={key} key={key}>
+                  {t(labels[key])}
+                  {counts ? ' (' + (counts[key] ?? 0) + ')' : ''}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+            <SearchField
+              label={t('fs.findRecovery')}
+              className="min-w-32 flex-1 sm:w-auto"
+              value={filter}
+              onChange={(value) => {
+                reset();
+                setFilter(value);
+              }}
             />
-            {t('fs.selectPage')}
-          </label>
-          {selected.size ? (
-            <>
-              <span className="mr-auto text-muted-foreground">
-                {t('fsx.batchSelected', { count: selected.size })}
-              </span>
-              <Button size="sm" variant="outline" onClick={() => void run('restore', chosen)}>
-                <ArrowUUpLeft />
-                {t('fs.recover')}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                className="text-destructive"
-                onClick={() => void run('purge', chosen)}
-              >
-                <Trash />
-                {t('fs.purge')}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={reset}>
-                {t('common.cancel')}
-              </Button>
-            </>
-          ) : (
-            clear && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="ml-auto text-destructive"
-                onClick={() => void run('clear', [])}
-              >
-                {t('fs.clearDeleted')}
-              </Button>
-            )
-          )}
-        </div>
-        <div
-          className="min-h-0 flex-auto overflow-y-auto overscroll-contain rounded-md border"
-          inert={busy}
-          aria-busy={view.loading || busy}
-        >
-          {view.loading ? (
-            <div className="grid h-48 place-items-center">
-              <Spinner className="size-5" />
-            </div>
-          ) : view.error ? (
-            <p role="alert" className="p-6 text-center text-sm text-destructive">
-              {view.error}
-            </p>
-          ) : !rows.length ? (
-            <div className="grid h-48 place-items-center text-sm text-muted-foreground">
-              {t('common.empty')}
-            </div>
-          ) : (
-            <ul className="divide-y">
-              {rows.map((row) => {
-                const picked = selected.has(row.id);
-                const Icon = row.is_dir ? Folder : File;
-                const name = row.path.split(/[\\/]/).at(-1);
-                return (
-                  <li
-                    key={row.id}
-                    className={cn(
-                      'flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 hover:bg-accent/40',
-                      picked && 'bg-accent/60',
-                    )}
-                  >
-                    <label className="flex min-w-0 flex-1 basis-56 cursor-pointer items-center gap-3">
-                      <NativeInput
-                        aria-label={row.path}
-                        type="checkbox"
-                        checked={picked}
-                        className="accent-primary"
-                        onChange={(event) => select([row], event.target.checked)}
-                      />
-                      <Icon className="size-5 shrink-0 text-muted-foreground" />
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium" title={name}>
-                          {name}
-                        </span>
-                        <span
-                          className="block truncate font-mono text-xs text-muted-foreground"
-                          title={row.path}
-                        >
-                          {row.path}
-                        </span>
-                        <span className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums">
-                          <span className="font-medium text-foreground">{t(labels[row.kind])}</span>
-                          <span>{formatTimestamp(row.time)}</span>
-                          <span title={row.id} className="font-mono">
-                            #{row.id.slice(0, 8)}
+            <RefreshButton
+              compact
+              loading={view.loading}
+              onClick={() => {
+                reset();
+                view.refresh();
+              }}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-sm" inert={busy || view.loading}>
+            <label className="flex cursor-pointer items-center gap-2 px-1">
+              <NativeInput
+                type="checkbox"
+                className="accent-primary"
+                disabled={!rows.length}
+                checked={!!rows.length && checked === rows.length}
+                ref={(input) => {
+                  if (input) input.indeterminate = checked > 0 && checked < rows.length;
+                }}
+                onChange={(event) => select(rows, event.target.checked)}
+              />
+              {t('fs.selectPage')}
+            </label>
+            {selected.size ? (
+              <>
+                <span className="mr-auto text-muted-foreground">
+                  {t('fsx.batchSelected', { count: selected.size })}
+                </span>
+                <Button size="sm" variant="outline" onClick={() => void run('restore', chosen)}>
+                  <ArrowUUpLeft />
+                  {t('fs.recover')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-destructive"
+                  onClick={() => void run('purge', chosen)}
+                >
+                  <Trash />
+                  {t('fs.purge')}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={reset}>
+                  {t('common.cancel')}
+                </Button>
+              </>
+            ) : (
+              clear && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="ml-auto text-destructive"
+                  onClick={() => void run('clear', [])}
+                >
+                  {t('fs.clearDeleted')}
+                </Button>
+              )
+            )}
+          </div>
+          <div
+            className="min-h-0 flex-auto overflow-y-auto overscroll-contain rounded-md border"
+            inert={busy}
+            aria-busy={view.loading || busy}
+          >
+            {view.loading ? (
+              <div className="grid h-48 place-items-center">
+                <Spinner className="size-5" />
+              </div>
+            ) : view.error ? (
+              <p role="alert" className="p-6 text-center text-sm text-destructive">
+                {view.error}
+              </p>
+            ) : !rows.length ? (
+              <div className="grid h-48 place-items-center text-sm text-muted-foreground">
+                {t('common.empty')}
+              </div>
+            ) : (
+              <ul className="divide-y">
+                {rows.map((row) => {
+                  const picked = selected.has(row.id);
+                  const Icon = row.is_dir ? Folder : File;
+                  const name = row.path.split(/[\\/]/).at(-1);
+                  return (
+                    <li
+                      key={row.id}
+                      className={cn(
+                        'flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 hover:bg-accent/40',
+                        picked && 'bg-accent/60',
+                      )}
+                    >
+                      <label className="flex min-w-0 flex-1 basis-56 cursor-pointer items-center gap-3">
+                        <NativeInput
+                          aria-label={row.path}
+                          type="checkbox"
+                          checked={picked}
+                          className="accent-primary"
+                          onChange={(event) => select([row], event.target.checked)}
+                        />
+                        <Icon className="size-5 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium" title={name}>
+                            {name}
                           </span>
-                          <span>{row.size === null ? t('fs.folder') : formatBytes(row.size)}</span>
+                          <span
+                            className="block truncate font-mono text-xs text-muted-foreground"
+                            title={row.path}
+                          >
+                            {row.path}
+                          </span>
+                          <span className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums">
+                            <span className="font-medium text-foreground">
+                              {t(labels[row.kind])}
+                            </span>
+                            <span>{formatTimestamp(row.time)}</span>
+                            <span title={row.id} className="font-mono">
+                              #{row.id.slice(0, 8)}
+                            </span>
+                            <span>
+                              {row.size === null ? t('fs.folder') : formatBytes(row.size)}
+                            </span>
+                          </span>
                         </span>
-                      </span>
-                    </label>
-                    {row.is_dir && <DirectoryUsage id={row.id} />}
-                    <div className="ml-auto flex items-center gap-1">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void run('restore', [row])}
-                      >
-                        {t(isSnapshot(row) ? 'fs.copy' : 'fs.recover')}
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => setTarget(row)}>
-                        <FolderOpen />
-                        {t('fs.recoverTo')}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        className="text-destructive"
-                        title={t('fs.purge')}
-                        aria-label={t('fs.purge') + ' · ' + name}
-                        onClick={() => void run('purge', [row])}
-                      >
-                        <Trash />
-                      </Button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+                      </label>
+                      {row.is_dir && <DirectoryUsage id={row.id} />}
+                      <div className="ml-auto flex items-center gap-1">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void run('restore', [row])}
+                        >
+                          {t(isSnapshot(row) ? 'fs.copy' : 'fs.recover')}
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => setTargets([row])}>
+                          <FolderOpen />
+                          {t('fs.recoverTo')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="text-destructive"
+                          title={t('fs.purge')}
+                          aria-label={t('fs.purge') + ' · ' + name}
+                          onClick={() => void run('purge', [row])}
+                        >
+                          <Trash />
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         </div>
         <DialogFooter className="flex-wrap justify-between">
           {progress ? (
@@ -309,10 +312,11 @@ export function RecoveryDialog({
         <DialogPresence>
           {target && (
             <RestoreTargetDialog
+              key={target.id}
               row={target}
               busy={busy}
-              close={() => setTarget(undefined)}
-              restore={(path) => run('restore', [target], path)}
+              close={() => setTargets((rows) => rows.slice(1))}
+              restore={(path, revision) => run('restore', [target], path, revision)}
             />
           )}
         </DialogPresence>

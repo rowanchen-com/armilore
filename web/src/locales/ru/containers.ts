@@ -2,6 +2,18 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/containers';
 
 export default {
+  'containers.privileged': 'Привилегированный режим',
+  'containers.accessWarning': 'Привилегии, устройства и дополнительные права могут открыть доступ к хосту. Проверьте источник образа и разрешения.',
+  'containers.patchHint': 'Пустые поля сохраняют значения. Флажки применяются как показано. Новый список устройств заменит старый.',
+  'containers.cifsOptions': 'Параметры SMB (только гостевой доступ, без паролей)',
+  'containers.searchHub': 'Поиск в Docker Hub',
+  'containers.importDir': 'Импорт из каталога хоста',
+  'containers.importHint': 'Файл Compose и .env копируются в новый проект. Проверьте относительные пути. Исходный каталог не изменится.',
+  'daemon.reloadHint': 'Перечитать поддерживаемые параметры Docker. Для остальных нужен перезапуск.',
+  'containers.runtimeBadEnv': 'В строке {line} переменная недопустима, повторяется или зарезервирована.',
+  'containers.runtimeBadHost': 'В строке {line} укажите уникальное имя хоста и IP-адрес или host-gateway.',
+  'containers.runtimeSource': 'Имя тома или абсолютный путь на хосте',
+  'containers.runtimeMountHint': 'Именованные тома хранятся в каталоге volumes экземпляра. Путь на хосте должен существовать и не вести к системным или управляемым файлам.',
   'containers.environment': 'Окружение (одна пара KEY=value на строку)',
   'containers.addPort': 'Добавить проброс порта',
   'containers.ram': 'Память / лимит',

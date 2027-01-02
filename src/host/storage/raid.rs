@@ -26,7 +26,7 @@ fn sync_percent(value: &str) -> Option<f64> {
 fn array(block: &Path) -> Option<Array> {
     let md = block.join("md");
     let attribute = |name: &str| {
-        fs::read_to_string(md.join(name))
+        crate::ops::reader::text(md.join(name))
             .ok()
             .map(|s| s.trim().to_owned())
     };

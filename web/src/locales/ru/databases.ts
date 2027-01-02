@@ -2,6 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/databases';
 
 export default {
+  'sql.rdbSeconds': 'Интервал (сек.)',
+  'sql.rdbWrites': 'Минимум записей',
+  'sql.connectionInfo': 'Данные подключения',
+  'sql.containerEndpoint': 'Адрес контейнера',
+  'sql.controlWarning': 'Изменения затронут подключения и могут перезапустить службы. Сначала сделайте резервную копию.',
+  'sql.roleWarning': 'SUPERUSER даёт полные права. Выдавайте их только доверенным ролям входа.',
+  'sql.clearSlow': 'Очистить журнал медленных запросов',
+  'sql.passwordRule': '12–100 символов из латинских букв, цифр и _!@%+=.:-',
+  'sql.restoreArchive': 'Восстановить копию',
+  'sql.restoreHint': 'Сначала будет создана копия базы, затем одноимённые коллекции заменятся данными архива.',
+  'sql.template': 'Шаблон базы данных',
   'sql.searchConnections': 'Имя, движок, адрес или пользователь',
   'sql.invalidConnectionName': 'Введите имя до 128 байт без косых черт. Имена . и .. недопустимы.',
   'sql.invalidHost': 'Укажите имя хоста или IP-адрес. Порт вводится отдельно.',

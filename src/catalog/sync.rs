@@ -25,12 +25,14 @@ pub(crate) enum SyncKind {
     Scheduled,
     Remote,
     Local,
+    Offline,
 }
 
 impl SyncKind {
     pub(crate) fn mode(self) -> &'static str {
         match self {
             Self::Local => "local",
+            Self::Offline => "offline",
             Self::Scheduled | Self::Remote => "remote",
         }
     }
@@ -38,12 +40,14 @@ impl SyncKind {
     pub(crate) fn action(self) -> &'static str {
         match self {
             Self::Local => "catalog.refresh",
+            Self::Offline => "catalog.import",
             Self::Scheduled | Self::Remote => "sync",
         }
     }
 }
 
 pub(crate) struct SyncJob {
+    pub archive: Option<axum::body::Bytes>,
     pub task_id: i64,
     pub kind: SyncKind,
     pub repo_url: String,
@@ -90,9 +94,9 @@ fn append_log(db: &Database, task_id: i64, line: &str) {
     });
 }
 
-pub(crate) fn spawn(state: AppState, job: SyncJob) {
+pub(crate) fn spawn(state: AppState, mut job: SyncJob) {
     tokio::spawn(async move {
-        let result = execute_sync(&state, &job).await;
+        let result = execute_sync(&state, &mut job).await;
         let status = if result.is_ok() { "success" } else { "failed" };
         if let Err(err) = settings::finish(&state.db, &job, &result) {
             tracing::error!(
@@ -111,7 +115,7 @@ pub(crate) fn spawn(state: AppState, job: SyncJob) {
     });
 }
 
-async fn execute_sync(state: &AppState, job: &SyncJob) -> Result<(String, String)> {
+async fn execute_sync(state: &AppState, job: &mut SyncJob) -> Result<(String, String)> {
     let catalog_dir = state.catalog.catalog_dir();
     append_log(
         &state.db,
@@ -120,7 +124,13 @@ async fn execute_sync(state: &AppState, job: &SyncJob) -> Result<(String, String
     );
 
     let local = job.kind == SyncKind::Local;
-    let note = if local {
+    let note = if job.kind == SyncKind::Offline {
+        let data = job
+            .archive
+            .take()
+            .ok_or_else(|| anyhow::anyhow!("missing store archive"))?;
+        checkout::offline(state, job.task_id, data).await?
+    } else if local {
         append_log(
             &state.db,
             job.task_id,

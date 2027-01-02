@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS file_shares (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    code_hash TEXT NOT NULL,
+    path TEXT NOT NULL,
+    revision TEXT NOT NULL,
+    expires INTEGER NOT NULL,
+    failures INTEGER NOT NULL DEFAULT 0
+);

@@ -2,6 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/databases';
 
 export default {
+  'sql.rdbSeconds': 'Intervall (Sekunden)',
+  'sql.rdbWrites': 'Min. Schreibvorgänge',
+  'sql.connectionInfo': 'Verbindungsdetails',
+  'sql.containerEndpoint': 'Containeradresse',
+  'sql.controlWarning': 'Änderungen betreffen aktive Verbindungen und können Dienste neu starten. Zuerst ein Backup erstellen.',
+  'sql.roleWarning': 'SUPERUSER gewährt volle Adminrechte. Nur an vertrauenswürdige Anmelderollen vergeben.',
+  'sql.clearSlow': 'Slow Log leeren',
+  'sql.passwordRule': '12–100 Zeichen aus Buchstaben, Ziffern und _!@%+=.:-',
+  'sql.restoreArchive': 'Backup wiederherstellen',
+  'sql.restoreHint': 'Die bestehende Datenbank wird gesichert, dann werden gleichnamige Sammlungen aus dem Archiv ersetzt.',
+  'sql.template': 'Vorlagendatenbank',
   'sql.searchConnections': 'Name, Engine, Host oder Benutzer',
   'sql.invalidConnectionName':
     'Name mit bis zu 128 Byte eingeben. Keine Schrägstriche und weder . noch ..',

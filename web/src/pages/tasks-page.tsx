@@ -51,7 +51,10 @@ function buildTasksPage(path: string, items: TaskSummary[], pageSize: number): P
   return { path, items: next ? items.slice(0, -1) : items, next };
 }
 
+import { useAuth } from '@/hooks/use-auth';
+import { Link } from 'react-router';
 export function TasksPage() {
+  const { isAdmin } = useAuth();
   const { t } = useI18n();
   const [pageSize, setPageSize] = usePageSize('tasks', 100);
   const historyPath = '/tasks?view=history&page_size=' + pageSize;
@@ -107,6 +110,14 @@ export function TasksPage() {
         <CardHeader className="flex-wrap gap-3">
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
             <CardTitle>{t('nav.tasks')}</CardTitle>
+            {isAdmin && (
+              <Link
+                className="text-sm text-muted-foreground hover:text-foreground"
+                to="/logs?tab=panel&sub=task"
+              >
+                {t('logs.clear')}
+              </Link>
+            )}
             <NativeSelect
               wrapperClassName="w-fit max-w-full @min-[62rem]:hidden"
               aria-label={t('common.status')}

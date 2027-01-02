@@ -62,7 +62,15 @@ impl BatchRequest {
             confirm,
             ..
         } = self;
-        let action = action.as_str();
+        let action = if action == "purge" {
+            ensure!(
+                !self.background && !revisions.is_empty(),
+                "permanent deletion requires reviewed revisions"
+            );
+            "delete"
+        } else {
+            action.as_str()
+        };
         ensure!(
             !paths.is_empty() && paths.len() <= 200,
             "select 1 to 200 items"
@@ -138,7 +146,7 @@ impl BatchRequest {
     pub(crate) fn enqueue(&self, state: AppState, actor: String, ip: String) -> Result<i64> {
         self.validate()?;
         ensure!(
-            self.action != "delete" && !self.revisions.is_empty(),
+            !matches!(self.action.as_str(), "delete" | "purge") && !self.revisions.is_empty(),
             "review the selected files first"
         );
         let dir = self.destination(&state)?;
@@ -176,7 +184,7 @@ impl BatchRequest {
     pub(crate) fn run(&self, state: &AppState) -> Result<Value> {
         self.validate()?;
         let mut batch = BatchResult::default();
-        let dst_dir = (self.action != "delete")
+        let dst_dir = (!matches!(self.action.as_str(), "delete" | "purge"))
             .then(|| self.destination(state))
             .transpose()?;
         for raw in &self.paths {

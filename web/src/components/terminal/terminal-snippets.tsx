@@ -10,6 +10,8 @@ import {
   X,
 } from '@phosphor-icons/react';
 
+import { downloadLog } from '@/lib/download-log';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { SearchField } from '@/components/common/search-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,6 +25,7 @@ import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import { getCachedResponse, setCachedResponse } from '@/lib/query-cache';
 
 interface Snippet {
+  group?: string;
   id: string;
   name: string;
   command: string;
@@ -79,15 +82,45 @@ export function TerminalSnippetsPanel({
   const [name, setName] = useState('');
   const [command, setCommand] = useState('');
 
+  const [group, setGroup] = useState('');
+  const [filter, setFilter] = useState('');
   const term = query.trim().toLowerCase();
-  const visible = term
-    ? items.filter(
-        (item) =>
-          item.name.toLowerCase().includes(term) || item.command.toLowerCase().includes(term),
-      )
-    : items;
+  const visible = items.filter(
+    (i) =>
+      (!filter || i.group === filter) &&
+      [i.name, i.group, i.command].some((s) => s?.toLowerCase().includes(term)),
+  );
+  const groups = [...new Set(items.map((i) => i.group ?? '').filter(Boolean))].sort();
+  async function importItems(file: File) {
+    try {
+      if (file.size > 524288) throw Error();
+      const input = JSON.parse(await file.text());
+      if (!Array.isArray(input) || !input.length || input.length + items.length > 256)
+        throw Error();
+      const next = input.map(({ group = '', name, command }) => {
+        if (![group, name, command].every((k) => typeof k === 'string')) throw Error();
+        return {
+          id: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
+          group,
+          name,
+          command,
+        };
+      });
+      if (
+        await confirm({
+          title: t('dk.tpl.import') + ' · ' + next.length,
+          description: next.map((i) => i.name + ' · ' + i.command).join('\n'),
+        })
+      ) {
+        if (await save([...items, ...next], 'import')) setFilter('');
+      }
+    } catch {
+      toast.error(t('term.invalid'));
+    }
+  }
 
   function edit(item?: Snippet) {
+    setGroup(item?.group ?? filter);
     setName(item?.name ?? '');
     setCommand(item?.command ?? '');
     setEditing(item);
@@ -133,12 +166,14 @@ export function TerminalSnippetsPanel({
     }
     const item = {
       id: editing?.id ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
+      group: group.trim(),
       name: name.trim(),
       command: command.trim(),
     };
     const next = editing ? items.map((i) => (i.id === item.id ? item : i)) : [item, ...items];
     if (await save(next, 'save')) {
       setAdding(false);
+      setFilter('');
       setEditing(undefined);
       setQuery('');
     }
@@ -211,6 +246,13 @@ export function TerminalSnippetsPanel({
         >
           <fieldset disabled={pending === 'save'} className="space-y-2">
             <Input
+              aria-label={t('nodes.group')}
+              placeholder={t('nodes.group')}
+              value={group}
+              maxLength={60}
+              onChange={(e) => setGroup(e.target.value)}
+            />
+            <Input
               aria-label={t('term.snippetName')}
               autoFocus
               value={name}
@@ -246,6 +288,51 @@ export function TerminalSnippetsPanel({
       )}
 
       <div className="border-b border-border/70 p-2.5">
+        <div className="mb-2 flex flex-wrap items-center gap-1">
+          <NativeSelect
+            className="max-w-32"
+            aria-label={t('nodes.group')}
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          >
+            <NativeSelectOption value="">{t('common.all')}</NativeSelectOption>
+            {groups.map((g) => (
+              <NativeSelectOption key={g} value={g}>
+                {g}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <label className="cursor-pointer rounded-md px-2 py-1 text-xs hover:bg-accent focus-within:ring-2">
+            {t('dk.tpl.import')}
+            <Input
+              className="sr-only"
+              type="file"
+              accept=".json"
+              disabled={!library || !!pending}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void importItems(file);
+              }}
+            />
+          </label>
+          <Button
+            size="xs"
+            variant="ghost"
+            disabled={!visible.length}
+            onClick={async () => {
+              if (
+                await confirm({
+                  title: t('dk.tpl.export'),
+                  description: t('term.snippets') + ' · ' + visible.length,
+                })
+              )
+                downloadLog(JSON.stringify(visible, null, 2), 'snippets.json');
+            }}
+          >
+            {t('dk.tpl.export')}
+          </Button>
+        </div>
         <SearchField
           size="sm"
           label={t('term.snippets')}
@@ -273,7 +360,7 @@ export function TerminalSnippetsPanel({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="min-w-0 truncate text-xs font-medium text-foreground">
-                  {item.name}
+                  {[item.group, item.name].filter(Boolean).join(' · ')}
                 </span>
                 <div className="flex shrink-0 items-center gap-0.5">
                   <Button

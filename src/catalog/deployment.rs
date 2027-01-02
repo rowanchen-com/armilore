@@ -27,11 +27,14 @@ struct Configuration {
 }
 
 impl Configuration {
-    fn set_tag(&mut self, tag: &str) -> Result<()> {
+    fn set_tag(&mut self, tag: &str, package: &AppPackage) -> Result<()> {
         if tag.is_empty() {
             return Ok(());
         }
         let mut p: BTreeMap<String, String> = serde_json::from_str(&self.params_json)?;
+        if let Some(install) = package.actions.iter().find(|a| a.id == "install") {
+            install.migrate_install_params(&mut p);
+        }
         p.insert("tag".into(), tag.into());
         self.params_json = serde_json::to_string(&p)?;
         Ok(())
@@ -166,7 +169,7 @@ impl CatalogService {
                 observed.version.clone_into(&mut current.version);
             }
             if changes_release || action == "reconfigure" {
-                current.set_tag(observed.tag.unwrap_or_default())?;
+                current.set_tag(observed.tag.unwrap_or_default(), package)?;
             }
             let changed = tx.execute(
                 "UPDATE app_installs SET ignored_update=CASE WHEN version<>?2 THEN '' ELSE ignored_update END,

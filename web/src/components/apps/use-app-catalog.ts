@@ -137,6 +137,9 @@ export function useAppCatalog({ pollIdle = false, trackProgress = false } = {}) 
                   : previous.installed,
               loaded: previous.loaded || catalog.status === 'fulfilled',
               instancesLoaded: previous.instancesLoaded || instances.status === 'fulfilled',
+              // Keep repair, sync and offline import available even if the current
+              // catalog cannot be indexed.
+              settings: preferences.status === 'fulfilled' ? preferences.value : previous.settings,
               hostLimits: limits.status === 'fulfilled' ? limits.value : previous.hostLimits,
             },
           });
@@ -209,6 +212,7 @@ export function useAppCatalog({ pollIdle = false, trackProgress = false } = {}) 
           (task) =>
             task.action === 'sync' ||
             task.action === 'catalog.refresh' ||
+            task.action === 'catalog.import' ||
             apps.some((app) => app.running_task_id === task.id || app.id === task.package) ||
             installed.some(
               (inst) => inst.running_task_id === task.id || inst.package === task.package,

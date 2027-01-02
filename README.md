@@ -67,8 +67,22 @@ Optional. In **Settings → API Tokens**, issue a **Metrics only** token and cop
 https://<host>:<port>/<entrance>/api/v1/metrics
 ```
 
+### DNS-01 webhook
+
+Configure the managed zone (for example `example.org`), a public HTTPS URL and a bearer token. The panel sends a JSON POST with `action` (`present` or `cleanup`), `zone`, `fqdn`, `value`, `ttl` in seconds and `record_id`. Reply with HTTP 204 or HTTP 200 and a JSON object with an optional `id`. The ID is returned on cleanup. Preserve other TXT values at the same name. PowerDNS expects the server base URL without `/api/v1`. Namecheap updates the entire zone, so avoid concurrent edits.
+
+### Web engines and runtimes
+
+Set the HTTP and HTTPS ports and website root when installing a web engine. Use the same absolute website path in linked runtimes. Sites use the instance's Unix socket by default. The separate FastCGI port starts at `127.0.0.1:9000`. Keep it local unless a trusted client needs access. For PHP patch releases, review and confirm a rebuild. For another release series, create a parallel instance and switch sites after validation.
+
 ## License
 
 Armilore © 2026 Rowan Chen. The panel and installer are licensed under the [GNU AGPL v3 only](LICENSE). See the [attribution notice](NOTICE) and [brand guidelines](BRANDING.md). Third-party components retain their own licenses.
 
 The footer links to the license and source code. Run `armilore license` to read the license offline. If you modify the panel and let users interact with it over a network, prominently offer those users the corresponding source of your version at no charge.
+
+## Terminal, logs and notifications
+
+Use the server's verified host public key when saving an SSH target. Password sessions require `sshpass` on the panel host. For offline IP labels, optionally install a root-owned `/etc/armilore-geoip.csv` (mode 0644). Use non-overlapping rows of `first_ip,last_ip,label`, up to 500,000 rows and 32 MiB. Restart the panel after replacing the file.
+
+SMTP uses the sender address for login and requires TLS on port 465 or STARTTLS on 587. Use a public HTTPS bot URL, including the bot token and `/sendMessage` for Telegram. For Bark use the device URL. Webhook JSON templates accept `{{payload}}` or event fields such as `{{name}}` inside strings. A configured signing secret produces `X-Armilore-Signature` with `sha256=` followed by the lowercase hex HMAC-SHA256 of the exact request body. Deduplicate deliveries by `Idempotency-Key`.

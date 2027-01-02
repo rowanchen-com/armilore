@@ -112,7 +112,7 @@ impl Ticket {
 }
 
 fn sync(layout: &Layout) -> Result<()> {
-    fs::File::open(directory(layout)?)?.sync_all()?;
+    crate::ops::reader::directory(directory(layout)?)?.sync_all()?;
     Ok(())
 }
 
@@ -122,8 +122,8 @@ fn load(layout: &Layout, path: &Path) -> Result<Ticket> {
         metadata.is_file() && metadata.len() < 16384,
         "invalid Docker recovery ticket"
     );
-    let ticket: Ticket =
-        serde_json::from_slice(&fs::read(path)?).context("unreadable Docker recovery ticket")?;
+    let ticket: Ticket = serde_json::from_slice(&crate::ops::reader::bytes(path)?)
+        .context("unreadable Docker recovery ticket")?;
     ensure!(
         ticket.path(layout)? == path
             && valid_name(&ticket.name)

@@ -3,68 +3,74 @@ import { ArrowCounterClockwise as RotateCcw, FloppyDisk as Save } from '@phospho
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TextDiff } from '@/components/common/text-diff';
 import { ConfigEditorLoading } from '@/components/common/config-editor-loading';
 import { useI18n } from '@/hooks/use-i18n';
-import type { WorkbenchProfile } from '@/lib/apps/types';
+import type { Configuration } from './use-configuration';
+import { RdbRules } from './rdb-rules';
 
 const ConfigEditor = lazy(() => import('@/components/common/config-editor'));
 
 interface WorkbenchConfigTabProps {
-  profile: WorkbenchProfile | null;
-  configTarget: 'primary' | 'secondary';
-  rawPrimary: string;
-  rawSecondary: string;
+  editor: Configuration;
   isAdmin: boolean;
   savingConfig: boolean;
-  onTargetChange: (target: 'primary' | 'secondary') => void;
-  onChangeContent: (next: string) => void;
   onReload: () => void;
-  onSave: () => void;
   history?: ReactNode;
 }
 
 export function WorkbenchConfigTab({
-  profile,
-  configTarget,
-  rawPrimary,
-  rawSecondary,
+  editor,
   isAdmin,
   savingConfig,
-  onTargetChange,
-  onChangeContent,
   onReload,
-  onSave,
   history,
 }: WorkbenchConfigTabProps) {
   const { t } = useI18n();
   const [compare, setCompare] = useState(false);
-  const primaryChanged = !!profile && rawPrimary !== profile.config_content;
-  const secondaryChanged = !!profile && rawSecondary !== profile.secondary_config_content;
-  const count = Number(primaryChanged) + Number(secondaryChanged);
+  const [reset, remount] = useState(0);
+  const [target, setTarget] = useState('primary');
+  const [poolFile, setPoolFile] = useState('secondary');
+  const { profile, primaryChanged, secondaryChanged, globalChanged } = editor;
+  const count = Number(primaryChanged) + Number(secondaryChanged) + Number(globalChanged);
   const overrides = [...new Set(Object.values(profile?.tune_sources ?? {}))];
-  const secondary = configTarget === 'secondary';
+  const secondary = !!profile?.secondary_config_path && target === 'secondary';
+  const global = secondary && !!profile?.global_config_path && poolFile === 'global';
+  const configTarget = global ? 'global' : secondary ? 'secondary' : 'primary';
   const fields =
     profile?.tune_fields?.filter((item) => (item.target === 'secondary') === secondary) ?? [];
-  const syntax = fields.some((item) => item.format === 'terminated')
-    ? 'nginx'
-    : fields.some(
-          (item) =>
-            item.format === 'ini' || item.format === 'section_ini' || item.format === 'quoted',
-        )
-      ? 'ini'
-      : 'plain';
-  const draft = secondary ? rawSecondary : rawPrimary;
-  const original = secondary ? profile?.secondary_config_content : profile?.config_content;
+  const syntax = global
+    ? 'ini'
+    : fields.some((item) => item.format === 'terminated')
+      ? 'nginx'
+      : fields.some(
+            (item) =>
+              item.format === 'ini' || item.format === 'section_ini' || item.format === 'quoted',
+          )
+        ? 'ini'
+        : 'plain';
+  const draft = global ? editor.rawGlobal : secondary ? editor.rawSecondary : editor.rawPrimary;
+  const original = global
+    ? profile?.global_config_content
+    : secondary
+      ? profile?.secondary_config_content
+      : profile?.config_content;
+  const onChangeContent = global
+    ? editor.setRawGlobal
+    : secondary
+      ? editor.setRawSecondary
+      : editor.setRawPrimary;
+  const changed = global ? globalChanged : secondary ? secondaryChanged : primaryChanged;
 
   return (
     <div className="space-y-3.5">
       <Alert variant="warning">
         <AlertDescription className="text-sm">
           {profile?.check_on_save
-            ? t('apps.workbench.configChecked')
+            ? t(profile.global_config_path ? 'apps.fpm.validation' : 'apps.workbench.configChecked')
             : t('apps.workbench.configWarning')}
         </AlertDescription>
         {overrides.length > 0 && (
@@ -76,18 +82,17 @@ export function WorkbenchConfigTab({
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         {profile?.secondary_config_path ? (
-          <Tabs
-            value={configTarget}
-            onValueChange={(v) => onTargetChange(v === 'secondary' ? 'secondary' : 'primary')}
-          >
+          <Tabs value={secondary ? 'secondary' : 'primary'} onValueChange={setTarget}>
             <TabsList>
               <TabsTrigger value="primary">
                 {profile.config_path.split('/').at(-1)}
                 {primaryChanged && ' •'}
               </TabsTrigger>
               <TabsTrigger value="secondary">
-                {profile.secondary_label || profile.secondary_config_path.split('/').at(-1)}
-                {secondaryChanged && ' •'}
+                {profile.global_config_path
+                  ? 'FPM'
+                  : profile.secondary_label || profile.secondary_config_path.split('/').at(-1)}
+                {(secondaryChanged || globalChanged) && ' •'}
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -102,7 +107,7 @@ export function WorkbenchConfigTab({
           <Button
             variant={compare ? 'secondary' : 'outline'}
             aria-pressed={compare}
-            disabled={!count || savingConfig}
+            disabled={!changed || savingConfig}
             onClick={() => setCompare(!compare)}
           >
             {t('web.compareDraft')}
@@ -120,22 +125,58 @@ export function WorkbenchConfigTab({
           <Button
             type="button"
             size="default"
-            disabled={!isAdmin || !profile?.editable || savingConfig || !count}
-            onClick={onSave}
+            disabled={
+              !isAdmin ||
+              !profile?.editable ||
+              savingConfig ||
+              !count ||
+              (primaryChanged && !editor.rawPrimary.trim()) ||
+              (secondaryChanged && !editor.rawSecondary.trim()) ||
+              (globalChanged && !editor.rawGlobal.trim())
+            }
+            onClick={() => void editor.save('config')}
           >
             {savingConfig ? <Spinner /> : <Save className="size-3.5" />}
-            {count > 1 ? t('apps.workbench.saveBoth') : t('apps.workbench.saveConfig')}
+            {count === 2 ? t('apps.workbench.saveBoth') : t('apps.workbench.saveConfig')}
+            {count > 2 && ` (${count})`}
           </Button>
         </div>
       </div>
 
       {profile && (
         <>
-          {compare && count > 0 && <TextDiff original={original ?? ''} modified={draft} />}
-          <div hidden={compare && count > 0}>
+          {secondary && profile.global_config_path && (
+            <NativeSelect
+              aria-label={t('apps.tab.config')}
+              value={configTarget}
+              wrapperClassName="w-64 max-w-full"
+              onChange={(event) => setPoolFile(event.target.value)}
+            >
+              <NativeSelectOption value="secondary">
+                {profile.secondary_label || profile.secondary_config_path.split('/').at(-1)}
+                {secondaryChanged && ' •'}
+              </NativeSelectOption>
+              <NativeSelectOption value="global">
+                {profile.global_config_path.split('/').at(-1)}
+                {globalChanged && ' •'}
+              </NativeSelectOption>
+            </NativeSelect>
+          )}
+          {compare && changed && <TextDiff original={original ?? ''} modified={draft} />}
+          {!secondary && !compare && fields.some((field) => field.key === 'appendonly') && (
+            <RdbRules
+              content={draft}
+              disabled={!isAdmin || !profile.editable || savingConfig}
+              change={(value) => {
+                onChangeContent(value);
+                remount((x) => x + 1);
+              }}
+            />
+          )}
+          <div hidden={compare && changed}>
             <Suspense fallback={<ConfigEditorLoading />}>
               <ConfigEditor
-                key={configTarget + profile.config_revision}
+                key={configTarget + profile.config_revision + ':' + reset}
                 syntax={syntax}
                 initial={draft}
                 onChange={onChangeContent}

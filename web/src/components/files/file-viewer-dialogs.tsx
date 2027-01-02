@@ -91,6 +91,7 @@ export function FileViewerDialogs({
             }
           >
             <FileEditorDialog
+              files={listView.visible}
               editing={editing}
               onClose={closeEditor}
               onSaved={() => void refresh()}

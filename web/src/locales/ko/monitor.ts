@@ -2,6 +2,16 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/monitor';
 
 export default {
+  'mon.loginMinute': '최근 1분 패널 로그인',
+  'mon.badLoginMinute': '최근 1분 로그인 실패',
+  'mon.passwordMinute': '최근 1분 비밀번호 변경',
+  'mon.backupMinute': '최근 1분 백업 실패',
+  'mon.recording': '모니터링 설정',
+  'mon.collect': '기록 수집',
+  'mon.collectHint': '매분 평균값을 기록합니다. 기록을 중지해도 실시간 감시와 경보는 유지됩니다.',
+  'mon.period': '샘플링 간격',
+  'mon.clearMetrics': '측정 기록 지우기',
+  'mon.clearMetricsHint': '호스트 및 장치 기록을 영구 삭제합니다. 경보 기록은 유지됩니다.',
   'mon.allMetrics': '모든 지표',
   'mon.ruleChanged':
     '다른 사용자가 먼저 규칙을 변경해 저장하지 못했습니다. 최신 설정을 확인한 후 다시 시도하세요.',

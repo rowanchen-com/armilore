@@ -17,6 +17,8 @@ import { api, errorMessage } from '@/lib/api';
 import { getCachedResponse, invalidateQueryCache, setCachedResponse } from '@/lib/query-cache';
 import { validDomain, validListener, validSystemIp } from '@/lib/network';
 import { PanelCertificate } from './panel-certificate';
+import { PolicyCard } from './panel-maintenance';
+import { SessionsCard } from './sessions-card';
 import { PasswordMfaCard } from './password-mfa-card';
 
 const reservedPaths = new Set([
@@ -97,6 +99,8 @@ export function AccessSettingsTab() {
         </Card>
       )}
       <PasswordMfaCard isAdmin />
+      <PolicyCard />
+      <SessionsCard />
     </div>
   );
 }

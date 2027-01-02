@@ -2,6 +2,17 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/databases';
 
 export default {
+  'sql.rdbSeconds': 'Khoảng thời gian (giây)',
+  'sql.rdbWrites': 'Số lần ghi tối thiểu',
+  'sql.connectionInfo': 'Thông tin kết nối',
+  'sql.containerEndpoint': 'Địa chỉ container',
+  'sql.controlWarning': 'Thay đổi ảnh hưởng kết nối hiện tại và có thể khởi động lại dịch vụ. Hãy sao lưu trước.',
+  'sql.roleWarning': 'SUPERUSER có toàn quyền quản trị. Chỉ cấp cho vai trò đăng nhập đáng tin cậy.',
+  'sql.clearSlow': 'Xóa nhật ký truy vấn chậm',
+  'sql.passwordRule': '12–100 ký tự gồm chữ cái, chữ số và _!@%+=.:-',
+  'sql.restoreArchive': 'Khôi phục bản sao lưu',
+  'sql.restoreHint': 'Sao lưu cơ sở dữ liệu hiện tại trước khi thay thế các bộ sưu tập trùng tên trong tệp lưu trữ.',
+  'sql.template': 'Cơ sở dữ liệu mẫu',
   'sql.searchConnections': 'Tên, hệ quản trị, địa chỉ hoặc tài khoản',
   'sql.invalidConnectionName': 'Nhập tên tối đa 128 byte, không dùng dấu gạch chéo, . hoặc ..',
   'sql.invalidHost': 'Nhập tên máy chủ hoặc địa chỉ IP. Điền cổng riêng.',

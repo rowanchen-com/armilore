@@ -2,6 +2,9 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/firewall';
 
 export default {
+  'fw.inputPolicy': 'Default inbound policy',
+  'fw.dockerHint': 'Only forwarded traffic through DOCKER-USER is filtered. All mappings on that protocol and port are affected. Check again after restarting.',
+  'fw.whitelist': 'Permanent allowlist',
   'fw.searchRules': 'Search ports, addresses or comments',
   'fw.searchAddress': 'Search banned addresses',
   'fw.noMatch': 'No matching rules',

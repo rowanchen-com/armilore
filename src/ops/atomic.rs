@@ -138,13 +138,35 @@ impl FileBackup {
     pub fn capture_optional(paths: &[&Path]) -> Result<Self> {
         Self::capture(paths, true)
     }
+
     fn capture(paths: &[&Path], allow_missing: bool) -> Result<Self> {
+        use std::io::Read;
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+
         let mut entries = Vec::with_capacity(paths.len());
         for &path in paths {
-            match path.symlink_metadata() {
-                Ok(meta) => {
-                    ensure!(meta.is_file(), "cannot edit symlinks or non-files");
-                    entries.push((path.to_path_buf(), Some(fs::read(path)?)));
+            // Validate and read the same descriptor. An exchanged symlink or
+            // FIFO must neither redirect the backup nor block the task.
+            match fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                .open(path)
+            {
+                Ok(file) => {
+                    let meta = file.metadata()?;
+                    ensure!(
+                        meta.is_file() && meta.nlink() == 1,
+                        "cannot edit links or non-files"
+                    );
+                    let mut bytes = Vec::new();
+                    file.take(meta.len().saturating_add(1))
+                        .read_to_end(&mut bytes)?;
+                    ensure!(
+                        bytes.len() as u64 == meta.len()
+                            && metadata_unchanged(&meta, &path.symlink_metadata()?)?,
+                        "file changed during backup"
+                    );
+                    entries.push((path.to_path_buf(), Some(bytes)));
                 }
                 Err(err) if allow_missing && err.kind() == io::ErrorKind::NotFound => {
                     entries.push((path.to_path_buf(), None));

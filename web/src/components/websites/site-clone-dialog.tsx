@@ -47,10 +47,9 @@ export function SiteCloneDialog({ source, certs, elapsed, refresh, onClose, onQu
   const link = source.spec?.database;
   const { profiles } = useSqlProfiles(!!link);
   const profile = profiles.find((item) => item.name === link?.profile);
-  const address = useSiteAddress(certs, elapsed);
+  const environment = useSiteEnvironment(phpSite, source.spec?.php);
+  const address = useSiteAddress(certs, elapsed, undefined, environment.selectedEngine);
   const domain = address.primary;
-  const previous = source.spec?.php;
-  const environment = useSiteEnvironment(phpSite, previous, true, undefined, undefined, domain);
   const { php, pool } = environment;
   const [remark, setRemark] = useState('');
   const [settings, setSettings] = useState(!source.custom_config);
@@ -103,7 +102,7 @@ export function SiteCloneDialog({ source, certs, elapsed, refresh, onClose, onQu
         revision: source.revision,
         engine: environment.engine,
         domain: domain,
-        root: proxy ? undefined : environment.newRoot,
+        root: proxy ? undefined : environment.siteDirectory(domain).newRoot,
         remark: remark.trim(),
         ...address.spec,
         files,

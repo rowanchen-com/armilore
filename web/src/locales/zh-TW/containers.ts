@@ -2,6 +2,18 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/containers';
 
 export default {
+  'containers.privileged': '特權模式',
+  'containers.accessWarning': '特權、裝置及額外權限可能允許容器控制主機。請核對映像來源與授權。',
+  'containers.patchHint': '空白文字欄保留原值。勾選項依目前設定生效，輸入裝置清單會取代原清單。',
+  'containers.cifsOptions': 'SMB 掛載選項（僅訪客共享，請勿填寫密碼）',
+  'containers.searchHub': '搜尋 Docker Hub',
+  'containers.importDir': '從主機目錄匯入',
+  'containers.importHint': '複製 Compose 檔案和 .env 到新專案。請檢查相對路徑，原目錄保持不變。',
+  'daemon.reloadHint': '重新載入 Docker 支援熱更新的設定。其他設定仍需重新啟動服務。',
+  'containers.runtimeBadEnv': '第 {line} 行的變數格式無效、名稱重複或由執行環境管理。',
+  'containers.runtimeBadHost': '第 {line} 行須填寫不重複的主機名稱和 IP 位址或 host-gateway。',
+  'containers.runtimeSource': '磁碟區名稱或主機絕對路徑',
+  'containers.runtimeMountHint': '具名磁碟區儲存在執行個體的 volumes 目錄。主機路徑必須存在，且不可指向系統目錄或受管設定。',
   'containers.environment': '環境變數（每行一個 KEY=value）',
   'containers.addPort': '新增連接埠對應',
   'containers.ram': '記憶體用量 / 上限',

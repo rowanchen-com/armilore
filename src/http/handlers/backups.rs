@@ -1,6 +1,7 @@
 //! Panel SQLite snapshots, integrity checks and version-pinned downloads.
 
 pub mod import;
+mod panel;
 pub mod records;
 pub mod targets;
 
@@ -17,6 +18,9 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
     use axum::routing::{delete, get, post};
 
     axum::Router::new()
+        .route("/backups/import", post(panel::import))
+        .route("/backups/restore", post(panel::restore))
+        .route("/backups/cloud", post(panel::cloud))
         .route("/backups/{name}/verify", post(verify_backup))
         .route("/backups/{name}/download", get(download_backup))
         .route("/backups/{name}", delete(delete_backup))

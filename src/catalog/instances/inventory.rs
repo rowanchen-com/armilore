@@ -1,6 +1,7 @@
 //! Build the installed inventory from one consistent read. Catalog files are
 //! consulted only after releasing the database connection.
 mod ports;
+pub(super) use ports::instance_directory;
 
 use crate::catalog::{
     CachedManifest, CatalogService, ContainerAdvancedConfig, InstalledAppInstance,
@@ -41,13 +42,19 @@ impl Record {
         let advanced: ContainerAdvancedConfig =
             serde_json::from_str(&row.get::<_, String>("advanced_json")?).unwrap_or_default();
         let view = InstalledAppInstance {
+            fpm_port: params
+                .get("fpm_port")
+                .and_then(|v| v.parse().ok())
+                .filter(|p| *p != 0),
+            remark: params.get("remark").unwrap_or(&advanced.remark).clone(),
+            ports: advanced.extra_ports.iter().map(|p| p.host).collect(),
             install_id: row.get("id")?,
             package: row.get("package")?,
             container_name: container::name(&name, &advanced),
             name,
             deployment: row.get("deployment")?,
             version: row.get("version")?,
-            web_ui: row.get("web_ui")?,
+            web_ui: crate::catalog::public_web_ui(row.get("web_ui")?),
             home: row.get("home")?,
             sort_order: row.get("sort_order")?,
             installed_at: row.get("installed_at")?,
@@ -56,7 +63,11 @@ impl Record {
             kind: row.get("app_kind")?,
             install_dir: row.get("install_dir")?,
             running_task_id: row.get("task_id")?,
-            port: params.get("port").cloned().unwrap_or_default(),
+            port: params
+                .get("port")
+                .or_else(|| params.get("http_port"))
+                .cloned()
+                .unwrap_or_default(),
             service_status,
             last_probed_at,
             ..Default::default()
@@ -96,7 +107,7 @@ impl Record {
             );
         }
         item.mounts = raw.mounts.to_vec();
-        item.actions = raw.actions.to_vec();
+        item.actions = crate::catalog::actions::resolved_actions(&raw.actions, root);
         item.actions.retain(|a| {
             a.id != "rebuild"
                 || (item.unavailable.is_none()
@@ -113,7 +124,40 @@ impl Record {
 
     fn finish(mut self, root: &std::path::Path) -> InstalledAppInstance {
         let item = &mut self.view;
-        item.ports = ports::published(root, item, &self.params, &self.compose);
+        // The mount shown by the instance drawer must point to the deployed
+        // document root, including a custom root inherited by a FastCGI pool.
+        let sites = if crate::catalog::web::is_server(&item.capabilities) {
+            self.params.get("site_dir").cloned()
+        } else if item.fastcgi_socket.is_some() {
+            ports::instance_directory(root, &item.name)
+                .and_then(|dir| super::snapshots::read_file(&dir.join(".env"), 256 * 1024).ok())
+                .and_then(|data| String::from_utf8(data).ok())
+                .and_then(|env| {
+                    env.lines().find_map(|line| {
+                        line.strip_prefix("ARMILORE_SITES_DIR=")
+                            .map(|path| path.trim_matches(['\'', '"']).to_owned())
+                    })
+                })
+        } else {
+            None
+        };
+        if let Some(path) = sites.filter(|value| value.starts_with('/')) {
+            for mount in &mut item.mounts {
+                if mount.host == "${ARMILORE_ROOT}/sites" && mount.container == mount.host {
+                    mount.host.clone_from(&path);
+                    mount.container.clone_from(&path);
+                }
+            }
+        }
+        let published = ports::published(root, item, &self.params, &self.compose);
+        item.ports.extend(published);
+        item.ports.sort_unstable();
+        item.ports.dedup();
+        item.https_port = self
+            .params
+            .get("https_port")
+            .and_then(|v| v.parse().ok())
+            .filter(|p| *p != 0);
         item.image_tag = self.params.remove("tag");
         if item.version.is_empty() {
             item.actions.retain(|a| !a.needs_installed_version());

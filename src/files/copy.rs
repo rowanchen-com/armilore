@@ -105,6 +105,7 @@ impl Item {
         &self,
         moving: bool,
         state: Option<&AppState>,
+        recovery_bin: Option<&Path>,
         monitor: &mut Monitor<'_>,
     ) -> Result<()> {
         let guard = self.check(state)?;
@@ -157,7 +158,7 @@ impl Item {
                 Step::Leave => preserve_permissions(&dst, meta)?,
             }
             if meta.is_dir() {
-                let saved = fs::File::open(&dst)?;
+                let saved = crate::ops::reader::directory(&dst)?;
                 saved.set_times(fs::FileTimes::new().set_modified(meta.modified()?))?;
                 saved.sync_all()?;
             }
@@ -172,7 +173,10 @@ impl Item {
         // Prepare the old version without holding the workspace writer lock.
         let backup = if let Some(revision) = &self.replacement {
             let before = self.reviewed_file(revision)?;
-            let (_, bin) = roots(state.context("missing file workspace")?)?;
+            let bin = match recovery_bin {
+                Some(bin) => bin.to_owned(),
+                None => roots(state.context("missing file workspace")?)?.1,
+            };
             monitor.preserving(0, before.len())?;
             let copy = Replacement::prepare(
                 &bin,
@@ -181,7 +185,7 @@ impl Item {
                 Some(&mut |n| monitor.preserving(n, before.len())),
             )?;
             {
-                let file = fs::File::open(&payload)?;
+                let file = crate::ops::reader::open(&payload)?;
                 preserve_permissions(&payload, &before)?;
                 file.sync_all()?;
             }
@@ -205,7 +209,7 @@ impl Item {
         } else {
             rename_exclusive(&payload, &target)?;
         }
-        fs::File::open(&parent.path)
+        crate::ops::reader::directory(&parent.path)
             .and_then(|directory| directory.sync_all())
             .context("destination sync failed")
             .context(Published)?;
@@ -246,5 +250,21 @@ pub(super) fn copy_or_move(source: &Path, target: &Path, move_source: bool) -> R
         ops::file_revision(&source.symlink_metadata()?)?,
         None,
     )?
-    .execute(move_source, None, &mut Monitor::default())
+    .execute(move_source, None, None, &mut Monitor::default())
+}
+
+pub(super) fn restore_replacing(
+    source: &Path,
+    target: &Path,
+    moving: bool,
+    bin: &Path,
+    revision: &str,
+) -> Result<()> {
+    Item::new(
+        source.to_owned(),
+        target.to_owned(),
+        ops::file_revision(&source.symlink_metadata()?)?,
+        Some(revision.to_owned()),
+    )?
+    .execute(moving, None, Some(bin), &mut Monitor::default())
 }

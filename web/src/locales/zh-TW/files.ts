@@ -2,6 +2,22 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/files';
 
 export default {
+  'fs.share': '暫時分享',
+  'fs.shares': '分享清單',
+  'fs.shareHint': '僅限已登入的面板成員下載。連結僅顯示一次，檔案變更或連續 5 次輸入錯誤後失效。',
+  'fs.shareCode': '提取碼（選填，6–64 位英文字母或數字）',
+  'fs.revokeShare': '撤銷連結',
+  'fs.invalidShare': '連結已失效或提取碼錯誤。請重新開啟原連結。',
+  'fs.moveToBin': '移至資源回收筒',
+  'fs.recycleDefault': '刪除時預設移至資源回收筒',
+  'fs.disableRecycle': '關閉資源回收筒？',
+  'fs.disableRecycleHint': '所有管理員的刪除操作將預設選取永久刪除，現有回收記錄會保留。',
+  'fs.noUndo': '這些檔案將永久刪除，無法復原。',
+  'fs.fontSize': '編輯器字級',
+  'fs.reopenEncoding': '依此編碼重新開啟',
+  'fs.saveEncoding': '儲存編碼',
+  'fs.encodingError': '無法以此編碼讀取文字。請檢查檔案類型與編碼。',
+  'fs.unrepresentable': '所選編碼無法保留所有字元，請改用 UTF-8。',
   'fs.openFailed': '無法開啟目標路徑',
   'fs.defaultDirectory': '開啟預設目錄',
   'fs.favoriteLabel': '收藏名稱',

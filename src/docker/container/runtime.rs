@@ -8,12 +8,12 @@ use std::{collections::HashSet, net::IpAddr};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Limit {
-    name: String,
-    soft: i64,
-    hard: i64,
+    pub(super) name: String,
+    pub(super) soft: i64,
+    pub(super) hard: i64,
 }
 
-pub(super) fn hostname(value: &str) -> bool {
+pub(crate) fn hostname(value: &str) -> bool {
     value.len() <= 253
         && value.split('.').all(|part| {
             (1..=63).contains(&part.len())

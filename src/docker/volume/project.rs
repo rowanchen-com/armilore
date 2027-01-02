@@ -201,7 +201,7 @@ pub(crate) async fn export(name: &str, revision: &str, path: &Path) -> Result<u6
 }
 
 pub(crate) async fn import(name: &str, backup: &str, bytes: u64, path: &Path) -> Result<String> {
-    let file = File::open(path)?;
+    let file = crate::ops::reader::open(path)?;
     let (file, _) = tokio::task::spawn_blocking(move || snapshots::verify(file)).await??;
     transfer::import(name, backup, bytes, &file, &|_| {}).await
 }

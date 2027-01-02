@@ -212,7 +212,7 @@ impl Layout {
                 "duplicate project component"
             );
         }
-        let mut file = File::open(&path)?;
+        let mut file = crate::ops::reader::open(&path)?;
         item.size = file.metadata()?.len();
         item.append(out, &mut file)?;
         fs::remove_file(path)?;
@@ -279,7 +279,7 @@ pub(super) fn normalize(stage: &Path, format: Format, selection: &Selection) -> 
         match format {
             Format::Zip => reader::zip(&path, &mut budget, &mut visit),
             _ => reader::tar(
-                &mut BufReader::new(File::open(&path)?),
+                &mut BufReader::new(crate::ops::reader::open(&path)?),
                 format,
                 &mut budget,
                 &mut visit,

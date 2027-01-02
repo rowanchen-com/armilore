@@ -11,6 +11,9 @@ import { RefreshButton } from '@/components/common/refresh-button';
 import { useRefreshSeconds } from '@/hooks/use-refresh-preferences';
 import { AlertCenter } from '@/components/monitor/alert-center';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
+import { RecordingDialog, type Recording } from '@/components/monitor/recording-dialog';
+import { useRequestReview } from '@/hooks/use-request-review';
+import { DialogPresence } from '@/components/ui/dialog';
 import { MetricArchive } from '@/components/monitor/metric-archive';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -32,6 +35,7 @@ import { getCachedResponse } from '@/lib/query-cache';
 import type { DeviceRates } from '@/lib/monitor/metrics';
 
 interface ProcessRow {
+  started?: number;
   pid: number;
   name: string;
   cpu: number;
@@ -56,9 +60,13 @@ interface SystemSnap {
 export function MonitorPage() {
   const { t } = useI18n();
   const { isAdmin } = useAuth();
+  const [edit, setEdit] = useState<Recording>();
+  const [revision, setRevision] = useState(0);
+  const policy = useRequestReview<Recording>('/monitor/recording', true);
   const [params, setParams] = useSearchParams();
   const [seconds, setSeconds] = useRefreshSeconds('monitor', 5);
-  const alerts = usePanelTab('monitor', params.get('tab'), ['metrics', 'alerts'], 'metrics') === 'alerts';
+  const alerts =
+    usePanelTab('monitor', params.get('tab'), ['metrics', 'alerts'], 'metrics') === 'alerts';
   const [snap, setSnap] = useState<SystemSnap | null>(
     () => getCachedResponse<SystemSnap>('/system/info') ?? null,
   );
@@ -83,10 +91,10 @@ export function MonitorPage() {
       </div>
     );
 
-  async function killProcess(pid: number) {
+  async function killProcess(pid: number, started?: number) {
     if (!isAdmin) return;
     try {
-      await api.post('/system/processes/kill', { pid });
+      await api.post('/system/processes/kill', { pid, started });
       toast.success(t('mon.killed', { pid }));
       snapshot.refresh();
     } catch (err) {
@@ -111,6 +119,22 @@ export function MonitorPage() {
         </TabsList>
         {!alerts && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
+            {isAdmin && (
+              <Button
+                size="sm"
+                variant="outline"
+                title={policy.error}
+                disabled={policy.loading}
+                onClick={() => (policy.review ? setEdit(policy.review) : policy.refresh())}
+              >
+                {t('mon.recording')}
+              </Button>
+            )}
+            {policy.review?.enabled === false && (
+              <span className="text-muted-foreground">
+                {t('mon.collect')} · {t('common.disabled')}
+              </span>
+            )}
             <span>{t('logs.autoRefresh')}</span>
             <AutoRefreshSelect value={seconds} onChange={setSeconds} />
             <RefreshButton loading={snapshot.loading} onClick={snapshot.refresh} />
@@ -119,7 +143,25 @@ export function MonitorPage() {
       </div>
       <TabsContent value="metrics" className="min-w-0 space-y-grid">
         {errorNotice(snapshot)}
-        <MetricArchive rates={snapshot.loadError ? undefined : snap?.io} autoRefresh={seconds > 0} />
+        <DialogPresence>
+          {edit && (
+            <RecordingDialog
+              initial={edit}
+              rates={snap?.io}
+              close={() => setEdit(undefined)}
+              changed={() => {
+                policy.refresh();
+                setRevision((n) => n + 1);
+              }}
+            />
+          )}
+        </DialogPresence>
+        <MetricArchive
+          key={revision}
+          defaults={policy.review}
+          rates={snapshot.loadError ? undefined : snap?.io}
+          autoRefresh={seconds > 0}
+        />
         {snap ? (
           <>
             <Card>
@@ -132,10 +174,7 @@ export function MonitorPage() {
               <CardContent>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
                   {snap.cpu.per_core.map((val, idx) => (
-                    <div
-                      key={idx}
-                      className="rounded-md border border-border/75 bg-muted/45 p-2.5"
-                    >
+                    <div key={idx} className="rounded-md border border-border/75 bg-muted/45 p-2.5">
                       <div className="flex items-center justify-between text-xs tabular-nums">
                         <span className="text-muted-foreground">C{idx}</span>
                         <span className="font-semibold">{formatPercent(val)}</span>
@@ -207,7 +246,7 @@ export function MonitorPage() {
                                     confirmText: t('mon.killProcess'),
                                     destructive: true,
                                   }}
-                                  onClick={() => killProcess(p.pid)}
+                                  onClick={() => killProcess(p.pid, p.started)}
                                 >
                                   <XCircle className="size-4 text-destructive" />
                                 </AsyncButton>

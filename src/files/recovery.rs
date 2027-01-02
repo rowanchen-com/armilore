@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use std::{fs, path::Path};
 
 pub(super) enum Revision<'a> {
-    Text(&'a str),
+    Text(&'a [u8], &'static str),
     Delete,
 }
 
@@ -36,27 +36,32 @@ struct Record {
     path: String,
     time: i64,
     kind: Kind,
+    #[serde(default, skip_serializing)]
+    encoding: String,
     #[serde(skip_deserializing)]
     is_dir: bool,
     #[serde(skip_deserializing)]
     size: Option<u64>,
 }
 
-fn write_record(folder: &Path, id: &str, path: &Path, kind: Kind) -> Result<i64> {
+fn write_record(folder: &Path, id: &str, path: &Path, kind: Kind, encoding: &str) -> Result<i64> {
     let time = jiff::Timestamp::now().as_second();
-    let meta = json!({
+    let mut meta = json!({
         "id":id,"path":path,"time":time,
         "kind":kind
     });
+    if !matches!(encoding, "" | "UTF-8") {
+        meta["encoding"] = json!(encoding);
+    }
     save_copy(&folder.join("meta.json"), &serde_json::to_vec(&meta)?)?;
     Ok(time)
 }
 
-pub(super) fn keep(bin: &Path, path: &Path, revision: Revision<'_>) -> Result<()> {
+pub(super) fn keep(bin: &Path, path: &Path, revision: Revision<'_>) -> Result<String> {
     ensure!(bin.symlink_metadata()?.is_dir(), "invalid recovery path");
-    let kind = match revision {
-        Revision::Text(_) => Kind::History,
-        Revision::Delete => Kind::Deleted,
+    let (kind, encoding) = match revision {
+        Revision::Text(_, enc) => (Kind::History, enc),
+        Revision::Delete => (Kind::Deleted, ""),
     };
     if kind == Kind::Deleted {
         let meta = path.symlink_metadata()?;
@@ -80,9 +85,9 @@ pub(super) fn keep(bin: &Path, path: &Path, revision: Revision<'_>) -> Result<()
     let info = folder.join("meta.json");
     let pending = folder.join("writing");
     let result = (|| -> Result<()> {
-        write_record(&folder, &id, path, kind)?;
+        write_record(&folder, &id, path, kind, encoding)?;
         match revision {
-            Revision::Text(body) => save_copy(&pending, body.as_bytes())?,
+            Revision::Text(body, _) => save_copy(&pending, body)?,
             Revision::Delete => return copy_or_move(path, &data, true),
         }
         rename_exclusive(&pending, &data)?;
@@ -95,7 +100,13 @@ pub(super) fn keep(bin: &Path, path: &Path, revision: Revision<'_>) -> Result<()
         let _ = fs::remove_file(info);
         let _ = fs::remove_dir(folder);
     }
-    result
+    result.map(|_| id)
+}
+
+pub(super) fn purge_deleted(bin: &Path, id: &str) -> Result<()> {
+    let record = entry(bin, id)?;
+    ensure!(record.kind == Kind::Deleted, "expected a deletion");
+    actions::purge(bin, &record)
 }
 
 fn entry(bin: &Path, id: &str) -> Result<Record> {
@@ -139,6 +150,6 @@ pub(crate) fn text_version(state: &AppState, path: &str, id: &str) -> Result<Val
         row.kind == Kind::History && Path::new(&row.path) == original,
         "no such text version for this file"
     );
-    let content = text(&bin.join(id).join("data"))?;
+    let content = super::editor::decoded(&bin.join(id).join("data"), &row.encoding)?;
     Ok(json!({"content":content}))
 }

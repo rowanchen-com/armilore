@@ -66,7 +66,7 @@ fn same_source(entry: &FstabRecord, actual: &str) -> bool {
 impl LiveMounts {
     pub(crate) fn read() -> Result<Self> {
         let mut mounts = HashMap::<PathBuf, Vec<String>>::new();
-        let raw = fs::read("/proc/self/mounts")?;
+        let raw = crate::ops::reader::bytes("/proc/self/mounts")?;
         for line in String::from_utf8_lossy(&raw).lines() {
             let mut fields = line.split_whitespace();
             if let (Some(device), Some(target)) = (fields.next(), fields.next()) {
@@ -76,7 +76,7 @@ impl LiveMounts {
                     .push(device.to_owned());
             }
         }
-        let raw = fs::read("/proc/swaps")?;
+        let raw = crate::ops::reader::bytes("/proc/swaps")?;
         let swaps = String::from_utf8_lossy(&raw)
             .lines()
             .skip(1)

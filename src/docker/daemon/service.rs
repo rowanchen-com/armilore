@@ -42,6 +42,7 @@ pub enum ServiceAction {
     Start,
     Stop,
     Restart,
+    Reload,
 }
 
 impl ServiceAction {
@@ -50,6 +51,7 @@ impl ServiceAction {
             Self::Start => "start",
             Self::Stop => "stop",
             Self::Restart => "restart",
+            Self::Reload => "reload",
         }
     }
 

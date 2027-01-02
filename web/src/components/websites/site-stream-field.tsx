@@ -43,10 +43,7 @@ export function SiteStreamField({
 }) {
   const { t } = useI18n();
   const id = useId();
-  const patchUpstream = (index: number, patch: Partial<StreamUpstream>) =>
-    onUpstreamsChange(
-      upstreams.map((item, current) => (current === index ? { ...item, ...patch } : item)),
-    );
+
   return (
     <div className="space-y-4">
       <FormField label={t('web.streamName')} htmlFor={`${id}-name`} required>
@@ -104,122 +101,141 @@ export function SiteStreamField({
           {t('web.ipv6')}
         </label>
       </div>
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="font-medium text-foreground">{t('web.streamUpstreams')}</p>
-            <p className="text-xs text-muted-foreground">{t('web.streamUpstreamsHint')}</p>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={upstreams.length >= 64}
-            onClick={() => onUpstreamsChange([...upstreams, newStreamUpstream()])}
-          >
-            <Plus /> {t('web.streamAddUpstream')}
-          </Button>
+      <UpstreamNodes {...{ algorithm, upstreams, onUpstreamsChange, invalidUpstreams }} />
+    </div>
+  );
+}
+export function UpstreamNodes({
+  algorithm,
+  upstreams,
+  onUpstreamsChange,
+  invalidUpstreams,
+}: {
+  algorithm: StreamAlgorithm | 'weighted';
+  upstreams: StreamUpstream[];
+  onUpstreamsChange: (items: StreamUpstream[]) => void;
+  invalidUpstreams: boolean;
+}) {
+  const { t } = useI18n();
+  const id = useId();
+  const patchUpstream = (index: number, patch: Partial<StreamUpstream>) =>
+    onUpstreamsChange(
+      upstreams.map((item, current) => (current === index ? { ...item, ...patch } : item)),
+    );
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="font-medium text-foreground">{t('web.streamUpstreams')}</p>
+          <p className="text-xs text-muted-foreground">{t('web.streamUpstreamsHint')}</p>
         </div>
-        {upstreams.map((upstream, index) => (
-          <div key={index} className="space-y-3 rounded-md border border-border/80 bg-card p-3">
-            <div className="flex items-start gap-2">
-              <Input
-                className="min-w-0 flex-1 font-mono"
-                value={upstream.server}
-                placeholder="127.0.0.1:3306"
-                aria-label={`${t('web.streamServer')} ${index + 1}`}
-                aria-invalid={invalidUpstreams && !upstream.server.trim()}
-                onChange={(event) => patchUpstream(index, { server: event.target.value })}
-              />
-              <NativeSelect
-                aria-label={t('web.streamStrategy')}
-                wrapperClassName="w-28 shrink-0"
-                value={upstream.strategy}
-                onChange={(event) =>
-                  patchUpstream(index, {
-                    strategy: event.target.value as StreamUpstream['strategy'],
-                  })
-                }
-              >
-                <NativeSelectOption value="primary">{t('web.streamPrimary')}</NativeSelectOption>
-                <NativeSelectOption value="backup" disabled={algorithm === 'ip_hash'}>
-                  {t('web.streamBackup')}
-                </NativeSelectOption>
-                <NativeSelectOption value="down">{t('web.streamDown')}</NativeSelectOption>
-              </NativeSelect>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label={t('common.delete')}
-                disabled={upstreams.length <= 1}
-                onClick={() =>
-                  onUpstreamsChange(upstreams.filter((_, current) => current !== index))
-                }
-              >
-                <Trash />
-              </Button>
-            </div>
-            <div className="grid min-w-0 gap-3 sm:grid-cols-4">
-              {streamNumberFields.map((field) => {
-                const { key, label, min, max } = field;
-                const fieldId = `${id}-${index}-${key}`;
-                const value = upstream[key];
-                const invalid = !validStreamNumber(value, field);
-                return (
-                  <FormField
-                    key={key}
-                    label={t(label)}
-                    htmlFor={fieldId}
-                    error={invalid ? `${min} – ${max}` : undefined}
-                    errorId={`${fieldId}-error`}
-                  >
-                    <div className="flex min-w-0">
-                      <Input
-                        id={fieldId}
-                        type="number"
-                        inputMode="numeric"
-                        required
-                        min={min}
-                        max={max}
-                        step={1}
-                        className={key === 'fail_timeout' ? 'flex-1 rounded-r-none' : undefined}
-                        value={Number.isNaN(value) ? '' : value}
-                        aria-invalid={invalid}
-                        aria-describedby={invalid ? `${fieldId}-error` : undefined}
-                        onChange={(event) =>
-                          patchUpstream(index, { [key]: event.currentTarget.valueAsNumber })
-                        }
-                      />
-                      {key === 'fail_timeout' && (
-                        <NativeSelect
-                          aria-label={t('web.streamFailTimeout')}
-                          wrapperClassName="w-16 shrink-0"
-                          className="rounded-l-none bg-muted pl-2"
-                          value={upstream.fail_timeout_unit}
-                          onChange={(event) =>
-                            patchUpstream(index, {
-                              fail_timeout_unit: event.target
-                                .value as StreamUpstream['fail_timeout_unit'],
-                            })
-                          }
-                        >
-                          <NativeSelectOption value="s">s</NativeSelectOption>
-                          <NativeSelectOption value="m">m</NativeSelectOption>
-                          <NativeSelectOption value="h">h</NativeSelectOption>
-                        </NativeSelect>
-                      )}
-                    </div>
-                  </FormField>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-        {invalidUpstreams && (
-          <p className="text-xs text-destructive">{t('web.invalidStreamUpstreams')}</p>
-        )}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={upstreams.length >= 64}
+          onClick={() => onUpstreamsChange([...upstreams, newStreamUpstream()])}
+        >
+          <Plus /> {t('web.streamAddUpstream')}
+        </Button>
       </div>
+      {upstreams.map((upstream, index) => (
+        <div key={index} className="space-y-3 rounded-md border border-border/80 bg-card p-3">
+          <div className="flex items-start gap-2">
+            <Input
+              className="min-w-0 flex-1 font-mono"
+              value={upstream.server}
+              placeholder="127.0.0.1:3306"
+              aria-label={`${t('web.streamServer')} ${index + 1}`}
+              aria-invalid={invalidUpstreams && !upstream.server.trim()}
+              onChange={(event) => patchUpstream(index, { server: event.target.value })}
+            />
+            <NativeSelect
+              aria-label={t('web.streamStrategy')}
+              wrapperClassName="w-28 shrink-0"
+              value={upstream.strategy}
+              onChange={(event) =>
+                patchUpstream(index, {
+                  strategy: event.target.value as StreamUpstream['strategy'],
+                })
+              }
+            >
+              <NativeSelectOption value="primary">{t('web.streamPrimary')}</NativeSelectOption>
+              <NativeSelectOption value="backup" disabled={algorithm === 'ip_hash'}>
+                {t('web.streamBackup')}
+              </NativeSelectOption>
+              <NativeSelectOption value="down">{t('web.streamDown')}</NativeSelectOption>
+            </NativeSelect>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t('common.delete')}
+              disabled={upstreams.length <= 1}
+              onClick={() => onUpstreamsChange(upstreams.filter((_, current) => current !== index))}
+            >
+              <Trash />
+            </Button>
+          </div>
+          <div className="grid min-w-0 gap-3 sm:grid-cols-4">
+            {streamNumberFields.map((field) => {
+              const { key, label, min, max } = field;
+              const fieldId = `${id}-${index}-${key}`;
+              const value = upstream[key];
+              const invalid = !validStreamNumber(value, field);
+              return (
+                <FormField
+                  key={key}
+                  label={t(label)}
+                  htmlFor={fieldId}
+                  error={invalid ? `${min} – ${max}` : undefined}
+                  errorId={`${fieldId}-error`}
+                >
+                  <div className="flex min-w-0">
+                    <Input
+                      id={fieldId}
+                      type="number"
+                      inputMode="numeric"
+                      required
+                      min={min}
+                      max={max}
+                      step={1}
+                      className={key === 'fail_timeout' ? 'flex-1 rounded-r-none' : undefined}
+                      value={Number.isNaN(value) ? '' : value}
+                      aria-invalid={invalid}
+                      aria-describedby={invalid ? `${fieldId}-error` : undefined}
+                      onChange={(event) =>
+                        patchUpstream(index, { [key]: event.currentTarget.valueAsNumber })
+                      }
+                    />
+                    {key === 'fail_timeout' && (
+                      <NativeSelect
+                        aria-label={t('web.streamFailTimeout')}
+                        wrapperClassName="w-16 shrink-0"
+                        className="rounded-l-none bg-muted pl-2"
+                        value={upstream.fail_timeout_unit}
+                        onChange={(event) =>
+                          patchUpstream(index, {
+                            fail_timeout_unit: event.target
+                              .value as StreamUpstream['fail_timeout_unit'],
+                          })
+                        }
+                      >
+                        <NativeSelectOption value="s">s</NativeSelectOption>
+                        <NativeSelectOption value="m">m</NativeSelectOption>
+                        <NativeSelectOption value="h">h</NativeSelectOption>
+                      </NativeSelect>
+                    )}
+                  </div>
+                </FormField>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+      {invalidUpstreams && (
+        <p className="text-xs text-destructive">{t('web.invalidStreamUpstreams')}</p>
+      )}
     </div>
   );
 }

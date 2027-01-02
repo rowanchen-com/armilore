@@ -2,6 +2,33 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/settings';
 
 export default {
+  'set.offlineCheck': 'Vérifier hors ligne',
+  'set.offlineHint':
+    'Sur une connexion sécurisée, choisissez le binaire Linux officiel (256 Mio max.) et saisissez le SHA-256 obtenu séparément. Le navigateur vérifie uniquement l’architecture et l’empreinte. Lancez la mise à niveau sur le serveur.',
+  'set.binaryMismatch': 'Format, architecture ou SHA-256 incompatible',
+  'set.restartHost': 'Redémarrer le serveur',
+  'set.restartPanel': 'Redémarrer le panneau',
+  'set.restartHint':
+    'Les connexions seront interrompues. Enregistrez votre travail et vérifiez qu’aucune tâche n’est en cours.',
+  'set.scheduled': 'Redémarrage planifié. Actualisez la page à la reprise du service.',
+  'set.followSystem': 'Système',
+  'set.recoveryCode': 'Code de récupération',
+  'set.recoveryHint':
+    'Conservez ces codes hors ligne. Chaque code est à usage unique et ne sera plus visible après la fermeture.',
+  'set.rotateToken': 'Renouveler le jeton à l’enregistrement',
+  'set.sessions': 'Sessions actives',
+  'set.thisSession': 'Cet appareil',
+  'set.endOthers': 'Fermer les autres sessions',
+  'set.connection': 'Sessions et proxy',
+  'set.sessionMinutes': 'Durée de session (5 à 10080 minutes)',
+  'set.outboundProxy':
+    'Proxy HTTP/HTTPS pour synchroniser la boutique et rechercher les mises à jour (sans identifiants)',
+  'set.ipPolicy': 'Politique d’accès',
+  'set.trustedProxies': 'Proxys inverses de confiance',
+  'set.proxyHint':
+    'Une IP ou un CIDR par ligne. Ajoutez uniquement les proxys qui remplacent les en-têtes de transfert. Laissez vide pour les ignorer.',
+  'set.entranceResponse': 'Réponse hors de l’entrée sécurisée',
+  'set.decoy': 'Page de leurre simple',
   'set.scopeMetrics': 'Métriques uniquement',
   'set.metricsHint':
     'Réservé à la collecte de métriques par Prometheus. Utilisez ce jeton pour l’authentification Bearer.',

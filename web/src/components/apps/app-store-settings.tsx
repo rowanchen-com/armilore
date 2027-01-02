@@ -1,8 +1,17 @@
 import { useId, useState } from 'react';
-import { CloudArrowDown, ArrowsClockwise, FloppyDisk } from '@phosphor-icons/react';
+import {
+  CloudArrowDown,
+  ArrowsClockwise,
+  FloppyDisk,
+  FileArrowUp,
+  Broom,
+} from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 import { StoreSyncBadge } from './store-sync-badge';
+import { StoreImportDialog } from './store-import-dialog';
+import { DialogPresence } from '@/components/ui/dialog';
+import { refreshStoreCache } from '@/lib/apps/store-sync';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,11 +26,13 @@ import { api, errorMessage } from '@/lib/api';
 import type { StoreSettings } from '@/lib/apps/types';
 import { formatTimestamp } from '@/lib/format';
 
+export type StoreSyncSource = 'remote' | 'local' | { archive: File; digest: string };
+
 interface AppStoreSettingsProps {
   active: boolean;
   settings: StoreSettings;
   onChange: (next: StoreSettings) => void;
-  onSync: (mode: 'remote' | 'local') => Promise<void>;
+  onSync: (mode: StoreSyncSource) => Promise<boolean>;
   syncing: boolean;
 }
 
@@ -37,12 +48,25 @@ export function AppStoreSettings({
   const idPrefix = useId();
 
   const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [draftRepo, setDraftRepo] = useState<string | null>(null);
   const [draftBranch, setDraftBranch] = useState<string | null>(null);
   const [draftHours, setDraftHours] = useState<number | null>(null);
   const hours = draftHours ?? settings.auto_sync_interval_hours;
   const saving = savingKey !== null;
   const locked = !isAdmin || syncing || saving;
+  async function clearCache() {
+    if (locked) return;
+    setSavingKey('cache');
+    try {
+      await refreshStoreCache();
+      toast.success(t('apps.cacheCleared'));
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSavingKey(null);
+    }
+  }
   function discard() {
     setDraftRepo(null);
     setDraftBranch(null);
@@ -57,7 +81,7 @@ export function AppStoreSettings({
     hours !== settings.auto_sync_interval_hours;
 
   async function save(key: string, changes: Partial<StoreSettings>) {
-    if (!isAdmin || savingKey) return false;
+    if (locked) return false;
     setSavingKey(key);
     try {
       const saved = await api.put<StoreSettings>('/apps/settings', changes);
@@ -225,6 +249,14 @@ export function AppStoreSettings({
           )}
           {isAdmin && (
             <div className="flex flex-wrap items-center gap-2 border-t pt-4">
+              <Button variant="outline" disabled={locked} onClick={() => void clearCache()}>
+                {savingKey === 'cache' ? <Spinner /> : <Broom />}
+                {t('apps.clearStoreCache')}
+              </Button>
+              <Button variant="outline" disabled={locked} onClick={() => setImportOpen(true)}>
+                <FileArrowUp />
+                {t('apps.importStore')}
+              </Button>
               {repoDirty ? (
                 <>
                   <Button variant="outline" disabled={locked} onClick={discard}>
@@ -257,6 +289,16 @@ export function AppStoreSettings({
           )}
         </CardContent>
       </Card>
+      <DialogPresence>
+        {isAdmin && importOpen && (
+          <StoreImportDialog
+            onSync={onSync}
+            autoSync={settings.auto_sync_interval_hours > 0}
+            locked={locked}
+            onClose={() => setImportOpen(false)}
+          />
+        )}
+      </DialogPresence>
       <Card className="divide-y px-card">
         {defaults.map(([title, rows]) => (
           <section
@@ -271,7 +313,7 @@ export function AppStoreSettings({
                   label={t(label)}
                   description={t(description)}
                   checked={settings[key]}
-                  disabled={!isAdmin || saving}
+                  disabled={locked}
                   aria-busy={savingKey === key}
                   onCheckedChange={(value) => void save(key, { [key]: value })}
                 />

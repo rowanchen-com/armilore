@@ -2,6 +2,18 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/schedules';
 
 export default {
+  'notice.test': 'Gửi thử',
+  'notice.recipient': 'Người nhận',
+  'notice.sender': 'Người gửi (email đăng nhập)',
+  'notice.signing': 'Khóa ký (tùy chọn)',
+  'notice.template': 'Mẫu JSON (tùy chọn)',
+  'jobs.mirrors': 'Bản sao đám mây bổ sung',
+  'jobs.uploadRetries': 'Số lần thử lại khi tải lên',
+  'jobs.library': 'Thư viện tập lệnh',
+  'jobs.template': 'Chèn từ mẫu',
+  'jobs.dropCaches': 'Giải phóng bộ nhớ đệm hệ thống',
+  'jobs.tmpfiles': 'Dọn tệp tạm hết hạn',
+  'jobs.syncTime': 'Đồng bộ giờ hệ thống (NTP)',
   'jobs.hint': 'Mỗi tác vụ chạy theo múi giờ đã chọn.',
   'jobs.next': 'Lần chạy tới',
   'jobs.last': 'Lần chạy cuối',

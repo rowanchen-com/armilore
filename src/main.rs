@@ -57,6 +57,13 @@ async fn main() -> anyhow::Result<()> {
     {
         Command::Serve(args) => server::serve(args).await,
         Command::InternalUpdate { id, snapshot } => update::worker(&id, snapshot),
+        Command::InternalRestore {
+            root,
+            backup,
+            sha256,
+            keep_agents,
+            confirm,
+        } => backups::offline::worker(root, backup, sha256, keep_agents, confirm),
         Command::InternalUpgrade { root, snapshot } => update::installer(root, snapshot.as_deref()),
         Command::AddDockerMirror { url } => docker::daemon::configure_registry_mirror(&url).await,
         Command::CheckCatalog { path } => {
@@ -86,7 +93,7 @@ async fn main() -> anyhow::Result<()> {
                     "agent token file must be owner-only (0600)"
                 );
             }
-            let token = std::fs::read_to_string(token_file)?;
+            let token = crate::ops::reader::text(token_file)?;
             agent::server::run_agent_cli(
                 &listen,
                 &ca,

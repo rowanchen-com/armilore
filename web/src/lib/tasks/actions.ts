@@ -3,6 +3,10 @@ import type { MessageKey, Translate } from '@/lib/i18n';
 
 export const ACTION_KEYS: Record<string, MessageKey> = {
   'catalog.refresh': 'apps.syncLocal',
+  'catalog.import': 'apps.importStore',
+  'extensions-apply': 'apps.fpm.applyPreset',
+  'extension-install': 'apps.fpm.installExtension',
+  'extension-uninstall': 'apps.fpm.uninstallExtension',
   'files.download': 'fsx.remoteFetch',
   'files.compress': 'fs.compress',
   'files.extract': 'fs.unpack',

@@ -20,12 +20,40 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
 
     axum::Router::new()
         .route("/notifications/channels", get(list).post(save))
+        .route("/notifications/channels/{id}/test", post(test))
         .route("/notifications/channels/{id}", delete(remove))
         .route("/notifications/deliveries/{id}/retry", post(retry))
 }
 
 pub async fn list(State(state): State<AppState>, _: AdminUser) -> ApiResult {
     ok_json(state.db.with_conn(notifications::channels)?)
+}
+
+async fn test(
+    State(state): State<AppState>,
+    Path((_, id)): Path<(String, i64)>,
+    crate::http::extract::AdminSession(user): crate::http::extract::AdminSession,
+    headers: HeaderMap,
+    Json(input): Json<Revision>,
+) -> ApiResult {
+    let _guard = crate::ops::try_lock_resource("notification.test")
+        .ok_or_else(|| ApiError::conflict("a test is in progress"))?;
+    let result = notifications::test(&state, id, input.revision).await;
+    state.db.log_operation(
+        "notifications",
+        "test",
+        &id.to_string(),
+        &user.username,
+        &client_ip(&headers),
+        if result.is_ok() { "success" } else { "failed" },
+    );
+    let mut res =
+        ok_value(json!({"receipt":result.map_err(|e|ApiError::bad_request(e.to_string()))?}))?;
+    res.headers_mut().insert(
+        "cache-control",
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    Ok(res)
 }
 
 pub async fn save(

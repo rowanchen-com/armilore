@@ -21,6 +21,32 @@ pub(crate) fn project_name(name: &str) -> bool {
         && !name.bytes().any(|b| b.is_ascii_uppercase())
 }
 
+pub(crate) fn import_project(state: &crate::state::AppState, path: &str) -> Result<Value> {
+    let dir = crate::files::resolve_mutation(state, path, false)?;
+    ensure!(
+        dir == Path::new(path) && !dir.starts_with(state.layout.docker_dir.join("apps")),
+        "choose an unmanaged project directory without symlinks"
+    );
+    let handle = crate::sites::defaults::open_root(Path::new("/"), &dir)?;
+    let base = crate::sites::defaults::pinned(&handle);
+    for candidate in [
+        "compose.yaml",
+        "compose.yml",
+        "docker-compose.yaml",
+        "docker-compose.yml",
+    ] {
+        let file = base.join(candidate);
+        if !file.try_exists()? {
+            continue;
+        }
+        let doc = ProjectDocument::load(&file)?;
+        crate::catalog::actions::validate_compose_yaml(doc.text()?)
+            .map_err(|_| anyhow::anyhow!("invalid Compose document"))?;
+        return doc.response();
+    }
+    anyhow::bail!("no Compose document in this directory")
+}
+
 fn project_file(base: &Path, name: &str) -> Result<PathBuf> {
     ensure!(project_name(name), "invalid Compose project name");
     let dir = base.join(name);
@@ -180,6 +206,17 @@ async fn invoke_document(
     action: &[&str],
     draft: Option<&str>,
 ) -> Result<String> {
+    invoke_progress(file, env, name, action, draft, None).await
+}
+
+async fn invoke_progress(
+    file: &Path,
+    env: &Path,
+    name: &str,
+    action: &[&str],
+    draft: Option<&str>,
+    progress: Option<&super::transfer::Transfer<'_>>,
+) -> Result<String> {
     let dir = file.parent().context("invalid Compose path")?;
     ensure!(!env.is_symlink(), "unexpected Compose environment symlink");
     let mut args = vec![
@@ -209,7 +246,17 @@ async fn invoke_document(
         Some("up") if action.contains(&"--no-deps") => (240, 32 * 1024),
         _ => (900, 32 * 1024),
     };
-    match super::run_input(&args, seconds, limit, draft.unwrap_or_default()).await {
+    match super::execute_cli(
+        tokio::process::Command::new("docker"),
+        &args,
+        seconds,
+        limit,
+        draft.unwrap_or_default(),
+        progress,
+    )
+    .await
+    .map(|output| output.out.trim().to_owned())
+    {
         Err(error) if error.to_string().starts_with("Docker ") => {
             // Compose diagnostics can include secrets from .env or interpolated YAML.
             let message = error.to_string();
@@ -237,12 +284,21 @@ async fn invoke_document(
     }
 }
 
-async fn deploy(file: &Path, req: &Action) -> Result<()> {
+async fn deploy(file: &Path, req: &Action, publish: &(dyn Fn(String) + Sync)) -> Result<()> {
     let mut args = vec!["up", "-d", "--wait", "--wait-timeout", "120"];
     if req.pull_always {
         args.extend(["--pull", "always"]);
     }
-    invoke(file, &file.with_file_name(".env"), &req.target, &args).await?;
+    let progress = super::transfer::Transfer::compose(publish);
+    invoke_progress(
+        file,
+        &file.with_file_name(".env"),
+        &req.target,
+        &args,
+        None,
+        Some(&progress),
+    )
+    .await?;
     Ok(())
 }
 
@@ -285,7 +341,7 @@ pub(super) async fn execute(
     let action: &[&str] = match req.action.as_str() {
         "compose.up" => {
             publish("compose.deploying".into());
-            deploy(&file, req).await?;
+            deploy(&file, req, publish).await?;
             return Ok(format!("compose.up {name}"));
         }
         "compose.start" => &["start"],

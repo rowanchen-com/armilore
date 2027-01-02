@@ -67,6 +67,19 @@ fn codec(section: &str) -> Codec {
 }
 
 impl Overrides {
+    // A named pool in a separate file must never be recreated in the
+    // secondary configuration if that pool or its directives are absent.
+    pub fn available(&self, spec: &WorkbenchSpec, field: &str) -> bool {
+        self.assignments.contains_key(field)
+            || !spec.tune_overrides.iter().any(|layer| {
+                !layer.section.is_empty()
+                    && layer.fields.contains_key(field)
+                    && spec.tune_fields.iter().any(|f| {
+                        f.key == field && f.target == "secondary" && f.section == layer.section
+                    })
+            })
+    }
+
     pub fn load(primary: &Path, secondary: Option<&Path>, spec: &WorkbenchSpec) -> Result<Self> {
         let mut data = Self::default();
         for (path, layer) in paths(primary, secondary, spec)? {

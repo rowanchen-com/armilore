@@ -2,6 +2,25 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/system';
 
 export default {
+  'sysx.processes': 'Processus',
+  'sysx.sockets': 'Connexions',
+  'sysx.local': 'Adresse locale',
+  'sysx.remote': 'Adresse distante',
+  'sysx.openFiles': 'Fichiers ouverts',
+  'sysx.procSearch': 'Rechercher un processus, port, état ou adresse',
+  'sysx.partial': 'Seule une partie des résultats est affichée',
+  'sysx.tools': 'Outils système',
+  'sysx.diag': 'Diagnostic de connexion',
+  'sysx.scan': 'Analyser',
+  'sysx.clean': 'Nettoyer',
+  'sysx.packages': 'Cache des paquets',
+  'sysx.expiredLogs': 'Journal de plus de 14 jours',
+  'sysx.dockerCache': 'Cache de compilation inutilisé depuis 7 jours',
+  'sysx.connected': 'Sessions SSH actives',
+  'sysx.disconnect': 'Déconnecter la session',
+  'sysx.keypair': 'Générer une paire de clés',
+  'sysx.keyDownload': 'Télécharger la clé privée et renseigner la clé publique',
+  'sysx.sshRisk': 'L’accès SSH peut être interrompu. Prévoyez un autre accès.',
   'runtimes.auto': 'Détecter via la commande de démarrage',
   'runtimes.assignHint':
     'Modifiez le projet ou le processus pour définir son environnement d’exécution.',

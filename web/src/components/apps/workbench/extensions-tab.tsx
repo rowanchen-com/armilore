@@ -28,6 +28,7 @@ import { pickLocalized } from '@/lib/apps/fields';
 import type { ExtensionCatalog, ExtensionInventory, RuntimeExtension } from '@/lib/apps/types';
 import { ExtensionBadge } from '../extension-badges';
 import { ExtensionSelector } from '../extension-selector';
+import { useExtensionPresets } from '../use-extension-presets';
 import type { CapabilityAction } from '../use-instance-action';
 import { CapabilityPanel } from './capability-panel';
 
@@ -84,8 +85,34 @@ function matchesFilter(item: RuntimeExtension, filter: string) {
   return origin === filter || (filter === 'third_party' && origin === 'pie');
 }
 
+// Resolve aliases against the installed image. A saved preset may have been
+// created on a different PHP series or before the available modules changed.
+function presetChanges(names: string[], inventory: ExtensionInventory) {
+  const missing = new Set<string>();
+  const skipped: string[] = [];
+  for (const name of names) {
+    const item = inventory.extensions.find((entry) => entry.name === name || entry.pie === name);
+    if (item?.installed) continue;
+    if (!item && validPiePackage(name)) missing.add(name);
+    else if (item?.kind === 'prebuilt' && item.supported && !lockedExtension(item, inventory.core))
+      missing.add(item.name);
+    else skipped.push(name);
+  }
+  return { missing: [...missing], skipped };
+}
+
+function lockedExtension(item: RuntimeExtension, core: string[]) {
+  return (
+    item.kind === 'core' ||
+    item.origin === 'builtin' ||
+    item.origin === 'core' ||
+    core.includes(item.name)
+  );
+}
+
 export function ExtensionsTab({
   installId,
+  canApplyPreset,
   version,
   catalog,
   busy,
@@ -94,6 +121,7 @@ export function ExtensionsTab({
   onApply,
 }: {
   installId: number;
+  canApplyPreset: boolean;
   version: string;
   catalog?: ExtensionCatalog;
   draft?: string[];
@@ -106,6 +134,9 @@ export function ExtensionsTab({
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [pie, setPie] = useState('');
+  const [presetId, setPresetId] = useState('');
+  const [manualOpen, setManualOpen] = useState(!!draft);
+  const custom = useExtensionPresets(canApplyPreset);
   const packageName = pie.trim();
 
   async function apply(extension: string, remove: boolean) {
@@ -137,11 +168,22 @@ export function ExtensionsTab({
     >
       {(inventory) => {
         const { core, extensions } = inventory;
-        const isLocked = (item: RuntimeExtension) =>
-          item.kind === 'core' ||
-          item.origin === 'builtin' ||
-          item.origin === 'core' ||
-          core.includes(item.name);
+        const presets = [
+          ...(inventory.presets ?? []).map((p) => ({
+            ...p,
+            label: pickLocalized(p.label, locale, p.id),
+            custom: false,
+          })),
+          ...(custom.review ?? []).map((p) => ({
+            id: 'user:' + p.id,
+            label: t('apps.selection.user', { name: p.name }),
+            extensions: p.extensions,
+            custom: true,
+          })),
+        ];
+        const preset = presets.find((p) => p.id === presetId) ?? presets[0];
+        const { missing, skipped } = presetChanges(preset?.extensions ?? [], inventory);
+        const isLocked = (item: RuntimeExtension) => lockedExtension(item, core);
         const shown = extensions.filter(
           (item) =>
             matchesFilter(item, filter) &&
@@ -203,18 +245,84 @@ export function ExtensionsTab({
         return (
           <>
             <LoadedExtensions inventory={inventory} />
+            {custom.error && (
+              <p
+                role="alert"
+                className="flex items-center justify-between gap-2 text-sm text-destructive"
+              >
+                {custom.error}
+                <Button variant="outline" size="sm" onClick={custom.refresh}>
+                  {t('common.refresh')}
+                </Button>
+              </p>
+            )}
+            {canApplyPreset && preset && (
+              <section className="space-y-2 rounded-lg border p-3">
+                <Label htmlFor="runtime-preset">{t('apps.selection.preset')}</Label>
+                <div className="flex flex-wrap gap-2">
+                  <NativeSelect
+                    id="runtime-preset"
+                    wrapperClassName="flex-1 basis-52"
+                    value={preset.id}
+                    disabled={busy || !!draft}
+                    onChange={(event) => setPresetId(event.target.value)}
+                  >
+                    {presets.map((p) => (
+                      <NativeSelectOption key={p.id} value={p.id}>
+                        {p.label}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                  <Button
+                    disabled={busy || !!draft || !missing.length}
+                    onClick={() =>
+                      onApply(
+                        preset.custom
+                          ? { action: 'extensions-apply', install: missing, remove: [] }
+                          : { action: 'extensions-apply', preset: preset.id },
+                      )
+                    }
+                  >
+                    {t('apps.fpm.applyPreset')}
+                  </Button>
+                </div>
+                <p className="text-sm wrap-anywhere text-muted-foreground" role="status">
+                  {missing.length
+                    ? t('apps.fpm.presetHint', { names: missing.join(', ') })
+                    : !skipped.length && t('apps.installed')}
+                </p>
+                {skipped.length > 0 && (
+                  <p className="text-sm wrap-anywhere text-warning">
+                    {t('apps.extensions.skipped', { version, names: skipped.join(', ') })}
+                  </p>
+                )}
+                {preset.custom && missing.length > 1 && (
+                  <p className="text-xs text-muted-foreground">{t('apps.selection.sequence')}</p>
+                )}
+                {missing.some(validPiePackage) && (
+                  <p className="text-sm text-warning">{t('apps.extensions.rebuild')}</p>
+                )}
+              </section>
+            )}
             {catalog && (
-              <details className="space-y-3 rounded-lg border p-3" open={!!draft || undefined}>
+              <details
+                className="space-y-3 rounded-lg border p-3"
+                open={manualOpen}
+                onToggle={(event) => setManualOpen(event.currentTarget.open)}
+              >
                 <summary className="cursor-pointer text-sm font-medium">
-                  {t('apps.selection.preset')}
+                  {t('apps.selection.manual')}
+                  {draft && ' •'}
                 </summary>
-                <ExtensionSelector
-                  catalog={catalog}
-                  version={version}
-                  value={draft ?? current}
-                  onChange={onChange}
-                  disabled={busy}
-                />
+                {manualOpen && (
+                  <ExtensionSelector
+                    catalog={catalog}
+                    version={version}
+                    value={draft ?? current}
+                    onChange={onChange}
+                    disabled={busy}
+                  />
+                )}
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button
                     variant="outline"
@@ -251,6 +359,7 @@ export function ExtensionsTab({
                   placeholder="vendor/package"
                   className="min-w-0 flex-1 basis-52 font-mono"
                   value={pie}
+                  disabled={busy || !!draft}
                   maxLength={128}
                   autoComplete="off"
                   spellCheck={false}

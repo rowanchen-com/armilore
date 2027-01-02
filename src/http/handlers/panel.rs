@@ -2,6 +2,7 @@
 //! and the panel certificate.
 
 pub(crate) mod certificate;
+mod policy;
 
 use crate::auth::{SESSION_COOKIE, entrance_cookie, extract_cookie, sha256_hex};
 use crate::config::{
@@ -23,6 +24,8 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
 
     axum::Router::new()
         .route("/health", get(health))
+        .route("/panel/policy", get(policy::read).put(policy::save))
+        .route("/panel/restart", axum::routing::post(policy::restart))
         .route("/panel/branding", get(branding).put(update_branding))
         .route("/panel/cache", get(panel_cache).put(update_panel_cache))
         .route("/version", get(version_info))
@@ -189,6 +192,7 @@ pub async fn version_info(State(state): State<AppState>) -> ApiResult {
         "built_at": BUILD_TIME,
         "runtime": format!("Rust ({})", std::env::consts::ARCH),
         "os": std::env::consts::OS,
+        "arch":std::env::consts::ARCH,
         "locale": cfg.locale
     }))
 }
@@ -212,7 +216,7 @@ pub async fn check_version(
     } else {
         Lookup::Cached
     };
-    let release = release::latest(lookup).await?;
+    let release = release::latest(lookup, state.outbound_proxy()?).await?;
     let mut result = json!(release);
     if user.is_admin()
         && let Some(target) = release.target
@@ -257,7 +261,7 @@ pub async fn upgrade_panel(
         let guard = lock_access_change(&state)?;
         // A failed preflight definitely did not queue the installer. Report
         // that conflict so the client need not watch for a missing job.
-        let current = release::latest(Lookup::Revalidate)
+        let current = release::latest(Lookup::Revalidate, state.outbound_proxy()?)
             .await
             .map_err(|e| ApiError::conflict(e.to_string()))?;
         if current.target.as_ref() != Some(&target) {
@@ -429,7 +433,10 @@ pub async fn update_panel_access(
     if entrance_changed {
         response.headers_mut().append(
             header::SET_COOKIE,
-            entrance_cookie(&updated.entrance, state.panel_tls.is_some()),
+            entrance_cookie(
+                &updated.entrance,
+                crate::http::middleware::secure(&state, &headers),
+            ),
         );
     }
     Ok(response)

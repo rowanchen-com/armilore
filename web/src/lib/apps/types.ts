@@ -45,6 +45,7 @@ export interface RuntimeExtension {
 
 export interface ExtensionInventory {
   core: string[];
+  presets?: ExtensionPreset[];
   loaded?: string[];
   builtin?: string[];
   extensions: RuntimeExtension[];
@@ -118,11 +119,18 @@ interface AppLifecycle {
 }
 
 export interface ContainerAdvancedConfig {
+  extra_ports?: { host: number; target: number; protocol: 'tcp' | 'udp' }[];
+  environment?: string;
+  mounts?: { source: string; target: string; read_only: boolean }[];
+  extra_hosts?: string;
   container_name: string;
+  remark: string;
   allow_port: boolean;
   specify_ip: string;
   restart_policy: 'always' | 'unless-stopped' | 'on-failure' | 'no';
   cpu_quota: number;
+  cpu_shares: number;
+  blkio_weight: number;
   memory_limit: number;
   memory_unit: 'M' | 'G';
   pull_image: boolean;
@@ -164,8 +172,11 @@ export interface AppPackage {
 }
 
 export interface InstalledAppInstance {
+  fpm_port?: number;
+  remark?: string;
   container_name: string;
   ports: number[];
+  https_port?: number;
   upgrade_scope: '' | 'major' | 'series';
   fastcgi_socket?: string;
   unavailable?: AppPackage['unavailable'];
@@ -205,6 +216,9 @@ export interface InstalledAppInstance {
 }
 
 export interface AppSavedConfig {
+  image?: string;
+  custom_layer?: boolean;
+  recipe_update?: { revision: string; fields: AppActionField[]; compose: string };
   config_revision?: string;
   compose_changed?: boolean;
   config_error?: string;
@@ -308,6 +322,9 @@ export interface WorkbenchProfile {
   config_content: string;
   secondary_config_path: string;
   secondary_config_content: string;
+  global_config_path?: string;
+  global_config_content?: string;
+  slow_log_path?: string;
   tune: Record<string, string>;
   tune_fields?: WorkbenchTuneField[];
   tuning_form?: TuneForm | null;
