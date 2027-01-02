@@ -29,11 +29,11 @@ struct Keyword {
     query: String,
 }
 async fn search(_: AdminSession, Json(req): Json<Keyword>) -> ApiResult {
-    Ok(ok_value(json!(
+    ok_value(json!(
         docker::search_images(req.query.trim())
             .await
             .map_err(|e| ApiError::bad_request(e.to_string()))?
-    ))?)
+    ))
 }
 #[derive(Deserialize)]
 struct Directory {

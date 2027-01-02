@@ -116,7 +116,7 @@ impl Client {
             ),
         )?;
         let password = if p.method == "key" {
-            write("identity", &p.secret.replace("\r\n", "\n").trim_end())?;
+            write("identity", p.secret.replace("\r\n", "\n").trim_end())?;
             None
         } else {
             let (reader, mut writer) = io::pipe()?;

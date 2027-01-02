@@ -27,8 +27,10 @@ fn proc_address(address: IpAddr) -> String {
         IpAddr::V4(ip) => format!("{:08X}", u32::from_ne_bytes(ip.octets())),
         IpAddr::V6(ip) => ip
             .octets()
-            .chunks_exact(4)
-            .map(|word| format!("{:08X}", u32::from_ne_bytes(word.try_into().unwrap())))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|word| format!("{:08X}", u32::from_ne_bytes(*word)))
             .collect(),
     }
 }
