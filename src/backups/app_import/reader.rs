@@ -330,3 +330,81 @@ pub(super) fn tar(
     );
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use flate2::{Compression, write::GzEncoder};
+    use std::io::Write;
+
+    #[test]
+    fn upload_formats_and_member_names_are_unambiguous() -> Result<()> {
+        assert!(matches!(Format::parse("backup.TAR.GZ")?, Format::Gzip));
+        assert!(matches!(Format::parse("backup.tar.zst")?, Format::Zstd));
+        assert!(matches!(Format::parse("backup.zip")?, Format::Zip));
+        for invalid in ["backup.tar", "archive.zip.tmp", "folder/backup.zip"] {
+            assert!(Format::parse(invalid).is_err());
+        }
+        let mut budget = Budget::new(1024, MAX_BYTES);
+        let mut names = Names::default();
+        assert_eq!(
+            names.validate("./app/data", false, &mut budget)?,
+            "app/data"
+        );
+        for invalid in ["app/data", "app/data/file", "app", "app/../file", "/file"] {
+            assert!(names.validate(invalid, false, &mut budget).is_err());
+        }
+        Ok(())
+    }
+
+    fn project_tar() -> Result<Vec<u8>> {
+        let mut builder = tar::Builder::new(Vec::new());
+        let mut header = tar::Header::new_gnu();
+        header.set_mode(0o600);
+        header.set_uid(1000);
+        header.set_gid(1001);
+        header.set_size(4);
+        builder.append_data(&mut header, "app/.env", &b"A=1\n"[..])?;
+        Ok(builder.into_inner()?)
+    }
+
+    #[test]
+    fn compressed_projects_preserve_contents_and_ownership() -> Result<()> {
+        let archive = project_tar()?;
+        let mut gzip = GzEncoder::new(Vec::new(), Compression::fast());
+        gzip.write_all(&archive)?;
+        let zstd = zstd::encode_all(&archive[..], 1)?;
+        for (format, bytes) in [(Format::Gzip, gzip.finish()?), (Format::Zstd, zstd)] {
+            let mut budget = Budget::new(bytes.len() as u64, MAX_BYTES);
+            let mut contents = Vec::new();
+            tar(
+                &mut &bytes[..],
+                format,
+                &mut budget,
+                &mut |member, data, _| {
+                    assert_eq!(member.name, "app/.env");
+                    assert_eq!(member.owner, (1000, 1001));
+                    data.read_to_end(&mut contents)?;
+                    Ok(())
+                },
+            )?;
+            assert_eq!(contents, b"A=1\n");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn incomplete_or_over_budget_projects_are_rejected() -> Result<()> {
+        let archive = project_tar()?;
+        let read = |mut bytes: &[u8], free| {
+            let mut budget = Budget::new(bytes.len() as u64, free);
+            tar(&mut bytes, Format::Tar, &mut budget, &mut |_, data, _| {
+                std::io::copy(data, &mut std::io::sink())?;
+                Ok(())
+            })
+        };
+        assert!(read(&archive, 1024).is_err());
+        assert!(read(&archive[..archive.len() - 512], MAX_BYTES).is_err());
+        Ok(())
+    }
+}
