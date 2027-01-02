@@ -1322,7 +1322,8 @@ mod tests {
     fn first_publication_uses_the_rendered_index_and_keeps_404_status() {
         let mut spec = serde_json::json!({"default_404":true, "rewrite":"none", "indexes":""});
         let options = SiteOptions::for_save(&mut spec, "example.com", "static").unwrap();
-        assert_eq!(spec["indexes"], "index.html index.htm");
+        let expected = "index.html index.htm default.htm default.html";
+        assert_eq!(spec["indexes"], expected);
         let cfg = render_site(
             &NginxSiteRender {
                 id: 7,
@@ -1336,6 +1337,7 @@ mod tests {
             None,
         )
         .unwrap();
+        assert!(cfg.contains(&format!("index {expected};")));
         assert!(cfg.contains("error_page 404 =404 @armilore_not_found;"));
         assert!(cfg.contains("try_files /404.html =404;"));
     }
