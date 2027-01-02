@@ -6,6 +6,7 @@ pub(crate) mod certificate;
 use crate::auth::{SESSION_COOKIE, entrance_cookie, extract_cookie, sha256_hex};
 use crate::config::{
     BUILD_CHANNEL, BUILD_ID, BUILD_SHA, BUILD_TIME, VERSION, valid_bind_domain, valid_entrance,
+    valid_system_ip,
 };
 use crate::http::error::{ApiError, ApiResult, ok_json, ok_value};
 use crate::http::extract::{AdminSession, AdminUser, AuthUser, client_ip};
@@ -298,6 +299,7 @@ pub async fn get_panel_access(State(state): State<AppState>, _: AdminUser) -> Ap
         "tls_enabled": cfg.tls_enabled,
         "bind_domain_enabled": cfg.bind_domain_enabled,
         "bind_domain": cfg.bind_domain,
+        "system_ip": cfg.system_ip,
         "cert_mode": cfg.cert_mode,
         "cert_ready": cert_exists,
         "restart_required": state.restart_required(&cfg)
@@ -311,6 +313,7 @@ pub struct UpdatePanelAccessRequest {
     tls_enabled: Option<bool>,
     bind_domain_enabled: Option<bool>,
     bind_domain: Option<String>,
+    system_ip: Option<String>,
 }
 
 /// Validates every field before saving anything. The entrance and bind domain apply at
@@ -356,6 +359,12 @@ pub async fn update_panel_access(
         if let Some(bd) = req.bind_domain {
             cfg.bind_domain = bd.trim().to_string();
         }
+        if let Some(ip) = req.system_ip {
+            if !valid_system_ip(&ip) {
+                return Err(ApiError::bad_request("invalid system IP"));
+            }
+            cfg.system_ip = ip;
+        }
         if cfg.bind_domain_enabled && !valid_bind_domain(&cfg.bind_domain) {
             return Err(ApiError::bad_request("invalid domain"));
         }
@@ -400,10 +409,15 @@ pub async fn update_panel_access(
         (cfg, entrance_changed)
     };
 
+    let target = if updated.system_ip.is_empty() {
+        format!("{} · system_ip=auto", updated.listen)
+    } else {
+        format!("{} · system_ip={}", updated.listen, updated.system_ip)
+    };
     state.db.log_operation(
         "panel",
         "access_update",
-        &updated.listen,
+        &target,
         &user.username,
         &client_ip(&headers),
         "success",

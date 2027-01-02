@@ -20,9 +20,31 @@ export default {
   'apps.category.compression': '압축',
   'apps.category.async': '비동기 처리',
   'apps.category.debug': '디버깅',
-  'apps.extensions.core': '기본 내장',
+  'apps.extensions.loaded': '로드된 확장 기능',
+  'apps.extensions.partial':
+    '이 인스턴스는 전체 로드 목록을 제공하지 않아 설치가 확인된 확장 기능만 표시합니다.',
+  'apps.extensions.overviewHint':
+    'PHP 내장 및 핵심 확장 기능은 기본적으로 활성화되어 있으며 잠겨 있습니다. 사전 컴파일된 확장 기능은 몇 초 안에 켜거나 끌 수 있습니다. 다른 외부 확장 기능은 아래에 PIE 패키지 이름을 입력하여 설치하세요.',
+  'apps.extensions.origin': '출처',
+  'apps.extensions.builtin': 'PHP 내장',
+  'apps.extensions.builtinHint': 'PHP에 정적으로 포함된 모듈로, 제거할 수 없습니다.',
+  'apps.extensions.core': 'PHP 핵심',
+  'apps.extensions.coreHint':
+    '이미지에서 기본으로 활성화된 PHP 핵심 확장 기능으로, 제거할 수 없습니다.',
+  'apps.extensions.official': '공식 사전 컴파일',
+  'apps.extensions.officialHint':
+    'PHP 소스에 포함된 확장 기능입니다. 이미지에 사전 컴파일되어 있어 다시 빌드하지 않고 켜거나 끌 수 있습니다.',
+  'apps.extensions.thirdPartyPrebuilt': '외부 사전 컴파일',
+  'apps.extensions.thirdPartyHint':
+    'PECL 또는 PIE 커뮤니티 확장 기능입니다. 이미지에 사전 컴파일되어 있어 다시 빌드하지 않고 켜거나 끌 수 있습니다.',
+  'apps.extensions.pie': '외부 PIE',
+  'apps.extensions.pieHint': '필요할 때 PIE로 빌드하는 외부 확장 기능입니다.',
+  'apps.extensions.thirdParty': '외부 확장 기능',
+  'apps.extensions.protected': '제거 불가',
   'apps.extensions.custom': '사용자 지정 PIE 확장 기능',
-  'apps.extensions.required': '필수 확장 기능 · 항상 활성화',
+  'apps.extensions.required': '기본 핵심 확장 기능',
+  'apps.extensions.requiredHint':
+    '모든 프리셋에 PHP 정적 내장 모듈({examples} 등)과 아래 핵심 확장 기능 {count}개가 자동으로 포함됩니다. 따로 선택할 필요가 없습니다.',
   'apps.extensions.optional': '외부 및 선택 확장 기능',
   'apps.extensions.skipped': '{version} 버전에서 지원하지 않는 {names}은(는) 건너뜁니다.',
   'apps.extensions.hint':
@@ -30,7 +52,6 @@ export default {
   'apps.extensions.invalid':
     '이름과 길이를 확인하세요. 소문자 vendor/package 형식을 사용하고 중복 항목을 제거하세요.',
   'apps.extensions.notInstalled': '미설치',
-  'apps.extensions.prebuilt': '사전 컴파일',
   'apps.extensions.unsupported': '현재 버전에서 지원 안 됨',
   'apps.extensions.locked': '외부 관리',
   'apps.extensions.rebuild':
@@ -247,10 +268,10 @@ export default {
   'apps.back': '뒤로',
   'apps.advanced': '고급 설정',
   'apps.containerName': '컨테이너 이름',
-  'apps.containerNamePlaceholder': '비워 두면 자동 생성 (기본값 armilore-{id})',
+  'apps.containerNamePlaceholder': '기본값은 인스턴스 이름({id})이며 변경할 수 있습니다',
   'apps.allowPort': '포트 외부 접근 허용',
   'apps.allowPortHint':
-    '켜면 외부에서 매핑된 포트에 직접 접근할 수 있습니다. 끄면 127.0.0.1에서만 수신합니다. Nginx 역방향 프록시와 함께 사용하는 것을 권장합니다.',
+    '켜면 외부에서 매핑된 포트에 직접 접근할 수 있습니다. 끄면 127.0.0.1에서만 수신합니다. OpenResty 역방향 프록시와 함께 사용하는 것을 권장합니다.',
   'apps.specifyIP': '바인딩할 IP 주소',
   'apps.specifyIPPlaceholder':
     '비워 두면 0.0.0.0에서 수신합니다. 특정 네트워크 인터페이스의 IP를 입력할 수도 있습니다.',
@@ -419,7 +440,7 @@ export default {
   'apps.storeSettings.uninstall': '제거 기본값',
   'apps.storeSettings.installAllowPort': '앱 설치 시 ‘포트 외부 접근 허용’을 기본으로 사용',
   'apps.storeSettings.installAllowPortDesc':
-    '끄면 기본적으로 127.0.0.1에서만 수신합니다. Nginx 역방향 프록시와 함께 사용하는 것을 권장합니다.',
+    '끄면 기본적으로 127.0.0.1에서만 수신합니다. OpenResty 역방향 프록시와 함께 사용하는 것을 권장합니다.',
   'apps.storeSettings.upgradeBackup': '업그레이드 전 ‘현재 설정 백업’을 기본으로 선택',
   'apps.storeSettings.upgradeDeleteImage': '업그레이드 후 이전 버전 이미지 기본 삭제',
   'apps.storeSettings.uninstallDeleteImage': '제거 시 로컬 Docker 이미지 기본 삭제',

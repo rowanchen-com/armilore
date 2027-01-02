@@ -49,6 +49,7 @@ pub struct HostInfo {
     pub kernel_arch: String,
     pub uptime: u64,
     pub procs: usize,
+    pub ip: String,
     pub ips: Vec<String>,
 }
 

@@ -114,15 +114,19 @@ pub(super) async fn probe(host: &str, query: &str, format: &str) -> Result<Strin
         meta.file_type().is_socket() && meta.uid() == 0 && meta.mode() & 0o007 == 0,
         "Docker socket is not a protected root-owned socket"
     );
-    let result = bounded_output(
+    // The full info response includes client plugins and can exceed the 8 KiB probe limit.
+    let (bytes, truncated) = crate::ops::capture_output(
         Command::new("docker")
             .env_remove("DOCKER_CONTEXT")
             .env_remove("DOCKER_HOST")
             .args(["--host", host, query, "--format", format]),
         5,
+        512 * 1024,
     )
     .await
     .context("cannot reach the local Docker engine")?;
+    ensure!(!truncated, "Docker engine response too large");
+    let result = String::from_utf8(bytes)?.trim().to_owned();
     ensure!(!result.is_empty(), "Docker engine did not respond");
     Ok(result)
 }

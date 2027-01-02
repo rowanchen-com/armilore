@@ -21,6 +21,16 @@ pub struct AppState {
 }
 
 impl AppState {
+    /// Resolve at request time so access settings take effect between samples.
+    pub fn resolved_host_ip(&self, host: &crate::telemetry::HostInfo) -> String {
+        let config = self.config.read().unwrap_or_else(|err| err.into_inner());
+        if !config.system_ip.is_empty() && crate::config::valid_system_ip(&config.system_ip) {
+            config.system_ip.clone()
+        } else {
+            host.ip.clone()
+        }
+    }
+
     pub fn restart_required(&self, cfg: &PanelConfig) -> bool {
         cfg.listen.parse::<SocketAddr>().ok() != Some(self.listen_addr)
             || cfg.tls_enabled != self.panel_tls.is_some()

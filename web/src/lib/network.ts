@@ -21,6 +21,17 @@ export function canonicalIp(value: string): string | undefined {
   if (URL.canParse(url)) return new URL(url).hostname.slice(1, -1);
 }
 
+export function validSystemIp(value: string) {
+  if (!value) return true;
+  const ip = canonicalIp(value);
+  return (
+    !!ip &&
+    !['0.0.0.0', '::', '::1', '::ffff:0:0'].includes(ip) &&
+    !ip.startsWith('127.') &&
+    !/^::ffff:7f[\da-f]{2}:/.test(ip)
+  );
+}
+
 // A panel listener is an IP socket, not a URL or a DNS name.
 export function validListener(value: string): boolean {
   const match = /^(\[[a-f0-9:.]+\]|(?:\d{1,3}\.){3}\d{1,3}):(\d{1,5})$/i.exec(value);

@@ -14,7 +14,7 @@ import { type ContainerAdvancedConfig, type HostLimits } from '@/lib/apps/types'
 
 interface ContainerAdvancedSectionProps {
   hasBind: boolean;
-  appId: string;
+  containerNamePlaceholder: string;
   config: ContainerAdvancedConfig;
   onChange: (next: ContainerAdvancedConfig) => void;
   composeYaml: string;
@@ -30,7 +30,7 @@ interface ContainerAdvancedSectionProps {
 
 export function ContainerAdvancedSection({
   hasBind,
-  appId,
+  containerNamePlaceholder,
   config,
   onChange,
   composeYaml,
@@ -67,7 +67,7 @@ export function ContainerAdvancedSection({
               value={config.container_name}
               className="w-full"
               disabled={disabled}
-              placeholder={t('apps.containerNamePlaceholder', { id: appId })}
+              placeholder={containerNamePlaceholder}
               onChange={(e) => patch({ container_name: e.target.value })}
             />
           </div>

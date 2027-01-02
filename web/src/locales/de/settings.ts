@@ -70,7 +70,8 @@ export default {
   'set.httpsDesc':
     'Das Panel ist ausschließlich per TLS erreichbar. Sie können ein 20 Jahre gültiges, selbstsigniertes Zertifikat oder ein eigenes Zertifikat verwenden. Bei deaktiviertem HTTPS erfolgt die Verbindung per unverschlüsseltem HTTP.',
   'set.entrance': 'Geschützter Zugangspfad',
-  'set.entranceReserved': 'Dieser Pfad ist für das Panel reserviert. Wählen Sie einen anderen Pfad.',
+  'set.entranceReserved':
+    'Dieser Pfad ist für das Panel reserviert. Wählen Sie einen anderen Pfad.',
   'set.entranceChange':
     'Beim Speichern wird der alte Zugang sofort ungültig und alle anderen Sitzungen werden beendet. Speichern Sie die neue Adresse als Lesezeichen.',
   'set.entranceHint': '6–64 lateinische Buchstaben, Ziffern, Binde- oder Unterstriche.',
@@ -83,6 +84,11 @@ export default {
   'set.listenerPending':
     'Änderungen an der Listen-Adresse oder an HTTPS werden nach einem Neustart des Panels wirksam.',
   'set.accessSaved': 'Zugriffseinstellungen gespeichert',
+  'set.systemIp': 'Server-IP-Adresse',
+  'set.systemIpHint':
+    'Öffentliche oder private IP-Adresse eingeben. Für die automatische Erkennung leer lassen.',
+  'set.systemIpInvalid':
+    'Eine gültige IPv4- oder IPv6-Adresse eingeben. Loopback- und unspezifizierte Adressen sind unzulässig.',
   'set.listen': 'Adresse und Port',
   'set.bindDomain': 'Zugriff nur über die zugewiesene Domain',
   'set.password': 'Administratorpasswort ändern',

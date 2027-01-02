@@ -82,6 +82,7 @@ const panelErrors = new Map<string, MessageKey>([
   ['token name required', 'set.tokenInvalidName'],
   ['invalid token expiration', 'set.tokenInvalidExpiry'],
   ['invalid token sources', 'set.tokenInvalidIps'],
+  ['invalid system IP', 'set.systemIpInvalid'],
   ['token policy changed', 'set.tokenChanged'],
   ['token not found', 'set.tokenChanged'],
   ['select at least one MCP tool', 'mcp.toolsRequired'],
@@ -110,6 +111,15 @@ const panelErrors = new Map<string, MessageKey>([
   ['panel listener change pending', 'set.updateRestartRequired'],
   ['panel update has changed', 'set.updateChanged'],
   ['Compose template changed, reload the application', 'apps.templateChanged'],
+  ['invalid Compose template name', 'dk.tpl.invalidName'],
+  ['invalid Compose template description', 'dk.tpl.invalidDescription'],
+  ['invalid Compose template YAML', 'dk.tpl.invalidYaml'],
+  ['Compose template name already exists', 'dk.tpl.duplicate'],
+  ['Compose template not found', 'dk.tpl.missing'],
+  ['invalid Compose template selection', 'dk.tpl.missing'],
+  ['invalid Compose template import', 'dk.tpl.invalidImport'],
+  ['invalid Compose template request', 'dk.tpl.invalidImport'],
+  ['Compose template operation interrupted', 'common.networkError'],
   ['application catalog is being updated', 'apps.catalogBusy'],
   ['update selection changed', 'apps.updateChanged'],
   ['another task for this application is already running', 'apps.status.busy'],
@@ -327,8 +337,7 @@ function websiteError(message: string) {
   if (loaded) return t('webErr.stillLoaded', { path: loaded[1] });
   if (message.startsWith('cannot verify web listeners: ')) return t('webErr.listener');
   if (message.startsWith('cannot read Nginx configuration: ')) return t('webErr.config');
-  if (message.startsWith('invalid web configuration: '))
-    return t('web.engineIncomplete');
+  if (message.startsWith('invalid web configuration: ')) return t('web.engineIncomplete');
   if (message.startsWith('failed to start nginx: ')) return t('webErr.start');
   if (/^site directory (?:cannot be a symlink|is not a directory): /.test(message))
     return t('webErr.root');
@@ -360,11 +369,23 @@ const dashboard = ['/dashboard', '/overview'];
 const databases = ['/databases', '/database-profiles'];
 const services = ['/toolbox', '/system', '/terminal', 'site-proxy:'];
 const monitored = ['/monitor', '/alerts', '/notifications'];
-const backups = ['/backups', '/backup-targets', '/backup-records', '/config-snapshots', '/schedules'];
+const backups = [
+  '/backups',
+  '/backup-targets',
+  '/backup-records',
+  '/config-snapshots',
+  '/schedules',
+];
 const certificates = ['/certificates', '/acme', '/websites', ...dashboard];
 const runtimeResources = [
-  '/apps/installed', '/apps/host-limits', '/websites/engines', '/websites/php-runtimes',
-  '/containers', 'docker:', 'site-proxy:', ...dashboard,
+  '/apps/installed',
+  '/apps/host-limits',
+  '/websites/engines',
+  '/websites/php-runtimes',
+  '/containers',
+  'docker:',
+  'site-proxy:',
+  ...dashboard,
 ];
 const related = new Map<string, readonly string[]>([
   ['websites', ['/websites', '/certificates', ...dashboard, 'site-proxy:']],
@@ -391,13 +412,22 @@ const related = new Map<string, readonly string[]>([
 // These endpoints accept query criteria in the body. Polling them must not
 // evict the page showing the results or wake up the task center.
 const readOnlyPosts = new Set([
-  '/websites/review', '/websites/batches/review',
-  '/containers/stats', '/containers/images/load/plan',
-  '/files/preview/find', '/files/search', '/files/fetch-url/info',
-  '/schedules/preview', '/backup-records/directory-plan',
-  '/databases/ops/inventory', '/databases/ops/diagnostics', '/databases/ops/slow-queries',
-  '/databases/ops/keys/scan', '/databases/ops/keys/read',
-  '/databases/ops/copy/plan', '/databases/ops/import/plan',
+  '/websites/review',
+  '/websites/batches/review',
+  '/containers/stats',
+  '/containers/images/load/plan',
+  '/files/preview/find',
+  '/files/search',
+  '/files/fetch-url/info',
+  '/schedules/preview',
+  '/backup-records/directory-plan',
+  '/databases/ops/inventory',
+  '/databases/ops/diagnostics',
+  '/databases/ops/slow-queries',
+  '/databases/ops/keys/scan',
+  '/databases/ops/keys/read',
+  '/databases/ops/copy/plan',
+  '/databases/ops/import/plan',
 ]);
 
 function afterWrite(path: string, method = 'POST') {
@@ -408,10 +438,12 @@ function afterWrite(path: string, method = 'POST') {
       /^\/certificates\/\d+\/coverage$/.test(route) ||
       /^\/websites\/\d+\/redirects\/check$/.test(route) ||
       /^\/backup-records\/\d+\/instance-plan$/.test(route)
-    ) return;
+    )
+      return;
   }
   const segment = path.match(/^\/?([^/?#]+)/)?.[1];
-  if (path.startsWith('/websites/engines/')) invalidateQueryCache(runtimeResources);
+  if (path === '/panel/access') invalidateQueryCache(['/panel', '/apps/host-limits', ...dashboard]);
+  else if (path.startsWith('/websites/engines/')) invalidateQueryCache(runtimeResources);
   else if (segment) invalidateQueryCache(related.get(segment) ?? ['/' + segment]);
   notifyTaskActivity();
 }

@@ -19,6 +19,7 @@ export type Editor = {
   name?: string;
   value?: string;
   yaml?: string;
+  templateId?: number;
   archived?: boolean;
 };
 export type Operation = { action: string; target: string; [key: string]: unknown };

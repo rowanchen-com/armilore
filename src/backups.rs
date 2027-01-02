@@ -655,7 +655,7 @@ mod tests {
 
         state.db.with_conn(|conn| {
             conn.execute(
-                "INSERT INTO websites(name,primary_domain,provider,created_at,updated_at) VALUES (?1,?1,'nginx',1,1)",
+                "INSERT INTO websites(name,primary_domain,provider,created_at,updated_at) VALUES (?1,?1,'openresty',1,1)",
                 ["demo.example.com"],
             )?;
             Ok(())
@@ -721,7 +721,7 @@ mod tests {
 
         state.db.with_conn(|conn| {
             conn.execute(
-                "INSERT INTO websites(name,primary_domain,provider,created_at,updated_at) VALUES (?1,?1,'nginx',1,1)",
+                "INSERT INTO websites(name,primary_domain,provider,created_at,updated_at) VALUES (?1,?1,'openresty',1,1)",
                 ["ret.example.com"],
             )?;
             Ok(())

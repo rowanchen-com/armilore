@@ -28,7 +28,12 @@ export interface DaemonState {
   nvidia_runtime: boolean;
   nvidia_ctk: boolean;
   service: string;
-  server_version: string | null;
+  server_version?: string | null;
+  compose_version?: string | null;
+  storage_driver?: string | null;
+  cgroup_driver?: string | null;
+  cgroup_version?: string | null;
+  docker_root_dir?: string | null;
 }
 
 export function rotatesLogs(config: DaemonConfig) {

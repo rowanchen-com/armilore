@@ -93,26 +93,44 @@ impl Files {
     }
 }
 
+// Never forward the full info document: it can contain proxy credentials and host details.
+fn add_engine_fields(data: &mut Value, info: &Value) {
+    let compose_version = info["ClientInfo"]["Plugins"]
+        .as_array()
+        .and_then(|plugins| plugins.iter().find(|p| p["Name"] == "compose"))
+        .and_then(|plugin| plugin["Version"].as_str());
+    data["compose_version"] = json!(compose_version);
+    for (field, key) in [
+        ("server_version", "ServerVersion"),
+        ("storage_driver", "Driver"),
+        ("cgroup_driver", "CgroupDriver"),
+        ("cgroup_version", "CgroupVersion"),
+        ("docker_root_dir", "DockerRootDir"),
+    ] {
+        data[field] = json!(info[key].as_str());
+    }
+}
+
 pub async fn read_daemon_config() -> Result<Value> {
     let files = Files::read()?;
     let safe = secrets::masked(&files.document()?)?;
     let service = service::status().await.unwrap_or_else(|_| "unknown".into());
-    let server_version = if service == "active" {
-        socket::probe(socket::DEFAULT, "version", "{{.Server.Version}}")
-            .await
-            .ok()
-    } else {
-        None
-    };
-    Ok(json!({
+    let mut data = json!({
         "revision":files.revision(),
         "config":files.basic(&safe)?,
         "raw":serde_json::to_string_pretty(&safe)?,
         "service":service,
-        "server_version":server_version,
+        "server_version":null,
         "nvidia_runtime":executable("nvidia-container-runtime").is_some(),
         "nvidia_ctk":executable("nvidia-ctk").is_some(),
-    }))
+    });
+    if service == "active"
+        && let Ok(raw) = socket::probe(socket::DEFAULT, "info", "{{json .}}").await
+        && let Ok(info) = serde_json::from_str::<Value>(&raw)
+    {
+        add_engine_fields(&mut data, &info);
+    }
+    Ok(data)
 }
 
 pub(super) fn registry_origin(input: &str) -> Result<String> {
@@ -315,7 +333,14 @@ pub async fn disk_usage() -> Result<Vec<Value>> {
     super::rows(&raw)
 }
 
-pub async fn overview(include_usage: bool) -> Value {
+async fn count_resources(kind: &str) -> Option<usize> {
+    super::run(&[kind, "ls", "--quiet"], 5, 4 * 1024 * 1024)
+        .await
+        .ok()
+        .map(|lines| lines.lines().count())
+}
+
+pub async fn overview(layout: &crate::config::Layout, include_usage: bool) -> Value {
     let info = super::run(&["info", "--format", "{{json .}}"], 10, 512 * 1024).await;
     let Ok(raw_info) = info else {
         return json!({ "available": false });
@@ -326,18 +351,28 @@ pub async fn overview(include_usage: bool) -> Value {
     if !v["ServerVersion"].is_string() {
         return json!({ "available": false });
     }
-    let compose_version = v["ClientInfo"]["Plugins"]
-        .as_array()
-        .and_then(|plugins| plugins.iter().find(|p| p["Name"] == "compose"))
-        .and_then(|plugin| plugin["Version"].as_str());
+    let (networks, volumes, projects, usage) = tokio::join!(
+        count_resources("network"),
+        count_resources("volume"),
+        async {
+            super::compose::projects(&layout.docker_dir.join("compose"))
+                .await
+                .ok()
+                .map(|items| items.len())
+        },
+        async {
+            if include_usage {
+                Some(disk_usage().await)
+            } else {
+                None
+            }
+        },
+    );
     let mut data = json!({
         "available": true,
-        "server_version": v["ServerVersion"].as_str().unwrap_or(""),
-        "compose_version": compose_version,
-        "storage_driver": v["Driver"].as_str().unwrap_or(""),
-        "cgroup_driver": v["CgroupDriver"].as_str().unwrap_or(""),
-        "cgroup_version": v["CgroupVersion"].as_str().unwrap_or(""),
-        "docker_root_dir": v["DockerRootDir"].as_str().unwrap_or(""),
+        "networks": networks,
+        "volumes": volumes,
+        "compose_projects": projects,
         "containers": v["Containers"].as_u64(),
         "containers_running": v["ContainersRunning"].as_u64(),
         "containers_paused": v["ContainersPaused"].as_u64(),
@@ -345,8 +380,9 @@ pub async fn overview(include_usage: bool) -> Value {
         "images": v["Images"].as_u64(),
         "disk_usage": []
     });
-    if include_usage {
-        match disk_usage().await {
+    add_engine_fields(&mut data, &v);
+    if let Some(usage) = usage {
+        match usage {
             Ok(items) => data["disk_usage"] = Value::Array(items),
             Err(err) => {
                 data["disk_usage"] = Value::Null;

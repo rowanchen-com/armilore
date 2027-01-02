@@ -215,32 +215,63 @@ const verificationStates: Record<string, MessageKey> = {
 function verificationLine(line: string, detail: string, t: Translate) {
   const state = (value: string) =>
     Object.hasOwn(verificationStates, value) ? t(verificationStates[value]) : value;
+  if (detail === 'running') return t('tasks.verify.containerRunning');
+  if (detail === 'stopped') return t('tasks.verify.containerStopped');
   if (Object.hasOwn(verificationStates, detail))
     return t('tasks.verify.status', { status: state(detail) });
   if (detail === 'Image changed. Retaining the prior deployment for rollback.')
     return t('tasks.verify.imageChanged');
 
   const target = /^(.+?): expected (\S+), observed (.+)$/.exec(detail);
-  if (target)
+  if (target) {
+    const [, name, expected, actual] = target;
+    // Keep catalog::runner::meets_expectation semantics for installed instances.
+    if (
+      expected === actual ||
+      (expected === 'installed' && (actual === 'running' || actual === 'stopped'))
+    ) {
+      switch (actual) {
+        case 'absent':
+          return t('tasks.verify.removed', { target: name });
+        case 'running':
+          return t('tasks.verify.running', { target: name });
+        case 'stopped':
+          return t('tasks.verify.stopped', { target: name });
+        case 'installed':
+          return t('tasks.verify.installed', { target: name });
+        default:
+          return t('tasks.verify.matched', { target: name, status: state(actual) });
+      }
+    }
     return t('tasks.verify.target', {
-      target: target[1],
-      expected: state(target[2]),
-      actual: state(target[3]),
+      target: name,
+      expected: state(expected),
+      actual: state(actual),
     });
+  }
 
   // The runner omits the target for version checks. Tags are literal, not service states.
   const version = /^expected (.+?), observed (.+)$/.exec(detail);
-  if (version)
+  if (version) {
+    if (version[1] === version[2]) return t('tasks.verify.versionMatched', { version: version[1] });
     return t('tasks.verify.version', {
       expected: version[1],
       actual: version[2] === 'unknown' ? t('sysx.unknown') : version[2],
     });
+  }
   return line;
 }
 
 export function taskOutput(raw: string, t: Translate, action?: string) {
   const output = raw
     .replace(/^\[progress\] \d+(?:\r?\n|$)/gm, '')
+    .replace(/^Container and persistent host directories removed \((.+)\)$/gm, (_, path: string) =>
+      t('tasks.containerRemoved', { path }),
+    )
+    .replace(
+      /^Container removed; persistent host directories preserved under (.+)$/gm,
+      (_, path: string) => t('tasks.containerPreserved', { path }),
+    )
     .replace(/^\[verify\] (.+)$/gm, (line, detail: string) => verificationLine(line, detail, t));
   if (action === 'image.load' || action === 'image.save') {
     const image = archiveReport(output);

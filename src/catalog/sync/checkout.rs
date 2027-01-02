@@ -11,7 +11,6 @@ pub(crate) fn validate_checkout(dir: &Path) -> Result<usize> {
         dir.symlink_metadata()?.is_dir(),
         "expected a real apps directory"
     );
-    catalog::manifest::compose_templates(dir)?;
     let paths = catalog::manifest::package_dirs(dir)?;
     ensure!(!paths.is_empty(), "store has no packages");
     for path in &paths {

@@ -15,9 +15,15 @@ import {
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
 import { useConfirm } from '@/hooks/use-confirm';
-import { categoryLabel, validPiePackage } from '@/lib/apps/extensions';
+import {
+  categoryLabel,
+  extensionOrigin,
+  loadedExtensions,
+  validPiePackage,
+} from '@/lib/apps/extensions';
 import { pickLocalized } from '@/lib/apps/fields';
 import type { ExtensionCatalog, ExtensionInventory, RuntimeExtension } from '@/lib/apps/types';
+import { ExtensionBadge } from '../extension-badges';
 import type { CapabilityAction } from '../use-instance-action';
 import { CapabilityPanel } from './capability-panel';
 
@@ -25,8 +31,54 @@ const filters = [
   ['all', 'common.all'],
   ['installed', 'apps.installed'],
   ['available', 'apps.extensions.notInstalled'],
+  ['builtin', 'apps.extensions.builtin'],
   ['core', 'apps.extensions.core'],
+  ['official', 'apps.extensions.official'],
+  ['third_party', 'apps.extensions.thirdParty'],
 ] as const;
+
+function LoadedExtensions({ inventory }: { inventory: ExtensionInventory }) {
+  const { t } = useI18n();
+  const { count, groups } = loadedExtensions(inventory);
+  return (
+    <section className="space-y-3 rounded-lg border p-3">
+      <h4 className="flex items-center gap-2 text-sm font-medium">
+        {t('apps.extensions.loaded')}
+        <Badge variant="secondary" className="tabular-nums">
+          {count}
+        </Badge>
+      </h4>
+      {!inventory.loaded && (
+        <p className="text-xs text-muted-foreground">{t('apps.extensions.partial')}</p>
+      )}
+      <dl className="space-y-2.5">
+        {groups.map(([origin, names]) => (
+          <div key={origin} className="grid gap-1.5 sm:grid-cols-[10rem_minmax(0,1fr)]">
+            <dt>
+              <ExtensionBadge origin={origin} />
+            </dt>
+            <dd className="flex flex-wrap gap-1">
+              {names.map((name) => (
+                <ExtensionBadge key={name} origin={origin} name={name} />
+              ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        {t('apps.extensions.overviewHint')}
+      </p>
+    </section>
+  );
+}
+
+function matchesFilter(item: RuntimeExtension, filter: string) {
+  if (filter === 'all') return true;
+  if (filter === 'installed') return item.installed;
+  if (filter === 'available') return !item.installed;
+  const origin = extensionOrigin(item);
+  return origin === filter || (filter === 'third_party' && origin === 'pie');
+}
 
 export function ExtensionsTab({
   installId,
@@ -72,13 +124,16 @@ export function ExtensionsTab({
       path={`/apps/installed/${installId}/extensions`}
       busy={busy}
     >
-      {({ core, extensions }) => {
-        const isCore = (item: RuntimeExtension) => item.kind === 'core' || core.includes(item.name);
+      {(inventory) => {
+        const { core, extensions } = inventory;
+        const isLocked = (item: RuntimeExtension) =>
+          item.kind === 'core' ||
+          item.origin === 'builtin' ||
+          item.origin === 'core' ||
+          core.includes(item.name);
         const shown = extensions.filter(
           (item) =>
-            (filter !== 'core' || isCore(item)) &&
-            (filter !== 'installed' || item.installed) &&
-            (filter !== 'available' || !item.installed) &&
+            matchesFilter(item, filter) &&
             [
               item.name,
               item.module,
@@ -93,9 +148,10 @@ export function ExtensionsTab({
         );
         const known = extensions.find((item) => item.pie === packageName);
         const validPackage = validPiePackage(packageName);
-        const blocked = known && (known.installed || !known.supported || isCore(known));
+        const blocked = known && (known.installed || !known.supported || isLocked(known));
         return (
           <>
+            <LoadedExtensions inventory={inventory} />
             <form
               className="space-y-2 rounded-lg border bg-muted/25 p-3"
               onSubmit={(event) => {
@@ -115,7 +171,7 @@ export function ExtensionsTab({
                   spellCheck={false}
                   onChange={(event) => setPie(event.target.value)}
                 />
-                <Button type="submit" disabled={!validPackage || blocked}>
+                <Button type="submit" disabled={busy || !validPackage || blocked}>
                   {t('apps.install')}
                 </Button>
               </div>
@@ -142,8 +198,8 @@ export function ExtensionsTab({
                 onChange={(event) => setQuery(event.target.value)}
               />
               <NativeSelect
-                aria-label={t('common.status')}
-                wrapperClassName="w-44 max-w-full"
+                aria-label={t('common.status') + ' / ' + t('apps.extensions.origin')}
+                wrapperClassName="w-60 max-w-full"
                 value={filter}
                 onChange={(event) => setFilter(event.target.value)}
               >
@@ -159,14 +215,14 @@ export function ExtensionsTab({
                 <TableHeader>
                   <TableRow>
                     <TableHead>{t('common.name')}</TableHead>
-                    <TableHead>{t('apps.modules.mode')}</TableHead>
+                    <TableHead>{t('apps.extensions.origin')}</TableHead>
                     <TableHead>{t('common.status')}</TableHead>
                     <TableHead className="text-right">{t('common.actions')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {shown.map((item) => {
-                    const locked = isCore(item);
+                    const locked = isLocked(item);
                     const remove = item.installed || item.removable;
                     const extension = item.kind === 'pie' && item.pie ? item.pie : item.name;
                     return (
@@ -178,12 +234,8 @@ export function ExtensionsTab({
                           )}
                           <p className="text-xs text-muted-foreground">{description(item)}</p>
                         </TableCell>
-                        <TableCell>
-                          {locked
-                            ? t('apps.extensions.core')
-                            : item.kind === 'pie'
-                              ? 'PIE'
-                              : t('apps.extensions.prebuilt')}
+                        <TableCell className="min-w-32">
+                          <ExtensionBadge origin={extensionOrigin(item)} />
                         </TableCell>
                         <TableCell>
                           <Badge
@@ -204,13 +256,13 @@ export function ExtensionsTab({
                           {locked || (item.installed && !item.removable) ? (
                             <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-muted-foreground">
                               <LockSimple className="size-4" aria-hidden="true" />
-                              {t(locked ? 'apps.extensions.core' : 'apps.extensions.locked')}
+                              {t(locked ? 'apps.extensions.protected' : 'apps.extensions.locked')}
                             </span>
                           ) : (
                             <Button
                               size="sm"
                               variant="outline"
-                              disabled={remove ? !item.removable : !item.supported}
+                              disabled={busy || (remove ? !item.removable : !item.supported)}
                               onClick={() => void apply(extension, remove)}
                             >
                               {t(remove ? 'apps.uninstall' : 'apps.install')}

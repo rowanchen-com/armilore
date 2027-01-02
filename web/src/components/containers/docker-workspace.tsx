@@ -255,15 +255,24 @@ export function DockerWorkspace({
             />
           )}
           {currentTab === 'overview' ? (
-            <DockerOverviewTab {...panel} node={node} onFilter={switchTab} onPrune={setPrune} />
+            <DockerOverviewTab
+              {...panel}
+              node={node}
+              onFilter={switchTab}
+              onPrune={setPrune}
+              onRetry={reload}
+            />
           ) : currentTab === 'registries' ? (
             <RegistriesTab {...panel} onSavingChange={setSaving} />
           ) : currentTab === 'templates' ? (
             <ComposeTemplatesTab
               {...panel}
-              onSelect={(name, yaml) => {
+              onSavingChange={setSaving}
+              onSelect={({ id, name, content }) => {
                 switchTab('compose');
-                setEditor({ action: 'compose.save', value: name, yaml });
+                // Template names can be free-form. Project names have a stricter Docker syntax.
+                const value = /^[a-z0-9][a-z0-9_-]{0,99}$/.test(name) ? name : '';
+                setEditor({ action: 'compose.save', value, yaml: content, templateId: id });
               }}
             />
           ) : currentTab === 'settings' ? (

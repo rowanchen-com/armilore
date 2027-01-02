@@ -15,7 +15,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
 import { getCachedResponse, invalidateQueryCache, setCachedResponse } from '@/lib/query-cache';
-import { validDomain, validListener } from '@/lib/network';
+import { validDomain, validListener, validSystemIp } from '@/lib/network';
 import { PanelCertificate } from './panel-certificate';
 import { PasswordMfaCard } from './password-mfa-card';
 
@@ -28,6 +28,7 @@ const reservedPaths = new Set([
 
 interface PanelAccessConfig {
   listen: string;
+  system_ip: string;
   entrance: string;
   tls_enabled: boolean;
   bind_domain_enabled: boolean;
@@ -122,6 +123,7 @@ function AccessForm({ initial }: { initial: AccessState }) {
   const fieldId = useId();
   const [saved, setSaved] = useState<AccessState>(initial);
   const [listen, setListen] = useState(initial.listen);
+  const [systemIp, setSystemIp] = useState(initial.system_ip ?? '');
   const [entrance, setEntrance] = useState(initial.entrance);
   const [tlsEnabled, setTlsEnabled] = useState(initial.tls_enabled);
   const [bindDomainEnabled, setBindDomainEnabled] = useState(initial.bind_domain_enabled);
@@ -141,8 +143,10 @@ function AccessForm({ initial }: { initial: AccessState }) {
   const reserved = pathChanged && !!slug && reservedPaths.has('/' + slug.toLowerCase());
   const validPath = !pathChanged || (!reserved && /^[a-zA-Z0-9_-]{6,64}$/.test(slug));
   const validHost = !bindDomainEnabled || validDomain(domain);
-  const changed = pathChanged || domainChanged || listenerChanged;
-  const canSave = changed && validAddress && validPath && validHost;
+  const ipChanged = systemIp !== (saved.system_ip ?? '');
+  const validIp = validSystemIp(systemIp);
+  const changed = pathChanged || domainChanged || listenerChanged || ipChanged;
+  const canSave = changed && validAddress && validPath && validHost && validIp;
   const target = new URL(window.location.origin);
   if (bindDomainEnabled && validHost) target.hostname = domain;
   if (validPath) target.pathname = '/' + slug;
@@ -171,6 +175,7 @@ function AccessForm({ initial }: { initial: AccessState }) {
     if (!canSave) return;
     const patch: Partial<PanelAccessConfig> = {};
     if (address !== saved.listen) patch.listen = address;
+    if (ipChanged) patch.system_ip = systemIp;
     if (pathChanged) patch.entrance = slug;
     if (tlsEnabled !== saved.tls_enabled) patch.tls_enabled = tlsEnabled;
     if (domainChanged) {
@@ -187,6 +192,7 @@ function AccessForm({ initial }: { initial: AccessState }) {
       setCachedResponse('/panel/access', next);
       setSaved(next);
       setListen(config.listen);
+      setSystemIp(config.system_ip);
       setEntrance(config.entrance);
       setTlsEnabled(config.tls_enabled);
       setBindDomainEnabled(config.bind_domain_enabled);
@@ -271,7 +277,9 @@ function AccessForm({ initial }: { initial: AccessState }) {
               label={t('set.entrance')}
               htmlFor={`${fieldId}-entrance`}
               hint={validPath ? t('set.entranceHint') : undefined}
-              error={!validPath ? t(reserved ? 'set.entranceReserved' : 'set.entranceHint') : undefined}
+              error={
+                !validPath ? t(reserved ? 'set.entranceReserved' : 'set.entranceHint') : undefined
+              }
               errorId={fieldId + '-path-hint'}
             >
               <Input
@@ -285,6 +293,22 @@ function AccessForm({ initial }: { initial: AccessState }) {
             </FormField>
           </div>
 
+          <FormField
+            label={t('set.systemIp')}
+            htmlFor={fieldId + '-system-ip'}
+            hint={validIp ? t('set.systemIpHint') : undefined}
+            error={!validIp ? t('set.systemIpInvalid') : undefined}
+            errorId={fieldId + '-system-ip-error'}
+          >
+            <Input
+              id={fieldId + '-system-ip'}
+              aria-invalid={!validIp}
+              aria-describedby={validIp ? undefined : fieldId + '-system-ip-error'}
+              value={systemIp}
+              onChange={(e) => setSystemIp(e.target.value)}
+              className="font-mono tabular-nums"
+            />
+          </FormField>
           <div className="space-y-3 rounded-lg border border-border/80 bg-muted/25 p-3.5">
             <div className="flex items-center justify-between gap-4">
               <span className="text-sm font-medium">{t('set.bindDomain')}</span>
@@ -327,7 +351,7 @@ function AccessForm({ initial }: { initial: AccessState }) {
           ) : null}
           <PanelCertificate
             domain={saved.bind_domain_enabled ? saved.bind_domain : ''}
-            disabled={saving || domainChanged || listenerChanged}
+            disabled={saving || domainChanged || listenerChanged || ipChanged}
           />
         </fieldset>
       </CardContent>

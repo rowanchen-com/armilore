@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowLeft, Plus } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
+import { ExtensionBadge, RequiredExtensions } from '@/components/apps/extension-badges';
 import { ExtensionSelector } from '@/components/apps/extension-selector';
 import { useExtensionPresets } from '@/components/apps/use-extension-presets';
 import { AsyncButton } from '@/components/common/async-button';
@@ -19,7 +20,12 @@ import {
 import { Input } from '@/components/ui/input';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, ApiRequestError } from '@/lib/api';
-import { validExtensionSelection } from '@/lib/apps/extensions';
+import {
+  extensionOrigin,
+  findExtension,
+  validExtensionSelection,
+  validPiePackage,
+} from '@/lib/apps/extensions';
 import { pickLocalized } from '@/lib/apps/fields';
 import type { ExtensionCatalog, UserExtensionPreset } from '@/lib/apps/types';
 
@@ -30,18 +36,26 @@ interface Props {
 
 type Draft = Omit<UserExtensionPreset, 'id'> & { id?: number };
 
-function ExtensionNames({ names }: { names: string[] }) {
+function ExtensionNames({ names, catalog }: { names: string[]; catalog: ExtensionCatalog }) {
   return (
     <div className="flex flex-wrap gap-1">
-      {names.map((name) => (
-        <Badge
-          key={name}
-          variant="secondary"
-          className="max-w-full font-mono whitespace-normal break-all"
-        >
-          {name}
-        </Badge>
-      ))}
+      {names.map((name) => {
+        const item = findExtension(catalog, name);
+        if (!item && !validPiePackage(name)) {
+          return (
+            <Badge
+              key={name}
+              variant="secondary"
+              className="max-w-full font-mono whitespace-normal break-all"
+            >
+              {name}
+            </Badge>
+          );
+        }
+        return (
+          <ExtensionBadge key={name} name={name} origin={item ? extensionOrigin(item) : 'pie'} />
+        );
+      })}
     </div>
   );
 }
@@ -131,10 +145,13 @@ export function ExtensionPresetsDialog({ catalog, onClose }: Props) {
             </>
           ) : (
             <>
-              <section className="space-y-2">
-                <h3 className="font-medium">{t('apps.extensions.required')}</h3>
-                <ExtensionNames names={catalog.core} />
-              </section>
+              <RequiredExtensions core={catalog.core} />
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                {t('apps.extensions.origin')}
+                <ExtensionBadge origin="official" />
+                <ExtensionBadge origin="third_party" />
+                <ExtensionBadge origin="pie" />
+              </div>
               <section className="space-y-2">
                 <h3 className="font-medium">{t('runtimes.builtIn')}</h3>
                 <ul className="divide-y rounded-lg border">
@@ -147,7 +164,7 @@ export function ExtensionPresetsDialog({ catalog, onClose }: Props) {
                         <p className="font-medium wrap-anywhere">
                           {pickLocalized(preset.label, locale, preset.id)}
                         </p>
-                        <ExtensionNames names={preset.extensions} />
+                        <ExtensionNames names={preset.extensions} catalog={catalog} />
                       </div>
                       <Button
                         variant="outline"
@@ -192,7 +209,7 @@ export function ExtensionPresetsDialog({ catalog, onClose }: Props) {
                       >
                         <div className="min-w-0 flex-1 basis-64 space-y-1.5">
                           <p className="font-medium wrap-anywhere">{preset.name}</p>
-                          <ExtensionNames names={preset.extensions} />
+                          <ExtensionNames names={preset.extensions} catalog={catalog} />
                         </div>
                         <div className="flex gap-2">
                           <Button

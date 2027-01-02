@@ -52,7 +52,8 @@ export default {
   'set.cache.refresh': '새로 고침 간격 기억',
   'set.cache.search': '검색어 기억',
   'set.cache.duration': '캐시 유지 기간',
-  'set.cache.helper': '각 항목의 유효 기간은 값을 마지막으로 변경한 시점부터 시작합니다. 기간이 만료되면 기본값으로 돌아갑니다.',
+  'set.cache.helper':
+    '각 항목의 유효 기간은 값을 마지막으로 변경한 시점부터 시작합니다. 기간이 만료되면 기본값으로 돌아갑니다.',
   'set.cache.24h': '24시간',
   'set.cache.week': '1주',
   'set.cache.month': '1개월',
@@ -76,6 +77,10 @@ export default {
   'set.domainNow': '새 도메인이 이 서버를 가리키는지 확인하세요. 변경 후 다시 로그인해야 합니다.',
   'set.listenerPending': '수신 주소 또는 HTTPS 설정을 적용하려면 패널을 다시 시작하세요.',
   'set.accessSaved': '접속 설정을 저장했습니다',
+  'set.systemIp': '서버 IP 주소',
+  'set.systemIpHint': '공인 또는 사설 IP를 입력하세요. 비워 두면 자동으로 감지합니다.',
+  'set.systemIpInvalid':
+    '유효한 IPv4 또는 IPv6 주소를 입력하세요. 루프백 주소와 미지정 주소는 사용할 수 없습니다.',
   'set.listen': '수신 주소 및 포트',
   'set.bindDomain': '연결된 도메인으로만 접속 허용',
   'set.password': '관리자 비밀번호 변경',

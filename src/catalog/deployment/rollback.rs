@@ -89,7 +89,13 @@ fn archive(state: &AppState, cfg: &InstalledAppConfig) -> Result<Archive> {
     let container = overrides
         .lines()
         .find_map(|line| line.trim().strip_prefix("container_name:"))
-        .map(|name| name.trim().to_string())
+        .map(|name| {
+            let name = name.trim();
+            name.strip_prefix('"')
+                .and_then(|value| value.strip_suffix('"'))
+                .unwrap_or(name)
+                .to_owned()
+        })
         .unwrap_or_else(|| format!("armilore-{}", cfg.instance_name));
     Ok(Archive {
         revision: hex::encode(hash.finalize()),

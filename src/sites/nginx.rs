@@ -1097,11 +1097,11 @@ mod tests {
 
     fn paths() -> NginxPaths {
         let root = Path::new("/srv/armilore");
-        let home = root.join("docker/apps/nginx");
+        let home = root.join("docker/apps/openresty");
         NginxPaths::under(
             root,
-            "nginx",
-            "armilore-nginx",
+            "openresty",
+            "openresty",
             home.join("conf/nginx.conf"),
             home.join("logs"),
         )
@@ -1422,7 +1422,7 @@ mod tests {
         .unwrap();
 
         assert!(cfg.contains("fastcgi_pass unix:/srv/armilore/docker/run/php/php84/php-fpm.sock;"));
-        assert!(cfg.contains("/srv/armilore/docker/apps/nginx/conf/fastcgi_params"));
+        assert!(cfg.contains("/srv/armilore/docker/apps/openresty/conf/fastcgi_params"));
         // PATH_INFO support for Typecho / ThinkPHP / PHP routing
         assert!(cfg.contains("location ~ \\.php(/|$) {"));
         assert!(cfg.contains("fastcgi_split_path_info ^(.+?\\.php)(/.*)$;"));

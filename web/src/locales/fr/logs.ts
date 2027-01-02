@@ -229,8 +229,20 @@ export default {
   'tasks.completed.rollback': 'Retour à la version précédente terminé',
   'tasks.completed.action': 'Opération « {action} » terminée',
   'tasks.verify.status': 'Vérification de l’état · {status}',
-  'tasks.verify.target': 'État de {target} · Attendu {expected}, constaté {actual}',
-  'tasks.verify.version': 'Version · Attendue {expected}, détectée {actual}',
+  'tasks.verify.removed': 'Désinstallation de {target} et suppression de l’instance terminées',
+  'tasks.verify.running': '{target} fonctionne normalement',
+  'tasks.verify.stopped': '{target} est arrêté',
+  'tasks.verify.installed': '{target} est installé',
+  'tasks.verify.matched': 'État de {target} confirmé · {status}',
+  'tasks.verify.target':
+    'Échec de la vérification de {target} · État attendu {expected}, constaté {actual}',
+  'tasks.verify.versionMatched': 'Version {version} vérifiée',
+  'tasks.verify.version': 'Version incorrecte · Attendue {expected}, détectée {actual}',
+  'tasks.verify.containerRunning': 'Le conteneur est bien en cours d’exécution',
+  'tasks.verify.containerStopped': 'L’arrêt du conteneur est confirmé',
+  'tasks.containerRemoved': 'Conteneur et répertoires persistants de l’hôte supprimés ({path})',
+  'tasks.containerPreserved':
+    'Conteneur supprimé, répertoires persistants de l’hôte conservés dans {path}',
   'tasks.verify.imageChanged':
     'L’image a changé. Le déploiement précédent est conservé pour permettre un retour en arrière.',
   'tasks.diagnostic.disk':

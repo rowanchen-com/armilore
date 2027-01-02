@@ -619,26 +619,42 @@ export default {
   'dk.restartDocker':
     'Docker nach dem Speichern neu starten (bei Fehlern Änderungen rückgängig machen)',
   'dk.daemonSaved': 'Docker-Konfiguration daemon.json gespeichert',
-  'dk.tpl.cache': 'Cache',
-  'dk.tpl.storage': 'Speicher',
-  'dk.tpl.devops': 'DevOps',
-  'dk.tpl.configure': 'Vorlage konfigurieren',
-  'dk.tpl.hostPort': 'Hostport',
-  'dk.tpl.webPort': 'Webport',
-  'dk.tpl.apiPort': 'API-Port',
-  'dk.tpl.consolePort': 'Konsolenport',
-  'dk.tpl.sshPort': 'SSH-Port',
-  'dk.tpl.account': 'Benutzername',
-  'dk.tpl.database': 'Datenbankname',
-  'dk.tpl.password': 'Passwort',
-  'dk.tpl.preview': 'Compose-Vorschau',
-  'dk.tpl.editor': 'Im Editor öffnen',
-  'dk.tpl.localOnly':
-    'Die Ports werden nur an 127.0.0.1 gebunden. Prüfen oder bearbeiten Sie die Konfiguration vor der Bereitstellung.',
-  'dk.tpl.passwordHint':
-    'Verwenden Sie 12–100 Zeichen. Zulässig sind Buchstaben, Ziffern und _ ! @ % + = . : -',
-  'dk.tpl.nameHint':
-    'Verwenden Sie 3–63 Buchstaben, Ziffern oder Unterstriche. Beginnen Sie mit einem Buchstaben oder Unterstrich.',
+  'dk.tpl.create': 'Compose-Vorlage erstellen',
+  'dk.tpl.edit': 'Compose-Vorlage bearbeiten',
+  'dk.tpl.delete': 'Compose-Vorlage löschen',
+  'dk.tpl.batchDelete': 'Auswahl löschen',
+  'dk.tpl.use': 'Vorlage verwenden',
+  'dk.tpl.preview': 'Vorschau der Compose-Vorlage',
+  'dk.tpl.description': 'Beschreibung',
+  'dk.tpl.empty':
+    'Noch keine Vorlagen. Erstellen oder importieren Sie eine Vorlage, um deren YAML in neuen Compose-Projekten zu verwenden.',
+  'dk.tpl.hint':
+    'Beim Speichern einer Vorlage werden keine Dienste bereitgestellt. Verwenden Sie für Passwörter und andere vertrauliche Daten Umgebungsvariablen.',
+  'dk.tpl.import': 'Importieren',
+  'dk.tpl.export': 'Exportieren',
+  'dk.tpl.importTitle': 'Compose-Vorlagen importieren',
+  'dk.tpl.importHint':
+    'Wählen Sie eine JSON-Datei mit einem Array aus 1–100 Vorlagen. Jeder Eintrag benötigt name und content. Das Feld description ist optional. Namensgleiche Vorlagen werden standardmäßig übersprungen.',
+  'dk.tpl.imported': '{created} erstellt, {updated} aktualisiert, {skipped} übersprungen',
+  'dk.tpl.overwrite': 'Beschreibung und YAML gleichnamiger Vorlagen ersetzen',
+  'dk.tpl.exportHint':
+    'Die JSON-Datei enthält das vollständige YAML der ausgewählten Vorlagen. Schützen Sie die darin enthaltenen vertraulichen Daten.',
+  'dk.tpl.deleteHint':
+    'Das Löschen kann nicht rückgängig gemacht werden. Projekte aus diesen Vorlagen bleiben unverändert.',
+  'dk.tpl.invalidName': 'Geben Sie einen Vorlagennamen mit 1–100 Zeichen ohne Steuerzeichen ein.',
+  'dk.tpl.invalidDescription': 'Die Beschreibung darf höchstens 500 Zeichen umfassen.',
+  'dk.tpl.invalidYaml':
+    'Geben Sie gültiges Compose-YAML mit einer nicht leeren services-Zuordnung ein. Die maximale Größe beträgt 256 KiB.',
+  'dk.tpl.invalidImport': 'Wählen Sie eine gültige JSON-Datei mit 1–100 Compose-Vorlagen.',
+  'dk.tpl.duplicate':
+    'Eine Vorlage mit diesem Namen existiert bereits. Wählen Sie einen anderen Namen.',
+  'dk.tpl.missing': 'Die Vorlage existiert nicht mehr. Aktualisieren Sie die Liste.',
+  'dk.tpl.picker': 'Compose-Vorlage (optional)',
+  'dk.tpl.choose': 'Vorlage für die YAML-Datei wählen',
+  'dk.tpl.noTemplates': 'Keine Vorlagen verfügbar',
+  'dk.tpl.replace': 'YAML-Änderungen ersetzen?',
+  'dk.tpl.replaceHint':
+    'Die Vorlage überschreibt Ihre Änderungen an der YAML-Datei. Die .env-Datei bleibt unverändert.',
   'dk.overviewDriver': 'Speichertreiber',
   'daemon.basic': 'Grundeinstellungen',
   'daemon.full': 'Gesamte Konfiguration',

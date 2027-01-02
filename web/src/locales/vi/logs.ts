@@ -223,8 +223,20 @@ export default {
   'tasks.completed.rollback': 'Đã khôi phục phiên bản trước',
   'tasks.completed.action': 'Đã hoàn tất thao tác «{action}»',
   'tasks.verify.status': 'Kiểm tra trạng thái · {status}',
-  'tasks.verify.target': 'Kiểm tra trạng thái {target} · Dự kiến {expected}, thực tế {actual}',
-  'tasks.verify.version': 'Kiểm tra phiên bản · Dự kiến {expected}, thực tế {actual}',
+  'tasks.verify.removed': 'Đã gỡ cài đặt {target} và dọn dẹp phiên bản đã cài',
+  'tasks.verify.running': '{target} đang chạy bình thường',
+  'tasks.verify.stopped': 'Đã dừng {target}',
+  'tasks.verify.installed': 'Đã cài đặt {target}',
+  'tasks.verify.matched': 'Đã xác nhận trạng thái của {target} · {status}',
+  'tasks.verify.target':
+    'Kiểm tra trạng thái {target} thất bại · Dự kiến {expected}, thực tế {actual}',
+  'tasks.verify.versionMatched': 'Đã xác nhận phiên bản {version}',
+  'tasks.verify.version': 'Phiên bản không khớp · Dự kiến {expected}, thực tế {actual}',
+  'tasks.verify.containerRunning': 'Đã xác nhận vùng chứa đang chạy',
+  'tasks.verify.containerStopped': 'Đã xác nhận vùng chứa đã dừng',
+  'tasks.containerRemoved': 'Đã xóa vùng chứa và các thư mục lưu dữ liệu trên máy chủ ({path})',
+  'tasks.containerPreserved':
+    'Đã xóa vùng chứa và giữ lại các thư mục lưu dữ liệu trên máy chủ tại {path}',
   'tasks.verify.imageChanged':
     'Ảnh đã thay đổi. Bản triển khai trước được giữ lại để có thể khôi phục.',
   'tasks.diagnostic.disk':

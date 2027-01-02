@@ -12,6 +12,7 @@ export interface OverviewSnapshot {
     kernel_arch: string;
     uptime: number;
     procs: number;
+    ip?: string;
     ips: string[];
   };
   cpu: { model_name: string; cores: number; per_core: number[] };

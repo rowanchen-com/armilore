@@ -1,307 +1,294 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Eye, EyeSlash, Package } from '@phosphor-icons/react';
-
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { CollapsibleSection } from '@/components/common/form-section';
-import { Badge } from '@/components/ui/badge';
+import { useEffect, useState } from 'react';
+import { DownloadSimple, Files, Plus, Trash, UploadSimple } from '@phosphor-icons/react';
+import { toast } from 'sonner';
+import { AsyncButton } from '@/components/common/async-button';
 import { SearchField } from '@/components/common/search-field';
+import { TablePagination } from '@/components/common/table-pagination';
+import { Button } from '@/components/ui/button';
+import { DialogPresence } from '@/components/ui/dialog';
 import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogPresence,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
-import { type PollFetcher, usePolling } from '@/hooks/use-polling';
-import type { Locale, MessageKey } from '@/lib/i18n';
-import { generateStrongPassword, portError } from '@/lib/apps/fields';
-
-interface ComposeTemplate {
-  id: string;
-  name: string;
-  category: string;
-  description: string;
-  translations?: Partial<Record<Locale, { name?: string; description: string }>>;
-  yaml: string;
-}
+import { useTablePage } from '@/hooks/use-table-page';
+import { api } from '@/lib/api';
+import { formatTimestamp } from '@/lib/format';
+import { ComposeTemplateDialog, ComposeTemplateImport } from './compose-template-dialog';
+import { templatePath, useComposeTemplates, type ComposeTemplate } from './use-compose-templates';
 
 interface Props {
   pending: boolean;
   revision: number;
   onLoadingChange: (loading: boolean) => void;
-  onSelect: (name: string, yaml: string) => void;
+  onSavingChange: (saving: boolean) => void;
+  onSelect: (template: ComposeTemplate) => void;
 }
 
-const categories = new Map<string, MessageKey>([
-  ['web', 'apps.group.web'],
-  ['database', 'apps.group.database'],
-  ['cache', 'dk.tpl.cache'],
-  ['monitoring', 'nav.monitor'],
-  ['storage', 'dk.tpl.storage'],
-  ['devops', 'dk.tpl.devops'],
-]);
+type DialogState =
+  | { mode: 'import' }
+  | { mode: 'create'; item?: never }
+  | { mode: 'edit' | 'preview'; item: ComposeTemplate };
 
-const labels = {
-  HOST_PORT: 'dk.tpl.hostPort',
-  WEB_PORT: 'dk.tpl.webPort',
-  API_PORT: 'dk.tpl.apiPort',
-  CONSOLE_PORT: 'dk.tpl.consolePort',
-  SSH_PORT: 'dk.tpl.sshPort',
-  USER: 'dk.tpl.account',
-  DATABASE: 'dk.tpl.database',
-  PASSWORD: 'dk.tpl.password',
-} as const;
-// Use Compose interpolation defaults as the single source of field order and values.
-const variable = /\$\{ARMILORE_([A-Z][A-Z0-9_]*):([-?])([^}]*)\}/g;
+function exportTemplates(items: ComposeTemplate[]) {
+  const data = items.map(({ name, description, content }) => ({ name, description, content }));
+  const file = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(file);
+  link.download = 'compose-templates.json';
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
 
-function TemplateForm({
-  template,
+export function ComposeTemplatesTab({
   pending,
   onSelect,
-  back,
-}: Pick<Props, 'pending' | 'onSelect'> & {
-  template: ComposeTemplate;
-  back: () => void;
-}) {
+  revision,
+  onLoadingChange,
+  onSavingChange,
+}: Props) {
   const { t } = useI18n();
-  const [show, setShow] = useState(false);
-  const [fields] = useState(() => {
-    const definitions = new Map<string, { secret: boolean; initial: string }>();
-    for (const [, key, operator, value] of template.yaml.matchAll(variable)) {
-      if (definitions.has(key)) continue;
-      const secret = operator === '?' || /(?:^|_)(?:PASSWORD|TOKEN|SECRET)$/.test(key);
-      definitions.set(key, { secret, initial: secret ? generateStrongPassword(24) : value });
+  const { templates, loading, loadError, refresh } = useComposeTemplates(revision);
+  const [dialog, setDialog] = useState<DialogState>();
+  const [checked, setChecked] = useState(new Set<number>());
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    onLoadingChange(loading);
+    return () => onLoadingChange(false);
+  }, [loading, onLoadingChange]);
+
+  const filter = search.trim().toLowerCase();
+  const matches = (templates ?? []).filter(
+    ({ name, description }) =>
+      name.toLowerCase().includes(filter) || description.toLowerCase().includes(filter),
+  );
+  const { rows, pagination } = useTablePage(matches, filter, 'containers.templates');
+  const selected = matches.filter(({ id }) => checked.has(id));
+  const pageCount = rows.filter(({ id }) => checked.has(id)).length;
+  const disabled = pending || loading || !!loadError;
+
+  function check(items: ComposeTemplate[], value: boolean) {
+    const next = new Set(selected.map(({ id }) => id));
+    for (const { id } of items) {
+      if (value) next.add(id);
+      else next.delete(id);
     }
-    return definitions;
-  });
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(Array.from(fields, ([key, field]) => [key, field.initial])),
-  );
-  const error = portError(values, t);
-  const change = (key: string, value: string) => setValues((prev) => ({ ...prev, [key]: value }));
-  const render = (preview: boolean) =>
-    template.yaml.replace(variable, (_, key: string) =>
-      preview && fields.get(key)?.secret ? '••••••••' : values[key],
+    if (next.size > 100) {
+      toast.error(t('containers.batchLimit'));
+      return;
+    }
+    setChecked(next);
+  }
+
+  async function change(action: () => Promise<unknown>) {
+    onSavingChange(true);
+    try {
+      await action();
+      setChecked(new Set());
+      setDialog(undefined);
+      refresh();
+    } finally {
+      onSavingChange(false);
+    }
+  }
+
+  async function remove(item?: ComposeTemplate) {
+    await change(() =>
+      item
+        ? api.delete(templatePath + '/' + item.id, true)
+        : api.post(templatePath + '/batch-delete', { ids: selected.map(({ id }) => id) }, true),
     );
-  return (
-    <form
-      className="flex min-h-0 flex-1 flex-col"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!pending && !error) onSelect(template.id, render(false));
-      }}
-    >
-      <DialogBody className="space-y-4">
-        <p className="text-sm text-muted-foreground">{t('dk.tpl.localOnly')}</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {Array.from(fields, ([key, { secret }]) => {
-            const port = key === 'PORT' || key.endsWith('_PORT');
-            const label = Object.hasOwn(labels, key)
-              ? t(labels[key as keyof typeof labels])
-              : key.replaceAll('_', ' ');
-            return (
-              <div key={key} className={secret ? 'space-y-2 sm:col-span-2' : 'space-y-2'}>
-                <div className="flex items-center justify-between">
-                  <Label htmlFor={'tpl-' + key}>{label}</Label>
-                  {secret && (
-                    <button
-                      type="button"
-                      className="cursor-pointer text-sm text-primary hover:underline"
-                      onClick={() => change(key, generateStrongPassword(24))}
-                    >
-                      {t('apps.generatePassword')}
-                    </button>
-                  )}
-                </div>
-                <div className="relative">
-                  <Input
-                    id={'tpl-' + key}
-                    className={secret ? 'pr-10 font-mono' : undefined}
-                    type={secret && !show ? 'password' : 'text'}
-                    required
-                    autoComplete={secret ? 'new-password' : 'off'}
-                    onDoubleClick={secret ? (event) => event.currentTarget.select() : undefined}
-                    spellCheck={false}
-                    inputMode={port ? 'numeric' : undefined}
-                    pattern={
-                      port
-                        ? '[1-9][0-9]{0,4}'
-                        : secret
-                          ? '[A-Za-z0-9_!@%+=.:\\-]{12,100}'
-                          : '[A-Za-z_][A-Za-z0-9_]{2,62}'
-                    }
-                    title={port ? '1–65535' : t(secret ? 'dk.tpl.passwordHint' : 'dk.tpl.nameHint')}
-                    value={values[key]}
-                    onChange={(event) => change(key, event.target.value)}
-                  />
-                  {secret && (
-                    <button
-                      type="button"
-                      aria-label={t('common.showPassword')}
-                      onClick={() => setShow(!show)}
-                      className="absolute inset-y-0 right-0 grid w-10 cursor-pointer place-items-center text-muted-foreground hover:text-foreground"
-                    >
-                      {show ? <EyeSlash /> : <Eye />}
-                    </button>
-                  )}
-                </div>
-                {secret && (
-                  <p className="text-sm text-muted-foreground">{t('dk.tpl.passwordHint')}</p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        <CollapsibleSection title={t('dk.tpl.preview')}>
-          <pre className="max-h-60 overflow-auto rounded-md border bg-muted/40 p-3 font-mono text-xs">
-            {render(true)}
-          </pre>
-        </CollapsibleSection>
-      </DialogBody>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={back}>
-          {t('apps.back')}
-        </Button>
-        <Button type="submit" disabled={pending || !!error}>
-          {t('dk.tpl.editor')}
-        </Button>
-      </DialogFooter>
-    </form>
-  );
-}
+    toast.success(t('common.selectionDeleted'));
+  }
 
-export function ComposeTemplatesTab({ pending, onSelect, revision, onLoadingChange }: Props) {
-  const { t, locale } = useI18n();
-  const [templates, setTemplates] = useState<ComposeTemplate[]>();
-  const [selected, setSelected] = useState<ComposeTemplate>();
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('');
-  const load = useCallback(async (read: PollFetcher) => {
-    const res = await read<{ templates: ComposeTemplate[] }>('/containers/templates');
-    setTemplates(res.templates);
-  }, []);
-  const { loadError, loading, refresh } = usePolling(load, { pollMs: 0, refreshKey: revision });
-  useEffect(() => onLoadingChange(loading), [loading, onLoadingChange]);
-  const translation = (item: ComposeTemplate) =>
-    item.translations?.[locale] ??
-    (locale.startsWith('zh') ? item.translations?.['zh-CN'] : undefined) ??
-    item.translations?.en;
-  const title = (item: ComposeTemplate) => translation(item)?.name ?? item.name;
-  const description = (item: ComposeTemplate) => translation(item)?.description ?? item.description;
-  const groups = new Set(templates?.map((item) => item.category));
-  const group = groups.has(category) ? category : '';
-  const text = query.trim().toLowerCase();
-  const visible = templates?.filter(
-    (item) =>
-      (!group || item.category === group) &&
-      [item.id, title(item), description(item)].some((v) => v.toLowerCase().includes(text)),
-  );
+  const modal = { saving: pending, onSave: change, close: () => setDialog(undefined) };
+  const create = () => setDialog({ mode: 'create' });
 
   return (
-    <div className="space-y-4 border-t p-card">
-      <div className="flex flex-wrap items-center gap-2">
-        <SearchField value={query} onChange={setQuery} label={t('dk.tpl.search')} />
-        <NativeSelect
-          wrapperClassName="w-fit"
-          aria-label={t('apps.selection.category')}
-          value={group}
-          onChange={(e) => setCategory(e.target.value)}
+    <div className="border-t">
+      <div className="flex flex-wrap items-center gap-2 px-card py-3">
+        <Button onClick={create} disabled={disabled}>
+          <Plus weight="bold" />
+          {t('common.create')}
+        </Button>
+        <AsyncButton
+          variant="outline"
+          disabled={disabled || !selected.length}
+          confirm={{
+            title: t('dk.tpl.batchDelete') + ' · ' + selected.length,
+            description: t('dk.tpl.deleteHint'),
+            confirmText: t('common.delete'),
+            destructive: true,
+          }}
+          onClick={() => remove()}
         >
-          <NativeSelectOption value="">{t('common.all')}</NativeSelectOption>
-          {[...groups].map((id) => {
-            const label = categories.get(id);
-            return (
-              <NativeSelectOption key={id} value={id}>
-                {label ? t(label) : id}
-              </NativeSelectOption>
-            );
-          })}
-        </NativeSelect>
+          <Trash />
+          {t('dk.tpl.batchDelete')}
+          {selected.length ? ' (' + selected.length + ')' : ''}
+        </AsyncButton>
+        <Button variant="outline" disabled={disabled} onClick={() => setDialog({ mode: 'import' })}>
+          <UploadSimple />
+          {t('dk.tpl.import')}
+        </Button>
+        <AsyncButton
+          variant="outline"
+          disabled={disabled || !selected.length}
+          confirm={{
+            title: t('dk.tpl.export') + ' · ' + selected.length,
+            description: t('dk.tpl.exportHint'),
+            confirmText: t('dk.tpl.export'),
+          }}
+          onClick={async () => exportTemplates(selected)}
+        >
+          <DownloadSimple />
+          {t('dk.tpl.export')}
+        </AsyncButton>
+        <SearchField
+          value={search}
+          onChange={(value) => {
+            setSearch(value);
+            setChecked(new Set());
+          }}
+          label={t('dk.tpl.search')}
+          className="sm:ml-auto"
+        />
       </div>
       {loadError ? (
-        <div role="alert" className="flex flex-wrap items-center gap-2">
+        <div role="alert" className="flex flex-wrap items-center gap-2 px-card pb-3">
           <span className="text-sm wrap-anywhere text-destructive">{loadError}</span>
           <Button variant="outline" size="sm" disabled={loading} onClick={refresh}>
             {t('containers.retry')}
           </Button>
         </div>
-      ) : !visible ? (
-        <p role="status" className="mt-3 text-sm">
+      ) : !templates ? (
+        <p role="status" className="p-8 text-center text-sm text-muted-foreground">
           {t('common.loading')}
         </p>
-      ) : !visible.length ? (
-        <p className="p-8 text-center text-sm text-muted-foreground">
-          {t(templates?.length ? 'common.noResults' : 'common.empty')}
-        </p>
-      ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-3">
-          {visible.map((tpl) => {
-            const categoryLabel = categories.get(tpl.category);
-            return (
-              <div
-                key={tpl.id}
-                className="flex min-w-0 flex-col justify-between gap-3 rounded-lg border bg-card p-3.5"
-              >
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2 font-medium">
-                      <Package className="size-4 shrink-0 text-primary" />
-                      <span className="wrap-anywhere">{title(tpl)}</span>
-                    </div>
-                    <Badge variant="secondary" className="text-xs">
-                      {categoryLabel ? t(categoryLabel) : tpl.category}
-                    </Badge>
-                  </div>
-                  <p className="text-sm wrap-anywhere text-muted-foreground">{description(tpl)}</p>
-                </div>
-                <div className="flex justify-end">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={pending}
-                    aria-label={t('dk.tpl.configure') + ' · ' + title(tpl)}
-                    onClick={() => setSelected(tpl)}
-                  >
-                    {t('dk.tpl.configure')}
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
+      ) : !templates.length ? (
+        <div className="grid justify-items-center gap-3 border-t px-card py-12 text-center">
+          <Files aria-hidden className="size-8 text-muted-foreground" />
+          <p className="text-sm text-muted-foreground">{t('dk.tpl.empty')}</p>
+          <Button onClick={create} disabled={disabled}>
+            <Plus weight="bold" />
+            {t('dk.tpl.create')}
+          </Button>
         </div>
+      ) : (
+        <>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-10">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    aria-label={t('common.selectPage')}
+                    disabled={disabled || !rows.length}
+                    checked={!!rows.length && pageCount === rows.length}
+                    ref={(el) => {
+                      if (el) el.indeterminate = pageCount > 0 && pageCount < rows.length;
+                    }}
+                    onChange={(event) => check(rows, event.target.checked)}
+                  />
+                </TableHead>
+                <TableHead>{t('common.name')}</TableHead>
+                <TableHead>{t('dk.tpl.description')}</TableHead>
+                <TableHead>{t('common.created')}</TableHead>
+                <TableHead className="text-right">{t('common.actions')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {!rows.length && (
+                <TableRow>
+                  <TableCell colSpan={5} className="h-32 text-center text-muted-foreground">
+                    {t('common.noResults')}
+                  </TableCell>
+                </TableRow>
+              )}
+              {rows.map((item) => (
+                <TableRow key={item.id}>
+                  <TableCell>
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-primary"
+                      aria-label={item.name}
+                      disabled={disabled}
+                      checked={checked.has(item.id)}
+                      onChange={(event) => check([item], event.target.checked)}
+                    />
+                  </TableCell>
+                  <TableCell className="min-w-36">
+                    <button
+                      type="button"
+                      className="cursor-pointer rounded-sm text-left font-medium wrap-anywhere text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                      onClick={() => setDialog({ mode: 'preview', item })}
+                    >
+                      {item.name}
+                    </button>
+                  </TableCell>
+                  <TableCell className="min-w-32 whitespace-pre-wrap wrap-anywhere text-muted-foreground">
+                    {item.description || '—'}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap tabular-nums">
+                    {formatTimestamp(item.created_at)}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex justify-end gap-1">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={disabled}
+                        onClick={() => onSelect(item)}
+                      >
+                        {t('dk.tpl.use')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={disabled}
+                        onClick={() => setDialog({ mode: 'edit', item })}
+                      >
+                        {t('common.edit')}
+                      </Button>
+                      <AsyncButton
+                        size="sm"
+                        variant="ghost"
+                        className="text-destructive"
+                        disabled={disabled}
+                        confirm={{
+                          title: t('dk.tpl.delete') + ' · ' + item.name,
+                          description: t('dk.tpl.deleteHint'),
+                          confirmText: t('common.delete'),
+                          destructive: true,
+                        }}
+                        onClick={() => remove(item)}
+                      >
+                        {t('common.delete')}
+                      </AsyncButton>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          {pagination && <TablePagination {...pagination} />}
+        </>
       )}
       <DialogPresence>
-        {selected && (
-          <Dialog
-            open
-            onOpenChange={(show) => {
-              if (!show) setSelected(undefined);
-            }}
-          >
-            <DialogContent drawer className="max-w-2xl" aria-describedby={undefined}>
-              <DialogHeader>
-                <DialogTitle>{title(selected)}</DialogTitle>
-              </DialogHeader>
-              <TemplateForm
-                template={selected}
-                pending={pending}
-                back={() => setSelected(undefined)}
-                onSelect={onSelect}
-              />
-            </DialogContent>
-          </Dialog>
-        )}
+        {dialog &&
+          (dialog.mode === 'import' ? (
+            <ComposeTemplateImport {...modal} />
+          ) : (
+            <ComposeTemplateDialog
+              {...modal}
+              item={dialog.item}
+              preview={dialog.mode === 'preview'}
+            />
+          ))}
       </DialogPresence>
     </div>
   );

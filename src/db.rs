@@ -96,6 +96,7 @@ fn initialize(conn: &mut Connection) -> Result<()> {
     }
     // Additive tables also apply to existing, compatible panel databases.
     tx.execute_batch(include_str!("db/extension_presets.sql"))?;
+    tx.execute_batch(include_str!("db/compose_templates.sql"))?;
     // Install the default only once. An administrator may rename or delete it.
     if !tx
         .prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='docker_registries'")?

@@ -179,7 +179,7 @@ pub async fn host_limits(State(state): State<AppState>, _: AuthUser) -> ApiResul
     let cpu_cores = snap.cpu.cores.max(1);
     let memory_bytes = snap.memory.total;
     let memory_mb = (memory_bytes as f64 / MIB as f64 * 100.0).round() / 100.0;
-    let host_ip = snap.host.ips.first().cloned().unwrap_or_default();
+    let host_ip = state.resolved_host_ip(&snap.host);
     let root_dir = state.layout.root.to_string_lossy().replace('\\', "/");
     ok_value(json!({
         "distro": crate::host::distro::detect(),

@@ -133,7 +133,7 @@ mod tests {
         db.with_conn(|c| {
             c.execute(
                 "INSERT INTO tasks (package, action, target, status, output, created_at)
-                 VALUES ('nginx', 'restart', 'nginx', 'running', 'restarting...', 100)",
+                 VALUES ('openresty', 'restart', 'openresty', 'running', 'restarting...', 100)",
                 [],
             )?;
             c.execute(
@@ -151,7 +151,7 @@ mod tests {
         let (status, out): (String, String) = db
             .with_conn(|c| {
                 Ok(c.query_row(
-                    "SELECT status, output FROM tasks WHERE package = 'nginx'",
+                    "SELECT status, output FROM tasks WHERE package = 'openresty'",
                     [],
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )?)
@@ -191,8 +191,8 @@ mod tests {
 
         let make_replay = |ver: &str| Replay {
             instance: 7,
-            package: "nginx".into(),
-            name: "nginx".into(),
+            package: "openresty".into(),
+            name: "openresty".into(),
             version: ver.into(),
             deployment: "container".into(),
             action: "upgrade".into(),
@@ -204,11 +204,11 @@ mod tests {
             let tx = c.unchecked_transaction()?;
             tx.execute(
                 "INSERT INTO tasks (id, package, action, target, status, output, created_at)
-                 VALUES (10, 'nginx', 'upgrade', 'nginx', 'failed', 'err', 100),
-                        (11, 'nginx', 'upgrade', 'nginx', 'failed', 'err', 101),
-                        (12, 'nginx', 'upgrade', 'nginx', 'failed', 'err', 102),
-                        (13, 'nginx', 'upgrade', 'nginx', 'failed', 'err', 103),
-                        (14, 'nginx', 'upgrade', 'nginx', 'failed', 'err', 104)",
+                 VALUES (10, 'openresty', 'upgrade', 'openresty', 'failed', 'err', 100),
+                        (11, 'openresty', 'upgrade', 'openresty', 'failed', 'err', 101),
+                        (12, 'openresty', 'upgrade', 'openresty', 'failed', 'err', 102),
+                        (13, 'openresty', 'upgrade', 'openresty', 'failed', 'err', 103),
+                        (14, 'openresty', 'upgrade', 'openresty', 'failed', 'err', 104)",
                 [],
             )?;
             store_replay(&tx, 10, None, &make_replay("1.27"))?;

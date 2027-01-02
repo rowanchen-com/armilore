@@ -9,8 +9,10 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useConfirm } from '@/hooks/use-confirm';
+import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { Source } from './compose-source';
 import { ComposeHistory } from './compose-history';
@@ -23,6 +25,53 @@ import type { DockerTask, useDockerTask } from './use-docker-task';
 import { CancelTask } from '@/components/tasks/task-actions';
 import { Spinner } from '@/components/ui/spinner';
 import { formatBytes } from '@/lib/format';
+import { useComposeTemplates, type ComposeTemplate } from './use-compose-templates';
+
+function TemplatePicker({
+  current,
+  disabled,
+  onSelect,
+}: {
+  current?: number;
+  disabled: boolean;
+  onSelect: (template: ComposeTemplate) => void;
+}) {
+  const { t } = useI18n();
+  const { templates, loading, loadError, refresh } = useComposeTemplates();
+  if (loadError)
+    return (
+      <div role="alert" className="flex items-center gap-2 text-sm text-destructive">
+        <span className="wrap-anywhere">{loadError}</span>
+        <Button type="button" variant="outline" size="sm" onClick={refresh} disabled={loading}>
+          {t('containers.retry')}
+        </Button>
+      </div>
+    );
+  return (
+    <label className="grid min-w-0 gap-1.5">
+      {t('dk.tpl.picker')}
+      <NativeSelect
+        disabled={disabled || loading || !templates?.length}
+        value={current ?? ''}
+        onChange={(event) => {
+          const item = templates?.find((template) => template.id === Number(event.target.value));
+          if (item) onSelect(item);
+        }}
+      >
+        <NativeSelectOption value="" disabled>
+          {t(
+            loading ? 'common.loading' : templates?.length ? 'dk.tpl.choose' : 'dk.tpl.noTemplates',
+          )}
+        </NativeSelectOption>
+        {templates?.map((item) => (
+          <NativeSelectOption key={item.id} value={item.id}>
+            {item.name}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </label>
+  );
+}
 
 export default function ComposeEditor({
   node,
@@ -42,6 +91,7 @@ export default function ComposeEditor({
   close: () => void;
 }) {
   const { t } = useI18n();
+  const { isAdmin } = useAuth();
   const confirm = useConfirm();
   const { target } = editor;
   const [name, setName] = useState(target ?? editor.value ?? '');
@@ -49,6 +99,11 @@ export default function ComposeEditor({
     target ? undefined : { text: editor.yaml ?? '', revision: '', dotenv: '', env_revision: '' },
   );
   const [text, setText] = useState(editor.yaml ?? '');
+  const [template, setTemplate] = useState({
+    id: editor.templateId,
+    content: editor.yaml ?? '',
+    revision: 0,
+  });
   const [dotenv, setDotenv] = useState('');
   const [source, setSource] = useState<ProjectDocument>();
   const [history, setHistory] = useState(false);
@@ -77,6 +132,25 @@ export default function ComposeEditor({
   const valid =
     !!initial && !!text.trim() && !!name.trim() && !invalid && !busy && !saving && !history;
   const ready = valid && ((!target && !persisted) || dirty);
+  async function applyTemplate(item: ComposeTemplate) {
+    if (busy || saving || target || persisted || node || !isAdmin) return;
+    if (
+      text !== template.content &&
+      text !== item.content &&
+      !(await confirm({
+        title: t('dk.tpl.replace'),
+        description: t('dk.tpl.replaceHint'),
+        confirmText: t('dk.tpl.use'),
+        destructive: true,
+      }))
+    )
+      return;
+    // Reset only the YAML editor, including when reapplying a previously edited template.
+    setTemplate({ id: item.id, content: item.content, revision: template.revision + 1 });
+    setText(item.content);
+    setTab('yaml');
+    setDiff(false);
+  }
   function load(doc: ProjectDocument) {
     setSource(doc);
     setText(doc.text);
@@ -206,19 +280,28 @@ export default function ComposeEditor({
         >
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4 sm:px-6">
             {!target && !persisted && (
-              <label className="grid gap-1.5">
-                {t('containers.project')}
-                <Input
-                  autoFocus
-                  required
-                  maxLength={100}
-                  pattern={'[a-z0-9][a-z0-9_\\-]*'}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  disabled={saving}
-                  placeholder="my-service"
-                />
-              </label>
+              <div className={!node && isAdmin ? 'grid gap-3 sm:grid-cols-2' : undefined}>
+                <label className="grid gap-1.5">
+                  {t('containers.project')}
+                  <Input
+                    autoFocus
+                    required
+                    maxLength={100}
+                    pattern={'[a-z0-9][a-z0-9_\\-]*'}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    disabled={saving}
+                    placeholder="my-service"
+                  />
+                </label>
+                {!node && isAdmin && (
+                  <TemplatePicker
+                    current={text === template.content ? template.id : undefined}
+                    disabled={saving || busy}
+                    onSelect={(item) => void applyTemplate(item)}
+                  />
+                )}
+              </div>
             )}
             {!initial ? (
               error || stale ? (
@@ -305,7 +388,8 @@ export default function ComposeEditor({
                 </div>
                 <div hidden={diff || tab !== 'yaml'}>
                   <Source
-                    content={source?.text ?? initial.text}
+                    key={template.revision}
+                    content={source?.text ?? (template.revision ? template.content : initial.text)}
                     env={false}
                     update={setText}
                     disabled={saving}

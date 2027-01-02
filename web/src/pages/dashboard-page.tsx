@@ -205,8 +205,7 @@ export function DashboardPage() {
   if (!data && retry) return retry;
 
   const osText = snap ? `${snap.host.platform} ${snap.host.platform_version}`.trim() : '';
-  const hostIps = snap?.host.ips ?? [];
-  const hostIp = hostIps[0];
+  const hostIp = snap?.host.ip || snap?.host.ips[0];
   const activeSideTab = isAdmin ? sideTab : 'memo';
 
   return (
@@ -247,25 +246,9 @@ export function DashboardPage() {
           {hostIp && (
             <span className="inline-flex min-w-0 max-w-full items-center gap-1">
               <span className="sr-only">{t('dash.ip')}</span>
-              {!hideIp && hostIps.length > 1 ? (
-                <Tooltip>
-                  <TooltipTrigger className="max-w-56 cursor-help truncate font-mono">
-                    {hostIp}
-                  </TooltipTrigger>
-                  <TooltipContent
-                    align="start"
-                    className="max-h-[50vh] max-w-[min(90vw,26rem)] space-y-1 overflow-y-auto py-2 font-mono wrap-anywhere"
-                  >
-                    {hostIps.map((ip) => (
-                      <div key={ip}>{ip}</div>
-                    ))}
-                  </TooltipContent>
-                </Tooltip>
-              ) : (
-                <span className="max-w-56 truncate font-mono" title={hideIp ? undefined : hostIp}>
-                  {hideIp ? '•••.•••.•••.•••' : hostIp}
-                </span>
-              )}
+              <span className="max-w-56 truncate font-mono">
+                {hideIp ? '•••.•••.•••.•••' : hostIp}
+              </span>
               <Button
                 type="button"
                 variant="ghost"

@@ -20,9 +20,30 @@ export default {
   'apps.category.compression': 'Сжатие',
   'apps.category.async': 'Асинхронная обработка',
   'apps.category.debug': 'Отладка',
-  'apps.extensions.core': 'Встроенные',
+  'apps.extensions.loaded': 'Загруженные расширения',
+  'apps.extensions.partial':
+    'Этот экземпляр не сообщает полный список загруженных модулей. Показаны только расширения, установка которых подтверждена.',
+  'apps.extensions.overviewHint':
+    'Встроенные модули и расширения ядра включены по умолчанию и защищены от удаления. Готовые сборки можно включать и отключать за несколько секунд. Для установки других сторонних расширений введите ниже имя пакета PIE.',
+  'apps.extensions.origin': 'Источник',
+  'apps.extensions.builtin': 'Встроено в PHP',
+  'apps.extensions.builtinHint': 'Модуль статически встроен в PHP. Его нельзя удалить.',
+  'apps.extensions.core': 'Ядро PHP',
+  'apps.extensions.coreHint': 'Расширение ядра включено в образе по умолчанию. Его нельзя удалить.',
+  'apps.extensions.official': 'Готовая сборка PHP',
+  'apps.extensions.officialHint':
+    'Расширение из исходного кода PHP уже скомпилировано в образе. Его можно включать и отключать без пересборки.',
+  'apps.extensions.thirdPartyPrebuilt': 'Сторонняя сборка',
+  'apps.extensions.thirdPartyHint':
+    'Расширение сообщества PECL или PIE уже скомпилировано в образе. Его можно включать и отключать без пересборки.',
+  'apps.extensions.pie': 'Стороннее через PIE',
+  'apps.extensions.pieHint': 'Стороннее расширение, которое PIE собирает по запросу.',
+  'apps.extensions.thirdParty': 'Сторонние расширения',
+  'apps.extensions.protected': 'Удаление запрещено',
   'apps.extensions.custom': 'Свои расширения PIE',
-  'apps.extensions.required': 'Обязательные расширения · всегда включены',
+  'apps.extensions.required': 'Расширения ядра по умолчанию',
+  'apps.extensions.requiredHint':
+    'В каждый шаблон входят встроенные модули PHP (например, {examples}) и перечисленные ниже расширения ядра ({count}). Выбирать их отдельно не нужно.',
   'apps.extensions.optional': 'Сторонние и дополнительные расширения',
   'apps.extensions.skipped':
     'Версия {version} не поддерживает {names}. Эти расширения будут пропущены.',
@@ -31,7 +52,6 @@ export default {
   'apps.extensions.invalid':
     'Проверьте имена и длину. Используйте формат vendor/package в нижнем регистре и удалите дубликаты.',
   'apps.extensions.notInstalled': 'Не установлены',
-  'apps.extensions.prebuilt': 'Готовая сборка',
   'apps.extensions.unsupported': 'Версия не поддерживается',
   'apps.extensions.locked': 'Внешнее управление',
   'apps.extensions.rebuild':
@@ -243,10 +263,11 @@ export default {
   'apps.back': 'Назад',
   'apps.advanced': 'Расширенные настройки',
   'apps.containerName': 'Имя контейнера',
-  'apps.containerNamePlaceholder': 'Необязательно. По умолчанию armilore-{id}',
+  'apps.containerNamePlaceholder':
+    'По умолчанию совпадает с именем экземпляра ({id}), можно изменить',
   'apps.allowPort': 'Внешний доступ к порту',
   'apps.allowPortHint':
-    'Откройте порт извне или отключите для привязки только к 127.0.0.1 (рекомендуется за Nginx).',
+    'Откройте порт извне или отключите для привязки только к 127.0.0.1 (рекомендуется за OpenResty).',
   'apps.specifyIP': 'IP для привязки',
   'apps.specifyIPPlaceholder': 'Оставьте пустым для 0.0.0.0 или задайте IP интерфейса хоста',
   'apps.restartPolicy': 'Политика перезапуска',
@@ -410,7 +431,7 @@ export default {
   'apps.storeSettings.uninstall': 'Параметры удаления',
   'apps.storeSettings.installAllowPort': 'Разрешать внешний доступ к порту по умолчанию',
   'apps.storeSettings.installAllowPortDesc':
-    'Оставьте выключенным для привязки только к 127.0.0.1 за прокси Nginx.',
+    'Оставьте выключенным для привязки только к 127.0.0.1 за прокси OpenResty.',
   'apps.storeSettings.upgradeBackup': 'Сохранять конфигурацию перед обновлением',
   'apps.storeSettings.upgradeDeleteImage': 'Удалять старый образ Docker после обновления',
   'apps.storeSettings.uninstallDeleteImage':

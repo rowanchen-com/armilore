@@ -71,7 +71,7 @@ pub async fn overview(
         .filter(|_| q.metrics_only)
         .and_then(|since| state.telemetry.samples_after(since));
     let incremental = delta.is_some();
-    let (snap, history) = if let Some(samples) = delta {
+    let (mut snap, history) = if let Some(samples) = delta {
         samples
     } else {
         let range = q.range.clone();
@@ -80,6 +80,10 @@ pub async fn overview(
             .await
             .map_err(|e| ApiError::internal(e.to_string()))?
     };
+    let ip = state.resolved_host_ip(&snap.host);
+    if ip != snap.host.ip {
+        std::sync::Arc::make_mut(&mut snap).host.ip = ip;
+    }
     let open_alerts = state.db.with_conn(|c| {
         Ok(c.query_row(
             "SELECT count(*) FROM alert_events WHERE resolved_at IS NULL",

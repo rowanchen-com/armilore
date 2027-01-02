@@ -1,6 +1,4 @@
 import { useId, useState } from 'react';
-import { LockSimple } from '@phosphor-icons/react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -8,14 +6,16 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useI18n } from '@/hooks/use-i18n';
 import {
   categoryLabel,
+  extensionOrigin,
   extensionSelection,
   splitSelection,
   supportedOn,
   validExtensionSelection,
 } from '@/lib/apps/extensions';
 import { pickLocalized } from '@/lib/apps/fields';
-import type { AppActionField, ExtensionCatalog } from '@/lib/apps/types';
+import type { AppActionField, ExtensionCatalog, ExtensionOrigin } from '@/lib/apps/types';
 import { cn } from '@/lib/utils';
+import { ExtensionBadge, RequiredExtensions } from './extension-badges';
 import { useExtensionPresets } from './use-extension-presets';
 
 interface Choice {
@@ -23,6 +23,7 @@ interface Choice {
   description: string;
   category?: string;
   pie?: string | null;
+  origin?: ExtensionOrigin;
 }
 
 interface SelectionProps {
@@ -143,7 +144,7 @@ function ChoiceList({
         )}
       </div>
       <div className="grid max-h-72 gap-2 overflow-y-auto p-0.5 sm:grid-cols-2">
-        {shown.map(({ name, pie, description }) => {
+        {shown.map(({ name, pie, description, origin }) => {
           const checked = value.some((token) => token === name || token === pie);
           return (
             <label
@@ -167,7 +168,10 @@ function ChoiceList({
                 }
               />
               <span className="min-w-0 text-sm wrap-anywhere">
-                <code>{name}</code>
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <code>{name}</code>
+                  {origin && <ExtensionBadge origin={origin} />}
+                </span>
                 {description && (
                   <span className="mt-0.5 block text-xs text-muted-foreground">{description}</span>
                 )}
@@ -238,6 +242,7 @@ export function ExtensionSelector({
     .filter((item) => supportedOn(item, version))
     .map((item) => ({
       ...item,
+      origin: extensionOrigin(item),
       description: pickLocalized(item.description, locale, ''),
     }));
   const { selected, skipped } = extensionSelection(value, catalog, version);
@@ -264,19 +269,7 @@ export function ExtensionSelector({
           </div>
         )}
       </div>
-      <div className="space-y-2">
-        <div className="flex items-center gap-1.5 text-sm font-medium">
-          <LockSimple className="size-4" aria-hidden="true" />
-          {t('apps.extensions.required')}
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {catalog.core.map((name) => (
-            <Badge variant="secondary" className="font-mono" key={name}>
-              {name}
-            </Badge>
-          ))}
-        </div>
-      </div>
+      <RequiredExtensions core={catalog.core} />
       <div className="space-y-1">
         <div className="text-sm font-medium">{t('apps.extensions.optional')}</div>
         {skipped.length > 0 && (

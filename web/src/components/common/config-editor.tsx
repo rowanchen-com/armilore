@@ -3,6 +3,7 @@ import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { StreamLanguage } from '@codemirror/language';
 import { properties } from '@codemirror/legacy-modes/mode/properties';
+import { yaml } from '@codemirror/legacy-modes/mode/yaml';
 import { nginx } from '@codemirror/legacy-modes/mode/nginx';
 import { json } from '@codemirror/lang-json';
 import { cn } from '@/lib/utils';
@@ -28,7 +29,7 @@ export default function ConfigEditor({
   ref?: Ref<ConfigEditorHandle>;
   className?: string;
   id?: string;
-  syntax: 'nginx' | 'ini' | 'plain' | 'json';
+  syntax: 'nginx' | 'ini' | 'plain' | 'json' | 'yaml';
   readOnly?: boolean;
   initial: string;
   onChange: (value: string) => void;
@@ -91,9 +92,11 @@ export default function ConfigEditor({
         ? StreamLanguage.define(nginx)
         : syntax === 'ini'
           ? StreamLanguage.define(properties)
-          : syntax === 'json'
-            ? json()
-            : [];
+          : syntax === 'yaml'
+            ? StreamLanguage.define(yaml)
+            : syntax === 'json'
+              ? json()
+              : [];
     view.current?.dispatch({ effects: language.reconfigure(extension) });
   }, [language, syntax]);
   useEffect(() => {

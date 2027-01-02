@@ -17,59 +17,81 @@ pub(super) fn total_process_disk_delta(sys: &System) -> (u64, u64) {
     (read_total, write_total)
 }
 
-/// Prefer public IPv4 on physical interfaces, then private LAN addresses on NAT hosts.
-/// Tunnel and proxy addresses stay visible, and IPv6 follows all IPv4 addresses.
+const PUBLIC_V4: u8 = 0;
+const LOCAL_V4: u8 = 1;
+const GLOBAL_V6: u8 = 2;
+const OTHER: u8 = 3;
+
 fn ip_priority(iface_name: &str, addr: std::net::IpAddr) -> Option<u8> {
     let lower = iface_name.to_ascii_lowercase();
-    let is_virtual = lower.contains("vethernet")
-        || lower.contains("wsl")
-        || lower.contains("docker")
-        || lower.contains("hyper-v")
-        || lower.contains("vmware")
-        || lower.contains("virtualbox")
-        || lower.contains("vbox")
-        || lower.contains("clash")
-        || lower.contains("mihomo")
-        || lower.contains("tun")
-        || lower.contains("tap")
-        || lower.contains("wg")
-        || lower.contains("tailscale")
-        || lower.contains("podman")
-        || lower.contains("cni")
-        || lower.contains("flannel")
-        || lower.contains("calico")
-        || lower.contains("incus")
-        || lower.contains("lxd")
-        || lower.starts_with("zt")
-        || lower.starts_with("cali")
-        || lower.starts_with("br-")
-        || lower.starts_with("veth")
-        || lower.starts_with("virbr");
-
+    // Container addresses are useful on the network page but never identify the host.
+    if [
+        "docker", "br-", "veth", "podman", "cni", "flannel", "cali", "virbr", "incus", "lxd",
+    ]
+    .iter()
+    .any(|prefix| lower.starts_with(prefix))
+    {
+        return None;
+    }
+    let virtual_nic = [
+        "vethernet",
+        "wsl",
+        "hyper-v",
+        "vmware",
+        "virtualbox",
+        "vbox",
+        "clash",
+        "mihomo",
+        "tun",
+        "tap",
+        "wg",
+        "tailscale",
+        "zt",
+    ]
+    .iter()
+    .any(|prefix| lower.starts_with(prefix));
+    if addr.is_loopback() || addr.is_unspecified() || addr.is_multicast() {
+        return None;
+    }
     match addr {
         std::net::IpAddr::V4(v4) => {
-            if v4.is_loopback() || v4.is_unspecified() || v4.is_link_local() || v4.is_broadcast() {
+            if v4.is_link_local() || v4.is_broadcast() {
                 return None;
             }
             let [a, b, _, _] = v4.octets();
-            let is_cgnat = a == 100 && (64..=127).contains(&b);
-            if a == 198 && (b == 18 || b == 19) {
-                Some(3) // Proxy TUN fake-IP range
-            } else if is_virtual || is_cgnat {
-                Some(2)
-            } else if v4.is_private() {
-                Some(1) // RFC 1918, including 172.16.0.0/12
+            if virtual_nic || (a == 198 && matches!(b, 18 | 19)) {
+                Some(OTHER)
+            } else if v4.is_private() || (a == 100 && (64..=127).contains(&b)) {
+                Some(LOCAL_V4)
             } else {
-                Some(0)
+                Some(PUBLIC_V4)
             }
         }
         std::net::IpAddr::V6(v6) => {
-            if v6.is_loopback() || v6.is_unspecified() || (v6.segments()[0] & 0xffc0) == 0xfe80 {
+            if v6.is_unicast_link_local() {
                 return None;
             }
-            Some(if is_virtual { 5 } else { 4 })
+            Some(if virtual_nic || v6.is_unique_local() {
+                OTHER
+            } else {
+                GLOBAL_V6
+            })
         }
     }
+}
+
+/// A connected UDP socket selects a source address without sending a datagram.
+fn route_source() -> Option<String> {
+    use std::net::{Ipv4Addr, UdpSocket};
+
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    socket.set_nonblocking(true).ok()?;
+    [Ipv4Addr::new(8, 8, 8, 8), Ipv4Addr::new(1, 1, 1, 1)]
+        .into_iter()
+        .find_map(|dest| {
+            socket.connect((dest, 80)).ok()?;
+            Some(socket.local_addr().ok()?.ip().to_string())
+        })
 }
 
 pub(super) fn build_snapshot(
@@ -146,7 +168,20 @@ pub(super) fn build_snapshot(
             }
         })
         .collect();
-    ranked_ips.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let route = if ranked_ips.iter().any(|(tier, _)| *tier == PUBLIC_V4) {
+        None
+    } else {
+        route_source()
+    };
+    // A VPN or bridge route must not displace a physical NIC.
+    ranked_ips.sort_unstable_by(|(a, x), (b, y)| {
+        (a, route.as_ref() != Some(x), x).cmp(&(b, route.as_ref() != Some(y), y))
+    });
+    let ip = ranked_ips
+        .first()
+        .filter(|(tier, _)| *tier != OTHER)
+        .map(|(_, ip)| ip.clone())
+        .unwrap_or_default();
     let ips: Vec<String> = ranked_ips.into_iter().map(|(_, ip)| ip).collect();
 
     // Normalize process CPU usage to 0–100% of total host capacity
@@ -178,6 +213,7 @@ pub(super) fn build_snapshot(
             kernel_arch: std::env::consts::ARCH.to_string(),
             uptime: System::uptime().unwrap_or_default(),
             procs: sys.processes().len(),
+            ip,
             ips,
         },
         cpu: CpuDetail {

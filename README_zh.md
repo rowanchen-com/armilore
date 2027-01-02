@@ -54,7 +54,7 @@ curl -fsSLo armilore-install.sh https://github.com/armilore/armilore/releases/la
 
 ## 主要功能
 
-- **网站与证书**　管理 OpenResty 或 Nginx、PHP-FPM 套接字、反向代理和 HTTPS 证书。
+- **网站与证书**　管理 OpenResty、PHP-FPM 套接字、反向代理和 HTTPS 证书。
 - **应用与数据库**　每个实例在 `docker/apps/<实例名>` 下使用独立 Compose 项目。支持编辑挂载配置、查看日志和通过数据库容器流式备份 SQL 数据。
 - **容器**　管理 Docker 容器、镜像和 Compose 项目，查看日志和使用终端。
 - **服务器**　查看资源占用与告警，管理文件、防火墙、计划任务和远程节点。

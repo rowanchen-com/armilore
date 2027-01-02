@@ -223,8 +223,20 @@ export default {
   'tasks.completed.rollback': 'Откат завершён',
   'tasks.completed.action': 'Действие «{action}» завершено',
   'tasks.verify.status': 'Проверка состояния · {status}',
-  'tasks.verify.target': 'Проверка состояния {target} · Ожидалось {expected}, получено {actual}',
-  'tasks.verify.version': 'Проверка версии · Ожидалось {expected}, получено {actual}',
+  'tasks.verify.removed': 'Приложение {target} и его экземпляр удалены',
+  'tasks.verify.running': '{target} запущен и работает нормально',
+  'tasks.verify.stopped': '{target} остановлен',
+  'tasks.verify.installed': '{target} установлен',
+  'tasks.verify.matched': 'Состояние {target} подтверждено · {status}',
+  'tasks.verify.target':
+    'Ошибка проверки состояния {target} · Ожидалось {expected}, получено {actual}',
+  'tasks.verify.versionMatched': 'Версия {version} подтверждена',
+  'tasks.verify.version': 'Версия не совпадает · Ожидалось {expected}, получено {actual}',
+  'tasks.verify.containerRunning': 'Запуск контейнера подтверждён',
+  'tasks.verify.containerStopped': 'Остановка контейнера подтверждена',
+  'tasks.containerRemoved': 'Контейнер и каталоги с постоянными данными на хосте удалены ({path})',
+  'tasks.containerPreserved':
+    'Контейнер удалён, каталоги с постоянными данными на хосте сохранены в {path}',
   'tasks.verify.imageChanged': 'Образ изменился. Предыдущее развёртывание сохранено для отката.',
   'tasks.diagnostic.disk':
     'Недостаточно места для временных файлов в {path}. Нужно не менее {required} МиБ.',

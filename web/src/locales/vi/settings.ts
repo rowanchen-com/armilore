@@ -78,6 +78,10 @@ export default {
   'set.listenerPending':
     'Khởi động lại bảng điều khiển để áp dụng địa chỉ lắng nghe hoặc cấu hình HTTPS mới.',
   'set.accessSaved': 'Đã lưu cài đặt truy cập',
+  'set.systemIp': 'Địa chỉ IP máy chủ',
+  'set.systemIpHint': 'Nhập IP công cộng hoặc IP riêng. Để trống để tự động phát hiện.',
+  'set.systemIpInvalid':
+    'Nhập địa chỉ IPv4 hoặc IPv6 hợp lệ. Không dùng địa chỉ vòng lặp hoặc địa chỉ chưa xác định.',
   'set.listen': 'Địa chỉ lắng nghe',
   'set.bindDomain': 'Giới hạn theo tên miền đã liên kết',
   'set.password': 'Đổi mật khẩu quản trị',

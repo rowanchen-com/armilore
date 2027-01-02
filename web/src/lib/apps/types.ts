@@ -29,11 +29,14 @@ export interface ExtensionCatalog {
   presets: ExtensionPreset[];
 }
 
+export type ExtensionOrigin = 'builtin' | 'core' | 'official' | 'third_party' | 'pie';
+
 export interface RuntimeExtension {
   name: string;
   module: string;
   category: string;
   kind: 'core' | 'prebuilt' | 'pie';
+  origin?: ExtensionOrigin;
   installed: boolean;
   removable: boolean;
   supported: boolean;
@@ -42,6 +45,8 @@ export interface RuntimeExtension {
 
 export interface ExtensionInventory {
   core: string[];
+  loaded?: string[];
+  builtin?: string[];
   extensions: RuntimeExtension[];
 }
 

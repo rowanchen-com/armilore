@@ -3,6 +3,7 @@ mod daemon;
 pub mod image_checks;
 pub mod image_import;
 mod registries;
+mod templates;
 pub mod terminal;
 
 use crate::catalog::runner;
@@ -31,7 +32,7 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
         .route("/containers/requirements", get(requirements))
         .route("/containers/overview", get(overview))
         .route("/containers/disk-usage", get(disk_usage))
-        .route("/containers/templates", get(templates))
+        .merge(templates::routes())
         .route("/containers/daemon", get(daemon::read).put(daemon::save))
         .route("/containers/daemon/action", post(daemon::control))
         .route("/containers/detail", get(detail))
@@ -285,8 +286,24 @@ pub struct OverviewQuery {
     disk: Option<bool>,
 }
 
-pub async fn overview(_: AdminUser, Query(query): Query<OverviewQuery>) -> ApiResult {
-    ok_value(docker::daemon::overview(query.disk.unwrap_or(true)).await)
+pub async fn overview(
+    State(state): State<AppState>,
+    _: AdminUser,
+    Query(query): Query<OverviewQuery>,
+) -> ApiResult {
+    let mut overview = docker::daemon::overview(&state.layout, query.disk.unwrap_or(true)).await;
+    if overview["available"] == true {
+        let (templates, registries): (i64, i64) = state.db.with_conn(|conn| {
+            Ok(conn.query_row(
+                "SELECT (SELECT count(*) FROM compose_templates), (SELECT count(*) FROM docker_registries)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?)
+        })?;
+        overview["compose_templates"] = json!(templates);
+        overview["registries"] = json!(registries);
+    }
+    ok_value(overview)
 }
 
 pub async fn disk_usage(_: AdminUser) -> ApiResult {
@@ -294,13 +311,4 @@ pub async fn disk_usage(_: AdminUser) -> ApiResult {
         .await
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
     ok_value(json!({"items": usage}))
-}
-
-pub async fn templates(State(state): State<AppState>, _: AdminUser) -> ApiResult {
-    let templates = super::apps::read_catalog(move || {
-        crate::catalog::compose_templates(state.catalog.catalog_dir())
-            .map_err(|e| ApiError::bad_request(e.to_string()))
-    })
-    .await?;
-    ok_value(json!({ "templates": templates }))
 }

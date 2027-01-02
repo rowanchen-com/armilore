@@ -35,6 +35,20 @@ fn project_file(base: &Path, name: &str) -> Result<PathBuf> {
     Ok(file)
 }
 
+// Find managed projects, including undeployed drafts, without following symlinks.
+fn local_projects(base: &Path) -> Result<Vec<String>> {
+    let mut names = Vec::new();
+    if !base.is_symlink() && !base.parent().is_some_and(Path::is_symlink) && base.is_dir() {
+        for entry in fs::read_dir(base)? {
+            let name = entry?.file_name().to_string_lossy().into_owned();
+            if project_file(base, &name).is_ok_and(|p| p.is_file()) {
+                names.push(name);
+            }
+        }
+    }
+    Ok(names)
+}
+
 pub(super) async fn projects(base: &Path) -> Result<Vec<Value>> {
     let mut list = rows(
         &run(
@@ -52,14 +66,9 @@ pub(super) async fn projects(base: &Path) -> Result<Vec<Value>> {
         item["Managed"] = json!(owned);
         item["Deployed"] = json!(true);
     }
-    if base.is_dir() && !base.is_symlink() {
-        for entry in fs::read_dir(base)? {
-            let name = entry?.file_name().to_string_lossy().into_owned();
-            if project_file(base, &name).is_ok_and(|p| p.is_file())
-                && !list.iter().any(|v| v["Name"] == name)
-            {
-                list.push(json!({"Name":name,"Managed":true,"Deployed":false,"Status":"offline","ConfigFiles":base.join(&name).join("compose.yaml")}));
-            }
+    for name in local_projects(base)? {
+        if !list.iter().any(|v| v["Name"] == name) {
+            list.push(json!({"Name":name,"Managed":true,"Deployed":false,"Status":"offline","ConfigFiles":base.join(&name).join("compose.yaml")}));
         }
     }
     Ok(list)

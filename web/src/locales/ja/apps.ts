@@ -20,9 +20,31 @@ export default {
   'apps.category.compression': '圧縮',
   'apps.category.async': '非同期処理',
   'apps.category.debug': 'デバッグ',
-  'apps.extensions.core': '組み込み',
+  'apps.extensions.loaded': '読み込み済みの拡張機能',
+  'apps.extensions.partial':
+    'このインスタンスでは読み込み済みの一覧を取得できないため、インストールを確認できた拡張機能のみ表示します。',
+  'apps.extensions.overviewHint':
+    'PHP の組み込み拡張とコア拡張は既定で有効になり、変更できません。ビルド済みの拡張は数秒で有効化・無効化できます。その他のサードパーティ製拡張は下に PIE パッケージ名を入力してインストールできます。',
+  'apps.extensions.origin': '提供元',
+  'apps.extensions.builtin': 'PHP 組み込み',
+  'apps.extensions.builtinHint': 'PHP に静的に組み込まれており、アンインストールできません。',
+  'apps.extensions.core': 'PHP コア',
+  'apps.extensions.coreHint':
+    'イメージで既定で有効になっているコア拡張で、アンインストールできません。',
+  'apps.extensions.official': '公式ビルド済み',
+  'apps.extensions.officialHint':
+    'PHP のソースに同梱され、イメージ内でビルド済みです。再ビルドせずに有効化・無効化できます。',
+  'apps.extensions.thirdPartyPrebuilt': 'サードパーティ製ビルド済み',
+  'apps.extensions.thirdPartyHint':
+    'PECL または PIE のコミュニティ製拡張です。イメージ内でビルド済みのため、再ビルドせずに有効化・無効化できます。',
+  'apps.extensions.pie': 'サードパーティ製 PIE',
+  'apps.extensions.pieHint': '必要に応じて PIE でビルドするサードパーティ製拡張です。',
+  'apps.extensions.thirdParty': 'サードパーティ製拡張',
+  'apps.extensions.protected': '削除不可',
   'apps.extensions.custom': 'カスタム PIE 拡張機能',
-  'apps.extensions.required': '必須の拡張機能（常に有効）',
+  'apps.extensions.required': '既定のコア拡張',
+  'apps.extensions.requiredHint':
+    'すべてのプリセットに PHP の静的組み込みモジュール（{examples} など）と以下の {count} 個のコア拡張が含まれます。個別に選択する必要はありません。',
   'apps.extensions.optional': 'サードパーティ製および任意の拡張機能',
   'apps.extensions.skipped':
     'バージョン {version} では {names} がサポートされていないため、インストールをスキップします。',
@@ -31,7 +53,6 @@ export default {
   'apps.extensions.invalid':
     '名前と長さを確認してください。パッケージ名は小文字の vendor/package 形式で指定し、重複を削除してください。',
   'apps.extensions.notInstalled': '未インストール',
-  'apps.extensions.prebuilt': 'ビルド済み',
   'apps.extensions.unsupported': 'このバージョンでは非対応',
   'apps.extensions.locked': '外部管理',
   'apps.extensions.rebuild':
@@ -255,10 +276,10 @@ export default {
   'apps.back': '戻る',
   'apps.advanced': '詳細設定',
   'apps.containerName': 'コンテナ名',
-  'apps.containerNamePlaceholder': '空欄の場合は自動生成（既定値は armilore-{id}）',
+  'apps.containerNamePlaceholder': '既定ではインスタンス名（{id}）と同じです。変更できます',
   'apps.allowPort': 'ポートへの外部アクセス',
   'apps.allowPortHint':
-    'オンにすると外部から公開ポートに直接アクセスできます。オフの場合は 127.0.0.1 のみで待ち受けます（Nginx リバースプロキシとの併用を推奨）。',
+    'オンにすると外部から公開ポートに直接アクセスできます。オフの場合は 127.0.0.1 のみで待ち受けます（OpenResty リバースプロキシとの併用を推奨）。',
   'apps.specifyIP': '待ち受け IP アドレスを指定',
   'apps.specifyIPPlaceholder': '空欄なら 0.0.0.0。特定のインターフェースの IP も指定できます。',
   'apps.restartPolicy': '再起動ポリシー',
@@ -429,7 +450,7 @@ export default {
   'apps.storeSettings.installAllowPort':
     'アプリのインストール時に「ポートへの外部アクセス」を既定で有効にする',
   'apps.storeSettings.installAllowPortDesc':
-    'オフにすると既定で 127.0.0.1 のみで待ち受けます（Nginx リバースプロキシとの併用を推奨）。',
+    'オフにすると既定で 127.0.0.1 のみで待ち受けます（OpenResty リバースプロキシとの併用を推奨）。',
   'apps.storeSettings.upgradeBackup': 'アップグレード前に「現在の設定をバックアップ」を既定で選択',
   'apps.storeSettings.upgradeDeleteImage': 'アップグレード後に旧バージョンのイメージを削除',
   'apps.storeSettings.uninstallDeleteImage':

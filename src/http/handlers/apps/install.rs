@@ -36,7 +36,7 @@ pub async fn install_app(
     Path((_entrance, id)): Path<(String, String)>,
     AdminUser(user): AdminUser,
     headers: HeaderMap,
-    Json(req): Json<InstallAppRequest>,
+    Json(mut req): Json<InstallAppRequest>,
 ) -> ApiResult {
     let checkout = super::action_checkout()?;
     let package = state
@@ -60,6 +60,12 @@ pub async fn install_app(
             "use up to 64 lowercase letters, digits, hyphens or underscores, starting with a letter or digit",
         ));
     }
+    // Only new installs default to the instance name. An empty saved name
+    // still denotes the legacy container named after its Compose project.
+    req.advanced.container_name = match req.advanced.container_name.trim() {
+        "" => instance_name.clone(),
+        name => name.to_owned(),
+    };
     let mut compose_override = None;
     let mut saved_compose = String::new();
 

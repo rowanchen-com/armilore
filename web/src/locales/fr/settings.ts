@@ -86,6 +86,11 @@ export default {
   'set.listenerPending':
     'Redémarrez le panneau pour appliquer la nouvelle adresse d’écoute ou les réglages HTTPS.',
   'set.accessSaved': 'Paramètres d’accès enregistrés',
+  'set.systemIp': 'Adresse IP du serveur',
+  'set.systemIpHint':
+    'Saisissez une adresse IP publique ou privée. Laissez ce champ vide pour la détection automatique.',
+  'set.systemIpInvalid':
+    'Saisissez une adresse IPv4 ou IPv6 valide. Les adresses de bouclage ou non spécifiées sont exclues.',
   'set.listen': 'Adresse d’écoute',
   'set.bindDomain': 'Limiter l’accès au domaine associé',
   'set.password': 'Changer le mot de passe administrateur',

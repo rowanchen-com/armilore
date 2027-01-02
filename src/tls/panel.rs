@@ -22,6 +22,12 @@ fn panel_names(cfg: &PanelConfig) -> &[String] {
 
 fn local_names(cfg: &PanelConfig, mut hosts: Vec<String>) -> Vec<String> {
     hosts.push("::1".into());
+    if !cfg.system_ip.is_empty()
+        && crate::config::valid_system_ip(&cfg.system_ip)
+        && !hosts.contains(&cfg.system_ip)
+    {
+        hosts.push(cfg.system_ip.clone());
+    }
     hosts.extend_from_slice(panel_names(cfg));
     hosts
 }

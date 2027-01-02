@@ -81,6 +81,10 @@ export default {
     'Check that the new domain points to this server. Sign in again after switching.',
   'set.listenerPending': 'Restart the panel to apply changes to the listening address or HTTPS.',
   'set.accessSaved': 'Access settings saved',
+  'set.systemIp': 'Server IP address',
+  'set.systemIpHint': 'Enter a public or private IP address. Leave blank for automatic detection.',
+  'set.systemIpInvalid':
+    'Enter a valid IPv4 or IPv6 address. Loopback and unspecified addresses are not allowed.',
   'set.listen': 'Listen Address',
   'set.bindDomain': 'Restrict to Bound Domain',
   'set.password': 'Change Admin Password',

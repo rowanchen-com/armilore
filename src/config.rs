@@ -206,6 +206,8 @@ pub struct PanelConfig {
     pub tls_enabled: bool,
     pub bind_domain_enabled: bool,
     pub bind_domain: String,
+    #[serde(default)]
+    pub system_ip: String,
     pub locale: String,
     pub cert_mode: String,
     #[serde(default = "default_panel_name")]
@@ -226,6 +228,7 @@ impl Default for PanelConfig {
             tls_enabled: true,
             bind_domain_enabled: false,
             bind_domain: String::new(),
+            system_ip: String::new(),
             locale: "zh-CN".to_string(),
             cert_mode: "self_signed".to_string(),
             panel_name: default_panel_name(),
@@ -304,6 +307,16 @@ impl PanelConfig {
     }
 }
 
+/// An empty value selects the address detected on the host. Parse the entire
+/// literal, including IPv4-mapped IPv6 addresses, without trimming user input.
+pub fn valid_system_ip(value: &str) -> bool {
+    value.is_empty()
+        || value.parse::<std::net::IpAddr>().is_ok_and(|addr| {
+            let ip = addr.to_canonical();
+            !ip.is_loopback() && !ip.is_unspecified()
+        })
+}
+
 /// An ASCII DNS name, without a port or trailing dot.
 pub fn valid_bind_domain(domain: &str) -> bool {
     !domain.is_empty()
@@ -363,6 +376,26 @@ pub fn random_alnum(len: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn system_ip_is_automatic_or_a_host_literal() {
+        for value in ["", "10.0.0.1", "2001:db8::1", "192.0.2.1"] {
+            assert!(valid_system_ip(value));
+        }
+        for value in [
+            "127.1.2.3",
+            "::1",
+            "::ffff:127.0.0.1",
+            "::",
+            "0.0.0.0",
+            "1.1.1.1\n",
+            " ::2",
+            "host",
+            "10.0.0.1:80",
+        ] {
+            assert!(!valid_system_ip(value));
+        }
+    }
 
     #[test]
     fn ensure_dirs_creates_four_domains_and_shared_mounts() {

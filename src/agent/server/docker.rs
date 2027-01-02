@@ -98,7 +98,7 @@ pub(super) async fn detail(
     }
     if target == "system" {
         match kind {
-            "overview" => return Ok(docker::daemon::overview(false).await),
+            "overview" => return Ok(docker::daemon::overview(layout, false).await),
             "disk_usage" => return Ok(json!({"items":docker::daemon::disk_usage().await?})),
             _ => {}
         }

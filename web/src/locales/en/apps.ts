@@ -20,9 +20,30 @@ export default {
   'apps.category.compression': 'Compression',
   'apps.category.async': 'Async processing',
   'apps.category.debug': 'Debugging',
-  'apps.extensions.core': 'Built-in',
+  'apps.extensions.loaded': 'Loaded extensions',
+  'apps.extensions.partial':
+    'This instance only reports installed extensions. The full list of loaded modules is unavailable.',
+  'apps.extensions.overviewHint':
+    'Built-in and core extensions are enabled and locked by default. Switch prebuilt extensions on or off in seconds. To install other third-party extensions, enter a PIE package name below.',
+  'apps.extensions.origin': 'Source',
+  'apps.extensions.builtin': 'PHP built-in',
+  'apps.extensions.builtinHint': 'Compiled directly into PHP and cannot be removed.',
+  'apps.extensions.core': 'PHP core',
+  'apps.extensions.coreHint': 'Enabled by default in the image and cannot be removed.',
+  'apps.extensions.official': 'Official prebuilt',
+  'apps.extensions.officialHint':
+    'Bundled with the PHP source and precompiled in the image. Enable or disable it without rebuilding.',
+  'apps.extensions.thirdPartyPrebuilt': 'Third-party prebuilt',
+  'apps.extensions.thirdPartyHint':
+    'A community extension from PECL or PIE, precompiled in the image. Enable or disable it without rebuilding.',
+  'apps.extensions.pie': 'Third-party PIE',
+  'apps.extensions.pieHint': 'A third-party extension built on demand with PIE.',
+  'apps.extensions.thirdParty': 'Third-party extensions',
+  'apps.extensions.protected': 'Locked',
   'apps.extensions.custom': 'Custom PIE extensions',
-  'apps.extensions.required': 'Required extensions · always enabled',
+  'apps.extensions.required': 'Default core extensions',
+  'apps.extensions.requiredHint':
+    'Every preset includes PHP’s built-in modules (such as {examples}) and the {count} core extensions below. No selection is needed.',
   'apps.extensions.optional': 'Third-party and optional extensions',
   'apps.extensions.skipped': 'Version {version} does not support {names}. These will be skipped.',
   'apps.extensions.hint':
@@ -30,7 +51,6 @@ export default {
   'apps.extensions.invalid':
     'Check the names and length. Use lowercase vendor/package names and remove duplicate selections.',
   'apps.extensions.notInstalled': 'Not installed',
-  'apps.extensions.prebuilt': 'Prebuilt',
   'apps.extensions.unsupported': 'Unsupported version',
   'apps.extensions.locked': 'Externally managed',
   'apps.extensions.rebuild':
@@ -240,10 +260,10 @@ export default {
   'apps.back': 'Back',
   'apps.advanced': 'Advanced Settings',
   'apps.containerName': 'Container Name',
-  'apps.containerNamePlaceholder': 'Optional; auto-generated if empty (armilore-{id})',
+  'apps.containerNamePlaceholder': 'Defaults to instance name ({id}); customizable',
   'apps.allowPort': 'External Port Access',
   'apps.allowPortHint':
-    'Expose port externally; disable to bind 127.0.0.1 only (recommended behind Nginx).',
+    'Allow direct access to the port. Turn this off to bind only to 127.0.0.1 when using OpenResty as a reverse proxy.',
   'apps.specifyIP': 'Bind IP Address',
   'apps.specifyIPPlaceholder': 'Leave blank for 0.0.0.0, or specify a host interface IP',
   'apps.restartPolicy': 'Restart Policy',
@@ -405,7 +425,7 @@ export default {
   'apps.storeSettings.uninstall': 'Uninstall Defaults',
   'apps.storeSettings.installAllowPort': 'Enable "External Port Access" by default',
   'apps.storeSettings.installAllowPortDesc':
-    'Keep off to bind 127.0.0.1 only behind Nginx reverse proxy.',
+    'Leave this off to bind only to 127.0.0.1 behind an OpenResty reverse proxy.',
   'apps.storeSettings.upgradeBackup': 'Backup configuration before upgrades',
   'apps.storeSettings.upgradeDeleteImage': 'Remove old Docker image after upgrades',
   'apps.storeSettings.uninstallDeleteImage': 'Delete Docker image during uninstall by default',

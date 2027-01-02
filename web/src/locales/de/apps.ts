@@ -20,9 +20,32 @@ export default {
   'apps.category.compression': 'Komprimierung',
   'apps.category.async': 'Asynchrone Verarbeitung',
   'apps.category.debug': 'Fehlersuche',
-  'apps.extensions.core': 'Integriert',
+  'apps.extensions.loaded': 'Geladene Erweiterungen',
+  'apps.extensions.partial':
+    'Diese Instanz meldet keine vollständige Liste geladener Module. Hier stehen nur die nachweislich installierten Erweiterungen.',
+  'apps.extensions.overviewHint':
+    'Integrierte Module und Kernerweiterungen sind standardmäßig aktiv und gesperrt. Vorkompilierte Erweiterungen lassen sich in Sekunden umschalten. Für weitere Erweiterungen von Drittanbietern geben Sie unten den PIE-Paketnamen ein.',
+  'apps.extensions.origin': 'Quelle',
+  'apps.extensions.builtin': 'In PHP integriert',
+  'apps.extensions.builtinHint':
+    'Fest in PHP einkompiliertes Modul. Es lässt sich nicht deinstallieren.',
+  'apps.extensions.core': 'PHP-Kern',
+  'apps.extensions.coreHint':
+    'Im Image standardmäßig aktiviert. Diese Kernerweiterung lässt sich nicht deinstallieren.',
+  'apps.extensions.official': 'Offiziell vorkompiliert',
+  'apps.extensions.officialHint':
+    'Im PHP-Quellcode enthalten und im Image vorkompiliert. Kann im laufenden Betrieb ein- und ausgeschaltet werden.',
+  'apps.extensions.thirdPartyPrebuilt': 'Drittanbieter, vorkompiliert',
+  'apps.extensions.thirdPartyHint':
+    'Community-Erweiterung von PECL oder PIE, im Image vorkompiliert. Kann im laufenden Betrieb ein- und ausgeschaltet werden.',
+  'apps.extensions.pie': 'Drittanbieter, PIE',
+  'apps.extensions.pieHint': 'Erweiterung eines Drittanbieters, die PIE bei Bedarf kompiliert.',
+  'apps.extensions.thirdParty': 'Drittanbieter',
+  'apps.extensions.protected': 'Gesperrt',
   'apps.extensions.custom': 'Eigene PIE-Erweiterungen',
-  'apps.extensions.required': 'Erforderliche Erweiterungen · immer aktiv',
+  'apps.extensions.required': 'Standardmäßig aktive Kernerweiterungen',
+  'apps.extensions.requiredHint':
+    'Alle Vorlagen enthalten die fest in PHP integrierten Module (z. B. {examples}) und die folgenden {count} Kernerweiterungen. Sie müssen diese nicht auswählen.',
   'apps.extensions.optional': 'Optionale Erweiterungen und Drittanbieter',
   'apps.extensions.skipped':
     'Version {version} unterstützt {names} nicht. Diese Erweiterungen werden übersprungen.',
@@ -31,7 +54,6 @@ export default {
   'apps.extensions.invalid':
     'Namen und Länge prüfen. Kleinbuchstaben im Format vendor/package verwenden und doppelte Einträge entfernen.',
   'apps.extensions.notInstalled': 'Nicht installiert',
-  'apps.extensions.prebuilt': 'Vorkompiliert',
   'apps.extensions.unsupported': 'Version nicht unterstützt',
   'apps.extensions.locked': 'Extern verwaltet',
   'apps.extensions.rebuild':
@@ -254,10 +276,10 @@ export default {
   'apps.back': 'Zurück',
   'apps.advanced': 'Erweiterte Einstellungen',
   'apps.containerName': 'Containername',
-  'apps.containerNamePlaceholder': 'Optional, wird sonst automatisch erzeugt (armilore-{id})',
+  'apps.containerNamePlaceholder': 'Standardmäßig der Instanzname ({id}), frei änderbar',
   'apps.allowPort': 'Externer Portzugriff',
   'apps.allowPortHint':
-    'Gibt den Port nach außen frei. Deaktivieren, um ihn nur an 127.0.0.1 zu binden (hinter Nginx empfohlen).',
+    'Gibt den Port nach außen frei. Deaktivieren, um ihn nur an 127.0.0.1 zu binden (hinter OpenResty empfohlen).',
   'apps.specifyIP': 'IP-Adresse zum Binden',
   'apps.specifyIPPlaceholder': 'Leer lassen für 0.0.0.0 oder IP einer Hostschnittstelle angeben',
   'apps.restartPolicy': 'Neustartverhalten',
@@ -425,7 +447,7 @@ export default {
   'apps.storeSettings.uninstall': 'Standardoptionen für die Deinstallation',
   'apps.storeSettings.installAllowPort': '„Externer Portzugriff“ standardmäßig aktivieren',
   'apps.storeSettings.installAllowPortDesc':
-    'Hinter einem Nginx-Reverse-Proxy deaktiviert lassen, um Ports nur an 127.0.0.1 zu binden.',
+    'Hinter einem OpenResty-Reverse-Proxy deaktiviert lassen, um Ports nur an 127.0.0.1 zu binden.',
   'apps.storeSettings.upgradeBackup': 'Konfiguration vor Upgrades sichern',
   'apps.storeSettings.upgradeDeleteImage': 'Altes Docker-Image nach dem Upgrade entfernen',
   'apps.storeSettings.uninstallDeleteImage':

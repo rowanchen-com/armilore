@@ -12,7 +12,6 @@ pub(crate) use deployment::{project_backup, rebuild, rollback};
 pub(crate) mod fastcgi;
 pub(crate) mod instances;
 mod manifest;
-pub(crate) use manifest::compose_templates;
 mod preferences;
 pub mod probe;
 mod releases;

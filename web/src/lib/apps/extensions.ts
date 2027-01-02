@@ -1,5 +1,10 @@
 import type { Translate } from '@/lib/i18n';
-import type { ExtensionCatalog } from './types';
+import type {
+  ExtensionCatalog,
+  ExtensionInventory,
+  ExtensionOrigin,
+  RuntimeExtension,
+} from './types';
 
 export function splitSelection(value: string) {
   return value
@@ -22,8 +27,43 @@ export function supportedOn(item: ExtensionCatalog['optional'][number], version?
   );
 }
 
-function findExtension(catalog: ExtensionCatalog, token: string) {
+export function findExtension(catalog: ExtensionCatalog, token: string) {
   return catalog.optional.find((item) => item.name === token || item.pie === token);
+}
+
+// Catalog choices and older runtime inventories both lack explicit origins.
+export function extensionOrigin(item: {
+  origin?: ExtensionOrigin;
+  kind?: RuntimeExtension['kind'];
+  pie: string | null;
+}): ExtensionOrigin {
+  if (item.origin) return item.origin;
+  if (item.kind === 'core' || item.kind === 'pie') return item.kind;
+  return item.pie ? 'third_party' : 'official';
+}
+
+export function loadedExtensions({ loaded, builtin = [], extensions }: ExtensionInventory) {
+  // Match php -m names (e.g. Zend OPcache), preserving their original casing.
+  const origins = new Map(
+    extensions.map((item) => [item.module.toLowerCase(), extensionOrigin(item)]),
+  );
+  for (const name of builtin) origins.set(name.toLowerCase(), 'builtin');
+  const modules = loaded ?? [
+    ...builtin,
+    ...extensions.filter((item) => item.installed).map((item) => item.module),
+  ];
+  const unique = new Map(modules.map((name) => [name.toLowerCase(), name]));
+  const groups = new Map<ExtensionOrigin, string[]>([
+    ['builtin', []],
+    ['core', []],
+    ['official', []],
+    ['third_party', []],
+    ['pie', []],
+  ]);
+  for (const [key, name] of unique) {
+    groups.get(origins.get(key) ?? 'builtin')?.push(name);
+  }
+  return { count: unique.size, groups: [...groups].filter(([, names]) => names.length) };
 }
 
 // Keep the draft intact across version changes. Only compatible choices go to the runner.
@@ -71,6 +111,8 @@ export function categoryLabel(category: string, t: Translate) {
       return t('apps.category.async');
     case 'debug':
       return t('apps.category.debug');
+    case 'builtin':
+      return t('apps.extensions.builtin');
     case 'core':
       return t('apps.extensions.core');
     case 'custom':

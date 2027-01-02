@@ -55,7 +55,8 @@ export default {
   'set.cache.refresh': '更新間隔を記憶',
   'set.cache.search': '検索キーワードを記憶',
   'set.cache.duration': 'キャッシュ期間',
-  'set.cache.helper': '各項目の有効期間は最後に値を変更した時点から始まります。期限が切れると既定値に戻ります。',
+  'set.cache.helper':
+    '各項目の有効期間は最後に値を変更した時点から始まります。期限が切れると既定値に戻ります。',
   'set.cache.24h': '24 時間',
   'set.cache.week': '1 週間',
   'set.cache.month': '1 か月',
@@ -80,6 +81,11 @@ export default {
     '新しいドメインがこのサーバーを指していることを確認してください。切り替え後は再ログインが必要です。',
   'set.listenerPending': '待受アドレスや HTTPS の変更はパネルの再起動後に反映されます。',
   'set.accessSaved': 'アクセス設定を保存しました',
+  'set.systemIp': 'サーバーの IP アドレス',
+  'set.systemIpHint':
+    'パブリック IP またはプライベート IP を入力します。空欄の場合は自動検出します。',
+  'set.systemIpInvalid':
+    '有効な IPv4 または IPv6 アドレスを入力してください。ループバックアドレスと未指定アドレスは使用できません。',
   'set.listen': '待ち受けアドレスとポート',
   'set.bindDomain': '登録済みドメインからのアクセスのみ許可',
   'set.password': '管理者パスワードを変更',

@@ -54,7 +54,7 @@ Run `armilore version` to see the installed version and build ID. Run `armilore 
 
 ## Features
 
-- **Websites and certificates** — Manage OpenResty or Nginx, PHP-FPM sockets, reverse proxies and HTTPS certificates.
+- **Websites and certificates** — Manage OpenResty, PHP-FPM sockets, reverse proxies and HTTPS certificates.
 - **Apps and databases** — Install isolated Compose projects in `docker/apps/<instance>`. Edit mounted configuration files, inspect logs and stream SQL backups through the database container.
 - **Containers** — Manage Docker containers, images and Compose projects. View logs and open terminals.
 - **Servers** — Monitor resources and alerts. Manage files, firewall rules, scheduled tasks and remote nodes.

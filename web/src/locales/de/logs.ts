@@ -229,8 +229,20 @@ export default {
   'tasks.completed.rollback': 'Rollback abgeschlossen',
   'tasks.completed.action': '„{action}“ abgeschlossen',
   'tasks.verify.status': 'Statusprüfung · {status}',
-  'tasks.verify.target': 'Statusprüfung für {target} · Erwartet {expected}, ermittelt {actual}',
-  'tasks.verify.version': 'Versionsprüfung · Erwartet {expected}, ermittelt {actual}',
+  'tasks.verify.removed': '{target} deinstalliert und Instanz entfernt',
+  'tasks.verify.running': '{target} läuft ordnungsgemäß',
+  'tasks.verify.stopped': '{target} wurde gestoppt',
+  'tasks.verify.installed': '{target} ist installiert',
+  'tasks.verify.matched': 'Status von {target} bestätigt · {status}',
+  'tasks.verify.target':
+    'Statusprüfung für {target} fehlgeschlagen · Erwartet {expected}, ermittelt {actual}',
+  'tasks.verify.versionMatched': 'Version {version} bestätigt',
+  'tasks.verify.version': 'Version stimmt nicht überein · Erwartet {expected}, ermittelt {actual}',
+  'tasks.verify.containerRunning': 'Container läuft wie erwartet',
+  'tasks.verify.containerStopped': 'Container ist wie erwartet gestoppt',
+  'tasks.containerRemoved': 'Container und persistente Hostverzeichnisse entfernt ({path})',
+  'tasks.containerPreserved':
+    'Container entfernt, persistente Hostverzeichnisse unter {path} beibehalten',
   'tasks.verify.imageChanged':
     'Das Image hat sich geändert. Die vorherige Bereitstellung bleibt für ein Rollback erhalten.',
   'tasks.diagnostic.disk':

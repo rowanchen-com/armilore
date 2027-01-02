@@ -111,14 +111,17 @@ pub fn prepare_container_advanced(
 
 /// Validates user-edited `docker-compose.yml` YAML structure before writing or saving.
 pub fn validate_compose_yaml(content: &str) -> Result<()> {
-    let trimmed = content.trim();
-    ensure!(!trimmed.is_empty(), "docker-compose.yml cannot be empty");
     ensure!(
-        trimmed.len() <= 256 * 1024,
+        !content.trim().is_empty(),
+        "docker-compose.yml cannot be empty"
+    );
+    ensure!(
+        content.len() <= 256 * 1024,
         "docker-compose.yml is too large"
     );
+    // Validate the exact document that will be saved. Leading indentation is significant.
     let value: yaml_serde::Value =
-        yaml_serde::from_str(trimmed).map_err(|e| anyhow::anyhow!("invalid compose YAML: {e}"))?;
+        yaml_serde::from_str(content).map_err(|e| anyhow::anyhow!("invalid compose YAML: {e}"))?;
     let services = value
         .get("services")
         .and_then(|s| s.as_mapping())

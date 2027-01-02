@@ -69,7 +69,21 @@ struct Module {
 #[derive(Deserialize, Serialize)]
 struct Inventory {
     core: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    loaded: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    builtin: Option<Vec<String>>,
     extensions: Vec<Extension>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ExtensionOrigin {
+    Builtin,
+    Core,
+    Official,
+    ThirdParty,
+    Pie,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -78,6 +92,8 @@ struct Extension {
     module: String,
     category: String,
     kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    origin: Option<ExtensionOrigin>,
     installed: bool,
     removable: bool,
     supported: bool,
@@ -106,12 +122,16 @@ pub(crate) async fn query_feature(state: &AppState, id: i64, feature: Feature) -
         Feature::Extensions => {
             let inventory: Inventory = serde_json::from_slice(&output)?;
             ensure!(
-                inventory.extensions.iter().all(|e| matches!(
-                    e.kind.as_str(),
-                    "core" | "prebuilt" | "pie"
-                ) && (!(e.kind == "core"
-                    || inventory.core.contains(&e.name))
-                    || !e.removable)),
+                inventory.extensions.iter().all(|e| {
+                    let locked = e.kind == "core"
+                        || matches!(
+                            e.origin,
+                            Some(ExtensionOrigin::Builtin | ExtensionOrigin::Core)
+                        )
+                        || inventory.core.contains(&e.name);
+                    matches!(e.kind.as_str(), "core" | "prebuilt" | "pie")
+                        && !(locked && e.removable)
+                }),
                 "invalid extension inventory"
             );
             serde_json::to_value(inventory)?

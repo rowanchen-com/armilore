@@ -6,6 +6,12 @@
 #
 set -Eeuo pipefail
 HOST_LOCALE="${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}"
+LOCALE_EXPLICIT=0
+SSH_TARGET_IP=""
+PUBLIC_IP=""
+LOCAL_IP=""
+PANEL_SYSTEM_IP=""
+ADDRESSES_DETECTED=0
 export LC_ALL=C
 
 VERSION="0.0.1"
@@ -213,8 +219,9 @@ usage() {
 parse_args() {
   local show_help=0 invalid_locale=""
   select_locale "$HOST_LOCALE" || select_locale zh-CN
-  if [[ -n "${ARMILORE_LOCALE:-}" ]] && ! select_locale "$ARMILORE_LOCALE"; then
-    invalid_locale="$ARMILORE_LOCALE"
+  if [[ -n "${ARMILORE_LOCALE:-}" ]]; then
+    LOCALE_EXPLICIT=1
+    select_locale "$ARMILORE_LOCALE" || invalid_locale="$ARMILORE_LOCALE"
   fi
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -235,6 +242,7 @@ parse_args() {
           --root)     BASE_DIR="$2" ;;
           --port)     PANEL_PORT="$2" ;;
           --locale)
+            LOCALE_EXPLICIT=1
             select_locale "$2" || { err bad_locale "$2" "$LOCALES"; exit 2; }
             invalid_locale="" ;;
           --entrance) PANEL_ENTRANCE="$2" ;;
@@ -290,6 +298,11 @@ ${C_RESET}${C_DIM}  Armilore · Linux · Rust · v${VERSION}${C_RESET}
 EOF
 }
 
+# A readable /dev/tty can exist even when the process has no controlling terminal.
+has_tty() {
+  [[ -t 0 ]] || ( : </dev/tty ) 2>/dev/null
+}
+
 # Safe prompt that works even when piped via `curl ... | bash`
 prompt_read() {
   local prompt="$1" default="$2" varname="$3" value=""
@@ -299,7 +312,7 @@ prompt_read() {
   fi
   if [[ -t 0 ]]; then
     read -r -p "${prompt}" value || true
-  elif [[ -r /dev/tty ]]; then
+  elif has_tty; then
     read -r -p "${prompt}" value </dev/tty || true
   else
     value=""
@@ -308,6 +321,27 @@ prompt_read() {
     value="${default}"
   fi
   printf -v "${varname}" '%s' "${value}"
+}
+
+prompt_locale() {
+  (( NON_INTERACTIVE == 0 && LOCALE_EXPLICIT == 0 )) || return 0
+  has_tty || return 0
+  local -a tags=(zh-CN zh-TW en ja ko de fr ru vi)
+  local -a names=('简体中文' '繁體中文' 'English' '日本語' '한국어' 'Deutsch' 'Français' 'Русский' 'Tiếng Việt')
+  local i choice default=1
+  printf '%s\n' '请选择语言 / Choose a language'
+  for i in "${!tags[@]}"; do
+    printf '  %d. %s (%s)\n' "$((i + 1))" "${names[i]}" "${tags[i]}"
+    if [[ ${tags[i]} == "$PANEL_LOCALE" ]]; then default=$((i + 1)); fi
+  done
+  while true; do
+    prompt_read "1–9 [$default] " "$default" choice
+    if [[ $choice =~ ^[1-9]$ ]]; then
+      select_locale "${tags[choice - 1]}"
+      return
+    fi
+    printf '%s\n' "${msg[locale_invalid]}" >&2
+  done
 }
 
 # The terminal may be separate from stdin when the script is piped to bash.
@@ -323,7 +357,7 @@ prompt_password() {
 }
 
 collect_admin() {
-  if [[ "$NON_INTERACTIVE" == 1 ]] || { [[ ! -t 0 ]] && ! ( : </dev/tty ) 2>/dev/null; }; then
+  if [[ "$NON_INTERACTIVE" == 1 ]] || ! has_tty; then
     return 0
   fi
   local default_user confirmation="" chars
@@ -425,7 +459,7 @@ ensure_base_deps() {
   for tool in curl tar gzip openssl git; do
     command -v "$tool" >/dev/null || missing+=("$tool")
   done
-  command -v ss >/dev/null || missing+=("$network")
+  { command -v ss >/dev/null && command -v ip >/dev/null; } || missing+=("$network")
   command -v ps >/dev/null || missing+=("$processes")
   if (( ${#missing[@]} == 0 )); then
     ok deps_ready "curl / tar / gzip / openssl / git / ss / ps"
@@ -473,27 +507,151 @@ pick_free_port() {
     }'
 }
 
+# Accept only IP literals. This runs before dependency installation and the
+# result is later used in a curl argument, a login URL and panel.json.
+valid_ipv4() {
+  local octet
+  local -a octets
+  [[ $1 =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || return 1
+  IFS=. read -r -a octets <<< "$1"
+  for octet in "${octets[@]}"; do
+    [[ $octet == 0 || $octet != 0* ]] && (( 10#$octet <= 255 )) || return 1
+  done
+}
+
+host_ip() {
+  local ip="${1,,}" left right tail a b c d part expanded=""
+  local -a words=() suffix=()
+  [[ -n $ip && ${#ip} -le 45 && $ip != *[!0-9a-f:.]* ]] || return 1
+  if [[ $ip == *:* ]]; then
+    if [[ $ip == *.* ]]; then
+      tail="${ip##*:}"
+      valid_ipv4 "$tail" || return 1
+      IFS=. read -r a b c d <<< "$tail"
+      printf -v ip '%s:%x:%x' "${ip%:*}" "$((a * 256 + b))" "$((c * 256 + d))"
+    fi
+    if [[ $ip == *::* ]]; then
+      left="${ip%%::*}" right="${ip#*::}"
+      [[ $left != :* && $left != *: && $right != :* && $right != *: && $right != *::* ]] || return 1
+      IFS=: read -r -a words <<< "$left"
+      IFS=: read -r -a suffix <<< "$right"
+      (( ${#words[@]} + ${#suffix[@]} < 8 )) || return 1
+      while (( ${#words[@]} + ${#suffix[@]} < 8 )); do words+=(0); done
+      words+=("${suffix[@]}")
+    else
+      [[ $ip != :* && $ip != *: ]] || return 1
+      IFS=: read -r -a words <<< "$ip"
+      (( ${#words[@]} == 8 )) || return 1
+    fi
+    for part in "${words[@]}"; do
+      [[ $part =~ ^[0-9a-f]{1,4}$ ]] || return 1
+      printf -v expanded '%s%04x' "$expanded" "$((16#$part))"
+    done
+    [[ ! $expanded =~ ^0{31}[01]$ ]] || return 1
+    if [[ $expanded != 00000000000000000000ffff* ]]; then
+      printf '%s\n' "$ip"
+      return 0
+    fi
+    # Apply IPv4 rules to IPv4-mapped IPv6 literals too.
+    printf -v ip '%d.%d.%d.%d' "0x${expanded:24:2}" "0x${expanded:26:2}" \
+      "0x${expanded:28:2}" "0x${expanded:30:2}"
+  fi
+  valid_ipv4 "$ip" && [[ $ip != 127.* && $ip != 0.0.0.0 ]] || return 1
+  printf '%s\n' "$ip"
+}
+
+ssh_target_ip() {
+  local target
+  read -r _ _ target _ <<< "${SSH_CONNECTION:-}"
+  if [[ $target == \[*\] ]]; then target="${target:1:-1}"; fi
+  host_ip "$target"
+}
+
+private_ip() {
+  local a b
+  if [[ $1 == *:* ]]; then
+    [[ $1 == f[cd]??:* || $1 == fe[89ab]?:* ]]
+  else
+    IFS=. read -r a b _ <<< "$1"
+    (( a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) ||
+       (a == 100 && b >= 64 && b <= 127) || (a == 169 && b == 254) ))
+  fi
+}
+
+outbound_ip() {
+  local family="$1" dest source route_family
+  for dest in 8.8.8.8 1.1.1.1 2001:4860:4860::8888; do
+    route_family=-4
+    if [[ $dest == *:* ]]; then route_family=-6; fi
+    if [[ -n $family && $family != "$route_family" ]]; then continue; fi
+    source="$(ip "$route_family" route get "$dest" 2>/dev/null | awk '
+      / dev (docker|br-|veth|virbr|cni|flannel|cali|podman|incus|lxd|tun|tap|wg|tailscale|zt)/ {next}
+      { for (i=1; i<NF; i++) if ($i=="src") {print $(i+1); exit} }
+    ')" || continue
+    if host_ip "$source"; then return 0; fi
+  done
+  while read -r source; do
+    if host_ip "$source"; then return 0; fi
+  done < <(ip ${family:+"$family"} -o addr show scope global 2>/dev/null | awk '
+    $2 !~ /^(docker|br-|veth|virbr|cni|flannel|cali|podman|incus|lxd|tun|tap|wg|tailscale|zt)/ {
+      sub(/\/.*/, "", $4); print $4
+    }')
+  return 1
+}
+
+probe_public_ip() {
+  local family="$1" url response ip
+  shift
+  for url in https://api64.ipify.org https://ifconfig.me/ip; do
+    response="$(curl --disable "$family" --noproxy '*' "$@" -fsSm 4 "$url" 2>/dev/null)" || continue
+    ip="$(host_ip "$response")" || continue
+    if [[ $family == -4 && $ip == *:* || $family == -6 && $ip != *:* ]]; then continue; fi
+    if private_ip "$ip"; then continue; fi
+    printf '%s\n' "$ip"
+    return 0
+  done
+  return 1
+}
+
+detect_host_addresses() {
+  if (( ADDRESSES_DETECTED )); then return 0; fi
+  ADDRESSES_DETECTED=1
+  local family="" target="$SSH_TARGET_IP"
+  # On upgrades the existing listener determines which addresses are usable.
+  case "$PROBE_ORIGIN" in
+    *'://127.0.0.1:'*) family=-4 ;;
+    *'://[::1]:'*) family=-6 ;;
+  esac
+  if [[ $family == -4 && $target == *:* || $family == -6 && $target != *:* ]]; then target=""; fi
+  if [[ -n $target ]] && ! private_ip "$target"; then
+    PUBLIC_IP="$target"
+  else
+    LOCAL_IP="${target:-$(outbound_ip "$family" || true)}"
+    if [[ $LOCAL_IP == *:* ]]; then family=-6; fi
+    family="${family:--4}"
+    if [[ -n $LOCAL_IP ]]; then
+      PUBLIC_IP="$(probe_public_ip "$family" --interface "$LOCAL_IP")" || PUBLIC_IP=""
+    fi
+    if [[ -z $PUBLIC_IP ]]; then
+      PUBLIC_IP="$(probe_public_ip "$family")" || PUBLIC_IP=""
+    fi
+    if [[ -n $LOCAL_IP ]] && ! private_ip "$LOCAL_IP"; then
+      PUBLIC_IP="${PUBLIC_IP:-$LOCAL_IP}"
+      LOCAL_IP=""
+    fi
+  fi
+  PANEL_SYSTEM_IP="${PUBLIC_IP:-$LOCAL_IP}"
+}
+
 show_login_addresses() {
   if [[ "$LOGIN_ORIGIN" != *'<host>'* ]]; then
     show_value login "$LOGIN_ORIGIN/$PANEL_ENTRANCE/"
     return 0
   fi
-  local family=-4 local_ip public_ip
-  if [[ "$PROBE_ORIGIN" == *'[::1]'* ]]; then family=-6; fi
-  local_ip="$(ip -o "$family" addr show scope global 2>/dev/null |
-    awk 'NR == 1 {sub(/\/.*/, "", $4); print $4}' || true)"
-  public_ip="$(curl --disable "$family" -fsSm 4 https://api.ipify.org 2>/dev/null ||
-    curl --disable "$family" -fsSm 4 https://ifconfig.me/ip 2>/dev/null || true)"
-  if [[ "$family" == -6 ]]; then
-    [[ -n "$local_ip" ]] && local_ip="[$local_ip]"
-    if [[ "$public_ip" =~ ^[[:xdigit:]:]+$ && "$public_ip" == *:* ]]; then
-      public_ip="[$public_ip]"
-    else
-      public_ip=""
-    fi
-  elif [[ ! "$public_ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
-    public_ip=""
-  fi
+  detect_host_addresses
+  local public_ip="$PUBLIC_IP" local_ip="$LOCAL_IP"
+  if [[ $public_ip == *:* ]]; then public_ip="[$public_ip]"; fi
+  if [[ $local_ip == *:* ]]; then local_ip="[$local_ip]"; fi
   if [[ -n "$public_ip" ]]; then
     show_value public "${LOGIN_ORIGIN/'<host>'/$public_ip}/$PANEL_ENTRANCE/"
   fi
@@ -1223,9 +1381,13 @@ run_install() {
   INSTALL_STAGE="service"
   local conf_file="${INSTALL_ROOT}/panel/conf/panel.json"
   if [[ ! -f "${conf_file}" ]]; then
+    detect_host_addresses
+    local listen="0.0.0.0:${PANEL_PORT}"
+    if [[ $PANEL_SYSTEM_IP == *:* ]]; then listen="[::]:${PANEL_PORT}"; fi
     cat >"${conf_file}" <<EOF
 {
-  "listen": "0.0.0.0:${PANEL_PORT}",
+  "listen": "${listen}",
+  "system_ip": "${PANEL_SYSTEM_IP}",
   "entrance": "${PANEL_ENTRANCE}",
   "tls_enabled": true,
   "bind_domain_enabled": false,
@@ -1398,9 +1560,11 @@ print_summary() {
 }
 
 main() {
+  SSH_TARGET_IP="$(ssh_target_ip)" || SSH_TARGET_IP=""
   parse_args "$@"
   trap cleanup EXIT
   print_banner
+  prompt_locale
   require_root "$@"
   if [[ "$(uname -s)" != "Linux" ]]; then
     err linux_only "$(uname -s)"
@@ -1474,6 +1638,7 @@ load_messages() {
         [help_mirror]='下载镜像地址前缀'
         [help]='显示帮助'
         [bad_locale]='不支持语言 %s，可选 %s'
+        [locale_invalid]='请输入 1–9 之间的数字。'
         [bad_channel]='%s 只支持 stable'
         [bad_option]='无法识别参数 %s，请查看 --help'
         [missing]='请为 %s 指定值'
@@ -1620,6 +1785,7 @@ load_messages() {
         [help_mirror]='下載鏡像站的網址前綴'
         [help]='顯示說明'
         [bad_locale]='不支援語言 %s，可選擇 %s。'
+        [locale_invalid]='請輸入 1–9 之間的數字。'
         [bad_channel]='%s 僅支援 stable。'
         [bad_option]='無法辨識參數 %s，請查看 --help。'
         [missing]='請為 %s 指定值。'
@@ -1766,6 +1932,7 @@ load_messages() {
         [help_mirror]='Mirror prefix for downloads'
         [help]='Show help'
         [bad_locale]='Unsupported language %s. Choose from %s.'
+        [locale_invalid]='Enter a number from 1 to 9.'
         [bad_channel]='%s only supports stable.'
         [bad_option]='Unknown option %s. See --help.'
         [missing]='A value is required for %s.'
@@ -1912,6 +2079,7 @@ load_messages() {
         [help_mirror]='ダウンロードミラーの URL 接頭辞'
         [help]='このヘルプを表示'
         [bad_locale]='言語 %s には対応していません。%s から選択してください。'
+        [locale_invalid]='1～9 の数字を入力してください。'
         [bad_channel]='%s に指定できるのは stable のみです。'
         [bad_option]='不明なオプション %s です。--help を参照してください。'
         [missing]='%s に値を指定してください。'
@@ -2058,6 +2226,7 @@ load_messages() {
         [help_mirror]='다운로드 미러 주소 접두사'
         [help]='도움말 표시'
         [bad_locale]='%s 언어는 지원되지 않습니다. %s 중에서 선택하세요.'
+        [locale_invalid]='1부터 9까지의 숫자를 입력하세요.'
         [bad_channel]='%s 옵션은 stable만 지원합니다.'
         [bad_option]='알 수 없는 옵션 %s. --help를 확인하세요.'
         [missing]='%s 값을 입력하세요.'
@@ -2204,6 +2373,7 @@ load_messages() {
         [help_mirror]='Spiegelserver-Präfix für Downloads'
         [help]='Hilfe anzeigen'
         [bad_locale]='Sprache %s wird nicht unterstützt. Verfügbar sind %s.'
+        [locale_invalid]='Geben Sie eine Zahl von 1 bis 9 ein.'
         [bad_channel]='%s unterstützt nur stable.'
         [bad_option]='Unbekannte Option %s. Siehe --help.'
         [missing]='Für %s ist ein Wert erforderlich.'
@@ -2350,6 +2520,7 @@ load_messages() {
         [help_mirror]='Préfixe du miroir de téléchargement'
         [help]='Afficher cette aide'
         [bad_locale]='Langue %s non prise en charge. Langues disponibles — %s.'
+        [locale_invalid]='Saisissez un nombre de 1 à 9.'
         [bad_channel]='%s accepte uniquement stable.'
         [bad_option]='Option inconnue %s. Consultez --help.'
         [missing]='Une valeur est requise pour %s.'
@@ -2496,6 +2667,7 @@ load_messages() {
         [help_mirror]='Префикс зеркала для скачивания'
         [help]='Показать справку'
         [bad_locale]='Язык %s не поддерживается. Доступные варианты — %s.'
+        [locale_invalid]='Введите число от 1 до 9.'
         [bad_channel]='Для %s допускается только stable.'
         [bad_option]='Неизвестный параметр %s. См. --help.'
         [missing]='Задайте значение для %s.'
@@ -2642,6 +2814,7 @@ load_messages() {
         [help_mirror]='Tiền tố địa chỉ máy chủ tải xuống thay thế'
         [help]='Hiển thị trợ giúp'
         [bad_locale]='Không hỗ trợ ngôn ngữ %s. Hãy chọn trong số %s.'
+        [locale_invalid]='Nhập một số từ 1 đến 9.'
         [bad_channel]='%s chỉ hỗ trợ stable.'
         [bad_option]='Không nhận ra tùy chọn %s. Xem --help.'
         [missing]='Cần chỉ định giá trị cho %s.'

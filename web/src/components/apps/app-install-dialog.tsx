@@ -130,6 +130,8 @@ function AppInstallDialogBody({
     [app, installedInstances],
   );
   const [editedName, setEditedName] = useState<string>();
+  const nameValue = editedName ?? suggestedName;
+  const instanceName = nameValue.trim() || suggestedName;
   const fields = installAction.fields ?? [];
   const hasBind = fields.some((field) => field.key === 'bind');
   const selector = fields.find(releaseField);
@@ -150,9 +152,14 @@ function AppInstallDialogBody({
     [installAction.fields, defaults, edits, installedInstances, hostLimits?.listening_tcp_ports],
   );
   const selectedVersion = selector ? formValues[selector.key] : templateVersion;
-  const [advanced, setAdvanced] = useState<ContainerAdvancedConfig>(() =>
+  const [advancedDraft, setAdvancedDraft] = useState<ContainerAdvancedConfig>(() =>
     defaultContainerAdvanced(hasBind && storeSettings?.install_allow_port),
   );
+  const [containerNameSynced, setContainerNameSynced] = useState(true);
+  // Follow the suggestion as well as manual edits if the installed list refreshes.
+  const advanced = containerNameSynced
+    ? { ...advancedDraft, container_name: nameValue }
+    : advancedDraft;
   const editCompose = advanced.edit_compose;
   const template = useComposeDraft(app.id, selectedVersion, editCompose);
   const { raw: rawCompose, yaml: composeYaml } = template;
@@ -193,8 +200,18 @@ function AppInstallDialogBody({
     setFormError('');
   }
 
+  function handleNameChange(value: string) {
+    setEditedName(value);
+    // Keep an emptied input editable until the next instance-name change.
+    if (!advanced.container_name.trim()) setContainerNameSynced(true);
+    setFormError('');
+  }
+
   function handleAdvancedChange(next: ContainerAdvancedConfig) {
-    setAdvanced(next);
+    if (next.container_name !== advanced.container_name) {
+      setContainerNameSynced(next.container_name === nameValue);
+    }
+    setAdvancedDraft(next);
     setFormError('');
   }
 
@@ -249,9 +266,9 @@ function AppInstallDialogBody({
     setFormError('');
     try {
       const res = await api.post<{ id: number; status: string }>(`/apps/${app.id}/install`, {
-        name: editedName?.trim() || suggestedName,
+        name: instanceName,
         ...releasePayload(selectedVersion, selector, params),
-        advanced,
+        advanced: { ...advanced, container_name: advanced.container_name.trim() || instanceName },
         docker_compose: editCompose ? composeYaml : '',
         compose_revision: editCompose ? template.revision : undefined,
         pin_home: pinHome,
@@ -410,14 +427,14 @@ function AppInstallDialogBody({
                   <Input
                     id={`${formId}-name`}
                     autoFocus
-                    value={editedName ?? suggestedName}
+                    value={nameValue}
                     maxLength={64}
                     pattern="[a-z0-9][a-z0-9_\-]*"
                     title={t('apps.composeNameHint')}
                     required
                     disabled={submitting}
                     placeholder={t('apps.instanceNamePlaceholder')}
-                    onChange={(e) => setEditedName(e.target.value)}
+                    onChange={(e) => handleNameChange(e.target.value)}
                   />
                   <p className="text-xs text-muted-foreground">{t('apps.composeNameHint')}</p>
                 </div>
@@ -458,7 +475,7 @@ function AppInstallDialogBody({
 
               <ContainerAdvancedSection
                 hasBind={hasBind}
-                appId={editedName?.trim() || suggestedName}
+                containerNamePlaceholder={t('apps.containerNamePlaceholder', { id: instanceName })}
                 config={advanced}
                 onChange={handleAdvancedChange}
                 composeYaml={composeYaml}

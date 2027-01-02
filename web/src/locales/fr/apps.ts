@@ -20,9 +20,32 @@ export default {
   'apps.category.compression': 'Compression',
   'apps.category.async': 'Traitement asynchrone',
   'apps.category.debug': 'Débogage',
-  'apps.extensions.core': 'Intégrées',
+  'apps.extensions.loaded': 'Extensions chargées',
+  'apps.extensions.partial':
+    'Cette instance ne fournit pas la liste complète des modules chargés. Seules les extensions dont l’installation est confirmée sont affichées.',
+  'apps.extensions.overviewHint':
+    'Les extensions intégrées et celles du cœur de PHP sont actives et verrouillées par défaut. Vous pouvez activer ou désactiver les extensions précompilées en quelques secondes. Pour installer une autre extension tierce, saisissez son nom de paquet PIE ci-dessous.',
+  'apps.extensions.origin': 'Source',
+  'apps.extensions.builtin': 'Intégrée à PHP',
+  'apps.extensions.builtinHint':
+    'Module compilé directement dans PHP. Il ne peut pas être désinstallé.',
+  'apps.extensions.core': 'Cœur de PHP',
+  'apps.extensions.coreHint':
+    'Extension activée par défaut dans l’image. Elle ne peut pas être désinstallée.',
+  'apps.extensions.official': 'Officielle précompilée',
+  'apps.extensions.officialHint':
+    'Fournie avec les sources de PHP et précompilée dans l’image. Vous pouvez l’activer ou la désactiver à chaud.',
+  'apps.extensions.thirdPartyPrebuilt': 'Tierce précompilée',
+  'apps.extensions.thirdPartyHint':
+    'Extension de la communauté PECL ou PIE précompilée dans l’image. Vous pouvez l’activer ou la désactiver à chaud.',
+  'apps.extensions.pie': 'Tierce via PIE',
+  'apps.extensions.pieHint': 'Extension tierce compilée à la demande avec PIE.',
+  'apps.extensions.thirdParty': 'Extensions tierces',
+  'apps.extensions.protected': 'Verrouillée',
   'apps.extensions.custom': 'Extensions PIE personnalisées',
-  'apps.extensions.required': 'Extensions requises · toujours actives',
+  'apps.extensions.required': 'Extensions du cœur activées par défaut',
+  'apps.extensions.requiredHint':
+    'Chaque modèle inclut les modules intégrés à PHP (par exemple {examples}) et les {count} extensions du cœur ci-dessous. Vous n’avez pas besoin de les sélectionner.',
   'apps.extensions.optional': 'Extensions tierces et facultatives',
   'apps.extensions.skipped':
     'La version {version} ne prend pas en charge {names}. Ces extensions seront ignorées.',
@@ -31,7 +54,6 @@ export default {
   'apps.extensions.invalid':
     'Vérifiez les noms et la longueur. Utilisez le format vendor/package en minuscules et supprimez les doublons.',
   'apps.extensions.notInstalled': 'Non installées',
-  'apps.extensions.prebuilt': 'Précompilée',
   'apps.extensions.unsupported': 'Version incompatible',
   'apps.extensions.locked': 'Gestion externe',
   'apps.extensions.rebuild':
@@ -258,10 +280,10 @@ export default {
   'apps.back': 'Retour',
   'apps.advanced': 'Paramètres avancés',
   'apps.containerName': 'Nom du conteneur',
-  'apps.containerNamePlaceholder': 'Facultatif. Généré automatiquement si vide (armilore-{id})',
+  'apps.containerNamePlaceholder': 'Nom de l’instance par défaut ({id}), modifiable',
   'apps.allowPort': 'Accès externe au port',
   'apps.allowPortHint':
-    'Exposez le port à l’extérieur. Désactivez cette option pour écouter uniquement sur 127.0.0.1, ce qui est recommandé derrière Nginx.',
+    'Exposez le port à l’extérieur. Désactivez cette option pour écouter uniquement sur 127.0.0.1, ce qui est recommandé derrière OpenResty.',
   'apps.specifyIP': 'Adresse IP d’écoute',
   'apps.specifyIPPlaceholder':
     'Laissez vide pour utiliser 0.0.0.0 ou saisissez l’IP d’une interface de l’hôte',
@@ -431,7 +453,7 @@ export default {
   'apps.storeSettings.uninstall': 'Désinstallation par défaut',
   'apps.storeSettings.installAllowPort': 'Activer l’accès externe aux ports par défaut',
   'apps.storeSettings.installAllowPortDesc':
-    'Laissez cette option désactivée pour écouter uniquement sur 127.0.0.1 derrière un proxy inverse Nginx.',
+    'Laissez cette option désactivée pour écouter uniquement sur 127.0.0.1 derrière un proxy inverse OpenResty.',
   'apps.storeSettings.upgradeBackup': 'Sauvegarder la configuration avant les mises à niveau',
   'apps.storeSettings.upgradeDeleteImage':
     'Supprimer l’ancienne image Docker après les mises à niveau',

@@ -612,26 +612,42 @@ export default {
   'dk.dataRoot': 'Répertoire des données (data-root)',
   'dk.restartDocker': 'Redémarrer Docker après enregistrement (retour en arrière en cas d’échec)',
   'dk.daemonSaved': 'Fichier daemon.json de Docker enregistré',
-  'dk.tpl.cache': 'Cache',
-  'dk.tpl.storage': 'Stockage',
-  'dk.tpl.devops': 'DevOps',
-  'dk.tpl.configure': 'Configurer le modèle',
-  'dk.tpl.hostPort': 'Port de l’hôte',
-  'dk.tpl.webPort': 'Port web',
-  'dk.tpl.apiPort': 'Port API',
-  'dk.tpl.consolePort': 'Port de console',
-  'dk.tpl.sshPort': 'Port SSH',
-  'dk.tpl.account': 'Nom d’utilisateur',
-  'dk.tpl.database': 'Nom de la base de données',
-  'dk.tpl.password': 'Mot de passe',
-  'dk.tpl.preview': 'Aperçu Compose',
-  'dk.tpl.editor': 'Ouvrir dans l’éditeur',
-  'dk.tpl.localOnly':
-    'Les ports écoutent uniquement sur 127.0.0.1. Vérifiez ou modifiez la configuration avant le déploiement.',
-  'dk.tpl.passwordHint':
-    'Utilisez 12 à 100 caractères parmi les lettres, chiffres et symboles _ ! @ % + = . : -',
-  'dk.tpl.nameHint':
-    'Utilisez de 3 à 63 lettres, chiffres ou traits de soulignement. Commencez par une lettre ou un trait de soulignement.',
+  'dk.tpl.create': 'Créer un modèle Compose',
+  'dk.tpl.edit': 'Modifier le modèle Compose',
+  'dk.tpl.delete': 'Supprimer le modèle Compose',
+  'dk.tpl.batchDelete': 'Supprimer la sélection',
+  'dk.tpl.use': 'Utiliser le modèle',
+  'dk.tpl.preview': 'Aperçu du modèle Compose',
+  'dk.tpl.description': 'Description',
+  'dk.tpl.empty':
+    'Aucun modèle pour le moment. Créez ou importez un modèle pour réutiliser son contenu YAML dans vos nouveaux projets Compose.',
+  'dk.tpl.hint':
+    'L’enregistrement du modèle ne déploie aucun service. Utilisez des variables d’environnement pour les mots de passe et autres données sensibles.',
+  'dk.tpl.import': 'Importer',
+  'dk.tpl.export': 'Exporter',
+  'dk.tpl.importTitle': 'Importer des modèles Compose',
+  'dk.tpl.importHint':
+    'Choisissez un fichier JSON contenant un tableau de 1 à 100 modèles. Chaque élément doit inclure name et content. Le champ description est facultatif. Par défaut, les modèles portant le même nom sont ignorés.',
+  'dk.tpl.imported': '{created} créations, {updated} mises à jour, {skipped} modèles ignorés',
+  'dk.tpl.overwrite': 'Remplacer la description et le YAML des modèles portant le même nom',
+  'dk.tpl.exportHint':
+    'Le fichier JSON contient tout le YAML des modèles sélectionnés. Protégez les données sensibles qui pourraient y figurer.',
+  'dk.tpl.deleteHint':
+    'La suppression est définitive. Les projets créés à partir de ces modèles ne seront pas modifiés.',
+  'dk.tpl.invalidName':
+    'Saisissez un nom de modèle de 1 à 100 caractères, sans caractères de contrôle.',
+  'dk.tpl.invalidDescription': 'La description ne doit pas dépasser 500 caractères.',
+  'dk.tpl.invalidYaml':
+    'Saisissez un YAML Compose valide de 256 Kio maximum avec une section services contenant au moins un service.',
+  'dk.tpl.invalidImport': 'Choisissez un fichier JSON valide contenant de 1 à 100 modèles Compose.',
+  'dk.tpl.duplicate': 'Un modèle porte déjà ce nom. Choisissez un autre nom.',
+  'dk.tpl.missing': 'Le modèle n’existe plus. Actualisez la liste.',
+  'dk.tpl.picker': 'Modèle Compose (facultatif)',
+  'dk.tpl.choose': 'Choisir un modèle pour remplir le YAML',
+  'dk.tpl.noTemplates': 'Aucun modèle disponible',
+  'dk.tpl.replace': 'Remplacer vos modifications du YAML ?',
+  'dk.tpl.replaceHint':
+    'Le modèle écrasera vos modifications du fichier YAML. Le fichier .env restera inchangé.',
   'dk.overviewDriver': 'Pilote de stockage',
   'daemon.basic': 'Paramètres de base',
   'daemon.full': 'Configuration complète',

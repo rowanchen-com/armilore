@@ -115,6 +115,8 @@ function AppParamsDialogBody({
   const [loadError, setLoadError] = useState('');
   const [retry, setRetry] = useState(0);
   const [config, setConfig] = useState<AppSavedConfig | null>(null);
+  const legacyContainerName = `armilore-${instance.name}`;
+  const savedContainerName = config?.advanced.container_name.trim() ?? '';
   const [editRequested, setEditing] = useState(initialEdit);
   const issue = compatibilityMessage(t, instance.unavailable);
   const canEdit = isAdmin && instance.runner_available && !!config?.config_revision && !issue;
@@ -139,7 +141,9 @@ function AppParamsDialogBody({
     defaultContainerAdvanced(),
   );
   const [composeYaml, setComposeYaml] = useState('');
-  const [fromHistory, setFromHistory] = useState(false);
+  // An empty name in an old snapshot explicitly restores the Compose project name.
+  const [snapshotContainerName, setSnapshotContainerName] = useState<string>();
+  const fallbackContainerName = snapshotContainerName ?? savedContainerName;
   const [diffOpen, setDiffOpen] = useState(false);
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -235,7 +239,10 @@ function AppParamsDialogBody({
         {
           params,
           revision: config.config_revision,
-          advanced,
+          advanced: {
+            ...advanced,
+            container_name: advanced.container_name.trim() || fallbackContainerName,
+          },
           docker_compose: advanced.edit_compose ? composeYaml : undefined,
         },
       );
@@ -442,7 +449,7 @@ function AppParamsDialogBody({
                           {t('apps.containerName')}
                         </th>
                         <td className="px-4 py-3.5 font-mono text-sm text-foreground">
-                          {config.advanced.container_name || `armilore-${instance.name}`}
+                          {savedContainerName || legacyContainerName}
                         </td>
                       </tr>
                       <tr>
@@ -521,7 +528,7 @@ function AppParamsDialogBody({
               <AlertDescription className="text-sm">{rebuildWarning}</AlertDescription>
             </Alert>
 
-            {fromHistory && (
+            {snapshotContainerName !== undefined && (
               <Alert>
                 <AlertDescription>{t('apps.snap.draftNote')}</AlertDescription>
               </Alert>
@@ -552,7 +559,7 @@ function AppParamsDialogBody({
 
             <ContainerAdvancedSection
               hasBind={editableFields.some((field) => field.key === 'bind')}
-              appId={instance.name}
+              containerNamePlaceholder={fallbackContainerName || legacyContainerName}
               config={advanced}
               onChange={handleAdvancedChange}
               composeYaml={composeYaml}
@@ -586,7 +593,7 @@ function AppParamsDialogBody({
                 setAdvanced(draft.advanced);
                 setComposeYaml(draft.docker_compose);
                 setRevealed({});
-                setFromHistory(true);
+                setSnapshotContainerName(draft.advanced.container_name.trim());
                 setFormError('');
                 setEditing(true);
               }}

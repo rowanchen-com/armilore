@@ -20,9 +20,30 @@ export default {
   'apps.category.compression': 'Nén',
   'apps.category.async': 'Xử lý bất đồng bộ',
   'apps.category.debug': 'Gỡ lỗi',
-  'apps.extensions.core': 'Tích hợp sẵn',
+  'apps.extensions.loaded': 'Tiện ích đã tải',
+  'apps.extensions.partial':
+    'Phiên bản này không cung cấp danh sách đầy đủ các mô-đun đã tải. Chỉ hiển thị những tiện ích đã xác nhận cài đặt.',
+  'apps.extensions.overviewHint':
+    'Các tiện ích tích hợp và tiện ích lõi được bật và khóa theo mặc định. Bạn có thể bật hoặc tắt tiện ích biên dịch sẵn trong vài giây. Để cài tiện ích bên thứ ba khác, hãy nhập tên gói PIE bên dưới.',
+  'apps.extensions.origin': 'Nguồn',
+  'apps.extensions.builtin': 'Tích hợp trong PHP',
+  'apps.extensions.builtinHint': 'Mô-đun được biên dịch tĩnh vào PHP và không thể gỡ cài đặt.',
+  'apps.extensions.core': 'Lõi PHP',
+  'apps.extensions.coreHint': 'Tiện ích lõi được bật mặc định trong ảnh và không thể gỡ cài đặt.',
+  'apps.extensions.official': 'Chính thức, biên dịch sẵn',
+  'apps.extensions.officialHint':
+    'Tiện ích đi kèm mã nguồn PHP và đã được biên dịch sẵn trong ảnh. Có thể bật hoặc tắt mà không cần dựng lại ảnh.',
+  'apps.extensions.thirdPartyPrebuilt': 'Bên thứ ba, biên dịch sẵn',
+  'apps.extensions.thirdPartyHint':
+    'Tiện ích cộng đồng từ PECL hoặc PIE đã được biên dịch sẵn trong ảnh. Có thể bật hoặc tắt mà không cần dựng lại ảnh.',
+  'apps.extensions.pie': 'PIE bên thứ ba',
+  'apps.extensions.pieHint': 'Tiện ích bên thứ ba được dựng theo yêu cầu bằng PIE.',
+  'apps.extensions.thirdParty': 'Tiện ích bên thứ ba',
+  'apps.extensions.protected': 'Đã khóa',
   'apps.extensions.custom': 'Tiện ích PIE tùy chỉnh',
-  'apps.extensions.required': 'Tiện ích bắt buộc · luôn bật',
+  'apps.extensions.required': 'Tiện ích lõi mặc định',
+  'apps.extensions.requiredHint':
+    'Mọi mẫu đều có sẵn các mô-đun tích hợp tĩnh trong PHP (như {examples}) và {count} tiện ích lõi dưới đây. Bạn không cần chọn lại.',
   'apps.extensions.optional': 'Tiện ích bên thứ ba và tùy chọn',
   'apps.extensions.skipped':
     'Phiên bản {version} không hỗ trợ {names}. Hệ thống sẽ bỏ qua các tiện ích này.',
@@ -31,7 +52,6 @@ export default {
   'apps.extensions.invalid':
     'Kiểm tra tên và độ dài. Dùng tên viết thường theo dạng vendor/package và bỏ các mục trùng.',
   'apps.extensions.notInstalled': 'Chưa cài đặt',
-  'apps.extensions.prebuilt': 'Biên dịch sẵn',
   'apps.extensions.unsupported': 'Phiên bản không hỗ trợ',
   'apps.extensions.locked': 'Quản lý bên ngoài',
   'apps.extensions.rebuild':
@@ -240,9 +260,10 @@ export default {
   'apps.back': 'Quay lại',
   'apps.advanced': 'Cài đặt nâng cao',
   'apps.containerName': 'Tên container',
-  'apps.containerNamePlaceholder': 'Để trống để tự tạo armilore-{id}',
+  'apps.containerNamePlaceholder': 'Mặc định dùng tên bản cài đặt ({id}), có thể tùy chỉnh',
   'apps.allowPort': 'Truy cập cổng từ bên ngoài',
-  'apps.allowPortHint': 'Bật để mở cổng ra ngoài. Tắt để chỉ dùng 127.0.0.1 (nên dùng sau Nginx).',
+  'apps.allowPortHint':
+    'Bật để mở cổng ra ngoài. Tắt để chỉ dùng 127.0.0.1 (nên dùng sau OpenResty).',
   'apps.specifyIP': 'Địa chỉ IP liên kết',
   'apps.specifyIPPlaceholder': 'Để trống để dùng 0.0.0.0 hoặc nhập IP giao diện máy chủ',
   'apps.restartPolicy': 'Chính sách khởi động lại',
@@ -402,7 +423,7 @@ export default {
   'apps.storeSettings.upgrade': 'Mặc định khi nâng cấp',
   'apps.storeSettings.uninstall': 'Mặc định khi gỡ',
   'apps.storeSettings.installAllowPort': 'Mặc định cho phép truy cập cổng từ bên ngoài',
-  'apps.storeSettings.installAllowPortDesc': 'Tắt để chỉ dùng 127.0.0.1 sau proxy ngược Nginx.',
+  'apps.storeSettings.installAllowPortDesc': 'Tắt để chỉ dùng 127.0.0.1 sau proxy ngược OpenResty.',
   'apps.storeSettings.upgradeBackup': 'Sao lưu cấu hình trước khi nâng cấp',
   'apps.storeSettings.upgradeDeleteImage': 'Xóa ảnh Docker cũ sau nâng cấp',
   'apps.storeSettings.uninstallDeleteImage': 'Mặc định xóa ảnh Docker khi gỡ',

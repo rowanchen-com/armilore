@@ -4,7 +4,7 @@ use super::{
 };
 use anyhow::{Context, Result, ensure};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
 };
@@ -39,76 +39,6 @@ pub(super) fn package_dirs(root: &Path) -> Result<Vec<PathBuf>> {
     }
     packages.sort();
     Ok(packages)
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-struct TemplateTranslation {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    name: Option<String>,
-    description: String,
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct ComposeTemplate {
-    id: String,
-    name: String,
-    category: String,
-    description: String,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    translations: BTreeMap<String, TemplateTranslation>,
-    yaml: String,
-}
-
-fn valid_locale(tag: &str) -> bool {
-    let mut parts = tag.split('-');
-    let language = parts.next().unwrap_or_default();
-    let region = parts.next();
-    language.len() == 2
-        && language.bytes().all(|b| b.is_ascii_lowercase())
-        && region
-            .is_none_or(|value| value.len() == 2 && value.bytes().all(|b| b.is_ascii_uppercase()))
-        && parts.next().is_none()
-}
-
-pub(crate) fn compose_templates(root: &Path) -> Result<Vec<ComposeTemplate>> {
-    let path = root.join("shared/compose.yml");
-    if !path.try_exists()? {
-        return Ok(Vec::new());
-    }
-    let meta = path.symlink_metadata()?;
-    ensure!(
-        root.join("shared").symlink_metadata()?.is_dir() && meta.is_file() && meta.len() <= 2 << 20,
-        "invalid Compose catalog"
-    );
-    let templates: Vec<ComposeTemplate> = yaml_serde::from_slice(&fs::read(path)?)?;
-    let mut ids = HashSet::new();
-    for item in &templates {
-        ensure!(
-            valid_app_id(&item.id) && ids.insert(&item.id) && !item.name.trim().is_empty(),
-            "invalid or repeated Compose template {}",
-            item.id
-        );
-        ensure!(
-            !item.description.trim().is_empty()
-                && item
-                    .translations
-                    .get("zh-CN")
-                    .is_some_and(|text| !text.description.trim().is_empty())
-                && item.translations.iter().all(|(locale, text)| {
-                    valid_locale(locale)
-                        && !text.description.trim().is_empty()
-                        && text
-                            .name
-                            .as_ref()
-                            .is_none_or(|name| !name.trim().is_empty())
-                }),
-            "invalid localized Compose template {}",
-            item.id
-        );
-        super::actions::validate_compose_yaml(&item.yaml)
-            .with_context(|| format!("template {}", item.id))?;
-    }
-    Ok(templates)
 }
 
 fn check_actions(actions: &[ActionSpec], id: &str) -> Result<()> {
