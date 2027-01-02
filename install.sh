@@ -460,13 +460,13 @@ port_in_use() {
 }
 
 pick_free_port() {
-  # One socket snapshot, then scan from a random point across 13000–65535.
-  local start=$(( (RANDOM << 15 | RANDOM) % 52536 ))
-  ss -Hlnt | awk -v start="$start" '
+  # One socket snapshot, then scan from a random point across 10000–29999.
+  local start=$(( RANDOM << 15 | RANDOM ))
+  ss -Hlnt | awk -v start="$start" -v count=20000 '
     { sub(/^.*:/, "", $4); used[$4] = 1 }
     END {
-      for (i = 0; i < 52536; ++i) {
-        port = 13000 + (start + i) % 52536
+      for (i = 0; i < count; ++i) {
+        port = 10000 + (start + i) % count
         if (!(port in used)) { print port; exit 0 }
       }
       exit 1
@@ -663,6 +663,48 @@ validate_docker_mirror() {
   fi
 }
 
+collect_port() {
+  local default_port fixed=0
+  if [[ -n "$PANEL_PORT" || -v ARMILORE_PORT ]]; then fixed=1; fi
+  while true; do
+    if (( ! fixed )); then
+      default_port="$(pick_free_port)" || { err port_check; exit 1; }
+      prompt_read "${msg[port]} (1–65535) [$default_port] " "$default_port" PANEL_PORT
+    fi
+    if ! [[ "$PANEL_PORT" =~ ^[0-9]{1,5}$ ]] || (( 10#$PANEL_PORT < 1 || 10#$PANEL_PORT > 65535 )); then
+      err invalid_port "$PANEL_PORT"
+    else
+      PANEL_PORT=$((10#$PANEL_PORT))
+      if ! port_in_use "$PANEL_PORT"; then return 0; fi
+      err busy_port "$PANEL_PORT"
+    fi
+    if (( NON_INTERACTIVE || fixed )); then exit 1; fi
+  done
+}
+
+collect_entrance() {
+  # Keep new installations consistent with config::valid_entrance.
+  local reserved='^(api|assets|login|apps|monitor|websites|runtimes|certificates|databases|containers|files|terminal|schedules|firewall|system|nodes|backups|tasks|logs|mcp|settings)$'
+  local default_entrance fixed=0
+  if [[ -n "$PANEL_ENTRANCE" || -v ARMILORE_ENTRANCE ]]; then
+    fixed=1
+  else
+    default_entrance="$(random_alnum 12)"
+  fi
+  while true; do
+    if (( ! fixed )); then
+      prompt_read "${msg[entrance]} [$default_entrance] " "$default_entrance" PANEL_ENTRANCE
+    fi
+    PANEL_ENTRANCE="${PANEL_ENTRANCE#/}"
+    PANEL_ENTRANCE="${PANEL_ENTRANCE%/}"
+    if [[ "$PANEL_ENTRANCE" =~ ^[A-Za-z0-9_-]{6,64}$ && ! "${PANEL_ENTRANCE,,}" =~ $reserved ]]; then
+      return 0
+    fi
+    err invalid_entrance
+    if (( NON_INTERACTIVE || fixed )); then exit 1; fi
+  done
+}
+
 collect_options() {
   INSTALL_STAGE="prompt"
   local default_base="${BASE_DIR:-/opt}"
@@ -687,29 +729,8 @@ collect_options() {
   fi
 
   require_clean_host
-  local default_port default_entrance
-  default_port="${PANEL_PORT:-$(pick_free_port)}" || { err port_check; exit 1; }
-  default_entrance="${PANEL_ENTRANCE:-$(random_alnum 12)}"
-  prompt_read "${msg[port]} (1–65535) [$default_port] " "$default_port" PANEL_PORT
-  if ! [[ "$PANEL_PORT" =~ ^[0-9]{1,5}$ ]] || (( 10#$PANEL_PORT < 1 || 10#$PANEL_PORT > 65535 )); then
-    err invalid_port "$PANEL_PORT"
-    exit 1
-  fi
-  PANEL_PORT=$((10#$PANEL_PORT))
-  if port_in_use "$PANEL_PORT"; then
-    err busy_port "$PANEL_PORT"
-    exit 1
-  fi
-
-  prompt_read "${msg[entrance]} [$default_entrance] " "$default_entrance" PANEL_ENTRANCE
-  PANEL_ENTRANCE="${PANEL_ENTRANCE#/}"
-  PANEL_ENTRANCE="${PANEL_ENTRANCE%/}"
-  # Keep new installations consistent with config::valid_entrance.
-  local reserved='^(api|assets|login|apps|monitor|websites|databases|containers|files|terminal|schedules|firewall|system|nodes|backups|tasks|logs|mcp|settings)$'
-  if [[ ! "$PANEL_ENTRANCE" =~ ^[A-Za-z0-9_-]{6,64}$ || "${PANEL_ENTRANCE,,}" =~ $reserved ]]; then
-    err invalid_entrance
-    exit 1
-  fi
+  collect_port
+  collect_entrance
   collect_admin
 
   if [[ -z "${INSTALL_DOCKER}" ]]; then
@@ -1424,7 +1445,7 @@ load_messages() {
         [help_purge]='配合 --uninstall 删除面板配置和数据库'
         [help_yes]='不再询问，使用默认值或指定参数'
         [help_root]='安装目录的上级目录，默认 /opt'
-        [help_port]='HTTPS 端口，默认从 13000–65535 随机选择'
+        [help_port]='HTTPS 端口，默认从 10000–29999 随机选择'
         [help_locale]='安装器语言和新面板的默认语言'
         [help_entrance]='安全入口，默认随机生成 12 位字符'
         [help_docker_only]='仅安装或启动 Docker，不修改面板'
@@ -1570,7 +1591,7 @@ load_messages() {
         [help_purge]='搭配 --uninstall 刪除面板設定與資料庫'
         [help_yes]='略過確認，採用預設值或指定的參數'
         [help_root]='安裝位置的上層目錄，預設為 /opt'
-        [help_port]='HTTPS 連接埠，預設從 13000–65535 隨機選擇'
+        [help_port]='HTTPS 連接埠，預設從 10000–29999 隨機選擇'
         [help_locale]='安裝程式語言及新面板的預設語言'
         [help_entrance]='安全入口，預設隨機產生 12 個字元'
         [help_docker_only]='僅安裝或啟動 Docker，不變更面板'
@@ -1716,7 +1737,7 @@ load_messages() {
         [help_purge]='Also delete panel configuration and database with --uninstall'
         [help_yes]='Skip prompts and accept defaults or supplied values'
         [help_root]='Parent directory for the installation, default /opt'
-        [help_port]='HTTPS port, random in 13000–65535 by default'
+        [help_port]='HTTPS port, random in 10000–29999 by default'
         [help_locale]='Installer language and new panel default'
         [help_entrance]='Security path, 12 random characters by default'
         [help_docker_only]='Install or start Docker without changing the panel'
@@ -1862,7 +1883,7 @@ load_messages() {
         [help_purge]='--uninstall と併用してパネルの設定とデータベースも削除'
         [help_yes]='確認を省略し、指定値または既定値を使用'
         [help_root]='インストール先の親ディレクトリ。既定は /opt'
-        [help_port]='HTTPS ポート。既定は 13000～65535 から自動選択'
+        [help_port]='HTTPS ポート。既定は 10000～29999 から自動選択'
         [help_locale]='インストーラーと新規パネルの既定言語'
         [help_entrance]='アクセスパス。既定はランダムな 12 文字'
         [help_docker_only]='パネルを変更せずに Docker のインストールまたは起動のみ実行'
@@ -2008,7 +2029,7 @@ load_messages() {
         [help_purge]='--uninstall과 함께 사용하여 패널 설정과 데이터베이스도 삭제'
         [help_yes]='확인 없이 기본값 또는 지정한 값 사용'
         [help_root]='설치 위치의 상위 디렉터리, 기본값 /opt'
-        [help_port]='HTTPS 포트, 기본적으로 13000~65535 중 임의 선택'
+        [help_port]='HTTPS 포트, 기본적으로 10000~29999 중 임의 선택'
         [help_locale]='설치 프로그램 언어 및 새 패널의 기본 언어'
         [help_entrance]='보안 접속 경로, 기본값은 임의의 12자'
         [help_docker_only]='패널을 변경하지 않고 Docker만 설치하거나 시작'
@@ -2154,7 +2175,7 @@ load_messages() {
         [help_purge]='Mit --uninstall auch Panel-Einstellungen und Datenbank löschen'
         [help_yes]='Vorgaben und angegebene Werte ohne Rückfragen übernehmen'
         [help_root]='Übergeordnetes Verzeichnis, standardmäßig /opt'
-        [help_port]='HTTPS-Port, standardmäßig zufällig aus 13000–65535'
+        [help_port]='HTTPS-Port, standardmäßig zufällig aus 10000–29999'
         [help_locale]='Sprache für die Installation und Voreinstellung für das neue Panel'
         [help_entrance]='Zugangspfad, standardmäßig 12 zufällige Zeichen'
         [help_docker_only]='Nur Docker installieren oder starten, Panel unverändert lassen'
@@ -2300,7 +2321,7 @@ load_messages() {
         [help_purge]='Avec --uninstall, supprimer aussi les réglages et la base du panneau'
         [help_yes]='Accepter les valeurs fournies ou par défaut sans confirmation'
         [help_root]='Répertoire parent de l’installation, /opt par défaut'
-        [help_port]='Port HTTPS, choisi au hasard entre 13000 et 65535 par défaut'
+        [help_port]='Port HTTPS, choisi au hasard entre 10000 et 29999 par défaut'
         [help_locale]='Langue de l’installation et langue par défaut du nouveau panneau'
         [help_entrance]='Chemin d’accès, 12 caractères aléatoires par défaut'
         [help_docker_only]='Installer ou démarrer Docker sans modifier le panneau'
@@ -2446,7 +2467,7 @@ load_messages() {
         [help_purge]='Вместе с --uninstall удалить настройки и базу данных панели'
         [help_yes]='Принять заданные значения или значения по умолчанию без вопросов'
         [help_root]='Родительский каталог установки, по умолчанию /opt'
-        [help_port]='Порт HTTPS, по умолчанию случайный в диапазоне 13000–65535'
+        [help_port]='Порт HTTPS, по умолчанию случайный в диапазоне 10000–29999'
         [help_locale]='Язык установщика и основной язык новой панели'
         [help_entrance]='Путь входа, по умолчанию 12 случайных символов'
         [help_docker_only]='Установить или запустить Docker без изменения панели'
@@ -2592,7 +2613,7 @@ load_messages() {
         [help_purge]='Dùng với --uninstall để xóa cả cấu hình và cơ sở dữ liệu của bảng điều khiển'
         [help_yes]='Bỏ qua câu hỏi, dùng giá trị đã chỉ định hoặc mặc định'
         [help_root]='Thư mục cha của bản cài, mặc định là /opt'
-        [help_port]='Cổng HTTPS, mặc định chọn ngẫu nhiên từ 13000 đến 65535'
+        [help_port]='Cổng HTTPS, mặc định chọn ngẫu nhiên từ 10000 đến 29999'
         [help_locale]='Ngôn ngữ cài đặt và ngôn ngữ mặc định của bảng điều khiển mới'
         [help_entrance]='Đường dẫn truy cập, mặc định gồm 12 ký tự ngẫu nhiên'
         [help_docker_only]='Chỉ cài hoặc khởi động Docker, giữ nguyên bảng điều khiển'

@@ -2,6 +2,67 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
+  'apps.tab.modules': 'Модули',
+  'apps.tab.extensions': 'Расширения',
+  'apps.tab.guard': 'Защита HTTPS',
+  'apps.selection.preset': 'Шаблон',
+  'apps.selection.manual': 'Свой набор',
+  'apps.selection.defaults': 'Модули по умолчанию',
+  'apps.selection.search': 'Поиск по названию или описанию',
+  'apps.selection.category': 'Все категории',
+  'apps.selection.user': 'Мои шаблоны · {name}',
+  'apps.category.network': 'Сеть',
+  'apps.category.data': 'Обработка данных',
+  'apps.category.system': 'Система',
+  'apps.category.database': 'Базы данных',
+  'apps.category.cache': 'Кэширование',
+  'apps.category.media': 'Медиа',
+  'apps.category.compression': 'Сжатие',
+  'apps.category.async': 'Асинхронная обработка',
+  'apps.category.debug': 'Отладка',
+  'apps.extensions.core': 'Встроенные',
+  'apps.extensions.custom': 'Свои расширения PIE',
+  'apps.extensions.required': 'Обязательные расширения · всегда включены',
+  'apps.extensions.optional': 'Сторонние и дополнительные расширения',
+  'apps.extensions.skipped':
+    'Версия {version} не поддерживает {names}. Эти расширения будут пропущены.',
+  'apps.extensions.hint':
+    'Разделяйте имена vendor/package запятыми. Для своих пакетов потребуется сборка локального образа.',
+  'apps.extensions.invalid':
+    'Проверьте имена и длину. Используйте формат vendor/package в нижнем регистре и удалите дубликаты.',
+  'apps.extensions.notInstalled': 'Не установлены',
+  'apps.extensions.prebuilt': 'Готовая сборка',
+  'apps.extensions.unsupported': 'Версия не поддерживается',
+  'apps.extensions.locked': 'Внешнее управление',
+  'apps.extensions.rebuild':
+    'При добавлении или удалении своего пакета PIE локальный образ пересобирается, а контейнер заменяется.',
+  'apps.modules.mode': 'Тип сборки',
+  'apps.modules.build': 'Статус сборки',
+  'apps.modules.ready': 'Готов',
+  'apps.modules.description': 'Описание',
+  'apps.modules.dynamic': 'Динамический',
+  'apps.modules.apply': 'Применить и перечитать',
+  'apps.guard.antiHijack': 'Блокировать неизвестные домены',
+  'apps.guard.antiHijackHint':
+    'Блокирует HTTPS-запросы без подходящего сайта, чтобы не показывать содержимое другого сайта.',
+  'apps.guard.reject': 'Отклонять SSL-рукопожатие по умолчанию',
+  'apps.guard.rejectHint':
+    'Отклоняет рукопожатие для неизвестных доменов, чтобы не раскрывать сертификат сайта.',
+  'apps.guard.redirect': 'Перенаправлять на заданный порт',
+  'apps.guard.redirectHint':
+    'Использует настроенный порт HTTPS сайта при перенаправлении с HTTP на HTTPS.',
+  'apps.guard.conflict':
+    'Если уже есть HTTPS-сайт по умолчанию, сначала снимите этот признак во избежание конфликта.',
+  'apps.metrics.title': 'Соединения в реальном времени',
+  'apps.metrics.active': 'Активные соединения',
+  'apps.metrics.accepts': 'Принято соединений',
+  'apps.metrics.handled': 'Обработано соединений',
+  'apps.metrics.requests': 'Всего запросов',
+  'apps.metrics.reading': 'Чтение заголовков',
+  'apps.metrics.writing': 'Отправка ответа',
+  'apps.metrics.waiting': 'Ожидание запросов',
+  'apps.workbench.restartRequired':
+    'Чтобы применить изменения, после сохранения перезапустите службу.',
   'apps.runtimeChanged': 'Не удалось однозначно определить установку. Обновите список установок.',
   'apps.snap.title': 'История настроек',
   'apps.snap.create': 'Создать снимок',
@@ -119,7 +180,6 @@ export default {
   'apps.recommended': 'Рекомендуется',
   'apps.all': 'Все приложения',
   'apps.installed': 'Установлено',
-  'apps.containerTab': 'Приложения Docker',
   'apps.settingsTab': 'Настройки магазина',
   'apps.sortMode': 'Изменить порядок',
   'apps.sortDone': 'Сохранить порядок',
@@ -222,7 +282,8 @@ export default {
   'apps.manualUpdate': 'Обновить отдельно',
   'apps.updateOptions': 'Параметры обновления',
   'apps.updateSubmitted': 'Отправлено задач ({count})',
-  'apps.batchUpdateHint': 'Новый образ будет загружен, а старый сохранён. Снимки конфигурации не содержат данные приложения. Для резервного копирования с остановкой обновляйте по отдельности.',
+  'apps.batchUpdateHint':
+    'Новый образ будет загружен, а старый сохранён. Снимки конфигурации не содержат данные приложения. Для резервного копирования с остановкой обновляйте по отдельности.',
   'apps.templateChanged':
     'Шаблон Compose изменился. Сравните изменения и сохраните черновик или вернитесь к новому шаблону.',
   'apps.keepComposeDraft': 'Оставить черновик',
@@ -289,10 +350,12 @@ export default {
     'Только чтение. Проверьте наличие экземпляра и его конфигурации на сервере Linux.',
   'apps.workbench.configWarning':
     'Основной файл конфигурации. Проверьте синтаксис перед сохранением и при необходимости перезагрузите настройки или перезапустите службу.',
-  'apps.workbench.configChecked': 'При сохранении работающий контейнер проверит настройки. При ошибке исходные файлы будут восстановлены. Иногда нужен перезапуск.',
+  'apps.workbench.configChecked':
+    'При сохранении работающий контейнер проверит настройки. При ошибке исходные файлы будут восстановлены. Иногда нужен перезапуск.',
   'apps.workbench.reloadConfig': 'Перечитать настройки',
   'apps.workbench.saveBoth': 'Сохранить оба файла',
-  'apps.workbench.savedStopped': 'Сохранено. Контейнер остановлен, проверка отложена до следующего запуска.',
+  'apps.workbench.savedStopped':
+    'Сохранено. Контейнер остановлен, проверка отложена до следующего запуска.',
   'apps.workbench.settingSource': 'Файл',
   'apps.workbench.overrides':
     'Часть параметров переопределена в следующих файлах. Измените их на вкладке настройки.',

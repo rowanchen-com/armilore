@@ -4,6 +4,7 @@ import { getCachedResponse } from '@/lib/query-cache';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { appLogoGeneration, prefetchAppLogos } from '@/lib/apps/logo-cache';
 import { observeStoreSync, watchStoreSync } from '@/lib/apps/store-sync';
+import { onTasksSettled } from '@/lib/tasks/activity';
 import type { AppPackage, HostLimits, InstalledAppInstance, StoreSettings } from '@/lib/apps/types';
 
 interface Snapshot {
@@ -137,6 +138,24 @@ export function useAppCatalog({ pollIdle = false, trackProgress = false } = {}) 
     timeoutMs: 30000,
     pollMs: syncing || hasRunningApp(current) ? 3000 : pollIdle ? 30000 : 0,
   });
+  useEffect(() => {
+    if (!session) return;
+    return onTasksSettled((tasks) => {
+      const { apps, installed } = latest.current;
+      if (
+        tasks.some(
+          (task) =>
+            task.action === 'sync' ||
+            task.action === 'catalog.refresh' ||
+            apps.some((app) => app.running_task_id === task.id || app.id === task.package) ||
+            installed.some(
+              (inst) => inst.running_task_id === task.id || inst.package === task.package,
+            ),
+        )
+      )
+        void loadAll();
+    });
+  }, [session, loadAll]);
   const pkgById = useCallback(
     (id: string | null) => (id ? (apps.find((a) => a.id === id) ?? null) : null),
     [apps],

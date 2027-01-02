@@ -183,7 +183,7 @@ export function NodeAgentDialog({ node, onClose, onUpdated }: Props) {
                 </Badge>
               )}
               {status ? (
-                <Badge variant={status.enrolled ? 'success' : 'secondary'} dot>
+                <Badge variant={status.enrolled ? 'success' : 'secondary'}>
                   {status.enrolled ? t('agx.enrolled') : t('agx.notEnrolled')}
                 </Badge>
               ) : (

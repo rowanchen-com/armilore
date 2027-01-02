@@ -4,6 +4,8 @@
 
 mod auth_file;
 mod config_files;
+mod guard;
+pub(crate) use guard::{prepare_guard_redirects, prepare_proxy_timeouts};
 mod inventory;
 pub(crate) use inventory::check_provider_sites;
 pub(crate) mod http_challenge;
@@ -96,6 +98,7 @@ pub struct ApplyReport {
 
 struct PreparedSite {
     config: String,
+    before_redirect_map: Option<String>,
     config_path: PathBuf,
     enabled_path: PathBuf,
     paths: NginxPaths,
@@ -109,12 +112,30 @@ struct PreparedSite {
 }
 
 impl PreparedSite {
+    // Older generated proxy sites had a fixed read timeout. Only recognize
+    // that exact old rendering, never ignore unrelated edits to the file.
+    fn matches_content(&self, content: &[u8]) -> bool {
+        std::iter::once(self.config.as_str())
+            .chain(self.before_redirect_map.as_deref())
+            .any(|config| config.as_bytes() == content || self.matches_old_timeout(config, content))
+    }
+
+    fn matches_old_timeout(&self, config: &str, content: &[u8]) -> bool {
+        const HEADER: &str = "        proxy_set_header X-Forwarded-Proto $scheme;\n";
+        const LEGACY: &str = "        proxy_read_timeout 60s;\n";
+        self.site_type == "proxy"
+            && content.len() == config.len() + LEGACY.len()
+            && config.rsplit_once(HEADER).is_some_and(|(before, after)| {
+                format!("{before}{HEADER}{LEGACY}{after}").as_bytes() == content
+            })
+    }
+
     fn can_refresh_cache(&self, site: &Site, disk: Option<&[u8]>, linked: bool) -> bool {
         self.page_cache
             && self.enabled
             && site.custom_config.is_empty()
             && linked
-            && disk == Some(self.config.as_bytes())
+            && disk.is_some_and(|content| self.matches_content(content))
     }
 }
 
@@ -313,6 +334,14 @@ fn commit_application(
 }
 
 fn prepare_site(state: &AppState, site: &Site) -> Result<PreparedSite, String> {
+    prepare_redirects(state, site, None)
+}
+
+fn prepare_redirects(
+    state: &AppState,
+    site: &Site,
+    redirect_map: Option<bool>,
+) -> Result<PreparedSite, String> {
     let site_type = nginx::normalize_site_type(&site.site_type).map_err(|err| err.to_string())?;
     let domain = if site_type == "stream" {
         nginx::normalize_stream_name(&site.primary_domain)
@@ -349,7 +378,10 @@ fn prepare_site(state: &AppState, site: &Site) -> Result<PreparedSite, String> {
     } else {
         None
     };
-    let opts = SiteOptions::parse(&site.spec, &domain, &site_type).map_err(|e| e.to_string())?;
+    let mut opts =
+        SiteOptions::parse(&site.spec, &domain, &site_type).map_err(|e| e.to_string())?;
+    opts.redirect_map =
+        opts.force_https && redirect_map.unwrap_or_else(|| guard::has_redirect_map(&paths));
     let socket = if site_type == "php" && !opts.maintenance.enabled {
         Some(
             fastcgi::socket_for(state, &opts.php, Some(opts.fastcgi_pool.as_str()))
@@ -363,22 +395,34 @@ fn prepare_site(state: &AppState, site: &Site) -> Result<PreparedSite, String> {
     } else {
         docroot
     };
-    let config = render_site(
-        &NginxSiteRender {
-            id: site.id,
-            domain: &domain,
-            site_type: &site_type,
-            docroot: &docroot,
-            upstream: upstream.as_deref(),
-            paths: &paths,
-        },
-        &opts,
-        socket.as_ref().map(|endpoint| endpoint.path.as_path()),
-    )
-    .map_err(|err| err.to_string())?;
+    let render = |opts: &SiteOptions| {
+        render_site(
+            &NginxSiteRender {
+                id: site.id,
+                domain: &domain,
+                site_type: &site_type,
+                docroot: &docroot,
+                upstream: upstream.as_deref(),
+                paths: &paths,
+            },
+            opts,
+            socket.as_ref().map(|endpoint| endpoint.path.as_path()),
+        )
+        .map_err(|err| err.to_string())
+    };
+    let config = render(&opts)?;
+    // Installing the shared map does not rewrite existing virtual hosts.
+    // Accept only the exact prior rendering when reviewing an upgraded site.
+    let before_redirect_map = if opts.redirect_map && config.contains("$armilore_redirect_port_") {
+        opts.redirect_map = false;
+        Some(render(&opts)?)
+    } else {
+        None
+    };
     let file = config_file_name_for(site.id, &site_type);
     Ok(PreparedSite {
         config,
+        before_redirect_map,
         config_path: paths.available.join(&file),
         enabled_path: paths.enabled.join(&file),
         docroot,
@@ -581,7 +625,7 @@ async fn attempt_apply(
             if !site.enabled
                 || !old_enabled
                 || !site.custom_config.is_empty()
-                || prepared.config.as_bytes() != current
+                || !prepared.matches_content(current)
             {
                 return Err("site configuration changed or is disabled. Review it before deploying a certificate".into());
             }
@@ -897,7 +941,7 @@ async fn publish(
 
 pub(crate) fn matches_managed(state: &AppState, site: &Site, content: &[u8]) -> bool {
     site.custom_config.is_empty()
-        && prepare_site(state, site).is_ok_and(|prepared| prepared.config.as_bytes() == content)
+        && prepare_site(state, site).is_ok_and(|prepared| prepared.matches_content(content))
 }
 
 /// Do not require a still-valid PHP runtime, certificate or upstream to delete a broken site.
@@ -906,6 +950,7 @@ async fn cleanup_site_files(state: &AppState, site: &Site) -> Result<(), String>
     let file = config_file_name_for(site.id, &site.site_type);
     let prepared = PreparedSite {
         config: String::new(),
+        before_redirect_map: None,
         config_path: paths.available.join(&file),
         enabled_path: paths.enabled.join(&file),
         paths,

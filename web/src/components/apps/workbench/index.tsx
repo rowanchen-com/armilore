@@ -32,6 +32,7 @@ import {
   type AppAction,
   type AppPackage,
   type HostLimits,
+  type HttpsGuard,
   type InstalledAppInstance,
 } from '@/lib/apps/types';
 import { recommend } from '@/lib/apps/tuning';
@@ -45,6 +46,9 @@ import { WorkbenchStatusTab } from './status-tab';
 import { InstanceTools } from '../instance-tools';
 import { SERVICE_ACTION_IDS, getTuneSchema, type WorkbenchTab } from './tune-schemas';
 import { WorkbenchTuneTab } from './tune-tab';
+import { ExtensionsTab } from './extensions-tab';
+import { ModulesTab } from './modules-tab';
+import { HttpsGuardTab } from './https-guard-tab';
 
 interface AppWorkbenchProps {
   instances: InstalledAppInstance[];
@@ -132,10 +136,17 @@ function AppWorkbenchBody({
       : instance.app_name;
   const hasDeepProfile = instance.deep_manage;
   const allowBackup = isAdmin && canBackUpApp(instance);
+  const canManage = isAdmin && instance.runner_available;
+  const hasModules = canManage && instance.capabilities.includes('web.modules');
+  const hasExtensions = canManage && instance.capabilities.includes('runtime.extensions');
+  const hasGuard = canManage && instance.capabilities.includes('web.https_guard');
   const hasLogs = hasDeepProfile || instance.actions.some((action) => action.id === 'logs');
   const [rebuilding, setRebuilding] = useState(false);
   const [savingHome, setSavingHome] = useState(false);
   const [clearingLog, setClearingLog] = useState(false);
+  const [savingGuard, setSavingGuard] = useState(false);
+  const [guardDraft, setGuardDraft] = useState<HttpsGuard>();
+  const [moduleDraft, setModuleDraft] = useState<string[]>();
 
   const [requestedTab, setTab] = useState<WorkbenchTab>(initialTab);
   const editor = useConfiguration(instance);
@@ -175,18 +186,31 @@ function AppWorkbenchBody({
   const [viewingTaskId, setViewingTaskId] = useState<number | null>(null);
   const {
     run: runManifestAction,
+    runCapability,
     task,
     dismissTask,
     runningActionId,
     submitting,
     busy: actionBusy,
-  } = useInstanceAction(instance, onUpdated, () => setSelectedAction(null));
+  } = useInstanceAction(instance, onUpdated, (action) => {
+    setSelectedAction(null);
+    if (action === 'modules-apply') {
+      setModuleDraft(undefined);
+      if (hasDeepProfile) editor.reload();
+    }
+  });
   const inlineOutput = task?.output ?? '';
-  const saving = savingConfig || savingTune || savingHome || clearingLog;
+  const saving = savingConfig || savingTune || savingHome || clearingLog || savingGuard;
   const busy = actionBusy || saving;
   async function leaveEditor(change: () => void) {
     if (saving || submitting) return;
-    if (primaryChanged || secondaryChanged || changedSettings.length) {
+    if (
+      primaryChanged ||
+      secondaryChanged ||
+      changedSettings.length ||
+      guardDraft ||
+      (moduleDraft && runningActionId !== 'modules-apply')
+    ) {
       if (
         !(await confirm({
           title: t('fs.discard'),
@@ -197,7 +221,9 @@ function AppWorkbenchBody({
       )
         return;
       editor.discard();
+      setGuardDraft(undefined);
     }
+    setModuleDraft(undefined);
     change();
   }
 
@@ -213,6 +239,9 @@ function AppWorkbenchBody({
   const toolActions = instanceTools(instance, SERVICE_ACTION_IDS);
 
   const tab =
+    (requestedTab === 'modules' && !hasModules) ||
+    (requestedTab === 'extensions' && !hasExtensions) ||
+    (requestedTab === 'https-guard' && !hasGuard) ||
     (requestedTab === 'config' && !hasDeepProfile) ||
     (requestedTab === 'tune' && !loadingProfile && !tuneGroups.length) ||
     (requestedTab === 'tools' && !toolActions.length && !selectedAction) ||
@@ -238,7 +267,10 @@ function AppWorkbenchBody({
     if (!canRecommend || !profile?.editable || !isAdmin || savingTune) return;
     const cpu = hostLimits.cpu_cores;
     const mem = Math.round(hostLimits.memory_mb);
-    const generated = recommend(preset, selectedScenario, mem, cpu, tuneValues);
+    const activeFields = new Set(
+      tuneGroups.flatMap((group) => group.fields.map((field) => field.key)),
+    );
+    const generated = recommend(preset, selectedScenario, mem, cpu, activeFields);
     setTuneValues((prev) => ({ ...prev, ...generated }));
     toast.success(t('apps.workbench.presetApplied', { cpu, mem }));
   }
@@ -352,6 +384,11 @@ function AppWorkbenchBody({
                   </TabsTrigger>
                 )}
                 {hasDeepProfile && <TabsTrigger value="config">{t('apps.tab.config')}</TabsTrigger>}
+                {hasModules && <TabsTrigger value="modules">{t('apps.tab.modules')}</TabsTrigger>}
+                {hasExtensions && (
+                  <TabsTrigger value="extensions">{t('apps.tab.extensions')}</TabsTrigger>
+                )}
+                {hasGuard && <TabsTrigger value="https-guard">{t('apps.tab.guard')}</TabsTrigger>}
                 {(toolActions.length > 0 || selectedAction) && (
                   <TabsTrigger value="tools">{t('apps.tab.tools')}</TabsTrigger>
                 )}
@@ -428,8 +465,33 @@ function AppWorkbenchBody({
                 onToggleHome={(home) => void toggleHome(home)}
                 onClose={onClose}
               />
+            ) : tab === 'modules' ? (
+              <ModulesTab
+                installId={instance.install_id}
+                busy={busy}
+                draft={moduleDraft}
+                onChange={setModuleDraft}
+                onApply={(modules) => void runCapability({ action: 'modules-apply', modules })}
+              />
+            ) : tab === 'extensions' ? (
+              <ExtensionsTab
+                installId={instance.install_id}
+                catalog={pkg.extensions}
+                busy={busy}
+                onApply={(change) => void runCapability(change)}
+              />
+            ) : tab === 'https-guard' ? (
+              <HttpsGuardTab
+                installId={instance.install_id}
+                busy={actionBusy}
+                draft={guardDraft}
+                saving={savingGuard}
+                onSaving={setSavingGuard}
+                onChange={setGuardDraft}
+              />
             ) : tab === 'tune' && activeTuneGroup ? (
               <WorkbenchTuneTab
+                restartRequired={!!profile?.restart_required}
                 scenarios={scenarios}
                 canRecommend={canRecommend}
                 changed={changedSettings.length > 0}

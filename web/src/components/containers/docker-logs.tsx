@@ -168,7 +168,13 @@ export function DockerLogs({
           ))}
         </NativeSelect>
         <label className="flex cursor-pointer items-center gap-2 text-sm">
-          <Switch checked={timestamps} onCheckedChange={setTimestamps} />
+          <Switch
+            checked={timestamps}
+            onCheckedChange={(next) => {
+              onFollowChange(true);
+              setTimestamps(next);
+            }}
+          />
           {t('logs.timestamps')}
         </label>
         <SearchField
@@ -200,10 +206,7 @@ export function DockerLogs({
             size="xs"
             variant="outline"
             type="button"
-            onClick={() => {
-              onChange({ ...query, range: undefined });
-              onFollowChange(true);
-            }}
+            onClick={() => onChange({ ...query, range: undefined })}
           >
             {t('logs.returnLive')}
           </Button>

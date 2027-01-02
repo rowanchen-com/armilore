@@ -24,7 +24,12 @@ import { ContainerUsageCell } from '@/components/containers/container-usage';
 import type { ContainerUsage } from '@/lib/docker/api';
 import { isLocalSql, resolveMountPath } from '@/lib/apps/instances';
 import { pickLocalized } from '@/lib/apps/fields';
-import { type AppAction, type HostLimits, type InstalledAppInstance } from '@/lib/apps/types';
+import type {
+  AppAction,
+  ConnectionMetrics,
+  HostLimits,
+  InstalledAppInstance,
+} from '@/lib/apps/types';
 import { formatTimestamp } from '@/lib/format';
 
 interface WorkbenchStatusTabProps {
@@ -95,6 +100,61 @@ function ContainerSummary({ installId, busy }: { installId: number; busy: boolea
   );
 }
 
+const metricLabels = {
+  active: 'apps.metrics.active',
+  accepts: 'apps.metrics.accepts',
+  handled: 'apps.metrics.handled',
+  requests: 'apps.metrics.requests',
+  reading: 'apps.metrics.reading',
+  writing: 'apps.metrics.writing',
+  waiting: 'apps.metrics.waiting',
+} as const;
+
+function StatusMetrics({ installId, busy }: { installId: number; busy: boolean }) {
+  const { t, locale } = useI18n();
+  const [metrics, setMetrics] = useState<ConnectionMetrics>();
+  const readMetrics = useCallback(
+    async (read: PollFetcher) => {
+      if (!busy)
+        setMetrics(
+          await read<ConnectionMetrics>(`/apps/installed/${installId}/status-metrics`, null),
+        );
+    },
+    [busy, installId],
+  );
+  const { loading, loadError, refresh } = usePolling(readMetrics, {
+    pollMs: 5000,
+    paused: busy,
+    timeoutMs: 15000,
+  });
+  return (
+    <section className="space-y-2" aria-busy={loading}>
+      <header className="flex items-center justify-between gap-2">
+        <h3 className="font-medium">{t('apps.metrics.title')}</h3>
+        <RefreshButton compact loading={loading} disabled={busy} onClick={refresh} />
+      </header>
+      {loadError ? (
+        <p role="status" className="text-sm text-muted-foreground wrap-anywhere">
+          {loadError}
+        </p>
+      ) : (
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {(Object.keys(metricLabels) as (keyof ConnectionMetrics)[]).map((key) => (
+            <div key={key} className="rounded-lg border bg-muted/25 px-3 py-2.5">
+              <dt className="text-xs text-muted-foreground wrap-anywhere">
+                {t(metricLabels[key])}
+              </dt>
+              <dd className="mt-1 text-xl font-medium tabular-nums wrap-anywhere">
+                {metrics?.[key].toLocaleString(locale) ?? '—'}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
+  );
+}
+
 export function WorkbenchStatusTab({
   instance,
   hostLimits,
@@ -148,6 +208,10 @@ export function WorkbenchStatusTab({
       </div>
 
       {isAdmin && <ContainerSummary installId={instance.install_id} busy={busy} />}
+
+      {isAdmin && instance.capabilities.includes('web.stub_status') && (
+        <StatusMetrics installId={instance.install_id} busy={busy} />
+      )}
 
       {/* Service Control Bar */}
       {serviceActions.length > 0 && (

@@ -108,7 +108,6 @@ export interface Website {
   group_id: number | null;
   revision: number;
   custom_config: boolean;
-  php_package?: string | null;
   php_label?: string | null;
   php_install_id?: number | null;
   php_socket_ready?: boolean | null;
@@ -224,8 +223,6 @@ export interface ToggleResponse extends ApplyResponse {
 }
 
 export type SiteAction = 'apply' | 'toggle';
-
-export type WebsitesTab = 'sites' | 'certs';
 
 export interface CertItem {
   id: number;

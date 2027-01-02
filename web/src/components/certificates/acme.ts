@@ -1,10 +1,24 @@
 import { useState } from 'react';
 import type { Translate } from '@/lib/i18n';
 import { useI18n } from '@/hooks/use-i18n';
-import type { Website } from './types';
+import type { Website } from '@/components/websites/types';
 import { missingNames } from './certificate';
 
 export const ACME_PROVIDERS = ['letsencrypt', 'letsencrypt_staging', 'zerossl'] as const;
+
+export const DNS_FIELDS = {
+  cloudflare: { api_token: 'API Token', zone_id: 'Zone ID' },
+  aliyun: { access_key_id: 'AccessKey ID', access_key_secret: 'AccessKey Secret' },
+  dnspod: { secret_id: 'SecretId', secret_key: 'SecretKey' },
+  huaweicloud: { access_key: 'Access Key ID (AK)', secret_key: 'Secret Access Key (SK)' },
+  route53: {
+    access_key_id: 'Access Key ID',
+    secret_access_key: 'Secret Access Key',
+    zone_id: 'Hosted Zone ID',
+  },
+  godaddy: { api_token: 'Personal Access Token (PAT)' },
+} as const;
+export type DnsProvider = keyof typeof DNS_FIELDS;
 
 export function acmeProviderName(provider: string, t: Translate) {
   switch (provider) {
@@ -17,9 +31,15 @@ export function acmeProviderName(provider: string, t: Translate) {
     case 'cloudflare':
       return 'Cloudflare';
     case 'aliyun':
-      return 'Aliyun DNS';
+      return t('acme.aliyun');
     case 'dnspod':
-      return 'Tencent DNSPod';
+      return t('acme.dnspod');
+    case 'huaweicloud':
+      return t('acme.huaweicloud');
+    case 'route53':
+      return 'AWS Route 53';
+    case 'godaddy':
+      return 'GoDaddy';
     default:
       return provider;
   }
@@ -37,7 +57,7 @@ export interface AcmeAccount {
 export interface AcmeDns {
   id: number;
   name: string;
-  provider: string;
+  provider: DnsProvider;
   created_at: number;
 }
 

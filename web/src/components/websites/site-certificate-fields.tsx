@@ -7,7 +7,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/hooks/use-i18n';
 import { formatTimestamp } from '@/lib/format';
-import { certificateLabels, isStaging, type siteCertificate } from './certificate';
+import { certificateLabels, isStaging, type siteCertificate } from '@/components/certificates/certificate';
 
 type Props = {
   selection: ReturnType<typeof siteCertificate>;
@@ -88,7 +88,7 @@ export function SiteCertificateFields(props: Props) {
                     className="inline-flex items-center gap-1 text-xs text-(--link) hover:underline"
                     target="_blank"
                     rel="noopener noreferrer"
-                    to="/websites?tab=certs"
+                    to="/certificates?tab=certs"
                   >
                     {t('web.certs')} <ArrowSquareOut className="size-3.5" />
                   </Link>

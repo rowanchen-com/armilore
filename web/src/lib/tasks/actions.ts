@@ -142,6 +142,7 @@ const actionLabels: Record<string, MessageKey> = {
   sync: 'apps.syncStore',
   upgrade: 'apps.upgrade',
   uninstall: 'apps.uninstall',
+  reconfigure: 'containers.reconfigure',
   start: 'apps.start',
   stop: 'apps.stop',
   restart: 'apps.restart',
@@ -261,4 +262,18 @@ export function taskAction(action: string, t: Translate) {
   if (!Object.hasOwn(actionLabels, op)) return action;
   const label = t(actionLabels[op]);
   return op === action ? label : t('tasks.batchAction', { action: label });
+}
+
+const completionLabels: Record<string, MessageKey> = {
+  install: 'tasks.completed.install',
+  upgrade: 'tasks.completed.upgrade',
+  uninstall: 'tasks.completed.uninstall',
+  rebuild: 'tasks.completed.rebuild',
+  rollback: 'tasks.completed.rollback',
+};
+
+export function taskCompletion(action: string, t: Translate) {
+  return Object.hasOwn(completionLabels, action)
+    ? t(completionLabels[action])
+    : t('tasks.completed.action', { action: taskAction(action, t) });
 }

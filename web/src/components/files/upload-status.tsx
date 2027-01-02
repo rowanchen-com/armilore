@@ -38,31 +38,25 @@ export function UploadIndicator() {
           size="icon"
           title={title}
           aria-label={title}
-          className="relative"
           onClick={() => queue.show(true)}
         >
-          <CloudArrowUp className="size-[18px]" />
-          {!!pending.length && (
-            <span
-              className={cn(
-                'absolute top-1 right-1 size-2 rounded-full border border-background',
-                pending.some(needsReview)
-                  ? 'bg-destructive'
+          <CloudArrowUp
+            aria-hidden
+            weight={pending.length ? 'fill' : 'regular'}
+            className={cn(
+              'size-[18px]',
+              pending.length > 0 &&
+                (pending.some(needsReview)
+                  ? 'text-destructive'
                   : pending.some(moving)
-                    ? 'bg-primary'
-                    : 'bg-muted-foreground',
-              )}
-            />
-          )}
+                    ? 'text-[var(--link)]'
+                    : 'text-muted-foreground'),
+            )}
+          />
         </Button>
       )}
       <Dialog open={open && rows.length > 0} onOpenChange={queue.show}>
-        <DialogContent
-          drawer
-          scrollable={false}
-          aria-describedby={undefined}
-          className="max-w-2xl"
-        >
+        <DialogContent drawer scrollable={false} aria-describedby={undefined} className="max-w-2xl">
           <DialogTitle className="flex min-h-16 shrink-0 items-center gap-2 border-b border-border/80 px-5 pr-14 text-base font-semibold sm:px-6">
             <CloudArrowUp className="size-5 text-primary" />
             {t('fs.queueTitle')}

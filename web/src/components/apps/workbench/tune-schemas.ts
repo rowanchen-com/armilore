@@ -1,7 +1,17 @@
 import { pickLocalized } from '@/lib/apps/fields';
 import { type WorkbenchProfile } from '@/lib/apps/types';
 
-export type WorkbenchTab = 'status' | 'tune' | 'config' | 'readme' | 'tools' | 'logs' | 'backups';
+export type WorkbenchTab =
+  | 'status'
+  | 'tune'
+  | 'config'
+  | 'readme'
+  | 'tools'
+  | 'logs'
+  | 'backups'
+  | 'modules'
+  | 'extensions'
+  | 'https-guard';
 
 interface TuneFieldDef {
   key: string;

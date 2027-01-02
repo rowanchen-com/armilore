@@ -71,7 +71,7 @@ export function AppHeader({
       )}
 
       {isAdmin && <UploadIndicator />}
-      {isAdmin && <TaskWindow nodes={nodes} selected={selected} />}
+      {isAdmin && <TaskWindow nodes={nodes} selected={selected} mobile={mobile} />}
       <Button
         variant="ghost"
         size="icon"

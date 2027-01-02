@@ -15,6 +15,8 @@ import { toast } from 'sonner';
 
 import { DialogPresence } from '@/components/ui/dialog';
 import { AsyncButton } from '@/components/common/async-button';
+import { SearchField } from '@/components/common/search-field';
+import { TablePagination } from '@/components/common/table-pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -26,11 +28,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useConfirm } from '@/hooks/use-confirm';
+import { useTablePage } from '@/hooks/use-table-page';
 import { DaemonEditor } from './daemons/editor';
 import { ProjectEndpoint } from './daemons/endpoint';
 import { hostLogLink } from '@/lib/log-utils';
 import { ProjectPublish, type Publication } from './daemons/publish';
 import { daemonPath, type DaemonItem } from '@/lib/daemon-types';
+import { serviceRuntime, type ServiceRuntime } from '@/lib/service-runtimes';
 import {
   Table,
   TableBody,
@@ -40,7 +44,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { RefreshButton } from '@/components/common/refresh-button';
 
@@ -51,21 +55,40 @@ const TaskLogDialog = lazy(async () => ({
 export function DaemonsTab({
   projects = false,
   focus,
-}: { projects?: boolean; focus?: string | null } = {}) {
+  runtime,
+}: { projects?: boolean; focus?: string | null; runtime?: ServiceRuntime } = {}) {
   const { t } = useI18n();
   const confirm = useConfirm();
   const [items, setItems] = useState<DaemonItem[]>([]);
-  const [editor, setEditor] = useState<{ editing?: DaemonItem; base?: DaemonItem }>();
+  const [editor, setEditor] = useState<{
+    editing?: DaemonItem;
+    base?: DaemonItem;
+    createProject?: boolean;
+  }>();
   const [publishing, setPublishing] = useState<Publication>();
   const [pending, setPending] = useState('');
   const [releaseTask, setReleaseTask] = useState<number>();
-  const visible = items.filter((item) => Boolean(item.project) === projects);
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLowerCase();
+  const visible = items.filter((item) => {
+    if (!runtime) return Boolean(item.project) === projects;
+    return (
+      serviceRuntime(item) === runtime &&
+      [item.name, item.working_dir, item.description, item.exec_start].some((value) =>
+        value.toLowerCase().includes(query),
+      )
+    );
+  });
   const projectsById = new Map<string, DaemonItem>();
-  if (projects)
-    for (const item of visible) if (item.project) projectsById.set(item.project.id, item);
+  // Rollback targets can be in another runtime or outside the current search.
+  for (const item of items) if (item.project) projectsById.set(item.project.id, item);
   const selected =
     focus && visible.find((item) => (projects ? item.project?.id : item.name) === focus);
-  const rows = selected ? [selected, ...visible.filter((item) => item !== selected)] : visible;
+  const { rows, pagination } = useTablePage(
+    selected ? [selected, ...visible.filter((item) => item !== selected)] : visible,
+    JSON.stringify([runtime, projects, focus, query]),
+    runtime ? 'runtimes.services' : 'system.daemons',
+  );
 
   const {
     loading,
@@ -84,6 +107,8 @@ export function DaemonsTab({
     try {
       await api.post(daemonPath(item) + '/' + action, { revision: item.revision });
       toast.success(t('common.actionCompleted'));
+    } catch (error) {
+      toast.error(errorMessage(error));
     } finally {
       await load();
       setPending('');
@@ -93,16 +118,39 @@ export function DaemonsTab({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm">
-          {t(projects ? 'runtime.projectHosting' : 'sysx.daemonsTitle')}
-        </CardTitle>
-        <div className="flex items-center gap-2">
-          <RefreshButton loading={loading || !!pending} onClick={refresh} />
-          <Button size="sm" disabled={!!pending} onClick={() => setEditor({})}>
+        {!runtime && (
+          <CardTitle className="text-sm">
+            {t(projects ? 'runtime.projectHosting' : 'sysx.daemonsTitle')}
+          </CardTitle>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {!runtime && <RefreshButton loading={loading || !!pending} onClick={refresh} />}
+          <Button
+            size="sm"
+            disabled={!!pending}
+            onClick={() => setEditor({ createProject: projects || !!runtime })}
+          >
             <Plus weight="bold" className="size-3.5" />
-            {t(projects ? 'project.create' : 'sysx.addDaemon')}
+            {t(projects || runtime ? 'project.create' : 'sysx.addDaemon')}
           </Button>
+          {runtime && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!!pending}
+              onClick={() => setEditor({ createProject: false })}
+            >
+              <Plus weight="bold" className="size-3.5" />
+              {t('sysx.addDaemon')}
+            </Button>
+          )}
         </div>
+        {runtime && (
+          <div className="flex min-w-0 items-center gap-2 max-sm:w-full">
+            <SearchField value={search} onChange={setSearch} label={t('runtimes.search')} />
+            <RefreshButton compact loading={loading || !!pending} onClick={refresh} />
+          </div>
+        )}
       </CardHeader>
       <CardContent className="p-0">
         <Table>
@@ -139,7 +187,7 @@ export function DaemonsTab({
             ) : !rows.length ? (
               <TableRow>
                 <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
-                  {t(projects ? 'project.empty' : 'common.empty')}
+                  {t(query ? 'common.noResults' : projects ? 'project.empty' : 'common.empty')}
                 </TableCell>
               </TableRow>
             ) : (
@@ -185,7 +233,7 @@ export function DaemonsTab({
                           {d.project.git.subdirectory && ' · ' + d.project.git.subdirectory}
                         </div>
                       )}
-                      {d.project && (
+                      {d.working_dir && (
                         <Link
                           className="block max-w-60 truncate font-mono text-xs text-primary hover:underline"
                           to={'/files?' + new URLSearchParams({ path: d.working_dir })}
@@ -256,7 +304,6 @@ export function DaemonsTab({
                                 ? 'warning'
                                 : 'secondary'
                         }
-                        dot
                         title={d.status_error || undefined}
                       >
                         {d.status === 'running'
@@ -412,13 +459,26 @@ export function DaemonsTab({
           </TableBody>
         </Table>
       </CardContent>
+      {pagination && <TablePagination {...pagination} />}
+      {runtime && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-4 py-3 text-xs text-muted-foreground">
+          {t('runtimes.assignHint')}
+          <Link className="text-primary hover:underline" to="/system?tab=projects">
+            {t('runtime.projectHosting')}
+          </Link>
+          <Link className="text-primary hover:underline" to="/system?tab=daemons">
+            {t('sysx.tabDaemons')}
+          </Link>
+        </div>
+      )}
 
       <DialogPresence>
         {editor && (
           <DaemonEditor
             {...editor}
             items={items}
-            projects={projects}
+            projects={editor.createProject ?? !!(editor.base ?? editor.editing)?.project}
+            initialRuntime={editor.editing ? undefined : runtime}
             onClose={() => setEditor(undefined)}
             onQueued={(id) => {
               setEditor(undefined);

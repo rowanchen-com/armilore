@@ -6,6 +6,7 @@ import { AsyncButton } from '@/components/common/async-button';
 import { FormField } from '@/components/common/form-section';
 import { PasswordInput } from '@/components/common/password-input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { StatusBadge } from '@/components/common/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -259,9 +260,7 @@ export function MembersSettingsTab() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={m.enabled ? 'success' : 'secondary'} dot>
-                        {m.enabled ? t('status.enabled') : t('status.disabled')}
-                      </Badge>
+                      <StatusBadge status={m.enabled ? 'enabled' : 'disabled'} />
                     </TableCell>
                     <TableCell>
                       <Badge variant={m.mfa_enabled ? 'success' : 'secondary'}>

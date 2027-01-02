@@ -124,7 +124,7 @@ export function WebEngineControl() {
           >
             {engine.container_name}
           </code>
-          <Badge variant={loadError ? 'destructive' : statusVariant(engine.status)} dot>
+          <Badge variant={loadError ? 'destructive' : statusVariant(engine.status)}>
             {loadError
               ? t('web.engineStatusUnavailable')
               : engine.status === 'running'

@@ -134,7 +134,10 @@ fn check_actions(actions: &[ActionSpec], id: &str) -> Result<()> {
             ensure!(
                 (field.choices.is_none() || catalog)
                     && field.key != "version"
-                    && matches!(field.kind.as_str(), "password" | "select" | "text")
+                    && matches!(
+                        field.kind.as_str(),
+                        "password" | "select" | "text" | "multiselect"
+                    )
                     && (!catalog
                         || (matches!(action.id.as_str(), "install" | "upgrade")
                             && field.kind == "select"
@@ -253,6 +256,10 @@ fn check_workbench(spec: &WorkbenchSpec, actions: &[ActionSpec]) -> Result<()> {
         ensure!(
             (field.format != super::types::SettingFormat::SectionIni
                 || !field.section.trim().is_empty())
+                && (field.format != super::types::SettingFormat::Yaml
+                    || (field.directive.len() <= 256
+                        && field.directive.split('.').all(|part| !part.is_empty()
+                            && part.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_'))))
                 && matches!(field.target.as_str(), "" | "primary" | "secondary")
                 && (field.target != "secondary" || !spec.secondary_config_path.is_empty()),
             "invalid workbench target"
@@ -325,6 +332,7 @@ fn validate_recipe(raw: &RawManifest) -> Result<()> {
         "{id}: invalid upgrade scope"
     );
     check_actions(actions, id)?;
+    super::capabilities::validate(raw)?;
     if super::web::is_server(&raw.capabilities) {
         ensure!(
             ["test", "reload"]

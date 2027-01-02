@@ -2,6 +2,67 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
+  'apps.tab.modules': 'Module',
+  'apps.tab.extensions': 'Erweiterungen',
+  'apps.tab.guard': 'HTTPS-Schutz',
+  'apps.selection.preset': 'Vorlage',
+  'apps.selection.manual': 'Eigene Auswahl',
+  'apps.selection.defaults': 'Standardmodule',
+  'apps.selection.search': 'Name oder Beschreibung suchen',
+  'apps.selection.category': 'Alle Kategorien',
+  'apps.selection.user': 'Meine Vorlagen · {name}',
+  'apps.category.network': 'Netzwerk',
+  'apps.category.data': 'Datenverarbeitung',
+  'apps.category.system': 'System',
+  'apps.category.database': 'Datenbanken',
+  'apps.category.cache': 'Cache',
+  'apps.category.media': 'Medien',
+  'apps.category.compression': 'Komprimierung',
+  'apps.category.async': 'Asynchrone Verarbeitung',
+  'apps.category.debug': 'Fehlersuche',
+  'apps.extensions.core': 'Integriert',
+  'apps.extensions.custom': 'Eigene PIE-Erweiterungen',
+  'apps.extensions.required': 'Erforderliche Erweiterungen · immer aktiv',
+  'apps.extensions.optional': 'Optionale Erweiterungen und Drittanbieter',
+  'apps.extensions.skipped':
+    'Version {version} unterstützt {names} nicht. Diese Erweiterungen werden übersprungen.',
+  'apps.extensions.hint':
+    'Mehrere vendor/package-Namen durch Kommas trennen. Eigene Pakete erfordern einen lokalen Image-Build.',
+  'apps.extensions.invalid':
+    'Namen und Länge prüfen. Kleinbuchstaben im Format vendor/package verwenden und doppelte Einträge entfernen.',
+  'apps.extensions.notInstalled': 'Nicht installiert',
+  'apps.extensions.prebuilt': 'Vorkompiliert',
+  'apps.extensions.unsupported': 'Version nicht unterstützt',
+  'apps.extensions.locked': 'Extern verwaltet',
+  'apps.extensions.rebuild':
+    'Beim Hinzufügen oder Entfernen eigener PIE-Pakete wird das lokale Image neu gebaut und der Container ersetzt.',
+  'apps.modules.mode': 'Build-Typ',
+  'apps.modules.build': 'Build-Status',
+  'apps.modules.ready': 'Bereit',
+  'apps.modules.description': 'Beschreibung',
+  'apps.modules.dynamic': 'Dynamisch',
+  'apps.modules.apply': 'Anwenden und neu laden',
+  'apps.guard.antiHijack': 'Unbekannte Domains blockieren',
+  'apps.guard.antiHijackHint':
+    'HTTPS-Anfragen ohne passende Website blockieren, damit keine fremden Inhalte angezeigt werden.',
+  'apps.guard.reject': 'Standard-SSL-Handshake ablehnen',
+  'apps.guard.rejectHint':
+    'Bei unbekannten Domains den Handshake ablehnen, damit kein Website-Zertifikat offengelegt wird.',
+  'apps.guard.redirect': 'An eigenen Port weiterleiten',
+  'apps.guard.redirectHint':
+    'Bei Weiterleitungen von HTTP auf HTTPS den HTTPS-Port der Website verwenden.',
+  'apps.guard.conflict':
+    'Falls bereits eine HTTPS-Website als Standard festgelegt ist, diese Einstellung zuerst aufheben, um Konflikte zu vermeiden.',
+  'apps.metrics.title': 'Aktuelle Verbindungsdaten',
+  'apps.metrics.active': 'Aktive Verbindungen',
+  'apps.metrics.accepts': 'Angenommene Verbindungen',
+  'apps.metrics.handled': 'Verarbeitete Verbindungen',
+  'apps.metrics.requests': 'Anfragen insgesamt',
+  'apps.metrics.reading': 'Header werden gelesen',
+  'apps.metrics.writing': 'Antworten werden gesendet',
+  'apps.metrics.waiting': 'Warten auf Anfragen',
+  'apps.workbench.restartRequired':
+    'Nach dem Speichern den Dienst neu starten, um die Änderungen zu übernehmen.',
   'apps.runtimeChanged':
     'Die Installation lässt sich nicht eindeutig bestimmen. Aktualisieren Sie die Liste der installierten Apps.',
   'apps.snap.title': 'Konfigurationsverlauf',
@@ -128,7 +189,6 @@ export default {
   'apps.recommended': 'Empfohlen',
   'apps.all': 'Alle Apps',
   'apps.installed': 'Installiert',
-  'apps.containerTab': 'Docker-Apps',
   'apps.settingsTab': 'Store-Einstellungen',
   'apps.sortMode': 'Sortieren',
   'apps.sortDone': 'Reihenfolge speichern',
@@ -234,7 +294,8 @@ export default {
   'apps.manualUpdate': 'Einzeln aktualisieren',
   'apps.updateOptions': 'Update-Optionen',
   'apps.updateSubmitted': 'Aufträge übermittelt ({count})',
-  'apps.batchUpdateHint': 'Das neue Image wird geladen, das alte bleibt erhalten. Konfigurationssnapshots enthalten keine App-Daten. Für ein Offline-Backup einzeln aktualisieren.',
+  'apps.batchUpdateHint':
+    'Das neue Image wird geladen, das alte bleibt erhalten. Konfigurationssnapshots enthalten keine App-Daten. Für ein Offline-Backup einzeln aktualisieren.',
   'apps.templateChanged':
     'Die Compose-Vorlage wurde aktualisiert. Vergleichen Sie die Änderungen und behalten Sie Ihren Entwurf oder laden Sie die aktuelle Vorlage.',
   'apps.keepComposeDraft': 'Entwurf behalten',
@@ -304,10 +365,12 @@ export default {
     'Nur Lesezugriff. Prüfen Sie auf dem Linux-Host, ob die Instanz installiert ist und die Konfigurationsdateien vorhanden sind.',
   'apps.workbench.configWarning':
     'Sie bearbeiten die Hauptkonfiguration. Prüfen Sie vor dem Speichern die Syntax und laden oder starten Sie den Dienst anschließend bei Bedarf neu.',
-  'apps.workbench.configChecked': 'Laufende Container prüfen beim Speichern die Konfiguration. Bei Fehlern werden die Dateien wiederhergestellt. Manche Änderungen erfordern einen Neustart.',
+  'apps.workbench.configChecked':
+    'Laufende Container prüfen beim Speichern die Konfiguration. Bei Fehlern werden die Dateien wiederhergestellt. Manche Änderungen erfordern einen Neustart.',
   'apps.workbench.reloadConfig': 'Neu laden',
   'apps.workbench.saveBoth': 'Beide Dateien speichern',
-  'apps.workbench.savedStopped': 'Gespeichert. Der Container ist gestoppt. Die Prüfung steht bis zum nächsten Start aus.',
+  'apps.workbench.savedStopped':
+    'Gespeichert. Der Container ist gestoppt. Die Prüfung steht bis zum nächsten Start aus.',
   'apps.workbench.settingSource': 'Zieldatei',
   'apps.workbench.overrides':
     'Diese Dateien überschreiben einige Einstellungen. Ändern Sie die betroffenen Werte unter „Optimierung“.',

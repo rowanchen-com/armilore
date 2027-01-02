@@ -1,5 +1,9 @@
 export const runtimeOptionsPath = '/websites/php-runtimes';
 
+export function runtimeLink(instance?: number | null) {
+  return instance ? `/runtimes?tab=php&instance=${instance}` : '/runtimes?tab=php';
+}
+
 export interface FastCgiRuntime {
   binding: string;
   install_id: number;

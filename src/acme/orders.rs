@@ -27,6 +27,7 @@ pub(crate) fn eligible_at(start: i64, end: i64, lead_days: i64, attempted: i64) 
 }
 
 pub(crate) fn recover(state: &AppState) -> Result<()> {
+    super::dns::accounts::seal_legacy(state)?;
     state.db.with_conn(|c| {
         c.execute(
             "UPDATE acme_orders SET status=CASE WHEN status='deploying' THEN 'deploy_error' ELSE 'error' END,

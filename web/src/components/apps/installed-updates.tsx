@@ -182,7 +182,10 @@ export function InstalledUpdates({
               <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
                 {isIgnored && <Badge variant="secondary">{t('apps.ignoredUpdate')}</Badge>}
                 {occupied ? (
-                  <span className="text-muted-foreground">{t('apps.status.busy')}</span>
+                  <Badge variant="info">
+                    <Spinner aria-hidden className="size-3.5" />
+                    {t('apps.status.busy')}
+                  </Badge>
                 ) : (
                   <>
                     <Button

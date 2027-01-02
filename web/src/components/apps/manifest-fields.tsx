@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/hooks/use-i18n';
+import { ExtensionSelector, ModuleSelector } from './extension-selector';
+import { splitSelection } from '@/lib/apps/extensions';
 import {
   actionFieldOptions,
   generateStrongPassword,
@@ -17,6 +19,7 @@ import { cn } from '@/lib/utils';
 
 interface ManifestFieldsProps {
   app: AppPackage;
+  version?: string;
   portWarnings?: ReadonlyMap<string, number | undefined>;
   fields: AppActionField[];
   values: Record<string, string>;
@@ -43,6 +46,7 @@ export function ManifestFields(props: ManifestFieldsProps) {
 
 function FieldGrid({
   app,
+  version,
   portWarnings,
   fields,
   values,
@@ -62,6 +66,35 @@ function FieldGrid({
         const label = pickLocalized(field.label, locale, field.key);
         const hint = field.hint ? pickLocalized(field.hint, locale, '') : '';
         const value = values[field.key] ?? '';
+        if (field.type === 'multiselect') {
+          const selection = {
+            id: inputId,
+            value: splitSelection(value),
+            disabled,
+            onChange: (selected: string[]) => onChange(field.key, selected.join(',')),
+          };
+          const catalog =
+            field.key === 'extensions' && app.capabilities.includes('runtime.extensions')
+              ? app.extensions
+              : undefined;
+          return (
+            <fieldset key={field.key} className="col-span-full min-w-0 space-y-2 border-t pt-3">
+              {catalog ? (
+                <ExtensionSelector
+                  {...selection}
+                  catalog={catalog}
+                  version={version ?? app.version}
+                />
+              ) : (
+                <>
+                  <Label htmlFor={inputId}>{label}</Label>
+                  <ModuleSelector {...selection} field={field} />
+                </>
+              )}
+              {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+            </fieldset>
+          );
+        }
         const options = actionFieldOptions(app, field);
         const useSelect = field.type === 'select' && options.length > 0;
         const isPassword = field.type === 'password';

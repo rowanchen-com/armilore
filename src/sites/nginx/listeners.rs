@@ -99,6 +99,23 @@ impl Plan {
             .filter_map(move |(&port, &ssl)| (enabled && ssl).then_some(port))
     }
 
+    // Keep host-specific targets. Never send a name to a port which is bound
+    // only to a different alias, even when both share one server block.
+    fn custom_tls(&self, ports: &BTreeSet<u16>) -> Option<u16> {
+        ports.iter().copied().find(|p| *p != 443 && self.0[p])
+    }
+
+    fn redirect_suffix(&self, ports: &BTreeSet<u16>, id: i64, use_map: bool) -> Option<String> {
+        let custom = self.custom_tls(ports);
+        if ports.contains(&443) {
+            if use_map && let Some(port) = custom {
+                return Some(format!("$armilore_redirect_port_{id}_{port}"));
+            }
+            return Some(String::new());
+        }
+        custom.map(|p| format!(":{p}"))
+    }
+
     // A shared server_name directive otherwise exposes every alias on every
     // socket. Only emit a map when the rows describe different port sets.
     pub(super) fn render_bindings(
@@ -115,17 +132,26 @@ impl Plan {
                 ports.insert(443);
             }
         }
+        if opts.redirect_map && opts.force_https {
+            let mut mapped = BTreeSet::new();
+            for ports in hosts
+                .values()
+                .filter(|ports| ports.contains(&443) && ports.iter().any(|p| !self.0[p]))
+            {
+                if let Some(port) = self.custom_tls(ports)
+                    && mapped.insert(port)
+                {
+                    writeln!(out,"map $armilore_custom_port_redirect $armilore_redirect_port_{id}_{port} {{ default \"\"; 1 \":{port}\"; }}").unwrap();
+                }
+            }
+        }
         if hosts.values().all(|ports| ports.len() == self.0.len()) {
             return Ok(false);
         }
         writeln!(out, "map \"$server_port:$host\" $armilore_binding_{id} {{").unwrap();
         writeln!(out, "    default deny;").unwrap();
         for (host, ports) in hosts {
-            let tls = ports
-                .iter()
-                .copied()
-                .find(|p| *p == 443)
-                .or_else(|| ports.iter().copied().find(|p| self.0[p]));
+            let tls = self.redirect_suffix(&ports, id, opts.redirect_map);
             for port in ports {
                 let key = if host.contains('*') {
                     let pattern = host.replace('.', r"\.").replace('*', ".+");
@@ -134,14 +160,9 @@ impl Plan {
                     format!("{port}:{host}")
                 };
                 let action = if opts.force_https && !self.0[&port] {
-                    let target = tls.ok_or_else(|| {
+                    let suffix = tls.as_deref().ok_or_else(|| {
                         anyhow::anyhow!("bind an HTTPS port for {host} before forcing HTTPS")
                     })?;
-                    let suffix = if target == 443 {
-                        String::new()
-                    } else {
-                        format!(":{target}")
-                    };
                     format!("https://$host{suffix}$request_uri")
                 } else {
                     "pass".into()
@@ -186,21 +207,12 @@ impl Plan {
         }
     }
 
-    pub(super) fn redirect(&self, out: &mut String) {
+    pub(super) fn redirect(&self, out: &mut String, id: i64, use_map: bool) {
         if !self.0.values().any(|ssl| !ssl) {
             return;
         }
-        let Some(port) = self
-            .ports()
-            .find(|p| *p == 443)
-            .or_else(|| self.0.iter().find_map(|(&p, &tls)| tls.then_some(p)))
-        else {
+        let Some(suffix) = self.redirect_suffix(&self.ports().collect(), id, use_map) else {
             return;
-        };
-        let suffix = if port == 443 {
-            String::new()
-        } else {
-            format!(":{port}")
         };
         writeln!(
             out,
@@ -305,11 +317,35 @@ mod tests {
         assert!(!cfg.contains("8080:www.example.org"));
         plan.render(&mut cfg, &opts, false);
         plan.render(&mut cfg, &opts, true);
-        plan.redirect(&mut cfg);
+        plan.redirect(&mut cfg, 42, false);
         assert_eq!(cfg.matches("listen ").count(), 4);
         assert!(cfg.contains("listen 8080;"));
         assert!(cfg.contains("listen [::]:8443 ssl;"));
         assert!(cfg.contains("https://$host:8443$request_uri"));
+    }
+
+    #[test]
+    fn redirect_selection_is_scoped_to_the_bound_name() {
+        let mut opts = SiteOptions::parse(
+            &json!({"certificate_id":2,"force_https":true,"aliases":["b.test"],"bindings":[
+                {"domain":"a.test","port":80},
+                {"domain":"a.test","port":8443,"ssl":true},
+                {"domain":"b.test","port":80}
+            ]}),
+            "a.test",
+            "static",
+        )
+        .unwrap();
+        let plan = Plan::from_options(&opts).unwrap();
+        let mut cfg = String::new();
+        plan.render_bindings(&mut cfg, 7, &opts).unwrap();
+        assert!(!cfg.contains("armilore_custom_port_redirect"));
+        cfg.clear();
+        opts.redirect_map = true;
+        plan.render_bindings(&mut cfg, 7, &opts).unwrap();
+        assert!(cfg.contains("map $armilore_custom_port_redirect $armilore_redirect_port_7_8443"));
+        assert!(cfg.contains("80:a.test https://$host$armilore_redirect_port_7_8443$request_uri;"));
+        assert!(cfg.contains("80:b.test https://$host$request_uri;"));
     }
 
     #[test]

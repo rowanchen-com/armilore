@@ -13,6 +13,7 @@ import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
   DialogPresence,
@@ -25,6 +26,7 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { AppLogo } from '@/components/apps/app-logo';
+import { InstanceStatus } from '@/components/apps/instance-status';
 import { api, errorMessage } from '@/lib/api';
 import { prefetchAppLogos } from '@/lib/apps/logo-cache';
 import { instanceVersionLabel } from '@/lib/apps/instances';
@@ -310,8 +312,6 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
                     const blockedByCap = !checked && atLimit;
 
                     const showSlug = Boolean(item.name && item.name !== item.package);
-                    const notRunning = item.service_status !== 'running';
-                    const isError = item.service_status === 'error';
                     return (
                       <button
                         key={item.install_id}
@@ -339,22 +339,12 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
                           {checked && <Check weight="bold" className="size-3" />}
                         </span>
 
-                        <span className="relative flex size-9 shrink-0 items-center justify-center rounded-[9px] bg-white p-1.5 shadow-2xs ring-1 ring-black/[0.06] dark:bg-[#f4f5f7] dark:ring-white/15">
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-[9px] bg-white p-1.5 shadow-2xs ring-1 ring-black/[0.06] dark:bg-[#f4f5f7] dark:ring-white/15">
                           <AppLogo
                             appId={item.has_logo ? item.package : null}
                             alt={item.app_name}
                             className="size-full object-contain"
                             fallback={<Storefront className="size-4 text-slate-800" />}
-                          />
-                          <span
-                            className={cn(
-                              'absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-card',
-                              isError
-                                ? 'bg-destructive'
-                                : notRunning
-                                  ? 'bg-muted-foreground/50'
-                                  : 'bg-emerald-500',
-                            )}
                           />
                         </span>
 
@@ -375,6 +365,7 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
                             </span>
                           </div>
                         </div>
+                        <InstanceStatus instance={item} className="max-w-[40%]" />
                       </button>
                     );
                   })
@@ -389,16 +380,9 @@ function QuickAppsDialogBody({ initialIds, onClose, onSaved }: Omit<QuickAppsDia
                   <span className="text-sm font-semibold text-foreground">
                     {t('dash.quickAppsSelected')}
                   </span>
-                  <span
-                    className={cn(
-                      'inline-flex h-5 min-w-5 items-center justify-center rounded-full border bg-card px-2 text-xs font-semibold tabular-nums',
-                      atLimit
-                        ? 'border-amber-500/35 text-amber-700 dark:border-amber-400/30 dark:text-amber-300'
-                        : 'border-border text-foreground',
-                    )}
-                  >
+                  <Badge variant={atLimit ? 'warning' : 'secondary'} className="tabular-nums">
                     {selectedItems.length} / {MAX_QUICK_APPS}
-                  </span>
+                  </Badge>
                 </div>
                 <span className="text-xs text-muted-foreground">{t('dash.quickAppsDragHint')}</span>
               </div>

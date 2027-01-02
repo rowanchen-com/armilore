@@ -152,7 +152,7 @@ export function IpRulesTab({ backend, disabled, revision, change }: FirewallTabP
                   <TableRow key={r.id}>
                     <TableCell className="font-mono">{r.address}</TableCell>
                     <TableCell>
-                      <Badge variant={r.action === 'allow' ? 'success' : 'destructive'} dot>
+                      <Badge variant={r.action === 'allow' ? 'success' : 'destructive'}>
                         {r.action === 'allow' ? t('fw.allow') : t('fw.deny')}
                       </Badge>
                     </TableCell>

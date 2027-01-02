@@ -97,7 +97,7 @@ export function ContainerExecDialog({ node, target, name, onClose }: Props) {
               <DialogTitle className="font-mono text-sm">
                 {t('dk.execTerminal')} · {name}
               </DialogTitle>
-              <Badge variant={connected ? 'success' : 'secondary'} dot>
+              <Badge variant={connected ? 'success' : 'secondary'}>
                 {connected ? t('common.connected') : t('common.disconnected')}
               </Badge>
             </div>

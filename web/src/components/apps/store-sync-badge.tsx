@@ -6,7 +6,7 @@ import { formatTimestamp } from '@/lib/format';
 
 const states = {
   idle: ['apps.storeSettings.statusIdle', 'secondary'],
-  syncing: ['apps.storeSettings.statusSyncing', 'secondary'],
+  syncing: ['apps.storeSettings.statusSyncing', 'info'],
   success: ['apps.storeSettings.statusSuccess', 'success'],
   local: ['apps.storeSettings.statusLocal', 'secondary'],
   degraded: ['apps.storeSettings.statusDegraded', 'warning'],
@@ -50,7 +50,7 @@ export function StoreSyncBadge({ status, details }: { status: string; details: S
         title={description}
         aria-label={description}
       >
-        {syncing && <Spinner className="size-3" />}
+        {syncing && <Spinner aria-hidden className="size-3.5" />}
         <span className="truncate">{t(label)}</span>
       </Badge>
       {warning && <Badge variant={warning[1]}>{t(warning[0])}</Badge>}

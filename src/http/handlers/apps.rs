@@ -2,12 +2,14 @@
 
 use crate::http::error::ApiError;
 
+mod capabilities;
 mod config;
 pub(crate) mod history;
 mod install;
 mod logo;
 mod operate;
 mod preferences;
+mod presets;
 mod store;
 mod workbench;
 
@@ -101,4 +103,6 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
         )
         .route("/apps/{id}/install", post(install_app))
         .merge(workbench::routes())
+        .merge(capabilities::routes())
+        .merge(presets::routes())
 }

@@ -30,9 +30,7 @@ import { formatTimestamp } from '@/lib/format';
 
 export function McpPage() {
   const { t } = useI18n();
-  const [data, setData] = useState<McpData | undefined>(() =>
-    getCachedResponse<McpData>('/mcp'),
-  );
+  const [data, setData] = useState<McpData | undefined>(() => getCachedResponse<McpData>('/mcp'));
   const [modal, setModal] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [togglingKeyId, setTogglingKeyId] = useState<number | null>(null);
@@ -90,9 +88,7 @@ export function McpPage() {
                 <PlugsConnected className="size-4.5 text-primary" />
                 {t('nav.mcp')}
               </CardTitle>
-              <Badge variant={data.enabled ? 'success' : 'secondary'} dot>
-                {data.enabled ? t('status.enabled') : t('status.disabled')}
-              </Badge>
+              <StatusBadge status={data.enabled ? 'enabled' : 'disabled'} />
               {data.protocol_version && (
                 <Badge variant="outline" className="font-mono text-xs">
                   MCP {data.protocol_version}
@@ -170,9 +166,7 @@ export function McpPage() {
                             <span className="max-w-44 truncate" title={k.name}>
                               {k.name}
                             </span>
-                            {k.expired && (
-                              <Badge variant="destructive">{t('common.expired')}</Badge>
-                            )}
+                            {k.expired && <StatusBadge status="expired" />}
                           </div>
                         </TableCell>
                         <TableCell>

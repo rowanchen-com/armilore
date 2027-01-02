@@ -4,6 +4,8 @@ use crate::state::AppState;
 use anyhow::{Result, ensure};
 use serde::Deserialize;
 
+pub(super) const RUNTIME_COMMENT: &str = "# Armilore-Runtime=";
+
 #[derive(Deserialize)]
 pub(crate) struct Limits {
     memory_limit_mb: Option<u64>,
@@ -16,6 +18,7 @@ pub(crate) struct Definition {
     description: String,
     exec_start: String,
     working_dir: String,
+    runtime: Option<String>,
     #[serde(default = "default_root_user")]
     user: String,
     project: Option<Settings>,
@@ -50,6 +53,13 @@ impl Definition {
     }
 
     fn validate(&self) -> Result<()> {
+        ensure!(
+            matches!(
+                self.runtime.as_deref(),
+                None | Some("" | "node" | "python" | "go" | "java" | "dotnet")
+            ),
+            "unknown service runtime"
+        );
         validate_daemon_fields(
             self.description.trim(),
             self.exec_start.trim(),
@@ -123,7 +133,7 @@ impl Definition {
         } else {
             None
         };
-        let text = if let Some(existing) = raw {
+        let mut text = if let Some(existing) = raw {
             patch_daemon_fields(existing, &self)?
         } else {
             if self.description.trim().is_empty() {
@@ -138,6 +148,21 @@ impl Definition {
                 self.limits.restart_max,
             )
         };
+        // Keep the label with the unit across edits, backups and rollbacks.
+        // Older clients omit it, while an explicit empty value clears it.
+        if let Some(runtime) = &self.runtime {
+            let mut labeled = String::with_capacity(text.len() + 32);
+            if !runtime.is_empty() {
+                labeled.push_str(&format!("{RUNTIME_COMMENT}{runtime}\n"));
+            }
+            for line in text.lines() {
+                if !line.starts_with(RUNTIME_COMMENT) {
+                    labeled.push_str(line);
+                    labeled.push('\n');
+                }
+            }
+            text = labeled;
+        }
         match project {
             Some(project) => project.install_in_unit(&text),
             None => Ok(text),

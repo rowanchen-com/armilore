@@ -1,9 +1,10 @@
 import { useId, useRef, useState } from 'react';
-import { PlugsConnected } from '@phosphor-icons/react';
+import { CheckCircle, PlugsConnected, WarningCircle } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { AsyncButton } from '@/components/common/async-button';
 import { FormSection } from '@/components/common/form-section';
 import { PasswordInput } from '@/components/common/password-input';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -280,24 +281,18 @@ export function ProfileDialog({ editing, initial, onClose, onSaved, sqlOnly }: P
               </fieldset>
             </FormSection>
             {result && (
-              <div
-                role="status"
-                className={
-                  result.reachable
-                    ? 'flex items-center gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/5 px-3.5 py-2.5 text-sm text-foreground'
-                    : 'rounded-lg border border-destructive/35 bg-destructive/5 px-3.5 py-2.5 text-sm text-destructive'
-                }
-              >
-                {result.reachable && (
-                  <span
-                    className="size-2 shrink-0 rounded-full bg-emerald-500"
-                    aria-hidden="true"
-                  />
+              <Alert role="status" variant={result.reachable ? 'success' : 'destructive'}>
+                {result.reachable ? (
+                  <CheckCircle aria-hidden weight="fill" />
+                ) : (
+                  <WarningCircle aria-hidden weight="fill" />
                 )}
-                {result.reachable
-                  ? t('sql.testSuccess', { ms: result.latency_ms })
-                  : t('sql.testFailed', { error: result.error || t('dbops.unavailable') })}
-              </div>
+                <AlertDescription>
+                  {result.reachable
+                    ? t('sql.testSuccess', { ms: result.latency_ms })
+                    : t('sql.testFailed', { error: result.error || t('dbops.unavailable') })}
+                </AlertDescription>
+              </Alert>
             )}
           </DialogBody>
           <DialogFooter className="bg-muted/20">

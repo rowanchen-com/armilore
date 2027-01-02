@@ -10,6 +10,7 @@ import {
 } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { ActionMenu } from '@/components/common/action-menu';
+import { StatusBadge } from '@/components/common/status-badge';
 import { TablePagination } from '@/components/common/table-pagination';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
@@ -215,7 +216,7 @@ export function SiteTable({
                   <TableCell>
                     <button
                       type="button"
-                      className="rounded-full enabled:cursor-pointer enabled:hover:ring-2 enabled:hover:ring-primary/30"
+                      className="inline-flex items-center rounded-[6px] align-middle enabled:cursor-pointer enabled:hover:ring-2 enabled:hover:ring-primary/30"
                       role="switch"
                       aria-checked={s.enabled}
                       aria-label={s.primary_domain}
@@ -228,10 +229,14 @@ export function SiteTable({
                       aria-busy={togglingThis}
                       onClick={() => void actions.toggle(s, !s.enabled)}
                     >
-                      <Badge variant={s.enabled ? 'success' : 'secondary'} dot={!togglingThis}>
-                        {togglingThis && <Spinner className="size-3.5" />}
-                        {t(s.enabled ? 'common.enabled' : 'common.disabled')}
-                      </Badge>
+                      {togglingThis ? (
+                        <Badge variant="info">
+                          <Spinner aria-hidden className="size-3.5" />
+                          {t(s.enabled ? 'common.enabled' : 'common.disabled')}
+                        </Badge>
+                      ) : (
+                        <StatusBadge status={s.enabled ? 'enabled' : 'disabled'} />
+                      )}
                     </button>
                   </TableCell>
                   <TableCell>
@@ -260,7 +265,7 @@ export function SiteTable({
                       <button
                         type="button"
                         disabled={!isAdmin || locked}
-                        className="rounded-full enabled:cursor-pointer enabled:hover:ring-2 enabled:hover:ring-primary/25"
+                        className="inline-flex items-center rounded-[6px] align-middle enabled:cursor-pointer enabled:hover:ring-2 enabled:hover:ring-primary/25"
                         aria-label={t('web.cert') + ' · ' + s.primary_domain}
                         onClick={() => onConfigure(s, true)}
                       >

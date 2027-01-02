@@ -187,7 +187,7 @@ export function NodesPage() {
                     aria-pressed={activeGroup === g}
                     onClick={() => setGroupFilter(g)}
                   >
-                    {g || t('apps.all')}
+                    {g || t('common.all')}
                   </Button>
                 ))}
               </div>
@@ -273,20 +273,16 @@ export function NodesPage() {
                         {n.enrolled ? 'Agent' : 'SSH'}
                       </span>
                       {n.status === 'online' ? (
-                        <Badge variant="success" dot>
+                        <Badge variant="success">
                           {t('nodes.online')}
                           {typeof n.latency_ms === 'number' && n.latency_ms >= 0
                             ? ` · ${n.latency_ms} ms`
                             : ''}
                         </Badge>
                       ) : n.status === 'offline' ? (
-                        <Badge variant="destructive" dot>
-                          {t('nodes.offline')}
-                        </Badge>
+                        <Badge variant="destructive">{t('nodes.offline')}</Badge>
                       ) : (
-                        <Badge variant="secondary" dot>
-                          {t('nodes.unknown')}
-                        </Badge>
+                        <Badge variant="secondary">{t('nodes.unknown')}</Badge>
                       )}
                       {n.enrolled && (
                         <div className="mt-1 text-xs text-muted-foreground">

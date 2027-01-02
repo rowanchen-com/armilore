@@ -141,6 +141,7 @@ async fn inspect_project(state: &AppState, id: i64, upgrade: bool) -> Result<Pla
     Receipt::pinned_override(
         &directory,
         &container,
+        &cfg.instance_name,
         &format!("armilore-restore/{digest}:{image_tag}"),
     )?;
     let storage = coverage(

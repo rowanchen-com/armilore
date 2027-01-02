@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import {
   containerHealth,
@@ -7,9 +8,17 @@ import {
 } from '@/lib/docker/resources';
 import type { Translate } from '@/lib/i18n';
 
-export function ContainerStatus({ row, t }: { row: ContainerState; t: Translate }) {
+export function ContainerStatus({
+  row,
+  t,
+  children,
+}: {
+  row: ContainerState;
+  t: Translate;
+  children?: ReactNode;
+}) {
   const label = resourceStatus(row, t);
-  if (!row.State) return <span title={row.Status}>{label}</span>;
+  if (!row.State && !children) return <span title={row.Status}>{label}</span>;
   const check = containerHealth(row);
   const ok = row.State === 'running' && (!check || check === 'healthy');
   return (
@@ -19,13 +28,15 @@ export function ContainerStatus({ row, t }: { row: ContainerState; t: Translate 
           ? 'success'
           : containerProblem(row)
             ? 'destructive'
-            : row.State === 'exited'
+            : !row.State || row.State === 'exited' || row.State === 'created'
               ? 'secondary'
               : 'warning'
       }
-      title={row.Status}
+      className="max-w-full"
+      title={row.Status || label}
     >
-      {label}
+      <span className="truncate">{label}</span>
+      {children}
     </Badge>
   );
 }

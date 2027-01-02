@@ -3,7 +3,7 @@ import { InstanceStatus } from '@/components/apps/instance-status';
 import { scopeLabels } from '@/components/backups/backup-sources';
 import { StatusBadge } from '@/components/common/status-badge';
 import { formatDuration } from '@/lib/log-utils';
-import type { TaskSummary } from '@/components/tasks/task-actions';
+import type { TaskSummary } from '@/lib/tasks/activity';
 import { Button } from '@/components/ui/button';
 import {
   Table,
@@ -71,7 +71,6 @@ interface Inventory {
     created_at: number;
   };
   apps: App;
-  runtimes: App;
   schedules: Schedule;
   tasks: RemoteTask;
 }
@@ -174,11 +173,10 @@ export function InventoryTable({
         ['backups.time', (backup) => stamp(backup.created_at)],
       ]);
     case 'apps':
-    case 'runtimes':
       return table(data.items, (app) => app.id, [
         ['common.name', (app) => title(app.name, app.package)],
         ['apps.version', (app) => app.version || '—'],
-        ['common.status', (app) => <InstanceStatus instance={app} dot />],
+        ['common.status', (app) => <InstanceStatus instance={app} />],
         ['apps.installedAt', (app) => stamp(app.installed_at)],
       ]);
     case 'schedules':

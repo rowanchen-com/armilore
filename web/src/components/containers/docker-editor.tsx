@@ -19,6 +19,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ImagePlatform } from './image-platform';
+import { ImagePullFields } from './image-dialog';
 import { ContainerMappings } from './container-mappings';
 import { mappingPayload, type MappingDraft, type ContainerTools } from '@/lib/docker/mappings';
 import type { AgentTarget } from '@/lib/agent-target';
@@ -288,19 +289,15 @@ export function DockerEditor({
                 </FormSection>
               ) : (
                 <>
-                  {!target && (
-                    <label className="grid gap-1.5 text-sm font-medium">
-                      {t(action === 'image.pull' ? 'containers.image' : 'common.name')}
-                      <Input
-                        autoFocus
-                        name="target"
-                        defaultValue={action === 'image.pull' ? editor.value : undefined}
-                        required
-                        maxLength={action === 'image.pull' ? 512 : 255}
-                        placeholder={action === 'image.pull' ? 'nginx:alpine' : undefined}
-                      />
-                    </label>
-                  )}
+                  {!target &&
+                    (action === 'image.pull' ? (
+                      <ImagePullFields local={!node} initial={editor.value} />
+                    ) : (
+                      <label className="grid gap-1.5 text-sm font-medium">
+                        {t('common.name')}
+                        <Input autoFocus name="target" required maxLength={255} />
+                      </label>
+                    ))}
                   {action === 'image.pull' && <ImagePlatform />}
                   {running && action === 'image.pull' && <ImageTransfer output={task.output} />}
                   {(action === 'image.tag' ||
@@ -444,11 +441,11 @@ export function DockerEditor({
                   <StartupFields tools={tools} />
                 </>
               )}
-            {action === 'update' && target && (
-              <UpdateFields target={target} node={node} tools={tools} />
-            )}
-            {creating && <ResourceFields creating tools={tools} />}
-            {creating && <HealthFields />}
+              {action === 'update' && target && (
+                <UpdateFields target={target} node={node} tools={tools} />
+              )}
+              {creating && <ResourceFields creating tools={tools} />}
+              {creating && <HealthFields />}
             </fieldset>
           </DialogBody>
           <DialogFooter className="bg-muted/20">

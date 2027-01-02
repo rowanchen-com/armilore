@@ -259,7 +259,7 @@ export default {
   'containers.oomKilled': 'Wegen Speichermangels vom System beendet',
   'containers.healthChecks': 'Letzte Zustandsprüfungen',
   'containers.finishedAt': 'Zuletzt beendet',
-  'containers.settings': 'Einstellungen',
+  'containers.settings': 'Konfiguration',
   'containers.diskLocalVolumes': 'Lokale Volumes',
   'containers.buildCache': 'Build-Cache',
   'containers.diskActive': 'Aktiv / gesamt',
@@ -575,8 +575,22 @@ export default {
   'dk.readOnlyMount': 'Schreibgeschützt',
   'dk.addMount': 'Einhängepunkt hinzufügen',
   'dk.accountHelp':
-    'Melden Sie sich an, um private Images abzurufen und hochzuladen. Docker speichert die Zugangsdaten auf diesem Host. Ist kein Credential Helper eingerichtet, speichert Docker sie in seiner Konfigurationsdatei.',
-  'dk.server': 'Registry-Adresse',
+    'Das Panel speichert Passwörter verschlüsselt. Ohne Anmeldedatenhilfe schreibt Docker bei der Synchronisierung die Anmeldedaten in die lokale Konfiguration.',
+  'dk.server': 'Download-Adresse',
+  'dk.tpl.search': 'Compose-Vorlagen suchen',
+  'dk.registryAdd': 'Registry hinzufügen',
+  'dk.registrySearch': 'Name oder Adresse suchen',
+  'dk.registrySync': 'Synchronisieren',
+  'dk.registryRemove': '{server} löschen und die lokale Docker-Anmeldung dafür entfernen?',
+  'dk.registryHelp':
+    'Nach dem Speichern auf „Synchronisieren“ klicken, um die Verbindung zu prüfen und sich bei aktiver Authentifizierung lokal anzumelden.',
+  'dk.registryAuth': 'Authentifizierung',
+  'dk.registryKeep': 'Leer lassen, um das Passwort beizubehalten',
+  'dk.registryHttp': 'HTTP überträgt Daten im Klartext. Verwenden Sie möglichst HTTPS.',
+  'dk.registryManual': 'Image-Referenz manuell eingeben',
+  'dk.registryAddressHint':
+    'Domain, IP-Adresse oder localhost angeben. Kurze Hostnamen benötigen einen Port, z. B. registry:5000.',
+  'dk.registryTab': 'Registries',
   'dk.registry': 'Registrys',
   'dk.pushHint':
     'Lädt das Image in die im Tag angegebene Registry hoch. Ein vorhandenes Tag kann dabei ersetzt werden.',
@@ -595,21 +609,13 @@ export default {
   'dk.pruneContainers': 'Gestoppte Container entfernen',
   'dk.pruneVolumes': 'Anonyme Volumes bereinigen',
   'dk.pruneNetworks': 'Ungenutzte Netzwerke entfernen',
-  'dk.registryGroup': 'Spiegelserver und Registrys',
-  'dk.storageGroup': 'Protokolle und Speicher',
-  'dk.runtimeGroup': 'Laufzeitoptionen',
   'dk.resetChanges': 'Änderungen zurücksetzen',
   'dk.daemonConflict':
     'daemon.json wurde geändert. Setzen Sie Ihre Änderungen zurück, um die aktuelle Konfiguration vor dem Bearbeiten zu laden.',
-  'dk.mirrors': 'Registry-Spiegel (eine Adresse mit https://... pro Zeile)',
-  'dk.insecureRegistries': 'Unsichere Registrys (ein Eintrag im Format host:port pro Zeile)',
   'dk.logDriver': 'Protokolltreiber',
   'dk.logMaxSize': 'Maximale Größe pro Protokolldatei',
   'dk.logMaxFile': 'Maximale Anzahl an Protokolldateien',
   'dk.dataRoot': 'Datenverzeichnis (data-root)',
-  'dk.liveRestore':
-    'live-restore aktivieren (Container laufen bei einem Neustart des Daemons weiter)',
-  'dk.ipv6': 'IPv6-Netzwerke aktivieren',
   'dk.restartDocker':
     'Docker nach dem Speichern neu starten (bei Fehlern Änderungen rückgängig machen)',
   'dk.daemonSaved': 'Docker-Konfiguration daemon.json gespeichert',
@@ -634,4 +640,48 @@ export default {
   'dk.tpl.nameHint':
     'Verwenden Sie 3–63 Buchstaben, Ziffern oder Unterstriche. Beginnen Sie mit einem Buchstaben oder Unterstrich.',
   'dk.overviewDriver': 'Speichertreiber',
+  'daemon.basic': 'Grundeinstellungen',
+  'daemon.full': 'Gesamte Konfiguration',
+  'daemon.switchHint':
+    'Beim Wechsel des Modus werden Ihre Änderungen verworfen und die gespeicherte Konfiguration wird angezeigt.',
+  'daemon.startHint':
+    'Beim Start von Docker können je nach Neustartrichtlinie auch Container automatisch starten.',
+  'daemon.stopHint':
+    'Wenn Sie Docker stoppen, wird die Containerverwaltung unterbrochen. Laufende Container können ebenfalls anhalten.',
+  'daemon.mirrors': 'Registry-Spiegel',
+  'daemon.mirrorHint':
+    'Geben Sie pro Zeile eine Spiegel-URL ein. Leeren Sie die Liste, um die Spiegel zu deaktivieren.',
+  'daemon.private': 'Private Registrys',
+  'daemon.privateHint':
+    'Tragen Sie nur Registrys ein, für die HTTP oder nicht vertrauenswürdige Zertifikate zulässig sind. Verwenden Sie pro Zeile einen Eintrag im Format host:port.',
+  'daemon.subnet': 'IPv6-Subnetz',
+  'daemon.rotation': 'Rotation der Containerprotokolle',
+  'daemon.rotationHint':
+    'Gilt für neue Container. Der Treiber local rotiert Protokolle standardmäßig. Bei deaktivierter Rotation wechselt er zu json-file.',
+  'daemon.invalidRotation':
+    'Geben Sie eine gültige maximale Dateigröße für die Protokollrotation ein, etwa 100m.',
+  'daemon.debug': 'Debugmodus',
+  'daemon.debugHint':
+    'Zeichnet ausführliche Protokolle des Docker-Daemons auf. Deaktivieren Sie den Modus nach der Fehlersuche, um die Datenmenge zu begrenzen.',
+  'daemon.iptablesHint':
+    'Docker darf Firewallregeln verwalten. Eine Deaktivierung kann Containernetzwerke und Portzuordnungen beeinträchtigen.',
+  'daemon.gpu': 'NVIDIA-GPU-Unterstützung',
+  'daemon.gpuHint':
+    'Registriert die NVIDIA-Containerlaufzeit. Weisen Sie die GPUs den einzelnen Containern separat zu.',
+  'daemon.runtimeMissing':
+    'nvidia-ctk wurde erkannt. Installieren Sie nvidia-container-runtime und aktualisieren Sie die Ansicht.',
+  'daemon.toolkitMissing':
+    'Installieren Sie das NVIDIA Container Toolkit mit nvidia-container-runtime und aktualisieren Sie die Ansicht.',
+  'daemon.liveHint':
+    'Hält laufende Container nach Möglichkeit in Betrieb, wenn der Docker-Daemon stoppt.',
+  'daemon.cgroup': 'Cgroup-Treiber',
+  'daemon.defaultDriver': 'Docker-Standard',
+  'daemon.socket': 'Socket-Pfad',
+  'daemon.socketHint':
+    'Docker behält {socket} bei. Sie können eine freie Adresse wie unix:///run/extra.sock hinzufügen. Die Verbindung wird vor dem Speichern geprüft.',
+  'daemon.socketRestart': 'Eine Socket-Änderung erfordert einen Neustart von Docker.',
+  'daemon.rawHint':
+    'Lassen Sie maskierte Werte unverändert, um die hinterlegten Geheimnisse zu behalten. Vor dem Speichern wird dockerd --validate ausgeführt.',
+  'daemon.invalidJson':
+    'Geben Sie ein gültiges JSON-Objekt ein. Falls data-root vorhanden ist, muss der Wert eine Zeichenfolge sein.',
 } satisfies Messages<typeof source>;

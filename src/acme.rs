@@ -1,5 +1,5 @@
 //! Native Rust RFC 8555 ACME client (Let's Encrypt / ZeroSSL) with HTTP-01 webroot and
-//! Cloudflare / Aliyun / Tencent DNSPod DNS-01 automation.
+//! per-account DNS-01 automation.
 
 pub mod client;
 pub(crate) mod deployment;

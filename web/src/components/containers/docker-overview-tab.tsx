@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Cloud, Package } from '@phosphor-icons/react';
+import {
+  ArrowUpRight,
+  Cube,
+  PauseCircle,
+  PlayCircle,
+  Stack,
+  StopCircle,
+} from '@phosphor-icons/react';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import type { AgentTarget } from '@/lib/agent-target';
@@ -9,7 +15,6 @@ import { errorMessage } from '@/lib/api';
 import { dockerSystem } from '@/lib/docker/api';
 import type { DockerResource, PruneAction } from '@/lib/docker/resources';
 import { cacheWriter, getCachedResponse } from '@/lib/query-cache';
-import { DaemonConfigCard } from './daemon-config-card';
 import { DockerDiskUsage } from './docker-disk-usage';
 import { DockerIcon } from './docker-icon';
 
@@ -21,34 +26,39 @@ interface Overview {
   storage_driver: string;
   cgroup_driver: string;
   cgroup_version: string;
+  containers: number | null;
+  containers_running: number | null;
+  containers_paused: number | null;
+  containers_stopped: number | null;
+  images: number | null;
 }
+
+const metrics = [
+  ['containers', 'containers.containers', Cube, ''],
+  ['containers_running', 'common.running', PlayCircle, 'running'],
+  ['containers_paused', 'dk.paused', PauseCircle, 'paused'],
+  ['containers_stopped', 'common.stopped', StopCircle, 'stopped'],
+  ['images', 'containers.images', Stack, ''],
+] as const;
 
 interface Props {
   node?: AgentTarget;
   revision: number;
   pending: boolean;
   onLoadingChange: (loading: boolean) => void;
-  onSavingChange: (saving: boolean) => void;
-  onSaved: () => void;
-  onFilter: (resource: DockerResource) => void;
+  onFilter: (resource: DockerResource, filter?: string) => void;
   onPrune: (action: PruneAction) => void;
-  onRegistry: () => void;
-  onTemplates: () => void;
 }
 
-export function DockerSettingsTab({
+export function DockerOverviewTab({
   node,
   revision,
   pending,
   onLoadingChange,
-  onSavingChange,
-  onSaved,
   onFilter,
   onPrune,
-  onRegistry,
-  onTemplates,
 }: Props) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { isAdmin } = useAuth();
   const localAdmin = !node && isAdmin;
   const key = 'docker:overview:' + (node ? `${node.id}:${node.binding}` : 'local');
@@ -107,7 +117,7 @@ export function DockerSettingsTab({
               )}
             </div>
             {engine && (
-              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
                 {engine.compose_version && <span>Compose {engine.compose_version}</span>}
                 {engine.storage_driver && (
                   <span>
@@ -132,35 +142,39 @@ export function DockerSettingsTab({
             )}
           </div>
         </div>
-        {localAdmin && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" disabled={pending} onClick={onRegistry}>
-              <Cloud />
-              {t('dk.registry')}
-            </Button>
-            <Button variant="outline" size="sm" disabled={pending} onClick={onTemplates}>
-              <Package />
-              {t('dk.templates')}
-            </Button>
-          </div>
-        )}
       </div>
-      {(!node || engine) && (
-        <DockerDiskUsage
-          node={node}
-          revision={revision}
-          pending={pending || !ready}
-          onFilter={onFilter}
-          onPrune={localAdmin ? onPrune : undefined}
-        />
-      )}
-      {localAdmin && (
-        <DaemonConfigCard
-          revision={revision}
-          pending={pending}
-          onSavingChange={onSavingChange}
-          onSaved={onSaved}
-        />
+      {ready && (
+        <>
+          <div className="grid grid-cols-2 gap-3 @min-[46rem]:grid-cols-5">
+            {metrics.map(([key, label, Icon, filter]) => (
+              <button
+                type="button"
+                key={key}
+                onClick={() => onFilter(key === 'images' ? 'images' : 'containers', filter)}
+                className="group min-w-0 cursor-pointer rounded-lg border p-4 text-left transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Icon aria-hidden className="size-4 shrink-0" />
+                  <span className="wrap-anywhere">{t(label)}</span>
+                  <ArrowUpRight
+                    aria-hidden
+                    className="ml-auto size-3.5 shrink-0 opacity-0 group-hover:opacity-100"
+                  />
+                </span>
+                <span className="mt-1.5 block text-xl font-semibold tabular-nums">
+                  {engine[key]?.toLocaleString(locale) ?? '—'}
+                </span>
+              </button>
+            ))}
+          </div>
+          <DockerDiskUsage
+            node={node}
+            revision={revision}
+            pending={pending}
+            onFilter={onFilter}
+            onPrune={localAdmin ? onPrune : undefined}
+          />
+        </>
       )}
     </div>
   );

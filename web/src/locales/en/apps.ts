@@ -2,6 +2,64 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
+  'apps.tab.modules': 'Modules',
+  'apps.tab.extensions': 'Extensions',
+  'apps.tab.guard': 'HTTPS protection',
+  'apps.selection.preset': 'Preset',
+  'apps.selection.manual': 'Custom selection',
+  'apps.selection.defaults': 'Default modules',
+  'apps.selection.search': 'Search names or descriptions',
+  'apps.selection.category': 'All categories',
+  'apps.selection.user': 'My presets · {name}',
+  'apps.category.network': 'Networking',
+  'apps.category.data': 'Data processing',
+  'apps.category.system': 'System',
+  'apps.category.database': 'Databases',
+  'apps.category.cache': 'Caching',
+  'apps.category.media': 'Media',
+  'apps.category.compression': 'Compression',
+  'apps.category.async': 'Async processing',
+  'apps.category.debug': 'Debugging',
+  'apps.extensions.core': 'Built-in',
+  'apps.extensions.custom': 'Custom PIE extensions',
+  'apps.extensions.required': 'Required extensions · always enabled',
+  'apps.extensions.optional': 'Third-party and optional extensions',
+  'apps.extensions.skipped': 'Version {version} does not support {names}. These will be skipped.',
+  'apps.extensions.hint':
+    'Separate vendor/package names with commas. Custom packages require a local image build.',
+  'apps.extensions.invalid':
+    'Check the names and length. Use lowercase vendor/package names and remove duplicate selections.',
+  'apps.extensions.notInstalled': 'Not installed',
+  'apps.extensions.prebuilt': 'Prebuilt',
+  'apps.extensions.unsupported': 'Unsupported version',
+  'apps.extensions.locked': 'Externally managed',
+  'apps.extensions.rebuild':
+    'Adding or removing a custom PIE package rebuilds the local image and replaces the container.',
+  'apps.modules.mode': 'Build type',
+  'apps.modules.build': 'Build status',
+  'apps.modules.ready': 'Ready',
+  'apps.modules.description': 'Description',
+  'apps.modules.dynamic': 'Dynamic',
+  'apps.modules.apply': 'Apply and reload',
+  'apps.guard.antiHijack': 'Block unmatched domains',
+  'apps.guard.antiHijackHint':
+    'Block HTTPS requests that match no site so they cannot display another site’s content.',
+  'apps.guard.reject': 'Reject the default SSL handshake',
+  'apps.guard.rejectHint':
+    'Reject handshakes for unknown domains to avoid exposing a site certificate.',
+  'apps.guard.redirect': 'Redirect to the custom port',
+  'apps.guard.redirectHint': 'Use the site’s configured HTTPS port for HTTP to HTTPS redirects.',
+  'apps.guard.conflict':
+    'If an HTTPS site is already the default, clear that setting first to avoid a conflict.',
+  'apps.metrics.title': 'Live connections',
+  'apps.metrics.active': 'Active connections',
+  'apps.metrics.accepts': 'Accepted connections',
+  'apps.metrics.handled': 'Handled connections',
+  'apps.metrics.requests': 'Total requests',
+  'apps.metrics.reading': 'Reading headers',
+  'apps.metrics.writing': 'Writing responses',
+  'apps.metrics.waiting': 'Waiting for requests',
+  'apps.workbench.restartRequired': 'Restart the service after saving to apply these changes.',
   'apps.runtimeChanged': 'Cannot identify a unique installation. Refresh the installed list.',
   'apps.snap.title': 'Config history',
   'apps.snap.create': 'Snapshot current config',
@@ -119,7 +177,6 @@ export default {
   'apps.recommended': 'Recommended',
   'apps.all': 'All Apps',
   'apps.installed': 'Installed',
-  'apps.containerTab': 'Docker Apps',
   'apps.settingsTab': 'Store Settings',
   'apps.sortMode': 'Reorder',
   'apps.sortDone': 'Save Order',
@@ -221,7 +278,8 @@ export default {
   'apps.manualUpdate': 'Upgrade separately',
   'apps.updateOptions': 'Upgrade options',
   'apps.updateSubmitted': 'Tasks submitted ({count})',
-  'apps.batchUpdateHint': 'Updates pull the new image and keep the old one. Configuration snapshots exclude app data. Upgrade individually for an offline backup.',
+  'apps.batchUpdateHint':
+    'Updates pull the new image and keep the old one. Configuration snapshots exclude app data. Upgrade individually for an offline backup.',
   'apps.templateChanged':
     'The Compose template changed. Compare the changes, then keep your draft or reset to the latest template.',
   'apps.keepComposeDraft': 'Keep draft',
@@ -288,10 +346,12 @@ export default {
     'Read only. Check that the instance and its configuration files exist on a production Linux host.',
   'apps.workbench.configWarning':
     'Editing the primary configuration file. Verify syntax before saving and reload or restart the service as needed.',
-  'apps.workbench.configChecked': 'A running container checks the configuration on save. Failed checks restore the original files. Some changes require a restart.',
+  'apps.workbench.configChecked':
+    'A running container checks the configuration on save. Failed checks restore the original files. Some changes require a restart.',
   'apps.workbench.reloadConfig': 'Reload',
   'apps.workbench.saveBoth': 'Save both files',
-  'apps.workbench.savedStopped': 'Saved. The container is stopped. Configuration checks are pending until the next start.',
+  'apps.workbench.savedStopped':
+    'Saved. The container is stopped. Configuration checks are pending until the next start.',
   'apps.workbench.settingSource': 'Saved in',
   'apps.workbench.overrides': 'These files override some settings. Edit those settings in Tuning.',
   'apps.workbench.sourceChanged':

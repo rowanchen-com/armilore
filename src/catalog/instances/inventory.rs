@@ -80,6 +80,13 @@ impl Record {
         item.has_logo = entry.has_logo;
         item.runner_available = true;
         item.capabilities.clone_from(&raw.capabilities);
+        if crate::catalog::fastcgi::valid_socket(&self.fastcgi_socket) {
+            item.fastcgi_socket = Some(
+                self.fastcgi_socket
+                    .replace("${ARMILORE_ROOT}", root)
+                    .replace("${ARMILORE_INSTANCE_NAME}", &item.name),
+            );
+        }
         item.mounts = raw.mounts.to_vec();
         item.actions = raw.actions.to_vec();
         item.actions.retain(|a| {

@@ -51,6 +51,7 @@ pub(crate) async fn list(state: &AppState) -> Result<Vec<Value>> {
             "revision": crate::auth::sha256_hex(&raw),
             "description": extract("Description="),
             "exec_start": extract("ExecStart="),
+            "runtime": extract(super::definition::RUNTIME_COMMENT),
             "memory_limit_mb": memory_limit_mb,
             "restart_max": extract("StartLimitBurst=").parse::<u32>().ok(),
             "working_dir": extract("WorkingDirectory="),

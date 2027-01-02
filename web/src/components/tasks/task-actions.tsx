@@ -7,24 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useI18n } from '@/hooks/use-i18n';
 import { api } from '@/lib/api';
 import { isReplacementBatch } from '@/lib/tasks/actions';
-
-export interface TaskSummary {
-  id: number;
-  package: string;
-  action: string;
-  target: string;
-  status: string;
-  progress?: number | null;
-  created_at: number;
-  finished_at?: number | null;
-  server_time: number;
-  cancellable: boolean;
-  cancelling: boolean;
-  retryable: boolean;
-  retry_count: number;
-  max_retries: number;
-  retried_by: number;
-}
+import type { TaskSummary } from '@/lib/tasks/activity';
 
 export function CancelTask({
   id,

@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import {
   Package as Boxes,
+  Cloud,
   Cube,
   Database,
+  Files,
   GearSix,
   Stack as Layers3,
   ShareNetwork as Network,
   Plus,
+  SquaresFour,
 } from '@phosphor-icons/react';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { Button } from '@/components/ui/button';
@@ -19,12 +22,15 @@ import { useI18n } from '@/hooks/use-i18n';
 import { usePanelTab } from '@/hooks/use-panel-cache-state';
 import type { AgentTarget } from '@/lib/agent-target';
 import { formTitles } from '@/lib/docker/forms';
-import { resources, type DockerResource } from '@/lib/docker/resources';
+import { resources } from '@/lib/docker/resources';
+import { ComposeTemplatesTab } from './compose-templates-tab';
+import { DaemonConfigCard } from './daemon-config-card';
+import { DockerOverviewTab } from './docker-overview-tab';
 import { DockerResourcePanel } from './docker-resource-panel';
-import { DockerSettingsTab } from './docker-settings-tab';
 import { DockerSetup } from './docker-setup';
 import { DockerTaskStatus } from './docker-task-status';
 import { DockerWorkspaceDialogs } from './docker-workspace-dialogs';
+import { RegistriesTab } from './registries-tab';
 import { useContainerSamples } from './use-container-samples';
 import { useContainerView } from './use-container-view';
 import { useDockerDialogs } from './use-docker-dialogs';
@@ -33,9 +39,24 @@ import { useDockerRows } from './use-docker-rows';
 import { useDockerTask } from './use-docker-task';
 import { useVolumeSizes } from './use-volume-sizes';
 
-type ContainerTab = DockerResource | 'settings';
-const tabs: readonly ContainerTab[] = [...resources, 'settings'];
+const remoteTabs = ['overview', ...resources] as const;
+const tabs = [...remoteTabs, 'registries', 'templates', 'settings'] as const;
+type ContainerTab = (typeof tabs)[number];
+const labels = {
+  overview: 'nav.dashboard',
+  containers: 'containers.containers',
+  compose: 'containers.compose',
+  images: 'containers.images',
+  networks: 'containers.networks',
+  volumes: 'containers.volumes',
+  registries: 'dk.registryTab',
+  templates: 'dk.templates',
+  settings: 'containers.settings',
+} as const;
 const icons = {
+  overview: SquaresFour,
+  registries: Cloud,
+  templates: Files,
   settings: GearSix,
   containers: Cube,
   images: Layers3,
@@ -65,22 +86,24 @@ export function DockerWorkspace({
   const [params, setParams] = useSearchParams();
   const { isAdmin } = useAuth();
   const localAdmin = !node && isAdmin;
+  const [remoteOverview, setRemoteOverview] = useState(false);
+  const visibleTabs = localAdmin ? tabs : node && remoteOverview ? remoteTabs : resources;
   const currentTab = usePanelTab<ContainerTab>(
     node ? 'containers.node.' + node.id : 'containers',
     params.get('tab') ?? (initialProject ? 'compose' : null),
-    localAdmin || node ? tabs : resources,
+    visibleTabs,
     'containers',
   );
-  const tab = currentTab === 'settings' ? undefined : currentTab;
+  const tab = resources.find((resource) => resource === currentTab);
   const [saving, setSaving] = useState(false);
-  const [engineLoading, setEngineLoading] = useState(false);
+  const [panelLoading, setPanelLoading] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const { loading, result, warning, read, supportsOverview } = useDockerInventory(
-    tab,
-    refresh,
-    node,
-    'page',
-  );
+  const { loading, result, warning, read } = useDockerInventory(tab, refresh, node, 'page');
+  // Only an inventory response from this node may advertise the overview.
+  // Never send a cached local tab to an older or differently bound agent.
+  if (node && result?.available && remoteOverview !== !!result.docker_overview) {
+    setRemoteOverview(!!result.docker_overview);
+  }
   const view = useContainerView();
   const volumeSizes = useVolumeSizes(tab === 'volumes' ? result?.volumes : undefined, node);
   const [actionMenu, setActionMenu] = useState(false);
@@ -98,14 +121,14 @@ export function DockerWorkspace({
     setRefresh((n) => n + 1);
   }
 
-  function switchTab(kind: ContainerTab) {
+  function switchTab(kind: ContainerTab, filter = '') {
     if (saving || kind === currentTab) return;
     const next = new URLSearchParams(params);
     next.set('tab', kind);
     if (kind !== 'compose') next.delete('compose');
     if (next.toString() !== params.toString()) setParams(next, { replace: true });
     setActionMenu(false);
-    changeFilter('');
+    changeFilter(filter);
   }
 
   function refreshAfterTask(failed: string[]) {
@@ -116,15 +139,7 @@ export function DockerWorkspace({
   const tasks = useDockerTask(refreshAfterTask, node, result?.manage);
   const { task, setTask, submit, pending } = tasks;
   const dialogs = useDockerDialogs(tab, result, node, submit, reload);
-  const {
-    fileTarget,
-    setDetail,
-    setImageOp,
-    setEditor,
-    setPrune,
-    setRegistries,
-    setTemplatesOpen,
-  } = dialogs;
+  const { fileTarget, setDetail, setImageOp, setEditor, setPrune } = dialogs;
 
   useEffect(() => {
     lock?.(pending || !!fileTarget);
@@ -146,7 +161,7 @@ export function DockerWorkspace({
     read,
   );
 
-  const visibleTabs = localAdmin || (node && (!tab || supportsOverview)) ? tabs : resources;
+  const panel = { revision: refresh, pending: pending || saving, onLoadingChange: setPanelLoading };
   return (
     <>
       <Card>
@@ -162,7 +177,7 @@ export function DockerWorkspace({
                 return (
                   <TabsTrigger key={kind} value={kind} disabled={saving && kind !== currentTab}>
                     <Icon />
-                    {t(`containers.${kind}`)}
+                    {t(labels[kind])}
                   </TabsTrigger>
                 );
               })}
@@ -183,7 +198,7 @@ export function DockerWorkspace({
             )}
             <RefreshButton
               compact
-              loading={tab ? loading : engineLoading}
+              loading={tab ? loading : panelLoading}
               disabled={saving}
               onClick={reload}
             />
@@ -239,20 +254,23 @@ export function DockerWorkspace({
               dismiss={() => setTask(undefined)}
             />
           )}
-          {!tab ? (
-            <DockerSettingsTab
-              node={node}
-              revision={refresh}
-              pending={pending || saving}
-              onLoadingChange={setEngineLoading}
-              onSavingChange={setSaving}
-              onSaved={reload}
-              onFilter={switchTab}
-              onPrune={setPrune}
-              onRegistry={() => setRegistries(true)}
-              onTemplates={() => setTemplatesOpen(true)}
+          {currentTab === 'overview' ? (
+            <DockerOverviewTab {...panel} node={node} onFilter={switchTab} onPrune={setPrune} />
+          ) : currentTab === 'registries' ? (
+            <RegistriesTab {...panel} onSavingChange={setSaving} />
+          ) : currentTab === 'templates' ? (
+            <ComposeTemplatesTab
+              {...panel}
+              onSelect={(name, yaml) => {
+                switchTab('compose');
+                setEditor({ action: 'compose.save', value: name, yaml });
+              }}
             />
-          ) : !result ? (
+          ) : currentTab === 'settings' ? (
+            <div className="space-y-5 border-t p-card">
+              <DaemonConfigCard {...panel} onSavingChange={setSaving} onSaved={reload} />
+            </div>
+          ) : !tab || !result ? (
             <p className="p-10 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
           ) : !result.available ? (
             <DockerSetup
@@ -267,7 +285,6 @@ export function DockerWorkspace({
             <DockerResourcePanel
               tab={tab}
               node={node}
-              localAdmin={localAdmin}
               result={result}
               loading={loading}
               warning={!!warning}
@@ -287,11 +304,9 @@ export function DockerWorkspace({
       <DockerWorkspaceDialogs
         tab={tab}
         node={node}
-        localAdmin={localAdmin}
         result={result}
         warning={!!warning}
         rows={rows}
-        saving={saving}
         tasks={tasks}
         dialogs={dialogs}
         switchTab={switchTab}

@@ -33,11 +33,25 @@ export function instanceVersionAction(
   return null;
 }
 
+const dedicatedActions = new Set([
+  'install',
+  'upgrade',
+  'uninstall',
+  'logs',
+  'rollback',
+  'status-metrics',
+  'modules-list',
+  'modules-apply',
+  'https-guard-get',
+  'https-guard-set',
+  'extensions-list',
+  'extension-install',
+  'extension-uninstall',
+]);
+
 export function instanceTools(instance: InstalledAppInstance, serviceIds: readonly string[]) {
   return instance.actions.filter(
-    (action) =>
-      !['install', 'upgrade', 'uninstall', 'logs', 'rollback'].includes(action.id) &&
-      !serviceIds.includes(action.id),
+    (action) => !dedicatedActions.has(action.id) && !serviceIds.includes(action.id),
   );
 }
 

@@ -23,6 +23,8 @@ const LoginPage = lazyPage(() => import('@/pages/login-page'), 'LoginPage');
 const AppsPage = lazyPage(() => import('@/pages/apps-page'), 'AppsPage');
 const MonitorPage = lazyPage(() => import('@/pages/monitor-page'), 'MonitorPage');
 const WebsitesPage = lazyPage(() => import('@/pages/websites-page'), 'WebsitesPage');
+const RuntimesPage = lazyPage(() => import('@/pages/runtimes-page'), 'RuntimesPage');
+const CertificatesPage = lazyPage(() => import('@/pages/certificates-page'), 'CertificatesPage');
 const DatabasesPage = lazyPage(() => import('@/pages/databases-page'), 'DatabasesPage');
 const ContainersPage = lazyPage(() => import('@/pages/containers-page'), 'ContainersPage');
 const FilesPage = lazyPage(() => import('@/pages/files-page'), 'FilesPage');
@@ -65,6 +67,8 @@ function AppRoutes() {
           <Route path="apps" element={<AppsPage />} />
           <Route path="monitor" element={<MonitorPage />} />
           <Route path="websites" element={<WebsitesPage />} />
+          <Route path="runtimes" element={admin(<RuntimesPage />)} />
+          <Route path="certificates" element={<CertificatesPage />} />
           <Route path="databases" element={admin(<DatabasesPage />)} />
           <Route path="containers" element={admin(<ContainersPage />)} />
           <Route path="files" element={admin(<FilesPage />)} />

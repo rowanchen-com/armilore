@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useI18n } from '@/hooks/use-i18n';
-import type { Website } from './types';
+import type { Website } from '@/components/websites/types';
 import { namesOf, useDeployment } from './acme';
 
 export function DeploymentPicker({

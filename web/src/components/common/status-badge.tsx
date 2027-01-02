@@ -1,13 +1,28 @@
 import type { ComponentProps } from 'react';
+import {
+  CheckCircle,
+  Clock,
+  Info,
+  MinusCircle,
+  Warning,
+  WarningCircle,
+} from '@phosphor-icons/react';
 
 import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import type { MessageKey } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
+
+const STATUS_ICONS = {
+  info: Info,
+  success: CheckCircle,
+  destructive: WarningCircle,
+  warning: Warning,
+  secondary: MinusCircle,
+};
 
 interface StatusMeta {
-  variant: NonNullable<ComponentProps<typeof Badge>['variant']>;
+  variant: keyof typeof STATUS_ICONS;
   labelKey: MessageKey;
   /** Work still in progress: the badge shows a spinner. */
   busy?: boolean;
@@ -20,18 +35,18 @@ interface StatusMeta {
 const STATUS_META = new Map<string, StatusMeta>(
   Object.entries({
     // Tasks (`/tasks`, schedule runs) and operation log results
-    running: { variant: 'default', labelKey: 'status.running', busy: true },
-    pending: { variant: 'secondary', labelKey: 'status.pending', busy: true },
-    queued: { variant: 'secondary', labelKey: 'status.queued', busy: true },
-    uploading: { variant: 'secondary', labelKey: 'fs.uploading', busy: true },
+    running: { variant: 'info', labelKey: 'status.running', busy: true },
+    pending: { variant: 'secondary', labelKey: 'status.pending' },
+    queued: { variant: 'info', labelKey: 'status.queued', busy: true },
+    uploading: { variant: 'info', labelKey: 'fs.uploading', busy: true },
     partial: { variant: 'warning', labelKey: 'status.partial' },
-    range_sent: { variant: 'secondary', labelKey: 'fs.rangeSent' },
-    started: { variant: 'default', labelKey: 'status.started' },
+    range_sent: { variant: 'info', labelKey: 'fs.rangeSent' },
+    started: { variant: 'info', labelKey: 'status.started' },
     success: { variant: 'success', labelKey: 'status.success' },
     failed: { variant: 'destructive', labelKey: 'status.failed' },
     timeout: { variant: 'warning', labelKey: 'status.timeout' },
     interrupted: { variant: 'warning', labelKey: 'tasks.interrupted' },
-    cancelling: { variant: 'secondary', labelKey: 'tkx.stopping', busy: true },
+    cancelling: { variant: 'info', labelKey: 'tkx.stopping', busy: true },
     cancelled: { variant: 'secondary', labelKey: 'status.cancelled' },
     canceled: { variant: 'secondary', labelKey: 'status.cancelled' },
     // Website config apply
@@ -48,7 +63,7 @@ const STATUS_META = new Map<string, StatusMeta>(
   } satisfies Record<string, StatusMeta>),
 );
 
-interface StatusBadgeProps extends Omit<ComponentProps<typeof Badge>, 'variant' | 'children'> {
+interface StatusBadgeProps extends Omit<ComponentProps<'span'>, 'children'> {
   /** Status value from the API, for example `running`, `applied` or `expired`. */
   status: string;
 }
@@ -56,7 +71,8 @@ interface StatusBadgeProps extends Omit<ComponentProps<typeof Badge>, 'variant' 
 /** Translated, colored status label. A value it does not know is shown as it is. */
 export function StatusBadge({ status, ...props }: StatusBadgeProps) {
   const { t } = useI18n();
-  const meta = STATUS_META.get(status.toLowerCase());
+  const key = status.toLowerCase();
+  const meta = STATUS_META.get(key);
 
   if (!meta) {
     return (
@@ -65,17 +81,18 @@ export function StatusBadge({ status, ...props }: StatusBadgeProps) {
       </Badge>
     );
   }
+  const Icon = key === 'pending' ? Clock : STATUS_ICONS[meta.variant];
   return (
-    <Badge
-      variant={meta.variant}
-      dot={!meta.busy}
-      {...props}
-      className={cn(
-        meta.busy && 'rounded-full border-border bg-card px-2.5 text-foreground',
-        props.className,
+    <Badge variant={meta.variant} {...props}>
+      {meta.busy ? (
+        <Spinner aria-hidden className="size-3.5" />
+      ) : (
+        <Icon
+          aria-hidden
+          weight={meta.variant === 'secondary' ? 'regular' : 'fill'}
+          className="size-3.5"
+        />
       )}
-    >
-      {meta.busy && <Spinner aria-hidden />}
       {t(meta.labelKey)}
     </Badge>
   );

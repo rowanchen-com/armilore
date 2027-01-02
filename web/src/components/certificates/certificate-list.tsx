@@ -17,7 +17,13 @@ import { StatusBadge } from '@/components/common/status-badge';
 import { TablePagination } from '@/components/common/table-pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { DialogPresence, Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  DialogPresence,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import {
   Table,
@@ -31,7 +37,7 @@ import { useI18n } from '@/hooks/use-i18n';
 import { usePageSize } from '@/hooks/use-table-page';
 import { api } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
-import type { CertItem } from './types';
+import type { CertItem } from '@/components/websites/types';
 
 import { certificateLabels as statuses, describeCertificate, day, isStaging } from './certificate';
 
@@ -364,7 +370,7 @@ export function CertificateList({
   );
 }
 
-function CertificateDetails({
+export function CertificateDetails({
   detail,
   source,
   onClose,
@@ -418,9 +424,7 @@ function CertificateDetails({
                     {site.domain}
                     {site.name && site.name !== site.domain && ' · ' + site.name}
                   </span>
-                  <Badge variant="outline">
-                    {t(site.enabled ? 'common.enabled' : 'common.disabled')}
-                  </Badge>
+                  <StatusBadge status={site.enabled ? 'enabled' : 'disabled'} />
                 </li>
               ))}
             </ul>

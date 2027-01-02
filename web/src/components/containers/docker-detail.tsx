@@ -47,10 +47,12 @@ export function DockerDetail({
   const stats = kind === 'stats';
   const [full, setFull] = useState(false);
   const [logDialog, setLogDialog] = useState<LogDialog>();
-  const { follow: live, setFollow: setLive, onFollowChange } = useLogFollow(
-    `containers.${kind}`,
-    stats || logs,
-  );
+  const {
+    polling,
+    follow: live,
+    setFollow: setLive,
+    onFollowChange,
+  } = useLogFollow(`containers.${kind}`, stats || logs);
   const [query, setQuery] = useState<LogQuery>({
     tail: 200,
     since: 0,
@@ -91,7 +93,7 @@ export function DockerDetail({
     [node, source, kind, request, scoped, query.member],
   );
   const { loading, loadError, refresh } = usePolling(read, {
-    pollMs: following ? 3000 : 0,
+    pollMs: polling && (stats || logs) && !historical ? 3000 : 0,
     paused: !!logDialog,
   });
   const data = !loadError && response?.source === source ? response.data : undefined;
@@ -166,7 +168,10 @@ export function DockerDetail({
             project={kind === 'compose_logs'}
             containers={containers}
             query={query}
-            onChange={setQuery}
+            onChange={(next) => {
+              onFollowChange(true);
+              setQuery(next);
+            }}
             loading={!data && !failure}
             text={data?.text ?? ''}
             truncated={data?.truncated}

@@ -2,6 +2,65 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
+  'apps.tab.modules': '모듈',
+  'apps.tab.extensions': '확장 기능',
+  'apps.tab.guard': 'HTTPS 보호',
+  'apps.selection.preset': '사전 설정',
+  'apps.selection.manual': '직접 선택',
+  'apps.selection.defaults': '기본 모듈',
+  'apps.selection.search': '이름 또는 설명 검색',
+  'apps.selection.category': '모든 분류',
+  'apps.selection.user': '내 설정 · {name}',
+  'apps.category.network': '네트워크',
+  'apps.category.data': '데이터 처리',
+  'apps.category.system': '시스템',
+  'apps.category.database': '데이터베이스',
+  'apps.category.cache': '캐시',
+  'apps.category.media': '미디어',
+  'apps.category.compression': '압축',
+  'apps.category.async': '비동기 처리',
+  'apps.category.debug': '디버깅',
+  'apps.extensions.core': '기본 내장',
+  'apps.extensions.custom': '사용자 지정 PIE 확장 기능',
+  'apps.extensions.required': '필수 확장 기능 · 항상 활성화',
+  'apps.extensions.optional': '외부 및 선택 확장 기능',
+  'apps.extensions.skipped': '{version} 버전에서 지원하지 않는 {names}은(는) 건너뜁니다.',
+  'apps.extensions.hint':
+    'vendor/package 이름은 쉼표로 구분하세요. 사용자 지정 패키지는 로컬 이미지 빌드가 필요합니다.',
+  'apps.extensions.invalid':
+    '이름과 길이를 확인하세요. 소문자 vendor/package 형식을 사용하고 중복 항목을 제거하세요.',
+  'apps.extensions.notInstalled': '미설치',
+  'apps.extensions.prebuilt': '사전 컴파일',
+  'apps.extensions.unsupported': '현재 버전에서 지원 안 됨',
+  'apps.extensions.locked': '외부 관리',
+  'apps.extensions.rebuild':
+    '사용자 지정 PIE 패키지를 추가하거나 제거하면 로컬 이미지를 다시 빌드하고 컨테이너를 교체합니다.',
+  'apps.modules.mode': '빌드 방식',
+  'apps.modules.build': '빌드 상태',
+  'apps.modules.ready': '준비됨',
+  'apps.modules.description': '설명',
+  'apps.modules.dynamic': '동적 모듈',
+  'apps.modules.apply': '적용 후 다시 로드',
+  'apps.guard.antiHijack': '일치하지 않는 도메인 차단',
+  'apps.guard.antiHijackHint':
+    '어떤 사이트와도 일치하지 않는 HTTPS 요청을 차단하여 다른 사이트의 콘텐츠가 표시되지 않게 합니다.',
+  'apps.guard.reject': '기본 SSL 핸드셰이크 거부',
+  'apps.guard.rejectHint':
+    '알 수 없는 도메인의 핸드셰이크를 거부하여 사이트 인증서 노출을 방지합니다.',
+  'apps.guard.redirect': '사용자 지정 포트로 리디렉션',
+  'apps.guard.redirectHint':
+    'HTTP에서 HTTPS로 리디렉션할 때 사이트에 설정된 HTTPS 포트를 사용합니다.',
+  'apps.guard.conflict':
+    '기본 HTTPS 사이트가 있으면 충돌을 방지하기 위해 기본 설정을 먼저 해제하세요.',
+  'apps.metrics.title': '실시간 연결 지표',
+  'apps.metrics.active': '활성 연결 (Active)',
+  'apps.metrics.accepts': '수락한 연결 (accepts)',
+  'apps.metrics.handled': '처리한 연결 (handled)',
+  'apps.metrics.requests': '총 요청 수 (requests)',
+  'apps.metrics.reading': '헤더 읽기 (Reading)',
+  'apps.metrics.writing': '응답 전송 (Writing)',
+  'apps.metrics.waiting': '요청 대기 (Waiting)',
+  'apps.workbench.restartRequired': '변경 사항을 적용하려면 저장 후 서비스를 다시 시작하세요.',
   'apps.runtimeChanged':
     '선택한 인스턴스를 식별할 수 없습니다. 설치된 앱 목록을 새로 고친 후 다시 시도하세요.',
   'apps.snap.title': '설정 기록',
@@ -124,7 +183,6 @@ export default {
   'apps.recommended': '권장',
   'apps.all': '모든 앱',
   'apps.installed': '설치됨',
-  'apps.containerTab': '컨테이너 앱',
   'apps.settingsTab': '스토어 설정',
   'apps.sortMode': '순서 변경',
   'apps.sortDone': '순서 저장',
@@ -230,7 +288,8 @@ export default {
   'apps.manualUpdate': '개별 업그레이드',
   'apps.updateOptions': '업그레이드 옵션',
   'apps.updateSubmitted': '제출한 작업({count})',
-  'apps.batchUpdateHint': '새 이미지를 가져오고 기존 이미지는 유지합니다. 설정 스냅샷에 앱 데이터는 포함되지 않습니다. 중지 후 백업하려면 개별적으로 업그레이드하세요.',
+  'apps.batchUpdateHint':
+    '새 이미지를 가져오고 기존 이미지는 유지합니다. 설정 스냅샷에 앱 데이터는 포함되지 않습니다. 중지 후 백업하려면 개별적으로 업그레이드하세요.',
   'apps.templateChanged':
     'Compose 템플릿이 변경되었습니다. 차이를 확인한 후 초안을 유지하거나 최신 템플릿으로 복원하세요.',
   'apps.keepComposeDraft': '초안 유지',
@@ -301,10 +360,12 @@ export default {
     '현재 읽기 전용입니다. Linux 환경에서 실행 중인지, 인스턴스가 설치되어 있고 편집할 수 있는 설정 파일이 있는지 확인하세요.',
   'apps.workbench.configWarning':
     '기본 설정 파일을 편집하고 있습니다. 구문을 확인하고 저장한 후 필요에 따라 설정을 다시 불러오거나 서비스를 다시 시작하세요.',
-  'apps.workbench.configChecked': '실행 중인 컨테이너에서 저장 시 설정을 확인하고 실패하면 원래 파일을 복원합니다. 일부 변경에는 재시작이 필요합니다.',
+  'apps.workbench.configChecked':
+    '실행 중인 컨테이너에서 저장 시 설정을 확인하고 실패하면 원래 파일을 복원합니다. 일부 변경에는 재시작이 필요합니다.',
   'apps.workbench.reloadConfig': '다시 불러오기',
   'apps.workbench.saveBoth': '설정 두 개 모두 저장',
-  'apps.workbench.savedStopped': '저장했습니다. 컨테이너가 중지되어 다음 시작 시 설정을 확인합니다.',
+  'apps.workbench.savedStopped':
+    '저장했습니다. 컨테이너가 중지되어 다음 시작 시 설정을 확인합니다.',
   'apps.workbench.settingSource': '설정을 기록할 파일',
   'apps.workbench.overrides':
     '다음 파일이 일부 매개변수를 덮어씁니다. 해당 매개변수는 성능 튜닝에서 변경하세요.',
@@ -356,13 +417,12 @@ export default {
   'apps.storeSettings.install': '설치 기본값',
   'apps.storeSettings.upgrade': '업그레이드 기본값',
   'apps.storeSettings.uninstall': '제거 기본값',
-  'apps.storeSettings.installAllowPort':
-    '컨테이너 앱 설치 시 ‘포트 외부 접근 허용’을 기본으로 사용',
+  'apps.storeSettings.installAllowPort': '앱 설치 시 ‘포트 외부 접근 허용’을 기본으로 사용',
   'apps.storeSettings.installAllowPortDesc':
     '끄면 기본적으로 127.0.0.1에서만 수신합니다. Nginx 역방향 프록시와 함께 사용하는 것을 권장합니다.',
   'apps.storeSettings.upgradeBackup': '업그레이드 전 ‘현재 설정 백업’을 기본으로 선택',
   'apps.storeSettings.upgradeDeleteImage': '업그레이드 후 이전 버전 이미지 기본 삭제',
   'apps.storeSettings.uninstallDeleteImage': '제거 시 로컬 Docker 이미지 기본 삭제',
   'apps.storeSettings.uninstallDeleteImageDesc':
-    '컨테이너 앱을 제거할 때 해당 로컬 이미지도 자동으로 삭제합니다.',
+    '앱을 제거할 때 해당 로컬 이미지도 자동으로 삭제합니다.',
 } satisfies Messages<typeof source>;

@@ -10,6 +10,7 @@ import {
   ArrowUp,
   ArrowsDownUp,
 } from '@phosphor-icons/react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/hooks/use-i18n';
 import type { DockerRow as Row, DockerResource } from '@/lib/docker/resources';
@@ -199,23 +200,25 @@ export function DockerResourceTable({
               )?.run
             : undefined;
           const statusControl = busy ? (
-            <span
-              className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium"
-              role="status"
-            >
-              <Spinner className="size-3.5" />
-              {taskAction(active.rows?.get(row.ID!) ?? active.action, t)}
-            </span>
+            <Badge variant="info" className="max-w-full" role="status">
+              <Spinner aria-hidden className="size-3.5" />
+              <span className="truncate">
+                {taskAction(active.rows?.get(row.ID!) ?? active.action, t)}
+              </span>
+            </Badge>
           ) : lifecycle.length ? (
             <CommandMenu commands={lifecycle} onMenu={onMenu} blocked={blocked}>
               <button
                 type="button"
                 disabled={blocked}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-full outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
-                aria-label={name + ' · ' + t('common.status') + ' · ' + t('common.actions')}
+                className="inline-flex max-w-full items-center rounded-[6px] align-middle outline-none transition-shadow enabled:cursor-pointer enabled:hover:ring-2 enabled:hover:ring-primary/15 focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:ring-2 data-[state=open]:ring-primary/20"
               >
-                <ContainerStatus row={row} t={t} />
-                <CaretDown aria-hidden className="size-3 shrink-0" />
+                <span className="sr-only">
+                  {name} · {t('common.actions')} ·{' '}
+                </span>
+                <ContainerStatus row={row} t={t}>
+                  <CaretDown aria-hidden weight="bold" />
+                </ContainerStatus>
               </button>
             </CommandMenu>
           ) : undefined;

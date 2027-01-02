@@ -4,8 +4,11 @@ import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 export const refreshIntervals = [0, 5, 15, 30];
 
 export function useRefreshSeconds(key: string, initial = 0, options = refreshIntervals) {
-  return usePanelCacheState('refresh', key, initial, (value) =>
-    typeof value === 'number' && options.includes(value),
+  return usePanelCacheState(
+    'refresh',
+    key,
+    initial,
+    (value) => typeof value === 'number' && options.includes(value),
   );
 }
 
@@ -18,6 +21,7 @@ export function useLogFollow(key: string, initial: boolean) {
     setEnabled(active);
   }
   return {
+    polling: enabled,
     follow: enabled && paused !== key,
     setFollow,
     onFollowChange: (active: boolean) => setPaused(active ? undefined : key),

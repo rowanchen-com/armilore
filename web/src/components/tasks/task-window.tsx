@@ -1,178 +1,166 @@
 import { ArrowRight, ListChecks } from '@phosphor-icons/react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
+import { toast } from 'sonner';
 
-import { taskAction, taskTarget } from '@/lib/tasks/actions';
-import { onTaskActivity } from '@/lib/tasks/activity';
-import { TaskLogView } from '@/components/tasks/task-log-dialog';
 import { StatusBadge } from '@/components/common/status-badge';
-import { TaskActions, type TaskSummary } from '@/components/tasks/task-actions';
+import { RefreshButton } from '@/components/common/refresh-button';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { ProgressBar } from '@/components/ui/progress';
+import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
+import { useMediumScreen } from '@/hooks/use-mobile';
 import { agentPath, type AgentTarget } from '@/lib/agent-target';
-import { apiRequest, errorMessage } from '@/lib/api';
-import { formatDuration } from '@/lib/log-utils';
 import { formatTimestamp } from '@/lib/format';
+import { taskAction, taskCompletion, taskTarget } from '@/lib/tasks/actions';
+import { claimTaskNotice, failedTask, type TaskSummary } from '@/lib/tasks/activity';
+import { taskFailure } from '@/lib/tasks/status';
+import { cn } from '@/lib/utils';
+import { TaskActions } from './task-actions';
+import { TaskDuration, TaskLogView } from './task-log-dialog';
+import { useTaskActivity } from './use-task-activity';
 
-function useTaskActivity(open: boolean) {
-  const [running, setRunning] = useState<number | null>(null);
-  const [items, setItems] = useState<TaskSummary[]>();
-  const [error, setError] = useState('');
-  const [revision, setRevision] = useState(0);
-
-  useEffect(() => {
-    let timer: number | undefined;
-    let request: AbortController | undefined;
-
-    async function poll() {
-      if (document.hidden) return;
-      const current = new AbortController();
-      request = current;
-      const options = { silent: true, signal: current.signal };
-      let shouldPoll = false;
-      try {
-        if (open) {
-          const rows = await apiRequest<TaskSummary[]>('/tasks?view=summary', options);
-          if (current.signal.aborted) return;
-          const count = rows.filter((task) => task.status === 'running').length;
-          setItems(rows);
-          setRunning(count);
-          shouldPoll = count > 0;
-        } else {
-          const count = await apiRequest<{ running: number }>('/tasks?view=count', options);
-          if (current.signal.aborted) return;
-          setRunning(count.running);
-          shouldPoll = count.running > 0;
-        }
-        setError('');
-      } catch (err) {
-        if (current.signal.aborted) return;
-        setError(errorMessage(err));
-        setRunning(null);
-        setItems(undefined);
-      } finally {
-        if (!current.signal.aborted && shouldPoll) timer = window.setTimeout(poll, 2500);
-      }
-    }
-
-    function stop() {
-      if (timer !== undefined) window.clearTimeout(timer);
-      timer = undefined;
-      request?.abort();
-    }
-    function onVisibilityChange() {
-      stop();
-      if (!document.hidden) void poll();
-    }
-    const unsubscribe = onTaskActivity(() => {
-      stop();
-      void poll();
-    });
-    void poll();
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      unsubscribe();
-      stop();
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, [open, revision]);
-
-  return {
-    running,
-    items,
-    error,
-    refresh: () => setRevision((value) => value + 1),
-    reset: () => setItems(undefined),
-  };
-}
-
-export function TaskWindow({ nodes, selected }: { nodes: AgentTarget[]; selected?: AgentTarget }) {
+export function TaskWindow({
+  nodes,
+  selected,
+  mobile,
+}: {
+  nodes: AgentTarget[];
+  selected?: AgentTarget;
+  mobile: boolean;
+}) {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const wide = useMediumScreen();
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<TaskSummary | null>(null);
-  const { running, items, error, refresh, reset } = useTaskActivity(open);
+  const [failure, setFailure] = useState<TaskSummary>();
+  const { active, items, error, refresh, reset } = useTaskActivity(open, settled);
   const title = t(selected ? 'agx.controllerTasks' : 'nav.tasks');
-  const label = running ? `${title} · ${t('tasks.running')} ${running}` : title;
+  const current = active[0];
+  const label = current ? title + ' · ' + t('tasks.running') + ' ' + active.length : title;
+  const rows = items ?? [];
+  const recentFailure = rows.find(
+    (task) => failedTask(task) && task.finished_at && task.server_time - task.finished_at <= 30,
+  );
+  const preferred = detail ?? (wide && items ? (failure ?? recentFailure) : undefined);
+  const chosen = preferred
+    ? (rows.find((task) => task.id === preferred.id) ?? preferred)
+    : wide
+      ? rows[0]
+      : undefined;
+
+  function heading(task: TaskSummary) {
+    return [taskAction(task.action, t), taskTarget(task, t)].filter(Boolean).join(' · ');
+  }
 
   function changeOpen(value: boolean) {
     if (!value) {
       setDetail(null);
+      setFailure(undefined);
       reset();
     }
     setOpen(value);
   }
 
+  function settled(tasks: TaskSummary[]) {
+    const latestFailure = tasks.find(failedTask);
+    if (open && latestFailure) setFailure(latestFailure);
+    for (const task of tasks) {
+      if (!claimTaskNotice(task, 'summary')) continue;
+      const name = heading(task) + ' · ';
+      if (task.status === 'success') {
+        toast.success(name + taskCompletion(task.action, t));
+      } else {
+        toast.error(name + taskFailure(task.status, t), {
+          action: {
+            label: t('logs.viewDetail'),
+            onClick: () => {
+              setDetail(task);
+              changeOpen(true);
+            },
+          },
+        });
+      }
+    }
+  }
+
   function row(task: TaskSummary) {
     const nodeId = /^node:(\d+):/.exec(task.package)?.[1];
     const node = nodeId
-      ? (nodes.find((item) => String(item.id) === nodeId)?.name ?? `#${nodeId}`)
+      ? (nodes.find((item) => String(item.id) === nodeId)?.name ?? '#' + nodeId)
       : t('agx.localNode');
-    const action = taskAction(task.action, t);
-    const name = taskTarget(task, t);
+    const name = heading(task);
+    const running = task.status === 'running';
+    const highlighted = chosen?.id === task.id;
     return (
       <li
         key={task.id}
-        className="grid min-w-0 items-center gap-2.5 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-5"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium" title={name}>
-              {action} · {name}
-            </p>
-            <p className="mt-1 truncate text-xs text-muted-foreground">
-              #{task.id} · {node}
-              {!nodeId && task.package && !name.startsWith(task.package) && ` · ${task.package}`}
-            </p>
-          </div>
-          <StatusBadge className="shrink-0" status={task.cancelling ? 'cancelling' : task.status} />
-        </div>
-        {task.status === 'running' && task.progress != null && (
-          <div className="flex items-center gap-3 sm:col-span-2 sm:row-start-2">
-            <ProgressBar
-              className="min-w-0 flex-1"
-              max={100}
-              value={task.progress}
-              aria-label={`${action} · ${name}`}
-            />
-            <span className="text-xs font-medium tabular-nums">{task.progress}%</span>
-          </div>
+        className={cn(
+          'min-w-0 rounded-lg border border-transparent transition-colors hover:bg-muted/60',
+          highlighted && 'border-border bg-muted/80',
         )}
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="mr-auto text-xs text-muted-foreground tabular-nums">
-            {formatTimestamp(task.finished_at ?? task.created_at)} ·{' '}
-            {formatDuration(
-              task.created_at,
-              task.status === 'running' ? task.server_time : task.finished_at,
-            )}
+      >
+        <button
+          type="button"
+          className="flex w-full min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-lg px-3 py-2.5 text-left focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => setDetail(task)}
+          aria-current={highlighted || undefined}
+          title={t('logs.viewDetail') + ' · ' + name}
+        >
+          <span className="flex w-full items-center gap-2">
+            <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
+            <StatusBadge status={task.cancelling ? 'cancelling' : task.status} />
           </span>
+          <span className="flex w-full items-center gap-2 text-xs text-muted-foreground tabular-nums">
+            <span className="min-w-0 flex-1 truncate">
+              #{task.id} · {node}
+              {!nodeId && task.package && !name.includes(task.package) && ' · ' + task.package}
+            </span>
+            <span className="shrink-0">
+              {running ? (
+                <TaskDuration task={task} />
+              ) : (
+                formatTimestamp(task.finished_at ?? task.created_at)
+              )}
+            </span>
+          </span>
+        </button>
+        <div className="flex flex-wrap items-center justify-end gap-2 px-3 pb-2 empty:hidden">
+          {running && task.progress != null && (
+            <div className="flex min-w-24 flex-1 items-center gap-2">
+              <ProgressBar
+                className="min-w-0 flex-1"
+                max={100}
+                value={task.progress}
+                aria-label={name}
+              />
+              <span className="text-xs tabular-nums">{task.progress}%</span>
+            </div>
+          )}
           <TaskActions
             task={task}
             onNavigate={() => changeOpen(false)}
             onChange={refresh}
-            onViewRetry={(id) => setDetail({ ...task, id })}
+            onViewRetry={(id) => setDetail(rows.find((row) => row.id === id) ?? { ...task, id })}
           />
-          <Button variant="outline" size="sm" onClick={() => setDetail(task)}>
-            {t('tasks.log')}
-          </Button>
         </div>
       </li>
     );
   }
 
-  function section(heading: string, rows: TaskSummary[]) {
-    if (!rows.length) return null;
+  function section(heading: string, tasks: TaskSummary[]) {
+    if (!tasks.length) return null;
     return (
       <section>
-        <h3 className="flex items-center gap-2 border-b pb-2.5 text-sm font-semibold">
+        <h3 className="mb-1.5 flex items-center gap-2 px-3 text-sm font-semibold">
           {heading}
           <span className="rounded-md bg-muted px-1.5 text-xs text-muted-foreground tabular-nums">
-            {rows.length}
+            {tasks.length}
           </span>
         </h3>
-        <ul className="divide-y">{rows.map(row)}</ul>
+        <ul className="space-y-1">{tasks.map(row)}</ul>
       </section>
     );
   }
@@ -181,100 +169,118 @@ export function TaskWindow({ nodes, selected }: { nodes: AgentTarget[]; selected
     <>
       <Button
         variant="ghost"
-        size="icon"
-        className="relative"
+        size={!mobile && current ? 'default' : 'icon'}
+        className={
+          !mobile && current
+            ? 'rounded-full bg-muted px-3 text-xs hover:bg-accent'
+            : 'relative'
+        }
         aria-label={label}
-        title={label}
+        title={current ? label + ' · ' + heading(current) : label}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => changeOpen(true)}
       >
-        <ListChecks className="size-[19px]" />
-        {!!running && (
+        {!mobile && current ? (
+          <>
+            <Spinner className="size-4 text-[var(--link)]" />
+            <span className="max-w-[clamp(5rem,10vw,11rem)] truncate">{heading(current)}</span>
+            {active.length > 1 && <span className="tabular-nums">(+{active.length - 1})</span>}
+          </>
+        ) : (
+          <ListChecks className="size-[19px]" />
+        )}
+        {mobile && active.length > 0 && (
           <span
-            aria-hidden
-            className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-primary px-1 text-center text-xs leading-4 font-semibold text-primary-foreground tabular-nums"
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground tabular-nums ring-1 ring-background"
           >
-            {running > 99 ? '99+' : running}
+            {active.length > 99 ? '99+' : active.length}
           </span>
         )}
       </Button>
       <Dialog open={open} onOpenChange={changeOpen}>
-        <DialogContent
-          drawer
-          scrollable={false}
-          aria-describedby={undefined}
-          className={detail ? 'max-w-4xl' : 'max-w-3xl'}
-        >
-          {detail ? (
-            <TaskLogView
-              taskId={detail.id}
-              title={[taskAction(detail.action, t), taskTarget(detail, t)]
-                .filter(Boolean)
-                .join(' · ')}
-              onBack={() => setDetail(null)}
-              onClose={() => changeOpen(false)}
-              onNavigate={() => changeOpen(false)}
-              onCompleted={refresh}
-            />
-          ) : (
-            <>
-              <div className="flex min-h-16 shrink-0 items-center justify-between border-b border-border/80 px-5 pr-14 sm:px-6 sm:pr-14">
-                <DialogTitle className="text-base font-semibold">{title}</DialogTitle>
-              </div>
-              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4 [scrollbar-gutter:stable] sm:px-6">
-                {error ? (
-                  <p role="alert" className="text-sm text-destructive">
-                    {error}
-                  </p>
-                ) : items?.length === 0 ? (
-                  <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
-                    <ListChecks className="size-10 opacity-45" />
-                    {t('common.empty')}
-                  </div>
-                ) : items ? (
-                  <>
-                    {section(
-                      t('tasks.running'),
-                      items.filter((task) => task.status === 'running'),
-                    )}
-                    {section(
-                      t('dash.recentTasks'),
-                      items.filter((task) => task.status !== 'running'),
-                    )}
-                  </>
-                ) : (
-                  <p role="status" className="text-sm text-muted-foreground">
-                    {t('common.loading')}
-                  </p>
+        <DialogContent drawer scrollable={false} aria-describedby={undefined} className="max-w-5xl">
+          <div className="flex min-h-16 shrink-0 items-center justify-between border-b border-border/80 pr-16 pl-5 sm:pl-6">
+            <DialogTitle className="truncate text-base font-semibold">{title}</DialogTitle>
+            <RefreshButton compact loading={!items && !error} onClick={refresh} />
+          </div>
+          <div className="flex min-h-0 flex-1">
+            {(wide || !chosen) && (
+              <div
+                className={cn(
+                  'flex min-w-0 flex-1 flex-col',
+                  chosen && 'md:w-[34%] md:flex-none md:border-r',
                 )}
-              </div>
-              <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border/80 bg-muted/20 px-5 py-3 sm:px-6">
-                {selected && (
+              >
+                <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2 py-4 [scrollbar-gutter:stable]">
+                  {error && (
+                    <p role="alert" className="px-3 text-sm break-words text-destructive">
+                      {error}
+                    </p>
+                  )}
+                  {!error && !items && (
+                    <p role="status" className="px-3 text-sm text-muted-foreground">
+                      {t('common.loading')}
+                    </p>
+                  )}
+                  {!error && items?.length === 0 && (
+                    <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
+                      <ListChecks className="size-10 opacity-45" />
+                      {t('common.empty')}
+                    </div>
+                  )}
+                  {section(
+                    t('tasks.running'),
+                    rows.filter((task) => task.status === 'running'),
+                  )}
+                  {section(
+                    t('dash.recentTasks'),
+                    rows.filter((task) => task.status !== 'running'),
+                  )}
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border/80 bg-muted/20 px-4 py-3">
+                  {selected && (
+                    <Button
+                      variant="outline"
+                      className="max-w-full"
+                      onClick={() => {
+                        changeOpen(false);
+                        navigate(agentPath('/tasks', selected));
+                      }}
+                    >
+                      <span className="truncate">
+                        {t('agx.nodeTasks', { name: selected.name })}
+                      </span>
+                      <ArrowRight />
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
-                    className="max-w-full"
                     onClick={() => {
                       changeOpen(false);
-                      navigate(agentPath('/tasks', selected));
+                      navigate('/tasks');
                     }}
                   >
-                    <span className="truncate">{t('agx.nodeTasks', { name: selected.name })}</span>
-                    <ArrowRight className="size-4" />
+                    {t('common.viewAll')} <ArrowRight />
                   </Button>
-                )}
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    changeOpen(false);
-                    navigate('/tasks');
-                  }}
-                >
-                  {t('common.viewAll')} <ArrowRight className="size-4" />
-                </Button>
+                </div>
               </div>
-            </>
-          )}
+            )}
+            {chosen && (
+              <div className="flex min-w-0 flex-1 flex-col">
+                <TaskLogView
+                  embedded
+                  taskId={chosen.id}
+                  title={heading(chosen)}
+                  onBack={wide ? undefined : () => setDetail(null)}
+                  onClose={() => changeOpen(false)}
+                  onNavigate={() => changeOpen(false)}
+                  onCompleted={chosen.status === 'running' ? refresh : undefined}
+                />
+              </div>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
     </>

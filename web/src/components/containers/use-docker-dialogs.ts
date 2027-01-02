@@ -19,10 +19,8 @@ export function useDockerDialogs(
   );
   const [batchImages, setBatchImages] = useState<DockerRow[]>();
   const [prune, setPrune] = useState<PruneAction>();
-  const [registries, setRegistries] = useState(false);
   const [archivesOpen, setArchivesOpen] = useState(false);
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
-  const [templatesOpen, setTemplatesOpen] = useState(false);
   const actions = useDockerActions(tab, result, node, submit, reload, setPorts);
   const [serviceFocus, setServiceFocus] = useState<string>();
 
@@ -46,10 +44,8 @@ export function useDockerDialogs(
     batchImages ||
     imageChecks.dialog ||
     ports ||
-    registries ||
     archivesOpen ||
     snapshotsOpen ||
-    templatesOpen ||
     prune
   );
 
@@ -65,13 +61,9 @@ export function useDockerDialogs(
     setBatchImages,
     prune,
     setPrune,
-    registries,
-    setRegistries,
     archivesOpen,
     setArchivesOpen,
     snapshotsOpen,
     setSnapshotsOpen,
-    templatesOpen,
-    setTemplatesOpen,
   };
 }

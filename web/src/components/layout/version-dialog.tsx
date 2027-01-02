@@ -70,7 +70,7 @@ export function VersionDialog() {
       <button
         type="button"
         onClick={() => onOpenChange(true)}
-        className="relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 tabular-nums hover:text-primary"
+        className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 tabular-nums hover:text-primary"
         aria-haspopup="dialog"
         aria-expanded={open}
         title={label}
@@ -80,10 +80,7 @@ export function VersionDialog() {
           <span className="sr-only"> {label}</span>
         </span>
         {available && (
-          <span
-            className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive ring-2 ring-background"
-            aria-hidden="true"
-          />
+          <ArrowCircleUp aria-hidden weight="fill" className="size-3.5 text-[var(--link)]" />
         )}
         {running && connection !== 'offline' && <Spinner aria-hidden="true" />}
       </button>
@@ -164,7 +161,7 @@ function VersionDetails({
                 v{installed}
               </span>
               {update ? (
-                <Badge variant={update.has_update ? 'default' : 'success'} dot>
+                <Badge variant={update.has_update ? 'info' : 'success'}>
                   {update.has_update
                     ? `${t('set.updateAvailable')} · v${update.latest}`
                     : t('set.upToDate')}
@@ -357,12 +354,7 @@ function VersionDetails({
                 <div>
                   <dt>{t('set.commit')}</dt>
                   <dd className="font-mono">
-                    <a
-                      className={link}
-                      href={sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
+                    <a className={link} href={sourceUrl} target="_blank" rel="noopener noreferrer">
                       {info.commit.slice(0, 12)}
                       <ArrowSquareOut className="size-3" />
                     </a>

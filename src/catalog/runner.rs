@@ -12,6 +12,7 @@ use anyhow::Result;
 use jiff::Timestamp;
 use process::execute_action;
 pub(crate) use process::reported_recovery;
+pub(super) use process::{RECOVERY_TIMEOUT, request_recovery};
 use rusqlite::params;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -233,7 +234,7 @@ pub fn spawn(state: AppState, run: Run) {
                 && let Some(id) = instance
                 && matches!(
                     action.id.as_str(),
-                    "reload" | "restart" | "upgrade" | "test"
+                    "reload" | "restart" | "upgrade" | "test" | "modules-apply"
                 )
             {
                 crate::sites::apply::check_provider_sites(&state, &package.id, id)

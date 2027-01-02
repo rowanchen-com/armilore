@@ -65,7 +65,7 @@ export function Fail2banTab({ disabled, revision, change }: FirewallTabProps) {
           <ShieldWarning className="size-4 text-primary" />
           {t('fwx.f2bStatus')}
           {f2b && !loadError && (
-            <Badge variant={f2b.running ? 'success' : 'secondary'} dot>
+            <Badge variant={f2b.running ? 'success' : 'secondary'}>
               {t(!f2b.installed ? 'fw.notInstalled' : f2b.running ? 'fw.active' : 'fw.inactive')}
             </Badge>
           )}

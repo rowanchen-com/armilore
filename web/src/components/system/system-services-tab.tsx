@@ -159,7 +159,6 @@ export function SystemServicesTab() {
                 <TableCell>
                   <Badge
                     variant={statusVariant(item.active)}
-                    dot
                     title={[item.load, item.sub].filter(Boolean).join(' · ')}
                   >
                     {item.active}

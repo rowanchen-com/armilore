@@ -17,7 +17,6 @@ import type { DockerResource, DockerRow } from '@/lib/docker/resources';
 import { BatchImageDialog } from './batch-image-dialog';
 import { ComposeArchives } from './compose-archives';
 import { ComposeServices } from './compose-services';
-import { ComposeTemplatesDialog } from './compose-templates-dialog';
 import { ContainerCommit } from './container-commit';
 import { ContainerExecDialog } from './container-exec-dialog';
 import { ContainerPortsDialog } from './container-ports';
@@ -27,7 +26,6 @@ import { DockerEditor } from './docker-editor';
 import { DockerPruneDialog } from './docker-prune-dialog';
 import { ImageCheckDialog } from './image-check-dialog';
 import { ImageDialog } from './image-dialog';
-import { RegistryDialog } from './registry-dialog';
 import type { useDockerDialogs } from './use-docker-dialogs';
 import type { useDockerTask } from './use-docker-task';
 import { VolumeSnapshots } from './volume-snapshots';
@@ -41,11 +39,9 @@ const ComposeEditor = lazy(() => import('./compose-editor'));
 interface Props {
   tab?: DockerResource;
   node?: AgentTarget;
-  localAdmin: boolean;
   result?: DockerList;
   warning: boolean;
   rows: DockerRow[];
-  saving: boolean;
   tasks: ReturnType<typeof useDockerTask>;
   dialogs: ReturnType<typeof useDockerDialogs>;
   switchTab: (tab: DockerResource) => void;
@@ -54,11 +50,9 @@ interface Props {
 export function DockerWorkspaceDialogs({
   tab,
   node,
-  localAdmin,
   result,
   warning,
   rows,
-  saving,
   tasks,
   dialogs,
   switchTab,
@@ -94,14 +88,10 @@ export function DockerWorkspaceDialogs({
     setBatchImages,
     prune,
     setPrune,
-    registries,
-    setRegistries,
     archivesOpen,
     setArchivesOpen,
     snapshotsOpen,
     setSnapshotsOpen,
-    templatesOpen,
-    setTemplatesOpen,
   } = dialogs;
   const [force, setForce] = useState(false);
   function closeRemove() {
@@ -405,35 +395,6 @@ export function DockerWorkspaceDialogs({
           />
         )}
       </DialogPresence>
-      {localAdmin && (
-        <>
-          <DialogPresence>
-            {registries && (
-              <RegistryDialog
-                close={() => setRegistries(false)}
-                pull={(prefix) => {
-                  setRegistries(false);
-                  switchTab('images');
-                  setEditor({ action: 'image.pull', value: prefix });
-                }}
-              />
-            )}
-          </DialogPresence>
-          <DialogPresence>
-            {templatesOpen && (
-              <ComposeTemplatesDialog
-                writable={!pending && !saving && !warning && (!tab || !!result?.writable)}
-                onClose={() => setTemplatesOpen(false)}
-                onSelect={(name, yaml) => {
-                  setTemplatesOpen(false);
-                  switchTab('compose');
-                  setEditor({ action: 'compose.save', value: name, yaml });
-                }}
-              />
-            )}
-          </DialogPresence>
-        </>
-      )}
     </>
   );
 }

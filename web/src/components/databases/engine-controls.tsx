@@ -28,7 +28,7 @@ export function EngineControls({
     <>
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border-strong bg-muted/25 px-3 py-2.5 text-sm">
         <strong>{instance.app_name}</strong>
-        <InstanceStatus instance={instance} dot />
+        <InstanceStatus instance={instance} />
         <span className="text-muted-foreground tabular-nums">
           {instance.version}
           {instance.port && ' · ' + instance.port}

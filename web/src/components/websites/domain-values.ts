@@ -1,6 +1,6 @@
 import type { MessageKey } from '@/lib/i18n';
 import { canonicalIp, validDomain } from '@/lib/network';
-import { normalizeCertificateName } from './certificate';
+import { normalizeCertificateName } from '@/components/certificates/certificate';
 
 export const SITE_DOMAIN_LIMIT = 65;
 export const ACME_DOMAIN_LIMIT = 32;

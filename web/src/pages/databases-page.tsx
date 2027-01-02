@@ -261,7 +261,6 @@ function RemoteConnections() {
                           <Badge
                             title={probe.error ?? undefined}
                             variant={probe.reachable ? 'success' : 'destructive'}
-                            dot
                           >
                             {probe.reachable
                               ? `${t('sql.reachable')} · ${probe.latency_ms} ms`

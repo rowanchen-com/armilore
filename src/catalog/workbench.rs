@@ -1,5 +1,7 @@
 //! Instance settings and transactional edits to mounted configuration files.
+mod capabilities;
 mod codec;
+pub(crate) use capabilities::{Feature, HttpsGuard, query_feature, set_guard};
 mod configuration;
 pub(super) use configuration::recovery_source;
 pub(crate) use configuration::{Change, RevisionConflict, save_configuration};
@@ -8,6 +10,7 @@ mod hooks;
 mod overrides;
 mod paths;
 mod tuning;
+mod yaml;
 
 pub(super) use paths::{log_path, resolve_paths};
 
@@ -23,6 +26,7 @@ pub struct WorkbenchProfile {
     pub version: String,
     pub editable: bool,
     pub check_on_save: bool,
+    pub restart_required: bool,
     pub config_revision: String,
     pub config_error: Option<String>,
     pub config_path: String,
@@ -73,12 +77,34 @@ pub(crate) async fn load_profile(state: &AppState, install_id: i64) -> Result<Wo
             .archive
             .parent()
             .context("missing package directory")?;
-        super::manifest::read_tuning(bundle, &spec.tuning)?
+        super::manifest::read_tuning(bundle, &spec.tuning)?.map(|mut form| {
+            if selected.capabilities.iter().any(|c| c == "web.modules") {
+                let declared = |key: &str| spec.tune_fields.iter().any(|f| f.key == key);
+                if let Some(groups) = form["groups"].as_array_mut() {
+                    groups.retain_mut(|group| {
+                        let Some(fields) = group["fields"].as_array_mut() else {
+                            return false;
+                        };
+                        fields.retain(|field| field["key"].as_str().is_some_and(declared));
+                        !fields.is_empty()
+                    });
+                }
+                if let Some(values) = form
+                    .get_mut("preset")
+                    .and_then(|p| p.get_mut("values"))
+                    .and_then(|v| v.as_object_mut())
+                {
+                    values.retain(|key, _| key.starts_with('_') || declared(key));
+                }
+            }
+            form
+        })
     };
     let spec = selected.spec;
     Ok(WorkbenchProfile {
         version: selected.version,
         check_on_save: spec.config_check.is_some(),
+        restart_required: spec.config_check != Some(ConfigCheck::TestReload),
         editable: config_error.is_none(),
         config_revision,
         config_error,

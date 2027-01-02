@@ -23,7 +23,10 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
             "/acme/dns-providers",
             get(list_dns_providers).post(create_dns_provider),
         )
-        .route("/acme/dns-providers/{id}", delete(delete_dns_provider))
+        .route(
+            "/acme/dns-providers/{id}",
+            delete(delete_dns_provider).put(update_dns_provider),
+        )
         .route("/acme/orders", get(list_orders).post(create_order))
         .route("/acme/orders/{id}/renew", post(renew_order))
         .route("/acme/orders/{id}/deploy", post(deploy_order))
@@ -173,60 +176,58 @@ pub async fn list_dns_providers(State(state): State<AppState>, _: AdminUser) -> 
 }
 
 #[derive(Deserialize)]
-pub struct CreateDnsProviderRequest {
+pub struct DnsProviderRequest {
     name: String,
     provider: String,
+    #[serde(default = "empty_credentials")]
     credentials: Value,
+}
+
+fn empty_credentials() -> Value {
+    json!({})
 }
 
 pub async fn create_dns_provider(
     State(state): State<AppState>,
     AdminUser(user): AdminUser,
     headers: HeaderMap,
-    Json(req): Json<CreateDnsProviderRequest>,
+    Json(req): Json<DnsProviderRequest>,
 ) -> ApiResult {
-    let name = req.name.trim();
-    let provider = req.provider.trim().to_ascii_lowercase();
-    if name.is_empty()
-        || name.len() > 80
-        || !matches!(provider.as_str(), "cloudflare" | "aliyun" | "dnspod")
-        || !req.credentials.is_object()
-    {
-        return Err(ApiError::bad_request(
-            "valid name, provider (cloudflare/aliyun/dnspod) and credentials object required",
-        ));
-    }
-    let required: &[&str] = match provider.as_str() {
-        "cloudflare" => &["api_token"],
-        "aliyun" => &["access_key_id", "access_key_secret"],
-        _ => &["secret_id", "secret_key"],
-    };
-    if required.iter().any(|key| {
-        req.credentials[*key]
-            .as_str()
-            .is_none_or(|v| v.trim().is_empty())
-    }) {
-        return Err(ApiError::bad_request("missing DNS credentials"));
-    }
-    let creds_json = serde_json::to_string(&req.credentials)?;
-    let now = Timestamp::now().as_second();
-    let id = state
-        .db
-        .with_conn(|c| {
-            c.execute(
-                "INSERT INTO acme_dns_providers (name, provider, credentials_json, created_at)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![name, provider, creds_json, now],
-            )?;
-            Ok(c.last_insert_rowid())
-        })
-        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    save_dns_provider(&state, None, req, &user.username, &headers)
+}
+
+pub async fn update_dns_provider(
+    State(state): State<AppState>,
+    Path((_, id)): Path<(String, i64)>,
+    AdminUser(user): AdminUser,
+    headers: HeaderMap,
+    Json(req): Json<DnsProviderRequest>,
+) -> ApiResult {
+    save_dns_provider(&state, Some(id), req, &user.username, &headers)
+}
+
+fn save_dns_provider(
+    state: &AppState,
+    id: Option<i64>,
+    req: DnsProviderRequest,
+    actor: &str,
+    headers: &HeaderMap,
+) -> ApiResult {
+    let action = if id.is_some() { "update" } else { "create" };
+    let id = crate::acme::dns::accounts::save(
+        state,
+        id,
+        req.name.trim(),
+        &req.provider.trim().to_ascii_lowercase(),
+        &req.credentials,
+    )
+    .map_err(|e| ApiError::bad_request(e.to_string()))?;
     state.db.log_operation(
         "certificate",
-        "create",
-        &format!("dns-provider:{name}"),
-        &user.username,
-        &client_ip(&headers),
+        action,
+        &format!("dns-provider#{id}"),
+        actor,
+        &client_ip(headers),
         "success",
     );
     ok_value(json!({ "id": id }))

@@ -67,7 +67,7 @@ export function Services({ node, lock }: AgentViewProps) {
                   <div className="text-xs text-muted-foreground">{service.description}</div>
                 </TableCell>
                 <TableCell>
-                  <Badge variant={service.status === 'active' ? 'success' : 'secondary'} dot>
+                  <Badge variant={service.status === 'active' ? 'success' : 'secondary'}>
                     {service.status}
                   </Badge>
                 </TableCell>

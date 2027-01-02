@@ -9,7 +9,7 @@ export function recommend(
   scenario: string,
   memoryMB: number,
   cores: number,
-  fields: Values,
+  fields: ReadonlySet<string>,
 ): Values {
   const values = new Map(Object.entries(preset.values));
   function merge(items: Values) {
@@ -33,5 +33,5 @@ export function recommend(
     if (!Number.isFinite(n)) continue;
     values.set(rule.key, String(n) + (rule.suffix ?? ''));
   }
-  return Object.fromEntries([...values].filter(([key]) => Object.hasOwn(fields, key)));
+  return Object.fromEntries([...values].filter(([key]) => fields.has(key)));
 }

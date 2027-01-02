@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
 import { SITE_DOMAIN_LIMIT } from './domain-values';
 import { initialBindings, inspectBindings, type BindingRow } from './site-bindings';
-import { siteCertificate } from './certificate';
+import { siteCertificate } from '@/components/certificates/certificate';
 import type { CertItem, Website } from './types';
 
 export function useSiteAddress(certs: CertItem[], elapsed: number, editing?: Website) {

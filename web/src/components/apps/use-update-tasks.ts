@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
-import type { TaskSummary } from '@/components/tasks/task-actions';
+import type { TaskSummary } from '@/lib/tasks/activity';
 import type { UpdateItem } from '@/lib/apps/updates';
 
 type Receipt = { item: UpdateItem; task: number };

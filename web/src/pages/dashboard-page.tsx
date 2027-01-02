@@ -27,6 +27,7 @@ import { AsyncButton } from '@/components/common/async-button';
 import { CopyButton } from '@/components/common/copy-button';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -239,12 +240,9 @@ export function DashboardPage() {
             </Tooltip>
           </h2>
           {osText && (
-            <span
-              className="max-w-full truncate rounded-full bg-muted px-2.5 py-0.5 text-xs"
-              title={osText}
-            >
-              {osText}
-            </span>
+            <Badge variant="secondary" className="max-w-full" title={osText}>
+              <span className="truncate">{osText}</span>
+            </Badge>
           )}
           {hostIp && (
             <span className="inline-flex min-w-0 max-w-full items-center gap-1">
@@ -288,16 +286,17 @@ export function DashboardPage() {
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
           {openAlerts > 0 && (
-            <button
-              type="button"
-              onClick={() => navigate('/monitor?tab=alerts&status=open')}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-destructive/25 bg-destructive/8 px-2 py-0.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/15"
-              aria-label={t('mon.openCount', { n: openAlerts })}
-              title={t('mon.openCount', { n: openAlerts })}
-            >
-              <BellRinging className="size-3" />
-              <span>{openAlerts}</span>
-            </button>
+            <Badge asChild variant="destructive" className="cursor-pointer hover:bg-destructive/20">
+              <button
+                type="button"
+                onClick={() => navigate('/monitor?tab=alerts&status=open')}
+                aria-label={t('mon.openCount', { n: openAlerts })}
+                title={t('mon.openCount', { n: openAlerts })}
+              >
+                <BellRinging aria-hidden />
+                <span>{openAlerts}</span>
+              </button>
+            </Badge>
           )}
           <button
             type="button"
@@ -440,7 +439,7 @@ export function DashboardPage() {
             <CardContent className="flex min-h-[calc(12rem+var(--card-padding))] flex-1 flex-col pt-0">
               {activeSideTab === 'tasks' && isAdmin ? (
                 data?.recent_tasks.length ? (
-                  <ol className="divide-y divide-border/70">
+                  <ol className="@container divide-y divide-border/70">
                     {data.recent_tasks.slice(0, 5).map((task) => {
                       const timestamp = formatTimestamp(task.created_at);
                       const action = taskAction(task.action, t);
@@ -449,19 +448,29 @@ export function DashboardPage() {
                           ? action
                           : [action, taskTarget(task, t)].filter(Boolean).join(' ');
                       return (
-                        <li key={task.id} className="flex min-w-0 py-0.5 first:pt-0 last:pb-0">
+                        <li
+                          key={task.id}
+                          className="flex min-w-0 items-center py-0.5 first:pt-0 last:pb-0"
+                        >
                           <button
                             type="button"
                             onClick={() => setSelectedTask({ id: task.id, title })}
                             className="-mx-2 flex min-h-8.5 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md px-2 text-left transition-colors hover:bg-muted/60"
                           >
                             <time
-                              className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
+                              className="shrink-0 font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums"
                               title={timestamp}
+                              aria-label={timestamp}
                             >
-                              {timestamp.slice(5, 16)}
+                              <span className="hidden @min-[20rem]:inline">
+                                {timestamp.slice(5, 11)}
+                              </span>
+                              {timestamp.slice(11, 16)}
                             </time>
-                            <span className="flex-1 truncate text-xs text-foreground" title={title}>
+                            <span
+                              className="min-w-0 flex-1 truncate text-xs text-foreground"
+                              title={title}
+                            >
                               {title}
                             </span>
                             <StatusBadge status={task.status} />

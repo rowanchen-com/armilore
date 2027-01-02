@@ -256,7 +256,7 @@ export default {
   'containers.oomKilled': '메모리 부족으로 시스템에서 강제 종료함',
   'containers.healthChecks': '최근 상태 검사',
   'containers.finishedAt': '마지막 종료 시각',
-  'containers.settings': '설정',
+  'containers.settings': '구성',
   'containers.diskLocalVolumes': '로컬 볼륨',
   'containers.buildCache': '빌드 캐시',
   'containers.diskActive': '사용 중 / 전체',
@@ -558,8 +558,22 @@ export default {
   'dk.readOnlyMount': '읽기 전용',
   'dk.addMount': '마운트 추가',
   'dk.accountHelp':
-    '비공개 이미지를 가져오거나 푸시하려면 로그인하세요. Docker는 이 호스트에 인증 정보를 저장합니다. 자격 증명 도우미가 설정되지 않은 경우 Docker 설정 파일에 저장됩니다.',
-  'dk.server': '레지스트리 주소',
+    '패널은 비밀번호를 암호화해 저장합니다. 자격 증명 도우미가 없으면 동기화할 때 Docker가 로컬 구성 파일에 자격 증명을 기록합니다.',
+  'dk.server': '다운로드 주소',
+  'dk.tpl.search': 'Compose 템플릿 검색',
+  'dk.registryAdd': '레지스트리 추가',
+  'dk.registrySearch': '이름 또는 주소 검색',
+  'dk.registrySync': '동기화',
+  'dk.registryRemove': '{server} 레지스트리와 로컬 Docker 로그인 정보를 삭제하시겠습니까?',
+  'dk.registryHelp':
+    '저장 후 동기화를 눌러 연결을 확인하세요. 인증을 켜면 로컬에서 로그인도 진행합니다.',
+  'dk.registryAuth': '인증',
+  'dk.registryKeep': '비워 두면 기존 비밀번호 유지',
+  'dk.registryHttp': 'HTTP는 데이터를 평문으로 전송합니다. HTTPS 사용을 권장합니다.',
+  'dk.registryManual': '이미지 주소 직접 입력',
+  'dk.registryAddressHint':
+    '도메인, IP 주소 또는 localhost를 입력하세요. 짧은 호스트 이름에는 registry:5000처럼 포트를 지정하세요.',
+  'dk.registryTab': '레지스트리',
   'dk.registry': '레지스트리',
   'dk.pushHint': '이 태그에 지정된 레지스트리로 업로드합니다. 기존 태그를 덮어쓸 수 있습니다.',
   'dk.push': '이미지 푸시',
@@ -577,19 +591,13 @@ export default {
   'dk.pruneContainers': '중지된 컨테이너 정리',
   'dk.pruneVolumes': '익명 볼륨 정리',
   'dk.pruneNetworks': '사용하지 않는 네트워크 정리',
-  'dk.registryGroup': '미러 및 레지스트리',
-  'dk.storageGroup': '로그 및 스토리지',
-  'dk.runtimeGroup': '실행 옵션',
   'dk.resetChanges': '변경 사항 초기화',
-  'dk.daemonConflict': 'daemon.json이 변경되었습니다. 변경 사항을 초기화하여 최신 설정을 불러온 후 다시 편집하세요.',
-  'dk.mirrors': '레지스트리 미러(한 줄에 https://... 하나씩)',
-  'dk.insecureRegistries': '보안이 취약한 레지스트리(한 줄에 host:port 하나씩)',
+  'dk.daemonConflict':
+    'daemon.json이 변경되었습니다. 변경 사항을 초기화하여 최신 설정을 불러온 후 다시 편집하세요.',
   'dk.logDriver': '로그 드라이버',
   'dk.logMaxSize': '최대 로그 파일 크기',
   'dk.logMaxFile': '최대 로그 파일 수',
   'dk.dataRoot': '데이터 루트(data-root)',
-  'dk.liveRestore': 'live-restore 사용(데몬 재시작 시 컨테이너 실행 유지)',
-  'dk.ipv6': 'IPv6 네트워킹 사용',
   'dk.restartDocker': '저장 후 Docker 재시작(실패 시 롤백)',
   'dk.daemonSaved': 'Docker daemon.json 저장 완료',
   'dk.tpl.cache': '캐시',
@@ -611,4 +619,44 @@ export default {
   'dk.tpl.nameHint':
     '영문자, 숫자, 밑줄을 사용해 3~63자로 입력하세요. 첫 글자는 영문자나 밑줄이어야 합니다.',
   'dk.overviewDriver': '스토리지 드라이버',
+  'daemon.basic': '기본 설정',
+  'daemon.full': '전체 설정',
+  'daemon.switchHint': '모드를 전환하면 변경 사항이 삭제되고 저장된 설정이 표시됩니다.',
+  'daemon.startHint':
+    'Docker를 시작하면 재시작 정책에 따라 컨테이너도 자동으로 시작될 수 있습니다.',
+  'daemon.stopHint':
+    'Docker를 중지하면 컨테이너 관리가 중단되며 실행 중인 컨테이너도 중지될 수 있습니다.',
+  'daemon.mirrors': '레지스트리 미러',
+  'daemon.mirrorHint': '한 줄에 미러 URL을 하나씩 입력하세요. 비워 두면 미러를 사용하지 않습니다.',
+  'daemon.private': '비공개 레지스트리',
+  'daemon.privateHint':
+    'HTTP 또는 신뢰할 수 없는 인증서를 허용할 레지스트리만 한 줄에 하나씩 host:port 형식으로 입력하세요.',
+  'daemon.subnet': 'IPv6 서브넷',
+  'daemon.rotation': '컨테이너 로그 순환',
+  'daemon.rotationHint':
+    '새 컨테이너에 적용됩니다. local은 기본적으로 로그를 순환합니다. 순환을 끄면 json-file로 전환됩니다.',
+  'daemon.invalidRotation':
+    '로그 순환에 사용할 올바른 파일 크기 제한을 입력하세요. 예를 들어 100m를 사용할 수 있습니다.',
+  'daemon.debug': '디버그 모드',
+  'daemon.debugHint':
+    'Docker 데몬의 상세 로그를 기록합니다. 문제 해결 후에는 로그 양을 줄이기 위해 이 설정을 끄세요.',
+  'daemon.iptablesHint':
+    'Docker가 방화벽 규칙을 관리하도록 허용합니다. 끄면 컨테이너 네트워크와 포트 매핑에 영향을 줄 수 있습니다.',
+  'daemon.gpu': 'NVIDIA GPU 지원',
+  'daemon.gpuHint': 'NVIDIA 컨테이너 런타임을 등록합니다. GPU는 각 컨테이너에 별도로 할당하세요.',
+  'daemon.runtimeMissing':
+    'nvidia-ctk가 감지되었습니다. nvidia-container-runtime을 설치한 다음 새로 고치세요.',
+  'daemon.toolkitMissing':
+    'nvidia-container-runtime이 포함된 NVIDIA Container Toolkit을 설치한 다음 새로 고치세요.',
+  'daemon.liveHint': 'Docker 데몬이 중지되어도 가능한 한 기존 컨테이너를 계속 실행합니다.',
+  'daemon.cgroup': 'Cgroup 드라이버',
+  'daemon.defaultDriver': 'Docker 기본값',
+  'daemon.socket': '소켓 경로',
+  'daemon.socketHint':
+    '기본 주소 {socket}을 유지합니다. unix:///run/extra.sock 등 사용하지 않는 주소를 추가할 수 있습니다. 저장 전에 연결을 확인합니다.',
+  'daemon.socketRestart': '소켓을 변경하려면 Docker를 재시작해야 합니다.',
+  'daemon.rawHint':
+    '기존 비밀 값을 유지하려면 마스킹된 값을 그대로 두세요. 저장 전에 dockerd --validate를 실행합니다.',
+  'daemon.invalidJson':
+    '올바른 JSON 객체를 입력하세요. data-root를 지정하는 경우 문자열이어야 합니다.',
 } satisfies Messages<typeof source>;

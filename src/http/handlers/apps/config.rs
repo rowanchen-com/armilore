@@ -219,7 +219,19 @@ pub async fn update_installed_config(
         (None, String::new())
     };
 
-    let mut prepared = prepare_action(&package, &install_action, &cfg.version, &params)
+    // Installation selections describe the initial image, not its current
+    // extensions. Preserve the receipt but never replay these choices against
+    // a different release or overwrite workbench changes on reconfiguration.
+    let mut reconfigure = install_action;
+    let mut current_params = params.clone();
+    reconfigure.fields.retain(|field| {
+        if field.install_only && field.kind == "multiselect" {
+            current_params.remove(&field.key);
+            return false;
+        }
+        true
+    });
+    let mut prepared = prepare_action(&package, &reconfigure, &cfg.version, &current_params)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
     let (dir, _) =
         runner::app_paths(&state, &package, Some(install_id)).map_err(ApiError::bad_request)?;
@@ -237,7 +249,7 @@ pub async fn update_installed_config(
         destructive: true,
         label: HashMap::new(),
         resource: String::new(),
-        fields: install_action.fields.clone(),
+        fields: reconfigure.fields,
     };
 
     let Some(task_id) =

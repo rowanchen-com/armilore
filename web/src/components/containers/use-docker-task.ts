@@ -7,7 +7,7 @@ import type { Operation } from '@/lib/docker/forms';
 import { api, apiRequest, errorMessage, ApiRequestError } from '@/lib/api';
 import { agentCall, type AgentTarget } from '@/lib/agent-target';
 
-import type { TaskSummary } from '@/components/tasks/task-actions';
+import { claimTaskNotice, type TaskSummary } from '@/lib/tasks/activity';
 import type { BatchResults } from './container-batch';
 export type DockerTask = {
   action: string;
@@ -197,6 +197,7 @@ export function useDockerTask(
         if (req.action.startsWith('batch.') && state.batch) {
           failed = state.batch.failed.map((item) => item.id);
         }
+        if (!claimTaskNotice(state, 'inline')) return false;
         if (state.status === 'partial')
           toast.warning(
             req.action === 'container.commit' ? t('containers.commitPartial') : t('status.partial'),
@@ -212,7 +213,8 @@ export function useDockerTask(
           );
         return false;
       }
-      toast.success(req.target + ' · ' + t('apps.actionSuccess'));
+      if (claimTaskNotice(state, 'inline'))
+        toast.success(req.target + ' · ' + t('apps.actionSuccess'));
       return true;
     } catch (err) {
       const msg = errorMessage(err);

@@ -2,6 +2,19 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/system';
 
 export default {
+  'runtimes.auto': 'Detect from startup command',
+  'runtimes.assignHint': 'To assign a runtime manually, edit the project or process.',
+  'runtimes.search': 'Search by name or directory',
+  'runtimes.endpoint': 'Socket / port',
+  'runtimes.syncHint': 'Sync the app store to find runtimes that support extension management.',
+  'runtimes.presets': 'Extension presets',
+  'runtimes.presetName': 'Preset name',
+  'runtimes.builtIn': 'Built-in presets',
+  'runtimes.custom': 'My presets',
+  'runtimes.usePreset': 'Use as a starting point',
+  'runtimes.duplicate': 'That preset name is already in use.',
+  'runtimes.presetConflict':
+    'Check whether the preset was deleted, its name is already in use, or you reached the limit of 100 presets.',
   'system.disks': 'Disk Partitions',
   'system.mountPoint': 'Mount Point',
   'system.fsType': 'File System',

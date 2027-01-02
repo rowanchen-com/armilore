@@ -248,7 +248,7 @@ export default {
   'containers.oomKilled': 'Hệ thống dừng do thiếu bộ nhớ',
   'containers.healthChecks': 'Kiểm tra tình trạng gần đây',
   'containers.finishedAt': 'Thoát lần cuối',
-  'containers.settings': 'Cài đặt',
+  'containers.settings': 'Cấu hình',
   'containers.diskLocalVolumes': 'Ổ đĩa cục bộ',
   'containers.buildCache': 'Bộ nhớ đệm bản dựng',
   'containers.diskActive': 'Hoạt động / tổng',
@@ -544,8 +544,22 @@ export default {
   'dk.readOnlyMount': 'Chỉ đọc',
   'dk.addMount': 'Thêm điểm gắn',
   'dk.accountHelp':
-    'Đăng nhập để kéo và đẩy ảnh riêng. Docker lưu thông tin trong tệp cấu hình máy chủ nếu không có trình quản lý thông tin xác thực.',
-  'dk.server': 'Địa chỉ kho',
+    'Bảng điều khiển mã hóa mật khẩu. Nếu không có trình quản lý thông tin xác thực, Docker sẽ ghi thông tin đăng nhập vào cấu hình cục bộ khi đồng bộ.',
+  'dk.server': 'Địa chỉ tải xuống',
+  'dk.tpl.search': 'Tìm mẫu Compose',
+  'dk.registryAdd': 'Thêm kho',
+  'dk.registrySearch': 'Tìm theo tên hoặc địa chỉ',
+  'dk.registrySync': 'Đồng bộ',
+  'dk.registryRemove': 'Xóa {server} và thông tin đăng nhập Docker cục bộ của kho này?',
+  'dk.registryHelp':
+    'Sau khi lưu, chọn Đồng bộ để kiểm tra kết nối và đăng nhập trên máy này nếu đã bật xác thực.',
+  'dk.registryAuth': 'Xác thực',
+  'dk.registryKeep': 'Để trống để giữ mật khẩu hiện tại',
+  'dk.registryHttp': 'HTTP truyền dữ liệu dưới dạng văn bản thuần. Nên dùng HTTPS.',
+  'dk.registryManual': 'Nhập thủ công địa chỉ ảnh',
+  'dk.registryAddressHint':
+    'Nhập tên miền, địa chỉ IP hoặc localhost. Với tên máy ngắn, hãy thêm cổng, ví dụ registry:5000.',
+  'dk.registryTab': 'Kho ảnh',
   'dk.registry': 'Kho ảnh',
   'dk.pushHint': 'Tải lên kho tương ứng với thẻ này. Có thể ghi đè thẻ cũ.',
   'dk.push': 'Đẩy ảnh',
@@ -563,20 +577,13 @@ export default {
   'dk.pruneContainers': 'Dọn container đã dừng',
   'dk.pruneVolumes': 'Dọn ổ đĩa ẩn danh',
   'dk.pruneNetworks': 'Dọn mạng không dùng',
-  'dk.registryGroup': 'Máy chủ phản chiếu và kho ảnh',
-  'dk.storageGroup': 'Nhật ký và lưu trữ',
-  'dk.runtimeGroup': 'Tùy chọn chạy',
   'dk.resetChanges': 'Đặt lại thay đổi',
   'dk.daemonConflict':
     'Tệp daemon.json đã thay đổi. Hãy đặt lại các thay đổi để tải cấu hình mới nhất rồi chỉnh sửa lại.',
-  'dk.mirrors': 'Máy chủ bản sao (mỗi dòng một https://…)',
-  'dk.insecureRegistries': 'Kho không bảo mật (mỗi dòng một máy:cổng)',
   'dk.logDriver': 'Driver nhật ký',
   'dk.logMaxSize': 'Dung lượng nhật ký tối đa',
   'dk.logMaxFile': 'Số tệp nhật ký tối đa',
   'dk.dataRoot': 'Thư mục dữ liệu (data-root)',
-  'dk.liveRestore': 'Bật live-restore để giữ container chạy khi khởi động lại dịch vụ',
-  'dk.ipv6': 'Bật mạng IPv6',
   'dk.restartDocker': 'Khởi động lại Docker sau khi lưu (khôi phục nếu lỗi)',
   'dk.daemonSaved': 'Đã lưu daemon.json của Docker',
   'dk.tpl.cache': 'Bộ nhớ đệm',
@@ -598,4 +605,46 @@ export default {
   'dk.tpl.nameHint':
     'Dùng 3–63 chữ cái, chữ số hoặc dấu gạch dưới. Bắt đầu bằng chữ cái hoặc dấu gạch dưới.',
   'dk.overviewDriver': 'Driver lưu trữ',
+  'daemon.basic': 'Cấu hình cơ bản',
+  'daemon.full': 'Toàn bộ cấu hình',
+  'daemon.switchHint': 'Chuyển chế độ sẽ bỏ các thay đổi và hiển thị cấu hình đã lưu.',
+  'daemon.startHint':
+    'Khi Docker khởi động, các container cũng có thể tự khởi động theo chính sách khởi động lại.',
+  'daemon.stopHint':
+    'Dừng Docker sẽ làm gián đoạn việc quản lý container và có thể dừng các container đang chạy.',
+  'daemon.mirrors': 'Máy chủ phản chiếu',
+  'daemon.mirrorHint':
+    'Nhập một URL máy chủ phản chiếu trên mỗi dòng. Xóa hết danh sách để tắt tính năng này.',
+  'daemon.private': 'Kho riêng',
+  'daemon.privateHint':
+    'Chỉ nhập các kho được phép dùng HTTP hoặc chứng chỉ không đáng tin cậy. Mỗi dòng là một địa chỉ host:port.',
+  'daemon.subnet': 'Mạng con IPv6',
+  'daemon.rotation': 'Luân chuyển nhật ký container',
+  'daemon.rotationHint':
+    'Áp dụng cho container mới. Trình điều khiển local mặc định luân chuyển nhật ký. Khi tắt tính năng này, Docker sẽ chuyển từ local sang json-file.',
+  'daemon.invalidRotation':
+    'Hãy đặt giới hạn kích thước tệp hợp lệ để luân chuyển nhật ký, ví dụ 100m.',
+  'daemon.debug': 'Chế độ gỡ lỗi',
+  'daemon.debugHint':
+    'Ghi nhật ký chi tiết của tiến trình nền Docker. Hãy tắt sau khi khắc phục sự cố để giảm dung lượng nhật ký.',
+  'daemon.iptablesHint':
+    'Cho phép Docker quản lý quy tắc tường lửa. Việc tắt có thể ảnh hưởng đến kết nối mạng và ánh xạ cổng của container.',
+  'daemon.gpu': 'Hỗ trợ GPU NVIDIA',
+  'daemon.gpuHint':
+    'Đăng ký môi trường chạy container NVIDIA. Bạn vẫn cần gán GPU riêng cho từng container.',
+  'daemon.runtimeMissing':
+    'Đã phát hiện nvidia-ctk. Hãy cài đặt nvidia-container-runtime rồi làm mới trang.',
+  'daemon.toolkitMissing':
+    'Hãy cài đặt NVIDIA Container Toolkit có nvidia-container-runtime rồi làm mới trang.',
+  'daemon.liveHint':
+    'Giữ các container hiện tại tiếp tục chạy nếu có thể khi tiến trình nền Docker dừng.',
+  'daemon.cgroup': 'Trình điều khiển cgroup',
+  'daemon.defaultDriver': 'Mặc định của Docker',
+  'daemon.socket': 'Đường dẫn socket',
+  'daemon.socketHint':
+    'Docker giữ nguyên {socket}. Bạn có thể thêm một địa chỉ còn trống như unix:///run/extra.sock. Hệ thống sẽ kiểm tra kết nối trước khi lưu.',
+  'daemon.socketRestart': 'Bạn phải khởi động lại Docker khi thay đổi socket.',
+  'daemon.rawHint':
+    'Giữ nguyên các giá trị đã che để giữ lại thông tin bí mật hiện có. Hệ thống sẽ chạy dockerd --validate trước khi lưu.',
+  'daemon.invalidJson': 'Nhập một đối tượng JSON hợp lệ. Nếu có, giá trị data-root phải là chuỗi.',
 } satisfies Messages<typeof source>;

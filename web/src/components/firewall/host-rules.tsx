@@ -61,7 +61,6 @@ export function HostRules({ data }: { data: FirewallData }) {
                               ? 'destructive'
                               : 'secondary'
                         }
-                        dot
                       >
                         {r.action}
                       </Badge>

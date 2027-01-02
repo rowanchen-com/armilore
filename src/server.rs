@@ -41,6 +41,12 @@ pub async fn serve(args: ServeArgs) -> Result<()> {
     cfg.save(&layout.config_path())?;
 
     let db = Database::open(&layout.db_path())?;
+    if crate::docker::registry::import_existing(&db, &layout).is_err() {
+        // A broken Docker config must not lock administrators out of the panel.
+        tracing::warn!(
+            "Docker registry import deferred. Check Docker configuration and panel storage permissions."
+        );
+    }
     let uninitialized: bool = db.with_conn(|c| {
         Ok(c.query_row(
             "SELECT NOT EXISTS(SELECT 1 FROM users WHERE role='admin')",

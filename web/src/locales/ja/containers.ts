@@ -567,8 +567,22 @@ export default {
   'dk.readOnlyMount': '読み取り専用',
   'dk.addMount': 'マウントを追加',
   'dk.accountHelp':
-    'プライベートイメージを取得またはプッシュするにはログインしてください。Docker は認証情報をこのホストに保存します。認証情報ヘルパーが未設定の場合は Docker の設定ファイルに保存されます。',
-  'dk.server': 'レジストリのアドレス',
+    'パネルはパスワードを暗号化して保存します。認証情報ヘルパーがない場合、同期時に Docker が認証情報をローカル設定ファイルに書き込みます。',
+  'dk.server': 'ダウンロード先',
+  'dk.tpl.search': 'Compose テンプレートを検索',
+  'dk.registryAdd': 'レジストリを追加',
+  'dk.registrySearch': '名前またはアドレスで検索',
+  'dk.registrySync': '同期',
+  'dk.registryRemove': '{server} を削除し、ローカルの Docker ログイン情報を消去しますか？',
+  'dk.registryHelp':
+    '保存後に「同期」を選択すると接続を確認します。認証が有効な場合はローカルでログインします。',
+  'dk.registryAuth': '認証',
+  'dk.registryKeep': '空欄の場合は現在のパスワードを維持',
+  'dk.registryHttp': 'HTTP ではデータが平文で送信されます。HTTPS を推奨します。',
+  'dk.registryManual': 'イメージの参照を手動で入力',
+  'dk.registryAddressHint':
+    'ドメイン、IP アドレス、localhost のいずれかを指定してください。短いホスト名には registry:5000 のようにポートが必要です。',
+  'dk.registryTab': 'レジストリ',
   'dk.registry': 'レジストリ',
   'dk.pushHint':
     'このタグで指定したレジストリにアップロードします。既存のタグが置き換わる可能性があります。',
@@ -587,19 +601,13 @@ export default {
   'dk.pruneContainers': '停止中のコンテナを削除',
   'dk.pruneVolumes': '匿名ボリュームを削除',
   'dk.pruneNetworks': '未使用のネットワークを削除',
-  'dk.registryGroup': 'ミラーとレジストリ',
-  'dk.storageGroup': 'ログとストレージ',
-  'dk.runtimeGroup': '実行オプション',
   'dk.resetChanges': '変更をリセット',
-  'dk.daemonConflict': 'daemon.json が変更されました。変更をリセットして最新の設定を読み込んでから、もう一度編集してください。',
-  'dk.mirrors': 'レジストリミラー（1 行に 1 件、https://...）',
-  'dk.insecureRegistries': '安全でないレジストリ（1 行に 1 件、host:port）',
+  'dk.daemonConflict':
+    'daemon.json が変更されました。変更をリセットして最新の設定を読み込んでから、もう一度編集してください。',
   'dk.logDriver': 'ログドライバー',
   'dk.logMaxSize': 'ログファイルの最大サイズ',
   'dk.logMaxFile': 'ログファイルの最大数',
   'dk.dataRoot': 'データのルートディレクトリ（data-root）',
-  'dk.liveRestore': 'live-restore を有効化（デーモンの再起動中もコンテナの稼働を維持）',
-  'dk.ipv6': 'IPv6 ネットワークを有効化',
   'dk.restartDocker': '保存後に Docker を再起動（失敗時は元に戻す）',
   'dk.daemonSaved': 'Docker の daemon.json を保存しました',
   'dk.tpl.cache': 'キャッシュ',
@@ -623,4 +631,44 @@ export default {
   'dk.tpl.nameHint':
     '英数字とアンダースコアを使い、3～63 文字で入力してください。先頭は英字またはアンダースコアにしてください。',
   'dk.overviewDriver': 'ストレージドライバー',
+  'daemon.basic': '基本設定',
+  'daemon.full': 'すべての設定',
+  'daemon.switchHint': 'モードを切り替えると変更が破棄され、保存済みの設定が表示されます。',
+  'daemon.startHint':
+    'Docker を起動すると、再起動ポリシーに従ってコンテナも自動的に起動する場合があります。',
+  'daemon.stopHint':
+    'Docker を停止するとコンテナの管理が中断され、実行中のコンテナも停止する場合があります。',
+  'daemon.mirrors': 'レジストリミラー',
+  'daemon.mirrorHint': 'ミラーの URL を 1 行に 1 件入力します。空にするとミラーが無効になります。',
+  'daemon.private': 'プライベートレジストリ',
+  'daemon.privateHint':
+    'HTTP または信頼されていない証明書の使用を許可するレジストリのみ、host:port の形式で 1 行に 1 件入力します。',
+  'daemon.subnet': 'IPv6 サブネット',
+  'daemon.rotation': 'コンテナログのローテーション',
+  'daemon.rotationHint':
+    '新規コンテナに適用されます。local は既定でログをローテーションします。無効にすると json-file に切り替わります。',
+  'daemon.invalidRotation': 'ログファイルのサイズ上限を 100m などの有効な値で指定してください。',
+  'daemon.debug': 'デバッグモード',
+  'daemon.debugHint':
+    'Docker デーモンの詳細ログを記録します。ログの量を抑えるため、調査後は無効にしてください。',
+  'daemon.iptablesHint':
+    'Docker にファイアウォール規則の管理を許可します。無効にするとコンテナの通信やポート割り当てに影響する場合があります。',
+  'daemon.gpu': 'NVIDIA GPU サポート',
+  'daemon.gpuHint':
+    'NVIDIA コンテナランタイムを登録します。GPU はコンテナごとに割り当ててください。',
+  'daemon.runtimeMissing':
+    'nvidia-ctk を検出しました。nvidia-container-runtime をインストールし、再読み込みしてください。',
+  'daemon.toolkitMissing':
+    'nvidia-container-runtime を含む NVIDIA Container Toolkit をインストールし、再読み込みしてください。',
+  'daemon.liveHint': 'Docker デーモンが停止しても、可能な限りコンテナの実行を継続します。',
+  'daemon.cgroup': 'Cgroup ドライバー',
+  'daemon.defaultDriver': 'Docker の既定値',
+  'daemon.socket': 'ソケットパス',
+  'daemon.socketHint':
+    '既定の {socket} を維持します。unix:///run/extra.sock などの未使用のアドレスを追加できます。保存前に接続を検証します。',
+  'daemon.socketRestart': 'ソケットの変更には Docker の再起動が必要です。',
+  'daemon.rawHint':
+    'マスクされた値を変更しなければ、元の機密情報が保持されます。保存前に dockerd --validate が実行されます。',
+  'daemon.invalidJson':
+    '有効な JSON オブジェクトを入力してください。data-root を指定する場合は文字列を使用してください。',
 } satisfies Messages<typeof source>;

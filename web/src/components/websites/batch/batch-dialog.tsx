@@ -25,7 +25,7 @@ import { useSiteEnvironment } from '../use-site-environment';
 import { SiteMaintenance } from '../site-maintenance';
 import type { CertItem, SiteGroup, Website } from '../types';
 import { GroupSelect } from '../site-groups';
-import { normalizeCertificateName, siteCertificate } from '../certificate';
+import { normalizeCertificateName, siteCertificate } from '@/components/certificates/certificate';
 import { useCertificateCoverage, useImportReview } from './use-batch-review';
 import { SiteCertificateFields } from '../site-certificate-fields';
 import { actions, issue, runtimeIssue, type Action, type Kind, type Operation } from './operations';

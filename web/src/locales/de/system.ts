@@ -2,6 +2,21 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/system';
 
 export default {
+  'runtimes.auto': 'Am Startbefehl erkennen',
+  'runtimes.assignHint':
+    'Die Laufzeitumgebung lässt sich beim Bearbeiten eines Projekts oder Prozesses manuell festlegen.',
+  'runtimes.search': 'Name oder Verzeichnis suchen',
+  'runtimes.endpoint': 'Socket / Port',
+  'runtimes.syncHint':
+    'Synchronisieren Sie den App-Store, um Laufzeitumgebungen mit Erweiterungsverwaltung zu finden.',
+  'runtimes.presets': 'Erweiterungsvorlagen',
+  'runtimes.presetName': 'Vorlagenname',
+  'runtimes.builtIn': 'Integrierte Vorlagen',
+  'runtimes.custom': 'Meine Vorlagen',
+  'runtimes.usePreset': 'Als Vorlage verwenden',
+  'runtimes.duplicate': 'Dieser Vorlagenname ist bereits vergeben.',
+  'runtimes.presetConflict':
+    'Prüfen Sie, ob die Vorlage gelöscht wurde, der Name bereits vergeben ist oder das Limit von 100 Vorlagen erreicht ist.',
   'system.disks': 'Partitionen',
   'system.mountPoint': 'Einhängepunkt',
   'system.fsType': 'Dateisystem',

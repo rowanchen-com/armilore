@@ -92,7 +92,7 @@ export function PortRules({
                     </span>
                   </TableCell>
                   <TableCell>
-                    <Badge variant={r.action === 'allow' ? 'success' : 'destructive'} dot>
+                    <Badge variant={r.action === 'allow' ? 'success' : 'destructive'}>
                       {r.action === 'allow' ? t('fw.allow') : t('fw.deny')}
                     </Badge>
                   </TableCell>

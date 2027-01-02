@@ -8,8 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { AppLogo } from '@/components/apps/app-logo';
+import { InstanceStatus } from '@/components/apps/instance-status';
 import { instanceLink, instanceVersionLabel } from '@/lib/apps/instances';
-import { cn } from '@/lib/utils';
 import { MAX_QUICK_APPS, QuickAppsDialog } from './quick-apps-dialog';
 import type { QuickAppItem } from './types';
 
@@ -62,7 +62,7 @@ export function QuickAppsCard({
             </button>
           )}
         </CardHeader>
-        <CardContent className="flex flex-col">
+        <CardContent className="@container flex flex-col">
           {loading ? (
             <div className="flex min-h-20 items-center justify-center gap-2 text-xs text-muted-foreground">
               <Spinner className="size-4" />
@@ -84,19 +84,17 @@ export function QuickAppsCard({
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 @min-[38rem]:grid-cols-2">
               {visibleApps.map((app) => {
                 const showSlug = Boolean(app.instance_name && app.instance_name !== app.id);
-                const notRunning = app.service_status !== 'running';
                 const version =
                   app.version || app.image_tag || !showSlug ? instanceVersionLabel(app, t) : '';
                 const subtitle = [showSlug && app.instance_name, version].filter(Boolean).join(' ');
-                const isError = app.service_status === 'error';
                 const opening = quickAppLoading && activeQuickAppId === app.install_id;
                 return (
                   <div
                     key={app.install_id ?? app.id}
-                    className="group/quick flex min-w-0 items-center gap-2 rounded-lg border border-border/80 bg-muted/20 p-2.5 transition-[border-color,background-color,box-shadow] duration-150 hover:border-primary/40 hover:bg-card hover:shadow-xs"
+                    className="flex min-w-0 items-center gap-2 rounded-lg border border-border/80 bg-muted/20 p-2.5 transition-[border-color,background-color,box-shadow] duration-150 hover:border-primary/40 hover:bg-card hover:shadow-xs"
                   >
                     <button
                       type="button"
@@ -110,24 +108,14 @@ export function QuickAppsCard({
                       }}
                       aria-busy={opening}
                       disabled={opening}
-                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-left focus-visible:outline-2 focus-visible:outline-ring"
+                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md text-left focus-visible:outline-2 focus-visible:outline-ring"
                     >
-                      <span className="relative grid size-9 shrink-0 place-items-center rounded-lg border border-border/70 bg-white p-1 text-slate-800">
+                      <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-border/70 bg-white p-1 text-slate-800">
                         <AppLogo
                           appId={app.has_logo ? app.id : null}
                           alt={app.name}
                           className="size-full object-contain"
                           fallback={<Store className="size-5 text-primary" />}
-                        />
-                        <span
-                          className={cn(
-                            'absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-card',
-                            isError
-                              ? 'bg-destructive'
-                              : notRunning
-                                ? 'bg-muted-foreground/50'
-                                : 'bg-emerald-500',
-                          )}
                         />
                       </span>
                       <span className="min-w-0 flex-1">
@@ -147,6 +135,7 @@ export function QuickAppsCard({
                         </span>
                       </span>
                       {opening && <Spinner className="size-3.5 shrink-0 text-primary" />}
+                      <InstanceStatus instance={app} className="max-w-[42%]" />
                     </button>
                     {app.web_ui && (
                       <a

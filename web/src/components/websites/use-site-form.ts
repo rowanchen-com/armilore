@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
-import { certificateLabels } from './certificate';
+import { certificateLabels } from '@/components/certificates/certificate';
 import type { ProxyTarget } from './proxy-targets';
 import { boundNames } from './redirects';
 import { databaseRequest, type SiteDatabase } from './site-database';

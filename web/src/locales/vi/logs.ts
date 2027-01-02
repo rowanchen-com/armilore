@@ -4,6 +4,9 @@ import type source from '../zh-CN/logs';
 export default {
   'logs.top': 'Đầu',
   'logs.bottom': 'Cuối',
+  'logs.jumpTop': 'Về đầu trang',
+  'logs.jumpBottom': 'Đến cuối trang',
+  'logs.newLines': '{count} dòng nhật ký mới',
   'logs.timestamps': 'Dấu thời gian',
   'logs.noLimit': 'Mọi thời điểm',
   'logs.truncated': 'Đã vượt giới hạn nhật ký. Chỉ hiển thị các dòng mới nhất.',
@@ -213,6 +216,17 @@ export default {
   'tasks.failed': 'Không đạt',
   'tasks.interrupted': 'Bị gián đoạn',
   'tasks.duration': 'Thời lượng',
+  'tasks.completed.install': 'Đã cài đặt xong',
+  'tasks.completed.upgrade': 'Đã nâng cấp xong',
+  'tasks.completed.uninstall': 'Đã gỡ cài đặt xong',
+  'tasks.completed.rebuild': 'Đã dựng lại xong',
+  'tasks.completed.rollback': 'Đã khôi phục phiên bản trước',
+  'tasks.completed.action': 'Đã hoàn tất thao tác «{action}»',
+  'tasks.verify.status': 'Kiểm tra trạng thái · {status}',
+  'tasks.verify.target': 'Kiểm tra trạng thái {target} · Dự kiến {expected}, thực tế {actual}',
+  'tasks.verify.version': 'Kiểm tra phiên bản · Dự kiến {expected}, thực tế {actual}',
+  'tasks.verify.imageChanged':
+    'Ảnh đã thay đổi. Bản triển khai trước được giữ lại để có thể khôi phục.',
   'tasks.diagnostic.disk':
     'Không đủ dung lượng tạm trong {path}. Cần ít nhất {required} MiB trống.',
   'tasks.diagnostic.diskDetail':

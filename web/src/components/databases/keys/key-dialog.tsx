@@ -19,11 +19,11 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { errorMessage } from '@/lib/api';
 import { formatBytes } from '@/lib/format';
+import { formatJson } from '@/lib/format-json';
 import {
   byteCount,
   duration,
   examples,
-  formatJson,
   prepared,
   read,
   ttlLabel,

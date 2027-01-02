@@ -257,7 +257,7 @@ export default {
   'containers.oomKilled': 'Arrêt forcé par le système faute de mémoire',
   'containers.healthChecks': 'Contrôles d’état récents',
   'containers.finishedAt': 'Dernier arrêt',
-  'containers.settings': 'Paramètres',
+  'containers.settings': 'Configuration',
   'containers.diskLocalVolumes': 'Volumes locaux',
   'containers.buildCache': 'Cache de construction',
   'containers.diskActive': 'Actifs / total',
@@ -569,8 +569,22 @@ export default {
   'dk.readOnlyMount': 'Lecture seule',
   'dk.addMount': 'Ajouter un montage',
   'dk.accountHelp':
-    'Connectez-vous pour récupérer ou publier des images privées. Docker conserve les identifiants sur cet hôte, dans son fichier de configuration si aucun gestionnaire d’identifiants n’est configuré.',
-  'dk.server': 'Adresse du registre',
+    'Le panneau chiffre les mots de passe. Sans gestionnaire d’identifiants, Docker écrit les identifiants dans sa configuration locale lors de la synchronisation.',
+  'dk.server': 'Adresse de téléchargement',
+  'dk.tpl.search': 'Rechercher un modèle Compose',
+  'dk.registryAdd': 'Ajouter un registre',
+  'dk.registrySearch': 'Rechercher par nom ou adresse',
+  'dk.registrySync': 'Synchroniser',
+  'dk.registryRemove': 'Supprimer {server} et effacer ses identifiants Docker locaux ?',
+  'dk.registryHelp':
+    'Après enregistrement, cliquez sur « Synchroniser » pour vérifier la connexion et vous authentifier localement si nécessaire.',
+  'dk.registryAuth': 'Authentification',
+  'dk.registryKeep': 'Laisser vide pour conserver le mot de passe',
+  'dk.registryHttp': 'HTTP transmet les données en clair. Privilégiez HTTPS.',
+  'dk.registryManual': 'Saisir la référence de l’image',
+  'dk.registryAddressHint':
+    'Indiquez un domaine, une adresse IP ou localhost. Pour un nom court, ajoutez le port, par exemple registry:5000.',
+  'dk.registryTab': 'Registres',
   'dk.registry': 'Registres',
   'dk.pushHint':
     'Publier dans le registre indiqué par cette étiquette. Une étiquette existante pourra être remplacée.',
@@ -589,21 +603,13 @@ export default {
   'dk.pruneContainers': 'Supprimer les conteneurs arrêtés',
   'dk.pruneVolumes': 'Nettoyer les volumes anonymes',
   'dk.pruneNetworks': 'Supprimer les réseaux inutilisés',
-  'dk.registryGroup': 'Miroirs et registres',
-  'dk.storageGroup': 'Journaux et stockage',
-  'dk.runtimeGroup': 'Options d’exécution',
   'dk.resetChanges': 'Annuler les modifications',
   'dk.daemonConflict':
     'Le fichier daemon.json a changé. Annulez vos modifications pour charger la dernière configuration avant de reprendre.',
-  'dk.mirrors': 'Miroirs du registre (une URL https://… par ligne)',
-  'dk.insecureRegistries': 'Registres non sécurisés (un hôte:port par ligne)',
   'dk.logDriver': 'Pilote de journalisation',
   'dk.logMaxSize': 'Taille maximale du journal',
   'dk.logMaxFile': 'Nombre maximal de journaux',
   'dk.dataRoot': 'Répertoire des données (data-root)',
-  'dk.liveRestore':
-    'Activer live-restore pour garder les conteneurs actifs au redémarrage du démon',
-  'dk.ipv6': 'Activer le réseau IPv6',
   'dk.restartDocker': 'Redémarrer Docker après enregistrement (retour en arrière en cas d’échec)',
   'dk.daemonSaved': 'Fichier daemon.json de Docker enregistré',
   'dk.tpl.cache': 'Cache',
@@ -627,4 +633,48 @@ export default {
   'dk.tpl.nameHint':
     'Utilisez de 3 à 63 lettres, chiffres ou traits de soulignement. Commencez par une lettre ou un trait de soulignement.',
   'dk.overviewDriver': 'Pilote de stockage',
+  'daemon.basic': 'Paramètres de base',
+  'daemon.full': 'Configuration complète',
+  'daemon.switchHint':
+    'Le changement de mode annule vos modifications et affiche la configuration enregistrée.',
+  'daemon.startHint':
+    'Le démarrage de Docker peut aussi lancer des conteneurs selon leur politique de redémarrage.',
+  'daemon.stopHint':
+    'L’arrêt de Docker interrompt la gestion des conteneurs et peut arrêter les conteneurs en cours d’exécution.',
+  'daemon.mirrors': 'Miroirs de registre',
+  'daemon.mirrorHint':
+    'Saisissez une URL de miroir par ligne. Videz la liste pour désactiver les miroirs.',
+  'daemon.private': 'Registres privés',
+  'daemon.privateHint':
+    'Indiquez uniquement les registres autorisés à utiliser HTTP ou des certificats non approuvés. Saisissez une adresse host:port par ligne.',
+  'daemon.subnet': 'Sous-réseau IPv6',
+  'daemon.rotation': 'Rotation des journaux des conteneurs',
+  'daemon.rotationHint':
+    'S’applique aux nouveaux conteneurs. Le pilote local active la rotation par défaut. La désactivation de la rotation le remplace par json-file.',
+  'daemon.invalidRotation':
+    'Définissez une taille maximale valide pour la rotation des journaux, par exemple 100m.',
+  'daemon.debug': 'Mode de débogage',
+  'daemon.debugHint':
+    'Enregistre les journaux détaillés du démon Docker. Désactivez ce mode après le diagnostic pour limiter le volume des journaux.',
+  'daemon.iptablesHint':
+    'Autorise Docker à gérer les règles du pare-feu. La désactivation peut perturber le réseau des conteneurs et les redirections de ports.',
+  'daemon.gpu': 'Prise en charge des GPU NVIDIA',
+  'daemon.gpuHint':
+    'Enregistre le moteur d’exécution NVIDIA. Attribuez les GPU séparément à chaque conteneur.',
+  'daemon.runtimeMissing':
+    'nvidia-ctk a été détecté. Installez nvidia-container-runtime, puis actualisez la page.',
+  'daemon.toolkitMissing':
+    'Installez NVIDIA Container Toolkit avec nvidia-container-runtime, puis actualisez la page.',
+  'daemon.liveHint':
+    'Maintient les conteneurs en fonctionnement si possible lorsque le démon Docker s’arrête.',
+  'daemon.cgroup': 'Pilote cgroup',
+  'daemon.defaultDriver': 'Par défaut dans Docker',
+  'daemon.socket': 'Chemin du socket',
+  'daemon.socketHint':
+    'Docker conserve {socket}. Vous pouvez ajouter une adresse libre comme unix:///run/extra.sock. La connexion est vérifiée avant l’enregistrement.',
+  'daemon.socketRestart': 'La modification du socket nécessite un redémarrage de Docker.',
+  'daemon.rawHint':
+    'Laissez les valeurs masquées intactes pour conserver les secrets existants. La commande dockerd --validate est exécutée avant l’enregistrement.',
+  'daemon.invalidJson':
+    'Saisissez un objet JSON valide. Si data-root est présent, sa valeur doit être une chaîne de caractères.',
 } satisfies Messages<typeof source>;

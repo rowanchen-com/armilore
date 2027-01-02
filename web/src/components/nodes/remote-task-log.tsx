@@ -32,7 +32,6 @@ export function RemoteTaskLogView({
 }) {
   const { t } = useI18n();
   const [cursors, setCursors] = useState<number[]>([]);
-  const [follow, setFollow] = useState(true);
   const cursor = cursors.at(-1);
   const {
     data: result,
@@ -40,7 +39,7 @@ export function RemoteTaskLogView({
     error: loadError,
     reload: refresh,
   } = useReport<Output>(node, 'tasks.log', { id: task.id, before: cursor }, (data) =>
-    !cursor && follow && data?.available && data.status === 'running' ? 2000 : 0,
+    !cursor && data?.available && data.status === 'running' ? 2000 : 0,
   );
   const live = !cursor && result?.available && result.status === 'running';
   const output = result?.available ? result.output : '';
@@ -103,9 +102,8 @@ export function RemoteTaskLogView({
             size={bytes}
             loading={!result}
             emptyText={t('tasks.noOutput')}
-            follow={live && follow}
-            onFollowChange={live ? setFollow : undefined}
-            pagePosition={!live && follow ? 'bottom' : undefined}
+            follow={live}
+            pagePosition={!live ? 'bottom' : undefined}
           />
         )}
       </div>

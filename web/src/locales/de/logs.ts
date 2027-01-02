@@ -4,6 +4,9 @@ import type source from '../zh-CN/logs';
 export default {
   'logs.top': 'Zum Anfang',
   'logs.bottom': 'Zum Ende',
+  'logs.jumpTop': 'Nach oben',
+  'logs.jumpBottom': 'Nach unten',
+  'logs.newLines': 'Neue Zeilen · {count}',
   'logs.timestamps': 'Zeitstempel',
   'logs.noLimit': 'Gesamter Zeitraum',
   'logs.truncated': 'Maximale Protokollgröße erreicht. Nur die neuesten Einträge werden angezeigt.',
@@ -219,6 +222,17 @@ export default {
   'tasks.failed': 'Fehlgeschlagen',
   'tasks.interrupted': 'Unterbrochen',
   'tasks.duration': 'Dauer',
+  'tasks.completed.install': 'Installation abgeschlossen',
+  'tasks.completed.upgrade': 'Upgrade abgeschlossen',
+  'tasks.completed.uninstall': 'Deinstallation abgeschlossen',
+  'tasks.completed.rebuild': 'Neuerstellung abgeschlossen',
+  'tasks.completed.rollback': 'Rollback abgeschlossen',
+  'tasks.completed.action': '„{action}“ abgeschlossen',
+  'tasks.verify.status': 'Statusprüfung · {status}',
+  'tasks.verify.target': 'Statusprüfung für {target} · Erwartet {expected}, ermittelt {actual}',
+  'tasks.verify.version': 'Versionsprüfung · Erwartet {expected}, ermittelt {actual}',
+  'tasks.verify.imageChanged':
+    'Das Image hat sich geändert. Die vorherige Bereitstellung bleibt für ein Rollback erhalten.',
   'tasks.diagnostic.disk':
     'Zu wenig Platz in {path}. Mindestens {required} MiB freier Speicher sind nötig.',
   'tasks.diagnostic.diskDetail':

@@ -1,6 +1,8 @@
 //! Docker inventory and audited operations. Mutations use the same queue as app installation.
+mod daemon;
 pub mod image_checks;
 pub mod image_import;
+mod registries;
 pub mod terminal;
 
 use crate::catalog::runner;
@@ -25,18 +27,13 @@ pub(super) fn routes() -> axum::Router<crate::state::AppState> {
             get(terminal::container_exec_ws),
         )
         .route("/containers", get(list_containers))
-        .route(
-            "/containers/registries",
-            get(registries).post(registry_auth),
-        )
+        .merge(registries::routes())
         .route("/containers/requirements", get(requirements))
         .route("/containers/overview", get(overview))
         .route("/containers/disk-usage", get(disk_usage))
         .route("/containers/templates", get(templates))
-        .route(
-            "/containers/daemon",
-            get(get_daemon_config).put(save_daemon_config),
-        )
+        .route("/containers/daemon", get(daemon::read).put(daemon::save))
+        .route("/containers/daemon/action", post(daemon::control))
         .route("/containers/detail", get(detail))
         .route("/containers/stats", post(stats))
         .route(
@@ -283,37 +280,6 @@ fn enqueue(
     ok_value(response)
 }
 
-pub async fn registries(_: AdminUser) -> ApiResult {
-    let servers = docker::registry::list().map_err(|err| ApiError::bad_request(err.to_string()))?;
-    ok_value(json!({"servers":servers}))
-}
-
-pub async fn registry_auth(
-    State(state): State<AppState>,
-    AdminUser(user): AdminUser,
-    headers: HeaderMap,
-    Json(req): Json<docker::registry::Request>,
-) -> ApiResult {
-    req.validate_server()
-        .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    let ip = client_ip(&headers);
-    crate::ops::run_audited(
-        &state.db,
-        "docker",
-        crate::ops::Audit {
-            scope: "docker",
-            action: if req.logout { "logout" } else { "login" },
-            target: &req.server,
-            actor: &user.username,
-            ip: &ip,
-        },
-        || req.apply(),
-    )
-    .await
-    .map_err(|err| ApiError::bad_request(err.to_string()))?;
-    ok_value(json!({"success":true}))
-}
-
 #[derive(Deserialize)]
 pub struct OverviewQuery {
     disk: Option<bool>,
@@ -337,55 +303,4 @@ pub async fn templates(State(state): State<AppState>, _: AdminUser) -> ApiResult
     })
     .await?;
     ok_value(json!({ "templates": templates }))
-}
-
-pub async fn get_daemon_config(_: AdminUser) -> ApiResult {
-    let data =
-        docker::daemon::read_daemon_config().map_err(|e| ApiError::bad_request(e.to_string()))?;
-    ok_value(data)
-}
-
-#[derive(Deserialize)]
-pub struct SaveDaemonRequest {
-    config: docker::daemon::DaemonConfig,
-    revision: String,
-    confirm_root: Option<String>,
-    #[serde(default)]
-    restart: bool,
-}
-
-pub async fn save_daemon_config(
-    State(state): State<AppState>,
-    AdminUser(user): AdminUser,
-    headers: HeaderMap,
-    Json(req): Json<SaveDaemonRequest>,
-) -> ApiResult {
-    let ip = client_ip(&headers);
-    // A client disconnect must not interrupt a restart or its recovery.
-    tokio::spawn(async move {
-        crate::ops::run_audited(
-            &state.db,
-            "docker",
-            crate::ops::Audit {
-                scope: "container",
-                action: "save",
-                target: "daemon.json",
-                actor: &user.username,
-                ip: &ip,
-            },
-            || {
-                docker::daemon::save_daemon_config(
-                    &req.config,
-                    &req.revision,
-                    req.confirm_root.as_deref(),
-                    req.restart,
-                )
-            },
-        )
-        .await
-    })
-    .await
-    .map_err(|e| ApiError::internal(e.to_string()))?
-    .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
-    ok_value(json!({ "saved": true }))
 }

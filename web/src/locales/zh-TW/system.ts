@@ -2,6 +2,18 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/system';
 
 export default {
+  'runtimes.auto': '依啟動命令辨識',
+  'runtimes.assignHint': '您可以在編輯專案或程序時手動指定執行環境。',
+  'runtimes.search': '搜尋名稱或目錄',
+  'runtimes.endpoint': 'Socket / 連接埠',
+  'runtimes.syncHint': '請同步應用程式商店，以取得支援擴充套件管理的執行環境。',
+  'runtimes.presets': '擴充套件範本',
+  'runtimes.presetName': '範本名稱',
+  'runtimes.builtIn': '內建範本',
+  'runtimes.custom': '我的範本',
+  'runtimes.usePreset': '以此建立',
+  'runtimes.duplicate': '此範本名稱已有人使用。',
+  'runtimes.presetConflict': '範本已刪除、名稱重複或已達 100 個範本的上限。請檢查清單。',
   'system.disks': '磁碟分割區',
   'system.mountPoint': '掛載點',
   'system.fsType': '檔案系統',

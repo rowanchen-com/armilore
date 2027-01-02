@@ -99,7 +99,7 @@ export function PasswordMfaCard({ isAdmin }: { isAdmin: boolean }) {
       <CardHeader>
         <CardTitle>{isAdmin ? t('set.password') : t('set.accountPassword')}</CardTitle>
         {mfaEnabled !== undefined && (
-          <Badge variant={mfaEnabled ? 'success' : 'secondary'} dot>
+          <Badge variant={mfaEnabled ? 'success' : 'secondary'}>
             {t('set.mfa')}: {mfaEnabled ? t('common.enabled') : t('common.disabled')}
           </Badge>
         )}

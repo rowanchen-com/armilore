@@ -17,6 +17,9 @@ impl WorkbenchTuneField {
 
     fn write(&self, content: &str, value: &str) -> Result<String> {
         let key = self.setting();
+        if self.format == SettingFormat::Yaml {
+            return super::yaml::write(content, key, value);
+        }
         let Some(codec) = Codec::for_lines(self.format) else {
             let doc = Document::parse(content)?;
             if doc.read(&self.section, key)? == value {
@@ -55,6 +58,15 @@ pub(super) fn extract_tune(
     } else {
         None
     };
+    let yaml = |source: &str, second: bool| {
+        spec.tune_fields
+            .iter()
+            .any(|f| f.format == SettingFormat::Yaml && (f.target == "secondary") == second)
+            .then(|| yaml_serde::from_str::<serde_json::Value>(source).ok())
+            .flatten()
+    };
+    let first_yaml = yaml(primary, false);
+    let second_yaml = yaml(secondary, true);
     spec.tune_fields
         .iter()
         .map(|field| {
@@ -67,6 +79,17 @@ pub(super) fn extract_tune(
             let value = match Codec::for_lines(field.format) {
                 Some(codec) if codec.sections => codec.get_in(source, &field.section, key),
                 Some(codec) => codec.get(source, key),
+                None if field.format == SettingFormat::Yaml => {
+                    let config = if field.target == "secondary" {
+                        &second_yaml
+                    } else {
+                        &first_yaml
+                    };
+                    config
+                        .as_ref()
+                        .and_then(|root| super::yaml::read(root, key))
+                        .unwrap_or_default()
+                }
                 None => doc
                     .and_then(|d| d.read(&field.section, key).ok())
                     .unwrap_or_default()

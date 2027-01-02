@@ -212,19 +212,13 @@ pub(super) async fn issue(state: &AppState, order_id: i64, task_id: i64) -> Resu
         crate::sites::apply::http_challenge::verify(state, &domains).await?;
     }
     stage(state, task_id, "account", &provider_name);
-    let dns_provider = if challenge_type == "dns01" && dns_provider_id > 0 {
-        state.db.with_conn(|c| {
-            c.query_row(
-                "SELECT provider, credentials_json FROM acme_dns_providers WHERE id = ?1",
-                [dns_provider_id],
-                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
-            )
-            .map_err(Into::into)
-        })?
+    let (dns_provider, dns_creds) = if challenge_type == "dns01" {
+        state
+            .db
+            .with_conn(|c| dns::accounts::load(c, &state.layout, dns_provider_id))?
     } else {
-        (String::new(), "{}".to_string())
+        (String::new(), Value::Null)
     };
-    let dns_creds: Value = serde_json::from_str(&dns_provider.1).unwrap_or_else(|_| json!({}));
 
     let key = AcmeKey::from_pem(&key_pem)?;
     let mut session = AcmeSession::connect(
@@ -340,9 +334,11 @@ pub(super) async fn issue(state: &AppState, order_id: i64, task_id: i64) -> Resu
             } else {
                 let txt = session.key.dns01_txt_value(token)?;
                 let handle =
-                    dns::create_txt_record(&dns_provider.0, &dns_creds, ident_domain, &txt).await?;
+                    dns::create_txt_record(&dns_provider, &dns_creds, ident_domain, &txt).await?;
                 created_dns_handles.push(handle);
-                tokio::time::sleep(Duration::from_secs(12)).await;
+                if let Some(record) = created_dns_handles.last() {
+                    dns::wait_for_change(record, &dns_creds).await?;
+                }
             }
 
             let trig = session

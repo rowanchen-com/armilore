@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { Package as Boxes, Cloud } from '@phosphor-icons/react';
 import { SearchField } from '@/components/common/search-field';
 import { StatusBadge } from '@/components/common/status-badge';
 import { TablePagination } from '@/components/common/table-pagination';
@@ -35,7 +34,6 @@ const searchLabels = {
 interface Props {
   tab: DockerResource;
   node?: AgentTarget;
-  localAdmin: boolean;
   result: DockerList;
   loading: boolean;
   warning: boolean;
@@ -53,7 +51,6 @@ interface Props {
 export function DockerResourcePanel({
   tab,
   node,
-  localAdmin,
   result,
   loading,
   warning,
@@ -79,9 +76,7 @@ export function DockerResourcePanel({
     setPorts,
     setProject,
     setPrune,
-    setRegistries,
     setSnapshotsOpen,
-    setTemplatesOpen,
   } = dialogs;
   const {
     rows,
@@ -143,18 +138,6 @@ export function DockerResourcePanel({
           value={query}
           onChange={(value) => changeFilter(filter, value)}
         />
-        {localAdmin && tab === 'compose' && (
-          <Button variant="outline" disabled={pending} onClick={() => setTemplatesOpen(true)}>
-            <Boxes />
-            {t('dk.templates')}
-          </Button>
-        )}
-        {localAdmin && tab === 'images' && (
-          <Button variant="outline" disabled={pending} onClick={() => setRegistries(true)}>
-            <Cloud />
-            {t('dk.registry')}
-          </Button>
-        )}
         {tab === 'volumes' && result.writable && result.volume_snapshots && (
           <Button variant="outline" disabled={pending} onClick={() => setSnapshotsOpen(true)}>
             {t('containers.volumeSnapshots')}

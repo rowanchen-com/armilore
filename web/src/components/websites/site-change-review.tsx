@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { TextDiff } from '@/components/common/text-diff';
+import { StatusBadge } from '@/components/common/status-badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { useI18n } from '@/hooks/use-i18n';
@@ -19,12 +20,10 @@ export function SiteChangeReview({ review }: { review: SiteReview }) {
         <h3 ref={heading} tabIndex={-1} className="font-medium outline-none">
           {t('siteReview.title')}
         </h3>
-        <Badge variant={review.plan.enabled ? 'success' : 'secondary'}>
-          {t(review.plan.enabled ? 'common.enabled' : 'common.disabled')}
-        </Badge>
+        <StatusBadge status={review.plan.enabled ? 'enabled' : 'disabled'} />
         {review.plan.cache_active && <Badge variant="secondary">{t('pageCache.tab')}</Badge>}
         {review.health && (
-          <Badge variant="success" dot>
+          <Badge variant="success">
             {t('project.health')} · {review.health.length}
           </Badge>
         )}

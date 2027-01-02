@@ -3,8 +3,10 @@ import { Terminal } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import {
+  CheckCircle,
   Code,
   Minus,
+  MinusCircle,
   Plus,
   ArrowsClockwise as RefreshCw,
   TerminalWindow,
@@ -324,7 +326,7 @@ export function TerminalWorkspace({
             {activeTab.node && activeTab.node.name + ' · '}
             {t('nav.terminal')}
           </CardTitle>
-          <Badge variant={activeConnected ? 'success' : 'secondary'} dot>
+          <Badge variant={activeConnected ? 'success' : 'secondary'}>
             {activeConnected ? t('common.connected') : t('common.disconnected')}
           </Badge>
           {activeTab.cwd && (
@@ -386,6 +388,7 @@ export function TerminalWorkspace({
         {tabs.map((tab) => {
           const isActive = tab.id === activeTab.id;
           const isConnected = Boolean(connectedMap[tab.id]);
+          const connection = t(isConnected ? 'common.connected' : 'common.disconnected');
           return (
             <div
               key={tab.id}
@@ -401,16 +404,19 @@ export function TerminalWorkspace({
                 aria-pressed={isActive}
                 onClick={() => setActiveId(tab.id)}
                 className="flex h-full min-w-0 cursor-pointer items-center gap-1.5 px-2.5"
-                title={[tab.cwd || tab.label, tab.shell].filter(Boolean).join(' · ')}
+                title={[tab.cwd || tab.label, tab.shell, connection].filter(Boolean).join(' · ')}
               >
-                <span
-                  aria-hidden
-                  className={cn(
-                    'size-1.5 shrink-0 rounded-full',
-                    isConnected ? 'bg-emerald-500' : 'bg-muted-foreground/45',
-                  )}
-                />
+                {isConnected ? (
+                  <CheckCircle
+                    aria-hidden
+                    weight="fill"
+                    className="size-3.5 shrink-0 text-success"
+                  />
+                ) : (
+                  <MinusCircle aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                )}
                 <span className="truncate">{tab.label}</span>
+                <span className="sr-only">{connection}</span>
               </button>
               {tabs.length > 1 && (
                 <button

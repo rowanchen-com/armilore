@@ -93,7 +93,6 @@ export function BatchImageReport({ result, running }: { result: BatchResults; ru
                 </div>
               </div>
               <Badge
-                dot
                 variant={
                   unsure
                     ? 'warning'

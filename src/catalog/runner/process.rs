@@ -10,11 +10,11 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 
 const TASK_TIMEOUT: Duration = Duration::from_secs(30 * 60);
-const RECOVERY_TIMEOUT: Duration = Duration::from_secs(90);
+pub(in crate::catalog) const RECOVERY_TIMEOUT: Duration = Duration::from_secs(90);
 
 // The caller must retain the child and its process group ID until it has
 // drained both output streams. Do not signal an already reaped group.
-fn request_recovery(group: Option<u32>) -> bool {
+pub(in crate::catalog) fn request_recovery(group: Option<u32>) -> bool {
     if let Some(pid) = group.filter(|pid| (2..=i32::MAX as u32).contains(pid)) {
         // SAFETY: the process was spawned with process_group(0). The worker
         // has not completed child.wait() and remains its only owner.
@@ -28,7 +28,14 @@ const MAX_TASK_OUTPUT: usize = 512 * 1024;
 fn can_recover(action: &str) -> bool {
     matches!(
         action,
-        "install" | "upgrade" | "rollback" | "reconfigure" | "rebuild"
+        "install"
+            | "upgrade"
+            | "rollback"
+            | "reconfigure"
+            | "rebuild"
+            | "modules-apply"
+            | "extension-install"
+            | "extension-uninstall"
     )
 }
 

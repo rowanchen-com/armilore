@@ -441,7 +441,7 @@ pub(super) async fn restore_backup(
                 source.require_idle(state, target_name).await?;
                 if let Some(receipt) = project {
                     receipt
-                        .prepare_restore(unpacked.directory.staged_path())
+                        .prepare_restore(unpacked.directory.staged_path(), target_name)
                         .await?;
                 }
                 start(safety_id)?;

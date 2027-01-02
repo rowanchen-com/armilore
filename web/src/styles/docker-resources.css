@@ -76,9 +76,6 @@
     justify-self: end;
     overflow-wrap: anywhere;
   }
-  table[data-docker] td[data-cell='status'] :is(button, span) {
-    white-space: normal;
-  }
   table[data-docker] td[data-cell='field']::before {
     content: attr(data-label);
     display: block;

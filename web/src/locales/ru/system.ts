@@ -2,6 +2,21 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/system';
 
 export default {
+  'runtimes.auto': 'Определять по команде запуска',
+  'runtimes.assignHint':
+    'Среду выполнения можно указать вручную при редактировании проекта или процесса.',
+  'runtimes.search': 'Поиск по имени или каталогу',
+  'runtimes.endpoint': 'Сокет / порт',
+  'runtimes.syncHint':
+    'Синхронизируйте магазин приложений, чтобы найти среды с поддержкой управления расширениями.',
+  'runtimes.presets': 'Шаблоны расширений',
+  'runtimes.presetName': 'Имя шаблона',
+  'runtimes.builtIn': 'Встроенные шаблоны',
+  'runtimes.custom': 'Мои шаблоны',
+  'runtimes.usePreset': 'Создать на основе',
+  'runtimes.duplicate': 'Это имя шаблона уже используется.',
+  'runtimes.presetConflict':
+    'Проверьте, не удалён ли шаблон, не занято ли имя и не достигнут ли лимит в 100 шаблонов.',
   'system.disks': 'Разделы диска',
   'system.mountPoint': 'Точка монтирования',
   'system.fsType': 'Файловая система',

@@ -2,12 +2,10 @@
 //! adapter supporting AWS S3, MinIO, Cloudflare R2, Aliyun OSS (S3 endpoint), and Tencent COS.
 
 use crate::http_client::{self, HttpRequest};
+use crate::ops::aws::AwsSigner;
 use anyhow::{Context, Result, ensure};
-use hmac::{Hmac, KeyInit, Mac};
 use jiff::Timestamp;
 use sha2::{Digest, Sha256};
-
-type HmacSha256 = Hmac<Sha256>;
 
 pub struct S3Config<'a> {
     pub endpoint: &'a str,
@@ -18,52 +16,15 @@ pub struct S3Config<'a> {
     pub virtual_host: bool,
 }
 
-fn hmac_sha256(key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
-    let mut mac = HmacSha256::new_from_slice(key)?;
-    mac.update(data);
-    Ok(mac.finalize().into_bytes().to_vec())
-}
-
 impl S3Config<'_> {
-    /// Computes the AWS Signature V4 Authorization header value.
-    fn sign_v4(
-        &self,
-        method: &str,
-        host: &str,
-        canonical_uri: &str,
-        canonical_query: &str,
-        payload_sha256: &str,
-        amz_date: &str,
-    ) -> Result<String> {
-        let region = match self.region.trim() {
-            "" => "us-east-1",
-            value => value,
-        };
-        let access_key = self.access_key.trim();
-        let secret_key = self.secret_key.trim();
-        let date_stamp = amz_date.get(..8).context("invalid S3 timestamp")?;
-        let canonical_headers =
-            format!("host:{host}\nx-amz-content-sha256:{payload_sha256}\nx-amz-date:{amz_date}\n");
-        let signed_headers = "host;x-amz-content-sha256;x-amz-date";
-        let canonical_request = format!(
-            "{method}\n{canonical_uri}\n{canonical_query}\n{canonical_headers}\n{signed_headers}\n{payload_sha256}"
-        );
-        let canonical_hash = hex::encode(Sha256::digest(canonical_request.as_bytes()));
-        let scope = format!("{date_stamp}/{region}/s3/aws4_request");
-        let string_to_sign = format!("AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{canonical_hash}");
-
-        let k_date = hmac_sha256(
-            format!("AWS4{secret_key}").as_bytes(),
-            date_stamp.as_bytes(),
-        )?;
-        let k_region = hmac_sha256(&k_date, region.as_bytes())?;
-        let k_service = hmac_sha256(&k_region, b"s3")?;
-        let k_signing = hmac_sha256(&k_service, b"aws4_request")?;
-        let sig = hex::encode(hmac_sha256(&k_signing, string_to_sign.as_bytes())?);
-
-        Ok(format!(
-            "AWS4-HMAC-SHA256 Credential={access_key}/{scope}, SignedHeaders={signed_headers}, Signature={sig}"
-        ))
+    fn signer(&self) -> AwsSigner<'_> {
+        AwsSigner {
+            region: self.region,
+            service: "s3",
+            access_key: self.access_key,
+            secret_key: self.secret_key,
+            content_type: None,
+        }
     }
 }
 
@@ -145,7 +106,9 @@ pub async fn put_object(
         payload_hash.len() == 64 && payload_hash.bytes().all(|c| c.is_ascii_hexdigit()),
         "invalid backup digest"
     );
-    let auth = cfg.sign_v4("PUT", &host, &path, "", payload_hash, &amz_date)?;
+    let auth = cfg
+        .signer()
+        .sign_v4("PUT", &host, &path, "", payload_hash, &amz_date)?;
     let mut req = HttpRequest::new("PUT", url)
         .header("x-amz-content-sha256", payload_hash)
         .header("x-amz-date", amz_date)
@@ -165,7 +128,9 @@ fn object_request(cfg: &S3Config<'_>, method: &str, key: &str) -> Result<HttpReq
     let (url, host, path) = build_url_and_host(cfg.endpoint, cfg.bucket, key, cfg.virtual_host)?;
     let amz_date = Timestamp::now().strftime("%Y%m%dT%H%M%SZ").to_string();
     let empty_hash = hex::encode(Sha256::digest(b""));
-    let auth = cfg.sign_v4(method, &host, &path, "", &empty_hash, &amz_date)?;
+    let auth = cfg
+        .signer()
+        .sign_v4(method, &host, &path, "", &empty_hash, &amz_date)?;
     let req = HttpRequest::new(method, url)
         .header("x-amz-content-sha256", empty_hash)
         .header("x-amz-date", amz_date)
@@ -203,7 +168,9 @@ pub async fn test_connection(cfg: &S3Config<'_>) -> Result<()> {
     let url = format!("{base_url}?{query}");
     let amz_date = Timestamp::now().strftime("%Y%m%dT%H%M%SZ").to_string();
     let empty_hash = hex::encode(Sha256::digest(b""));
-    let auth = cfg.sign_v4("GET", &host, &path, query, &empty_hash, &amz_date)?;
+    let auth = cfg
+        .signer()
+        .sign_v4("GET", &host, &path, query, &empty_hash, &amz_date)?;
     let req = HttpRequest::new("GET", url)
         .header("x-amz-content-sha256", empty_hash)
         .header("x-amz-date", amz_date)
@@ -234,6 +201,7 @@ mod tests {
             virtual_host: false,
         };
         let auth = cfg
+            .signer()
             .sign_v4(
                 "PUT",
                 "s3.us-east-1.amazonaws.com",

@@ -4,6 +4,9 @@ import type source from '../zh-CN/logs';
 export default {
   'logs.top': 'Début',
   'logs.bottom': 'Fin',
+  'logs.jumpTop': 'Retour en haut',
+  'logs.jumpBottom': 'Aller en bas',
+  'logs.newLines': 'Nouvelles lignes · {count}',
   'logs.timestamps': 'Horodatage',
   'logs.noLimit': 'Toute période',
   'logs.truncated':
@@ -219,6 +222,17 @@ export default {
   'tasks.failed': 'En échec',
   'tasks.interrupted': 'Interrompues',
   'tasks.duration': 'Durée',
+  'tasks.completed.install': 'Installation terminée',
+  'tasks.completed.upgrade': 'Mise à niveau terminée',
+  'tasks.completed.uninstall': 'Désinstallation terminée',
+  'tasks.completed.rebuild': 'Reconstruction terminée',
+  'tasks.completed.rollback': 'Retour à la version précédente terminé',
+  'tasks.completed.action': 'Opération « {action} » terminée',
+  'tasks.verify.status': 'Vérification de l’état · {status}',
+  'tasks.verify.target': 'État de {target} · Attendu {expected}, constaté {actual}',
+  'tasks.verify.version': 'Version · Attendue {expected}, détectée {actual}',
+  'tasks.verify.imageChanged':
+    'L’image a changé. Le déploiement précédent est conservé pour permettre un retour en arrière.',
   'tasks.diagnostic.disk':
     'Espace temporaire insuffisant dans {path}. Il faut au moins {required} Mio libres.',
   'tasks.diagnostic.diskDetail':

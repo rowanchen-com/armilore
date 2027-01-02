@@ -32,9 +32,13 @@ export function FileLogPanel({ kind, value, onChange, children, siteViewer = fal
   const { t } = useI18n();
   const confirm = useConfirm();
   const initialSite = useRef('');
-  const [search, setSearch] = usePanelCacheState('search', siteViewer ? undefined : 'logs.' + kind, '');
+  const [search, setSearch] = usePanelCacheState(
+    'search',
+    siteViewer ? undefined : 'logs.' + kind,
+    '',
+  );
   const [limit, setLimit] = useState(500);
-  const { follow, setFollow, onFollowChange } = useLogFollow(
+  const { polling, follow, setFollow, onFollowChange } = useLogFollow(
     `${siteViewer ? 'websites' : 'logs'}.${kind}`,
     siteViewer,
   );
@@ -70,7 +74,7 @@ export function FileLogPanel({ kind, value, onChange, children, siteViewer = fal
     [query, fixed],
   );
   const { loading, loadError, refresh } = usePolling(fetcher, {
-    pollMs: follow ? 3000 : 0,
+    pollMs: polling ? 3000 : 0,
     paused: clearing,
   });
   const current = data?.query === query ? data : undefined;
@@ -128,7 +132,10 @@ export function FileLogPanel({ kind, value, onChange, children, siteViewer = fal
             aria-label={t(system ? 'logs.logFile' : 'logs.selectSite')}
             value={selected}
             wrapperClassName="w-64 max-w-full max-sm:w-full"
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => {
+              onFollowChange(true);
+              onChange(e.target.value);
+            }}
           >
             {!choices.some((choice) => choice.value === selected) && (
               <NativeSelectOption value={selected} disabled>
@@ -149,7 +156,10 @@ export function FileLogPanel({ kind, value, onChange, children, siteViewer = fal
           aria-label={t('logs.lineLimit')}
           value={String(limit)}
           wrapperClassName="w-auto"
-          onChange={(e) => setLimit(Number(e.target.value))}
+          onChange={(e) => {
+            onFollowChange(true);
+            setLimit(Number(e.target.value));
+          }}
         >
           {[100, 200, 500, 1000, 2000].map((n) => (
             <NativeSelectOption key={n} value={String(n)}>
@@ -197,7 +207,9 @@ export function FileLogPanel({ kind, value, onChange, children, siteViewer = fal
               : t(system ? 'logs.noLogLines' : 'logs.noWebsiteLogLines')
         }
         clearing={clearing}
-        onClear={ready && (!fixed || siteViewer) && ready.size > 0 ? () => void clear(ready) : undefined}
+        onClear={
+          ready && (!fixed || siteViewer) && ready.size > 0 ? () => void clear(ready) : undefined
+        }
         showExcerptDownload={!!ready?.truncated || !!filter}
       />
       {ready?.truncated && <p className="text-xs text-muted-foreground">{t('logs.tailNotice')}</p>}

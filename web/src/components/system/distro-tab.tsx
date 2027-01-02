@@ -55,7 +55,7 @@ export function DistroTab() {
               {t('sysx.distroTitle')}
             </CardTitle>
             {distro && (
-              <Badge variant={distro.supported ? 'success' : 'destructive'} dot>
+              <Badge variant={distro.supported ? 'success' : 'destructive'}>
                 {t(distro.supported ? 'sysx.hostSupported' : 'sysx.hostUnsupported')}
               </Badge>
             )}

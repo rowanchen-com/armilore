@@ -4,6 +4,9 @@ import type source from '../zh-CN/logs';
 export default {
   'logs.top': 'В начало',
   'logs.bottom': 'В конец',
+  'logs.jumpTop': 'К началу журнала',
+  'logs.jumpBottom': 'К концу журнала',
+  'logs.newLines': 'Новых строк · {count}',
   'logs.timestamps': 'Метки времени',
   'logs.noLimit': 'Любое время',
   'logs.truncated': 'Превышен лимит журнала. Показаны последние записи.',
@@ -213,6 +216,16 @@ export default {
   'tasks.failed': 'Тест не пройден',
   'tasks.interrupted': 'Прервано',
   'tasks.duration': 'Длительность',
+  'tasks.completed.install': 'Установка завершена',
+  'tasks.completed.upgrade': 'Обновление завершено',
+  'tasks.completed.uninstall': 'Удаление завершено',
+  'tasks.completed.rebuild': 'Пересборка завершена',
+  'tasks.completed.rollback': 'Откат завершён',
+  'tasks.completed.action': 'Действие «{action}» завершено',
+  'tasks.verify.status': 'Проверка состояния · {status}',
+  'tasks.verify.target': 'Проверка состояния {target} · Ожидалось {expected}, получено {actual}',
+  'tasks.verify.version': 'Проверка версии · Ожидалось {expected}, получено {actual}',
+  'tasks.verify.imageChanged': 'Образ изменился. Предыдущее развёртывание сохранено для отката.',
   'tasks.diagnostic.disk':
     'Недостаточно места для временных файлов в {path}. Нужно не менее {required} МиБ.',
   'tasks.diagnostic.diskDetail':

@@ -14,14 +14,18 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { AcmeTab } from './acme-tab';
+import { AcmeOrders } from './acme-orders';
+import type { AcmeAccount, AcmeDns } from './acme';
 import { CertificatePemFields } from '@/components/common/certificate-pem-fields';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
-import type { CertItem, Website } from './types';
+import type { CertItem, Website } from '@/components/websites/types';
 import { CertificateList } from './certificate-list';
 
 interface CertificatesTabProps {
+  accounts: AcmeAccount[];
+  dnsList: AcmeDns[];
+  onAccounts: () => void;
   certs: CertItem[];
   elapsed: number | null;
   isAdmin: boolean;
@@ -31,6 +35,9 @@ interface CertificatesTabProps {
 
 export function CertificatesTab({
   certs,
+  accounts,
+  dnsList,
+  onAccounts,
   elapsed,
   isAdmin,
   sites,
@@ -77,7 +84,18 @@ export function CertificatesTab({
     <>
       <CardContent className="space-y-4">
         {isAdmin ? (
-          <AcmeTab sites={sites} list={list} onUpload={() => setOpen(true)} />
+          <AcmeOrders
+            sites={sites}
+            accounts={accounts}
+            dnsList={dnsList}
+            list={list}
+            onApplyWithoutAccount={onAccounts}
+            tools={
+              <Button variant="outline" onClick={() => setOpen(true)}>
+                {t('web.addCert')}
+              </Button>
+            }
+          />
         ) : (
           <CertificateList {...list} />
         )}

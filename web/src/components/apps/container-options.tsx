@@ -60,11 +60,12 @@ export function ContainerAdvancedSection({
       <FormSection>
         <div className="grid min-w-0 gap-4 sm:grid-cols-2">
           {/* Container Name */}
-          <div className="min-w-0 space-y-1.5">
+          <div className="col-span-full w-full min-w-0 space-y-1.5">
             <Label htmlFor={`${idPrefix}-cname`}>{t('apps.containerName')}</Label>
             <Input
               id={`${idPrefix}-cname`}
               value={config.container_name}
+              className="w-full"
               disabled={disabled}
               placeholder={t('apps.containerNamePlaceholder', { id: appId })}
               onChange={(e) => patch({ container_name: e.target.value })}
@@ -72,7 +73,7 @@ export function ContainerAdvancedSection({
           </div>
 
           {hasBind && (
-            <div className="min-w-0 space-y-1.5 rounded-md border border-border/80 bg-card px-3 py-2.5">
+            <div className="col-span-full min-w-0 space-y-1.5 rounded-md border border-border/80 bg-card px-3 py-2.5">
               <label className="inline-flex cursor-pointer items-center gap-2 select-none">
                 <input
                   type="checkbox"

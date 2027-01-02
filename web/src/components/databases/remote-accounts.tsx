@@ -83,7 +83,7 @@ export function RemoteAccounts({ mysql, users, create, manage }: Props) {
                     {user.login == null ? (
                       '—'
                     ) : (
-                      <Badge dot variant={user.login ? 'success' : 'outline'}>
+                      <Badge variant={user.login ? 'success' : 'outline'}>
                         {t(user.login ? 'acct.allowed' : 'acct.locked')}
                       </Badge>
                     )}

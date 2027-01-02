@@ -97,7 +97,7 @@ export function FirewallPage() {
               {!data && loading && !pending ? (
                 <Spinner className="size-4" aria-label={t('common.loading')} />
               ) : (
-                <Badge variant={unknown ? 'warning' : enabled ? 'success' : 'secondary'} dot>
+                <Badge variant={unknown ? 'warning' : enabled ? 'success' : 'secondary'}>
                   {t(unknown ? 'fw.unverified' : enabled ? 'fw.active' : 'fw.inactive')}
                 </Badge>
               )}

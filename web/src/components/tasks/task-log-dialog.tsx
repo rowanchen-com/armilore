@@ -1,5 +1,15 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Info, WarningCircle } from '@phosphor-icons/react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { ArrowLeft, CheckCircle, Info, WarningCircle } from '@phosphor-icons/react';
 import { DownloadButton } from '@/components/common/download-button';
 import { Link } from 'react-router';
 import type { BatchResults } from '@/components/containers/container-batch';
@@ -24,7 +34,8 @@ import { ProgressBar } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/hooks/use-i18n';
 import { archiveReport } from '@/lib/docker/image-archive';
-import { taskAction } from '@/lib/tasks/actions';
+import { taskAction, taskCompletion } from '@/lib/tasks/actions';
+import { markTaskSeen, trackTaskLog } from '@/lib/tasks/activity';
 import { taskDiagnostic } from '@/lib/tasks/diagnostics';
 import { taskOutput } from '@/lib/tasks/output';
 import type { TransferQueued } from '@/components/files/transfer-retry';
@@ -80,6 +91,26 @@ interface TaskLogViewProps {
 
 interface TaskLogDialogProps extends Omit<TaskLogViewProps, 'taskId' | 'embedded' | 'onBack'> {
   taskId: number | null;
+}
+
+// Keep the clock local to the label. Poll responses resync it without restarting the timer.
+export function TaskDuration({
+  task,
+}: {
+  task: Pick<TaskDetail, 'status' | 'created_at' | 'server_time' | 'finished_at'>;
+}) {
+  const running = task.status === 'running';
+  const serverTime = task.server_time ?? 0;
+  const [clock, setClock] = useState(serverTime);
+  const tick = useEffectEvent(() => setClock((now) => Math.max(now + 1, serverTime)));
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [running]);
+
+  if (!task.created_at) return null;
+  return formatDuration(task.created_at, running ? Math.max(clock, serverTime) : task.finished_at);
 }
 
 export function TaskLogView(props: TaskLogViewProps) {
@@ -142,7 +173,6 @@ function TaskLogBody({
     task?.batch?.updates && Object.keys(task.batch.updates).length ? task.batch : undefined;
   const hasReport = !!(imageReport || task?.backup_set || task?.maintenance?.length);
   const report = hasReport && !showLog;
-  const [pausedAt, setPausedAt] = useState<TaskDetail>();
   const [retryDelay, setRetryDelay] = useState(1200);
   const [endShown, setEndShown] = useState(false);
   const done = task != null && task.status !== 'running';
@@ -156,7 +186,6 @@ function TaskLogBody({
         if (error instanceof ApiRequestError && [401, 403, 404].includes(error.status)) {
           setRetryDelay(0);
           setTask(undefined);
-          setPausedAt(undefined);
         } else if (!(error instanceof DOMException && error.name === 'AbortError')) {
           setRetryDelay(5000);
         }
@@ -171,19 +200,20 @@ function TaskLogBody({
     delayMs: 0,
   });
   const notified = useRef(false);
+  useLayoutEffect(() => trackTaskLog(taskId), [taskId]);
   useEffect(() => {
     if (!task || !done || notified.current) return;
     notified.current = true;
+    markTaskSeen(taskId);
     onCompleted?.(task.status === 'success' ? 'success' : 'failed', task.output);
-  }, [task, done, onCompleted]);
+  }, [task, taskId, done, onCompleted]);
 
-  // Scroll the final retained output once, without overriding a paused selection.
+  // Give the viewer one frame to follow the final retained output.
   useEffect(() => {
-    if (!done || pausedAt || report) return;
+    if (!done || report) return;
     const frame = window.requestAnimationFrame(() => setEndShown(true));
     return () => window.cancelAnimationFrame(frame);
-  }, [done, pausedAt, report]);
-  const snapshot = pausedAt ?? task;
+  }, [done, report]);
   const fileAction = task?.action ?? initialAction;
   const extracting = fileAction === 'files.extract';
   const archive = fileAction === 'files.compress';
@@ -197,13 +227,12 @@ function TaskLogBody({
       ? task.output.match(/^\[fetch revision\] ([0-9a-f]{64})$/m)?.[1]
       : undefined;
   const imageArchive =
-    snapshot?.status === 'success' &&
-    (snapshot.action === 'image.save' || snapshot.action === 'image.load')
-      ? archiveReport(snapshot.output)
+    task?.status === 'success' && (task.action === 'image.save' || task.action === 'image.load')
+      ? archiveReport(task.output)
       : undefined;
   const importDigest =
-    snapshot?.action === 'backup.sql_import'
-      ? snapshot.output.match(/^\[backup sql_sha256\] ([0-9a-f]{64})$/m)?.[1]
+    task?.action === 'backup.sql_import'
+      ? task.output.match(/^\[backup sql_sha256\] ([0-9a-f]{64})$/m)?.[1]
       : undefined;
   const digest =
     producing && task?.status === 'success'
@@ -211,13 +240,9 @@ function TaskLogBody({
       : undefined;
   const displayed = useMemo(() => {
     if (transferring) return '';
-    const raw = snapshot?.output ?? '';
-    return taskOutput(
-      digest ? raw.replace('[fetch sha256] ' + digest, '') : raw,
-      t,
-      snapshot?.action,
-    );
-  }, [snapshot?.output, snapshot?.action, digest, t, transferring]);
+    const raw = task?.output ?? '';
+    return taskOutput(digest ? raw.replace('[fetch sha256] ' + digest, '') : raw, t, task?.action);
+  }, [task?.output, task?.action, digest, t, transferring]);
   const lines = useMemo(() => (displayed ? displayed.split('\n') : []), [displayed]);
   const size = useMemo(() => new TextEncoder().encode(displayed).byteLength, [displayed]);
   const diagnostic = useMemo(
@@ -237,9 +262,9 @@ function TaskLogBody({
             Math.max(task.target.lastIndexOf('/'), task.target.lastIndexOf('\\')) + 1,
           )
         : '';
-  const elapsed =
-    task?.created_at && task.server_time
-      ? formatDuration(task.created_at, running ? task.server_time : task.finished_at)
+  const completion =
+    task?.status === 'success' && !loadError && !report && !transferring
+      ? taskCompletion(task.action || initialAction || t('logs.res.task'), t)
       : undefined;
   const [stopRequested, setStopRequested] = useState(false);
   const cancelling = running && (task.cancelling || stopRequested);
@@ -320,7 +345,7 @@ function TaskLogBody({
               <span className="inline-flex items-center gap-1">
                 SHA-256 <CopyButton text={imageArchive.sha256} />
               </span>
-              {snapshot?.local_docker && imageArchive.kind === 'export' && (
+              {task?.local_docker && imageArchive.kind === 'export' && (
                 <DownloadButton
                   size="xs"
                   variant="outline"
@@ -366,9 +391,9 @@ function TaskLogBody({
               </Link>
             </Button>
           )}
-          {elapsed && (
+          {task?.created_at != null && (
             <span className="tabular-nums">
-              {t('tasks.duration')} · {elapsed}
+              {t('tasks.duration')} · <TaskDuration task={task} />
             </span>
           )}
           {running && !loadError && (task.progress != null || fileOutput) && (
@@ -386,7 +411,7 @@ function TaskLogBody({
               )}
             </div>
           )}
-          {!report && !transferring && snapshot?.truncated && (
+          {!report && !transferring && task?.truncated && (
             <span className="text-xs">{t('logs.truncated')}</span>
           )}
         </div>
@@ -439,6 +464,12 @@ function TaskLogBody({
             </AlertDescription>
           </Alert>
         )}
+        {completion && (
+          <Alert variant="success" role="status" className="shrink-0">
+            <CheckCircle weight="fill" aria-hidden />
+            <AlertDescription className="font-medium">{completion}</AlertDescription>
+          </Alert>
+        )}
         {transferring ? (
           task && (
             <Suspense fallback={<Spinner className="size-4" />}>
@@ -489,32 +520,46 @@ function TaskLogBody({
             size={size}
             loading={!task && !loadError}
             emptyText={t('tasks.noOutput')}
-            follow={!!task && !endShown && !loadError && !pausedAt}
-            onFollowChange={(follow) => setPausedAt(follow ? undefined : task)}
+            follow={!!task && !endShown && !loadError}
           />
         )}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border/80 bg-muted/20 px-5 py-3 sm:px-6">
-        {revision && task?.target && (
-          <DownloadButton
-            source={{ path: task.target, revision, name: task.target.slice(destination.length) }}
-          />
+      <div className="@container flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border/80 bg-muted/20 px-5 py-3 sm:px-6">
+        {completion && (
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium text-success">
+            <CheckCircle weight="fill" className="size-4 shrink-0" aria-hidden />
+            <span className="truncate" title={completion}>
+              {completion}
+            </span>
+            {task?.created_at != null && task.finished_at != null && (
+              <span className="shrink-0 text-xs font-normal whitespace-nowrap text-muted-foreground tabular-nums">
+                · <TaskDuration task={task} />
+              </span>
+            )}
+          </div>
         )}
-        {destination && (task?.status === 'success' || (transferring && done)) && (
-          <Button variant="outline" asChild>
-            <Link
-              to={
-                '/files?' +
-                new URLSearchParams({
-                  path: producing && task?.target ? task.target : destination,
-                })
-              }
-              onClick={onNavigate ?? onClose}
-            >
-              {t('fs.fetchOpen')}
-            </Link>
-          </Button>
-        )}
+        <div className="order-first flex basis-full flex-wrap items-center justify-end gap-2 empty:hidden @xl:order-none @xl:basis-auto">
+          {revision && task?.target && (
+            <DownloadButton
+              source={{ path: task.target, revision, name: task.target.slice(destination.length) }}
+            />
+          )}
+          {destination && (task?.status === 'success' || (transferring && done)) && (
+            <Button variant="outline" asChild>
+              <Link
+                to={
+                  '/files?' +
+                  new URLSearchParams({
+                    path: producing && task?.target ? task.target : destination,
+                  })
+                }
+                onClick={onNavigate ?? onClose}
+              >
+                {t('fs.fetchOpen')}
+              </Link>
+            </Button>
+          )}
+        </div>
         {running && !loadError && task.cancellable && !cancelling && (
           <CancelTask
             id={taskId}

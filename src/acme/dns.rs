@@ -1,4 +1,10 @@
-//! ACME DNS-01 TXT record automation for Cloudflare, Aliyun DNS, and Tencent Cloud DNSPod.
+//! ACME DNS-01 automation. Some providers assign record IDs, others own a
+//! single set of TXT values per name and require a read before each change.
+
+pub(crate) mod accounts;
+mod godaddy;
+mod huaweicloud;
+mod route53;
 
 use crate::http_client::{self, HttpRequest};
 use crate::ops::uri::component as encode;
@@ -12,12 +18,13 @@ use std::collections::BTreeMap;
 
 type HmacSha256 = Hmac<Sha256>;
 
-#[derive(Debug, Clone)]
 pub struct DnsRecordHandle {
     pub provider: String,
     pub zone_id: String,
     pub record_id: String,
     pub fqdn: String,
+    // Kept only in memory. Never include a challenge value in task output.
+    txt: String,
 }
 
 fn challenge_name(domain: &str) -> Result<(String, String)> {
@@ -282,7 +289,28 @@ pub async fn create_txt_record(
     txt_value: &str,
 ) -> Result<DnsRecordHandle> {
     let (domain, fqdn) = challenge_name(domain)?;
+    ensure!(
+        !txt_value.is_empty()
+            && txt_value
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')),
+        "invalid DNS-01 challenge value"
+    );
     match provider {
+        "huaweicloud" | "route53" | "godaddy" => {
+            let (zone_id, record_id) = match provider {
+                "huaweicloud" => huaweicloud::create(creds, &domain, &fqdn, txt_value).await?,
+                "route53" => route53::create(creds, &domain, &fqdn, txt_value).await?,
+                _ => godaddy::create(creds, &domain, &fqdn, txt_value).await?,
+            };
+            Ok(DnsRecordHandle {
+                provider: provider.into(),
+                zone_id,
+                record_id,
+                fqdn,
+                txt: txt_value.into(),
+            })
+        }
         "cloudflare" => {
             let token = credential(creds, "api_token")?;
             let zone_id = if let Some(z) = creds["zone_id"]
@@ -326,6 +354,7 @@ pub async fn create_txt_record(
                 .to_string();
             Ok(DnsRecordHandle {
                 provider: "cloudflare".into(),
+                txt: String::new(),
                 zone_id,
                 record_id,
                 fqdn,
@@ -356,6 +385,7 @@ pub async fn create_txt_record(
                 .to_owned();
             Ok(DnsRecordHandle {
                 provider: "aliyun".into(),
+                txt: String::new(),
                 zone_id: apex,
                 record_id,
                 fqdn,
@@ -373,6 +403,7 @@ pub async fn create_txt_record(
                 .to_string();
             Ok(DnsRecordHandle {
                 provider: "dnspod".into(),
+                txt: String::new(),
                 zone_id: apex,
                 record_id,
                 fqdn,
@@ -382,10 +413,23 @@ pub async fn create_txt_record(
     }
 }
 
+// Register the cleanup handle before polling so even a failed propagation
+// check is followed by cleanup.
+pub(super) async fn wait_for_change(handle: &DnsRecordHandle, creds: &Value) -> Result<()> {
+    if handle.provider == "route53" {
+        return route53::wait(creds, &handle.record_id).await;
+    }
+    tokio::time::sleep(std::time::Duration::from_secs(12)).await;
+    Ok(())
+}
+
 /// Delete only the specific TXT record created by this challenge. Other orders
 /// and wildcard validations can share its owner name.
 pub async fn cleanup_txt_record(handle: &DnsRecordHandle, creds: &Value) -> Result<()> {
     match handle.provider.as_str() {
+        "huaweicloud" => huaweicloud::cleanup(creds, handle).await?,
+        "route53" => route53::cleanup(creds, handle).await?,
+        "godaddy" => godaddy::cleanup(creds, handle).await?,
         "cloudflare" => {
             let token = credential(creds, "api_token")?;
             let req = HttpRequest::new(

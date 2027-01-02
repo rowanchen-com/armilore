@@ -1,24 +1,31 @@
 //! Docker engine inventory and revision-checked daemon configuration updates.
 mod config;
+mod secrets;
+mod service;
+mod socket;
 use anyhow::{Context, Result, bail, ensure};
 pub use config::DaemonConfig;
-use config::{parse_daemon_json, validate_and_merge_daemon_json};
+use config::{Document, document};
 use serde_json::{Value, json};
+pub use service::ServiceAction;
 use std::{
     fs,
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
+    process::Stdio,
     time::Duration,
 };
 use tokio::process::Command;
 
 const DAEMON_JSON_PATH: &str = "/etc/docker/daemon.json";
+const MAX_CONFIG: usize = 1024 * 1024;
 
 fn current(path: &Path) -> Result<Option<String>> {
     match path.symlink_metadata() {
         Ok(m) => {
             ensure!(
-                m.is_file() && m.len() <= 1024 * 1024,
-                "expected a regular daemon.json up to 1 MiB"
+                m.is_file() && m.len() <= MAX_CONFIG as u64,
+                "expected a regular Docker configuration file up to 1 MiB"
             );
             Ok(Some(
                 fs::read_to_string(path).context("cannot read daemon.json")?,
@@ -28,15 +35,84 @@ fn current(path: &Path) -> Result<Option<String>> {
         Err(e) => Err(e.into()),
     }
 }
-fn revision(raw: Option<&str>) -> String {
-    raw.map(crate::auth::sha256_hex)
-        .unwrap_or_else(|| "missing".into())
+
+fn executable(name: &str) -> Option<PathBuf> {
+    [
+        "/usr/local/bin",
+        "/usr/bin",
+        "/usr/local/sbin",
+        "/usr/sbin",
+        "/bin",
+        "/sbin",
+    ]
+    .iter()
+    .map(|dir| Path::new(dir).join(name))
+    .find(|path| {
+        path.metadata().is_ok_and(|m| {
+            m.is_file() && m.uid() == 0 && m.mode() & 0o111 != 0 && m.mode() & 0o022 == 0
+        })
+    })
 }
 
-pub fn read_daemon_config() -> Result<Value> {
-    let raw = current(Path::new(DAEMON_JSON_PATH))?;
-    let config = parse_daemon_json(raw.as_deref().unwrap_or_default())?;
-    Ok(json!({"revision":revision(raw.as_deref()),"config":config}))
+#[derive(PartialEq)]
+struct Files {
+    raw: Option<String>,
+    drop_in: Option<String>,
+}
+
+impl Files {
+    fn read() -> Result<Self> {
+        Ok(Self {
+            raw: current(Path::new(DAEMON_JSON_PATH))?,
+            drop_in: current(Path::new(socket::DROP_IN))?,
+        })
+    }
+
+    fn revision(&self) -> String {
+        let revision = self
+            .raw
+            .as_deref()
+            .map(crate::auth::sha256_hex)
+            .unwrap_or_else(|| "missing".into());
+        match &self.drop_in {
+            Some(content) => crate::auth::sha256_hex(format!("{revision}:{content}")),
+            None => revision,
+        }
+    }
+
+    fn document(&self) -> Result<Document> {
+        document(self.raw.as_deref().unwrap_or_default())
+    }
+
+    fn basic(&self, obj: &Document) -> Result<DaemonConfig> {
+        let mut cfg = config::read(obj)?;
+        if let Some(host) = socket::managed(self.drop_in.as_deref())? {
+            cfg.socket = host;
+        }
+        Ok(cfg)
+    }
+}
+
+pub async fn read_daemon_config() -> Result<Value> {
+    let files = Files::read()?;
+    let safe = secrets::masked(&files.document()?)?;
+    let service = service::status().await.unwrap_or_else(|_| "unknown".into());
+    let server_version = if service == "active" {
+        socket::probe(socket::DEFAULT, "version", "{{.Server.Version}}")
+            .await
+            .ok()
+    } else {
+        None
+    };
+    Ok(json!({
+        "revision":files.revision(),
+        "config":files.basic(&safe)?,
+        "raw":serde_json::to_string_pretty(&safe)?,
+        "service":service,
+        "server_version":server_version,
+        "nvidia_runtime":executable("nvidia-container-runtime").is_some(),
+        "nvidia_ctk":executable("nvidia-ctk").is_some(),
+    }))
 }
 
 pub(super) fn registry_origin(input: &str) -> Result<String> {
@@ -61,8 +137,8 @@ pub(super) fn registry_origin(input: &str) -> Result<String> {
 /// First-time setup shares the editor's validation, revision check and rollback.
 pub(crate) async fn configure_registry_mirror(input: &str) -> Result<()> {
     let origin = registry_origin(input)?;
-    let raw = current(Path::new(DAEMON_JSON_PATH))?;
-    let mut cfg = parse_daemon_json(raw.as_deref().unwrap_or_default())?;
+    let files = Files::read()?;
+    let mut cfg = files.basic(&secrets::masked(&files.document()?)?)?;
     if cfg
         .registry_mirrors
         .iter()
@@ -71,7 +147,7 @@ pub(crate) async fn configure_registry_mirror(input: &str) -> Result<()> {
         return Ok(());
     }
     cfg.registry_mirrors.insert(0, origin);
-    save_daemon_config(&cfg, &revision(raw.as_deref()), None, true).await
+    save_daemon_config(Edit::Basic(&cfg), &files.revision(), None, true).await
 }
 
 struct Candidate(PathBuf);
@@ -90,92 +166,114 @@ async fn validate(path: &Path, content: &str) -> Result<()> {
         Command::new("dockerd")
             .args(["--validate", "--config-file"])
             .arg(&draft.0)
+            // dockerd diagnostics may quote proxy passwords or logging tokens.
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .kill_on_drop(true)
-            .output(),
+            .status(),
     )
     .await
     .context("Docker configuration validation timed out")?
     .context("cannot run dockerd --validate")?;
     ensure!(
-        result.status.success(),
-        "Docker rejected the configuration: {}",
-        String::from_utf8_lossy(&result.stderr)
-            .trim()
-            .chars()
-            .take(1024)
-            .collect::<String>()
+        result.success(),
+        "dockerd --validate rejected the configuration; check Docker options and their types"
     );
     Ok(())
 }
 
-async fn restart_daemon() -> Result<()> {
-    let result = tokio::time::timeout(
-        Duration::from_secs(45),
-        Command::new("systemctl")
-            .args(["restart", "docker"])
-            .kill_on_drop(true)
-            .output(),
-    )
-    .await
-    .context("Docker restart timed out")??;
-    ensure!(
-        result.status.success(),
-        "systemctl restart docker failed ({})",
-        result.status
-    );
-    let status = tokio::time::timeout(
-        Duration::from_secs(10),
-        Command::new("systemctl")
-            .args(["is-active", "--quiet", "docker"])
-            .kill_on_drop(true)
-            .status(),
-    )
-    .await
-    .context("Docker status check timed out")??;
-    ensure!(status.success(), "Docker is not active after restart");
-    Ok(())
+pub enum Edit<'a> {
+    Basic(&'a DaemonConfig),
+    Raw(&'a str),
 }
 
 pub async fn save_daemon_config(
-    cfg: &DaemonConfig,
+    edit: Edit<'_>,
     expected: &str,
     confirmed_root: Option<&str>,
     restart: bool,
 ) -> Result<()> {
-    let path = Path::new(DAEMON_JSON_PATH);
-    let existing = current(path)?;
+    let files = Files::read()?;
     ensure!(
-        revision(existing.as_deref()) == expected,
+        files.revision() == expected,
         "daemon.json changed; reload the editor before saving"
     );
-    let raw = existing.as_deref().unwrap_or_default();
-    if parse_daemon_json(raw)?.data_root != cfg.data_root.trim() {
-        ensure!(
-            confirmed_root == Some(cfg.data_root.trim()),
-            "confirm the new Docker data directory"
-        );
+    let original = files.document()?;
+    let (mut next, host) = match edit {
+        Edit::Basic(cfg) => (
+            config::merge(secrets::masked(&original)?, cfg)?,
+            Some(cfg.socket.as_str()),
+        ),
+        Edit::Raw(raw) => {
+            ensure!(
+                !raw.trim().is_empty() && raw.len() <= MAX_CONFIG,
+                "daemon.json must be a non-empty JSON object up to 1 MiB"
+            );
+            (document(raw)?, None)
+        }
+    };
+    secrets::restore(&mut next, &original)?;
+    config::check(&original, &next, confirmed_root)?;
+    let managed = socket::managed(files.drop_in.as_deref())?;
+    let change = socket::plan(&original, &mut next, managed.as_deref(), host, restart).await?;
+    let content = serde_json::to_string_pretty(&next)? + "\n";
+    ensure!(content.len() <= MAX_CONFIG, "daemon.json exceeds 1 MiB");
+    let path = Path::new(DAEMON_JSON_PATH);
+    validate(path, &content).await?;
+    let snapshot = if restart {
+        Some(service::Snapshot::capture().await?)
+    } else {
+        None
+    };
+
+    let override_file = change.as_ref().and_then(|c| c.drop_in.as_deref());
+    let mut paths = vec![path];
+    let mut writes = vec![(path, content.as_bytes())];
+    if let Some(text) = override_file {
+        let path = Path::new(socket::DROP_IN);
+        paths.push(path);
+        writes.push((path, text.as_bytes()));
     }
-    let next = validate_and_merge_daemon_json(raw, cfg)?;
-    ensure!(next.len() <= 1024 * 1024, "daemon.json exceeds 1 MiB");
-    validate(path, &next).await?;
-    let mut backup = crate::ops::FileBackup::capture_optional(&[path])?;
+    let mut backup = crate::ops::FileBackup::capture_optional(&paths)?;
     ensure!(
-        current(path)? == existing,
+        Files::read()? == files,
         "daemon.json changed during validation; reload before saving"
     );
-    backup.apply_writes(&[(path, next.as_bytes())])?;
-    if restart && let Err(first) = restart_daemon().await {
+    if let Err(err) = backup.apply_writes(&writes) {
+        backup
+            .rollback()
+            .with_context(|| format!("{err:#}; failed to restore Docker configuration"))?;
+        return Err(err);
+    }
+    let Some(snapshot) = snapshot else {
+        return Ok(());
+    };
+    let reload = override_file.is_some();
+    let result = async {
+        service::restart(reload).await?;
+        if let Some(update) = change.as_ref() {
+            update.verify().await?;
+        }
+        Ok::<_, anyhow::Error>(())
+    }
+    .await;
+    if let Err(first) = result {
+        let saved = Files::read()?;
         ensure!(
-            current(path)?.as_deref() == Some(next.as_str()),
-            "{first:#}; daemon.json changed externally, rollback skipped"
+            saved.raw.as_deref() == Some(content.as_str())
+                && saved.drop_in.as_deref() == override_file.or(files.drop_in.as_deref()),
+            "{first:#}; Docker configuration changed externally, rollback skipped"
         );
         backup
             .rollback()
-            .with_context(|| format!("{first:#}; failed to restore daemon.json"))?;
-        if let Err(recovery) = restart_daemon().await {
-            bail!("{first:#}; daemon.json restored but Docker could not restart: {recovery:#}");
+            .with_context(|| format!("{first:#}; failed to restore Docker configuration"))?;
+        if let Err(recovery) = snapshot.restore(reload).await {
+            bail!(
+                "{first:#}; Docker configuration restored but service recovery failed: {recovery:#}"
+            );
         }
-        bail!("{first:#}; restored the previous configuration and restarted Docker");
+        bail!("{first:#}; restored the previous Docker configuration and service state");
     }
     Ok(())
 }
@@ -265,7 +363,12 @@ mod tests {
 
     #[test]
     fn merges_and_validates_daemon_json() {
-        let existing = r#"{"debug": false, "metrics-addr": "127.0.0.1:9323"}"#;
+        let existing = document(
+            r#"{"debug": false, "metrics-addr": "127.0.0.1:9323",
+            "exec-opts":["native.cgroupdriver=cgroupfs","native.other=keep"],
+            "log-opts":{"compress":"true"},"runtimes":{"other":{"path":"/bin/other"}}}"#,
+        )
+        .unwrap();
         let cfg = DaemonConfig {
             registry_mirrors: vec!["https://mirror.example.com".into()],
             insecure_registries: vec!["10.0.0.5:5000".into()],
@@ -275,10 +378,23 @@ mod tests {
             log_max_size: "100m".into(),
             log_max_file: "5".into(),
             data_root: "/opt/armilore/docker/engine".into(),
+            cgroup_driver: "systemd".into(),
+            debug: true,
+            iptables: false,
+            ..config::read(&existing).unwrap()
         };
-        let merged = validate_and_merge_daemon_json(existing, &cfg).unwrap();
-        let val: Value = serde_json::from_str(&merged).unwrap();
+        let val = config::merge(existing.clone(), &cfg).unwrap();
+        assert!(config::check(&existing, &val, None).is_err());
+        config::check(&existing, &val, Some(&cfg.data_root)).unwrap();
         assert_eq!(val["metrics-addr"], "127.0.0.1:9323");
+        assert_eq!(val["debug"], true);
+        assert_eq!(val["iptables"], false);
+        assert_eq!(
+            val["exec-opts"],
+            json!(["native.other=keep", "native.cgroupdriver=systemd"])
+        );
+        assert_eq!(val["runtimes"], existing["runtimes"]);
+        assert_eq!(val["log-opts"]["compress"], "true");
         assert_eq!(val["live-restore"], true);
         assert_eq!(val["log-opts"]["max-size"], "100m");
 
@@ -286,6 +402,33 @@ mod tests {
             registry_mirrors: vec!["ftp://bad.mirror".into()],
             ..cfg
         };
-        assert!(validate_and_merge_daemon_json("{}", &bad).is_err());
+        assert!(config::merge(Document::new(), &bad).is_err());
+    }
+
+    #[test]
+    fn masks_credentials_without_losing_them_during_raw_edits() {
+        let original = document(
+            r#"{"proxies":{"http-proxy":"https://user:pass@example.com"},
+            "log-opts":{"splunk-token":"private"}}"#,
+        )
+        .unwrap();
+        let mut safe = secrets::masked(&original).unwrap();
+        let visible = serde_json::to_string(&safe).unwrap();
+        assert!(!visible.contains("user:pass") && !visible.contains("private"));
+        secrets::restore(&mut safe, &original).unwrap();
+        assert_eq!(safe, original);
+    }
+
+    #[test]
+    fn raw_edits_cannot_bypass_safety_checks() {
+        let old = document(r#"{"data-root":"/srv/docker","tlsverify":true}"#).unwrap();
+        for raw in [
+            r#"{"tlsverify":true}"#,
+            r#"{"data-root":"/srv/docker","tlsverify":false}"#,
+            r#"{"data-root":"/srv/docker","tlsverify":true,"Hosts":["tcp://0.0.0.0:2375"]}"#,
+            r#"{"data-root":"/srv/docker","tlsverify":true,"fixed-cidr-v6":"10.0.0.0/8"}"#,
+        ] {
+            assert!(config::check(&old, &document(raw).unwrap(), None).is_err());
+        }
     }
 }

@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import type { TuneGroupDef } from './tune-schemas';
 
 interface WorkbenchTuneTabProps {
+  restartRequired: boolean;
   scenarios: { id: string; label: string }[];
   canRecommend: boolean;
   changed: boolean;
@@ -30,6 +31,7 @@ interface WorkbenchTuneTabProps {
 }
 
 export function WorkbenchTuneTab({
+  restartRequired,
   scenarios,
   canRecommend,
   changed,
@@ -94,12 +96,19 @@ export function WorkbenchTuneTab({
         </Button>
       </div>
 
+      {restartRequired && (
+        <p role="status" className="text-sm text-warning">
+          {t('apps.workbench.restartRequired')}
+        </p>
+      )}
+
       {/* Sub-group Pills */}
       <div className="flex flex-wrap gap-1.5">
         {tuneGroups.map((g) => (
           <button
             key={g.id}
             type="button"
+            aria-pressed={g.id === activeTuneGroup.id}
             onClick={() => onSelectGroup(g.id)}
             className={cn(
               'cursor-pointer rounded-[6px] px-3 py-1.5 text-sm font-medium transition-colors',
@@ -109,6 +118,7 @@ export function WorkbenchTuneTab({
             )}
           >
             {g.label}
+            <span className="ml-1.5 text-xs tabular-nums opacity-75">{g.fields.length}</span>
           </button>
         ))}
       </div>
@@ -120,11 +130,19 @@ export function WorkbenchTuneTab({
           return (
             <div
               key={field.key}
-              className={cn('space-y-1.5', field.type === 'textarea' && 'sm:col-span-2')}
+              className={cn('min-w-0 space-y-1.5', field.type === 'textarea' && 'sm:col-span-2')}
             >
-              <Label htmlFor={'tune-' + field.key} className="text-sm font-medium text-foreground">
+              <Label
+                htmlFor={'tune-' + field.key}
+                className="text-sm font-medium text-foreground wrap-anywhere"
+              >
                 {field.label}
               </Label>
+              {!field.label.includes(field.key) && (
+                <code className="block text-xs text-muted-foreground wrap-anywhere">
+                  {field.key}
+                </code>
+              )}
               {field.type === 'select' && field.options ? (
                 <NativeSelect
                   id={'tune-' + field.key}

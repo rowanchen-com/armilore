@@ -2,6 +2,19 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/system';
 
 export default {
+  'runtimes.auto': '起動コマンドから判定',
+  'runtimes.assignHint': 'プロジェクトやプロセスの編集画面で実行環境を指定できます。',
+  'runtimes.search': '名前またはディレクトリで検索',
+  'runtimes.endpoint': 'ソケット / ポート',
+  'runtimes.syncHint': 'アプリストアを同期して、拡張機能を管理できる実行環境を取得してください。',
+  'runtimes.presets': '拡張機能プリセット',
+  'runtimes.presetName': 'プリセット名',
+  'runtimes.builtIn': '組み込みプリセット',
+  'runtimes.custom': 'マイプリセット',
+  'runtimes.usePreset': 'これを基に作成',
+  'runtimes.duplicate': 'このプリセット名は既に使われています。',
+  'runtimes.presetConflict':
+    'プリセットが削除されたか、名前が重複しているか、上限の 100 件に達しています。一覧を確認してください。',
   'system.disks': 'ディスクパーティション',
   'system.mountPoint': 'マウントポイント',
   'system.fsType': 'ファイルシステム',

@@ -8,7 +8,7 @@ import { LoadStatus } from '@/components/common/load-status';
 import { RefreshButton } from '@/components/common/refresh-button';
 import { SearchField } from '@/components/common/search-field';
 import { TablePagination } from '@/components/common/table-pagination';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/common/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -122,20 +122,9 @@ export function TokensSettingsTab() {
                       {t(TOKEN_SCOPES[token.scope])}
                     </TableCell>
                     <TableCell>
-                      <Badge
-                        variant={
-                          token.expired ? 'destructive' : token.enabled ? 'success' : 'secondary'
-                        }
-                        dot
-                      >
-                        {t(
-                          token.expired
-                            ? 'common.expired'
-                            : token.enabled
-                              ? 'common.enabled'
-                              : 'common.disabled',
-                        )}
-                      </Badge>
+                      <StatusBadge
+                        status={token.expired ? 'expired' : token.enabled ? 'enabled' : 'disabled'}
+                      />
                     </TableCell>
                     <TableCell className="max-w-48 truncate" title={token.allowed_ips.join('\n')}>
                       {token.allowed_ips.length ? token.allowed_ips[0] : t('set.anyIp')}

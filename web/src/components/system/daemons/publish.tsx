@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { useCertificateElapsed } from '@/components/websites/certificate';
+import { useCertificateElapsed } from '@/components/certificates/certificate';
 import { SiteCertificateFields } from '@/components/websites/site-certificate-fields';
 import { SiteChangeReview } from '@/components/websites/site-change-review';
 import { SiteDomainFields } from '@/components/websites/site-domain-fields';

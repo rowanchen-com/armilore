@@ -257,7 +257,7 @@ export function AppsPage() {
           <>
             <span>{t('apps.emptyInstalled')}</span>
             <Button variant="outline" onClick={() => showList('container', 'all', '')}>
-              {t('apps.containerTab')}
+              {t('apps.all')}
             </Button>
           </>
         ) : (
@@ -288,7 +288,7 @@ export function AppsPage() {
           >
             <TabsList aria-label={t('nav.apps')}>
               <TabsTrigger value="container">
-                {t('apps.containerTab')}
+                {t('apps.all')}
                 {loaded ? ` (${apps.length})` : ''}
               </TabsTrigger>
               <TabsTrigger value="installed">
@@ -360,7 +360,7 @@ export function AppsPage() {
                       onClick={() => showList(tab, g)}
                     >
                       {g === 'all'
-                        ? t('apps.all')
+                        ? t('common.all')
                         : GROUP_LABEL_KEYS[g]
                           ? t(GROUP_LABEL_KEYS[g])
                           : g}

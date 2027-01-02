@@ -2,6 +2,65 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
+  'apps.tab.modules': 'Mô-đun',
+  'apps.tab.extensions': 'Tiện ích mở rộng',
+  'apps.tab.guard': 'Bảo vệ HTTPS',
+  'apps.selection.preset': 'Mẫu thiết lập',
+  'apps.selection.manual': 'Tự chọn',
+  'apps.selection.defaults': 'Mô-đun mặc định',
+  'apps.selection.search': 'Tìm theo tên hoặc mô tả',
+  'apps.selection.category': 'Tất cả danh mục',
+  'apps.selection.user': 'Mẫu của tôi · {name}',
+  'apps.category.network': 'Mạng',
+  'apps.category.data': 'Xử lý dữ liệu',
+  'apps.category.system': 'Hệ thống',
+  'apps.category.database': 'Cơ sở dữ liệu',
+  'apps.category.cache': 'Bộ nhớ đệm',
+  'apps.category.media': 'Đa phương tiện',
+  'apps.category.compression': 'Nén',
+  'apps.category.async': 'Xử lý bất đồng bộ',
+  'apps.category.debug': 'Gỡ lỗi',
+  'apps.extensions.core': 'Tích hợp sẵn',
+  'apps.extensions.custom': 'Tiện ích PIE tùy chỉnh',
+  'apps.extensions.required': 'Tiện ích bắt buộc · luôn bật',
+  'apps.extensions.optional': 'Tiện ích bên thứ ba và tùy chọn',
+  'apps.extensions.skipped':
+    'Phiên bản {version} không hỗ trợ {names}. Hệ thống sẽ bỏ qua các tiện ích này.',
+  'apps.extensions.hint':
+    'Phân tách các tên vendor/package bằng dấu phẩy. Gói tùy chỉnh cần tạo ảnh cục bộ.',
+  'apps.extensions.invalid':
+    'Kiểm tra tên và độ dài. Dùng tên viết thường theo dạng vendor/package và bỏ các mục trùng.',
+  'apps.extensions.notInstalled': 'Chưa cài đặt',
+  'apps.extensions.prebuilt': 'Biên dịch sẵn',
+  'apps.extensions.unsupported': 'Phiên bản không hỗ trợ',
+  'apps.extensions.locked': 'Quản lý bên ngoài',
+  'apps.extensions.rebuild':
+    'Khi thêm hoặc gỡ gói PIE tùy chỉnh, hệ thống sẽ tạo lại ảnh cục bộ và thay thế vùng chứa.',
+  'apps.modules.mode': 'Kiểu dựng',
+  'apps.modules.build': 'Trạng thái dựng',
+  'apps.modules.ready': 'Sẵn sàng',
+  'apps.modules.description': 'Mô tả',
+  'apps.modules.dynamic': 'Mô-đun động',
+  'apps.modules.apply': 'Áp dụng và tải lại',
+  'apps.guard.antiHijack': 'Chặn tên miền không khớp',
+  'apps.guard.antiHijackHint':
+    'Chặn yêu cầu HTTPS không khớp với trang nào để tránh hiển thị nội dung của trang khác.',
+  'apps.guard.reject': 'Từ chối bắt tay SSL mặc định',
+  'apps.guard.rejectHint': 'Từ chối bắt tay với tên miền không khớp để tránh lộ chứng chỉ trang.',
+  'apps.guard.redirect': 'Chuyển hướng đến cổng tùy chỉnh',
+  'apps.guard.redirectHint': 'Dùng cổng HTTPS của trang khi chuyển hướng từ HTTP sang HTTPS.',
+  'apps.guard.conflict':
+    'Nếu đã có trang HTTPS mặc định, hãy bỏ thiết lập mặc định trước để tránh xung đột.',
+  'apps.metrics.title': 'Kết nối trực tiếp',
+  'apps.metrics.active': 'Kết nối đang hoạt động',
+  'apps.metrics.accepts': 'Kết nối đã chấp nhận',
+  'apps.metrics.handled': 'Kết nối đã xử lý',
+  'apps.metrics.requests': 'Tổng số yêu cầu',
+  'apps.metrics.reading': 'Đang đọc tiêu đề',
+  'apps.metrics.writing': 'Đang gửi phản hồi',
+  'apps.metrics.waiting': 'Đang chờ yêu cầu',
+  'apps.workbench.restartRequired':
+    'Sau khi lưu, hãy khởi động lại dịch vụ để áp dụng các thay đổi.',
   'apps.runtimeChanged': 'Không xác định được bản cài đặt duy nhất. Hãy tải lại danh sách đã cài.',
   'apps.snap.title': 'Lịch sử cấu hình',
   'apps.snap.create': 'Lưu cấu hình hiện tại',
@@ -118,7 +177,6 @@ export default {
   'apps.recommended': 'Đề xuất',
   'apps.all': 'Tất cả ứng dụng',
   'apps.installed': 'Đã cài đặt',
-  'apps.containerTab': 'Ứng dụng Docker',
   'apps.settingsTab': 'Cài đặt cửa hàng',
   'apps.sortMode': 'Sắp xếp lại',
   'apps.sortDone': 'Lưu thứ tự',
@@ -220,7 +278,8 @@ export default {
   'apps.manualUpdate': 'Nâng cấp riêng',
   'apps.updateOptions': 'Tùy chọn nâng cấp',
   'apps.updateSubmitted': 'Tác vụ đã gửi ({count})',
-  'apps.batchUpdateHint': 'Tải ảnh mới và giữ lại ảnh cũ. Bản chụp cấu hình không chứa dữ liệu ứng dụng. Hãy nâng cấp riêng để sao lưu khi dừng dịch vụ.',
+  'apps.batchUpdateHint':
+    'Tải ảnh mới và giữ lại ảnh cũ. Bản chụp cấu hình không chứa dữ liệu ứng dụng. Hãy nâng cấp riêng để sao lưu khi dừng dịch vụ.',
   'apps.templateChanged':
     'Mẫu Compose đã thay đổi. Hãy so sánh các thay đổi rồi giữ bản nháp hoặc khôi phục mẫu mới nhất.',
   'apps.keepComposeDraft': 'Giữ bản nháp',
@@ -285,12 +344,15 @@ export default {
   'apps.workbench.readOnlyConfig': 'Chỉ đọc. Kiểm tra bản cài và các tệp cấu hình trên máy Linux.',
   'apps.workbench.configWarning':
     'Đang sửa cấu hình chính. Kiểm tra cú pháp trước khi lưu rồi tải lại hoặc khởi động lại dịch vụ nếu cần.',
-  'apps.workbench.configChecked': 'Vùng chứa đang chạy sẽ kiểm tra cấu hình khi lưu và khôi phục tệp gốc nếu lỗi. Một số thay đổi cần khởi động lại.',
+  'apps.workbench.configChecked':
+    'Vùng chứa đang chạy sẽ kiểm tra cấu hình khi lưu và khôi phục tệp gốc nếu lỗi. Một số thay đổi cần khởi động lại.',
   'apps.workbench.reloadConfig': 'Tải lại',
   'apps.workbench.saveBoth': 'Lưu cả hai tệp',
-  'apps.workbench.savedStopped': 'Đã lưu. Vùng chứa đang dừng. Cấu hình sẽ được kiểm tra khi khởi động lại.',
+  'apps.workbench.savedStopped':
+    'Đã lưu. Vùng chứa đang dừng. Cấu hình sẽ được kiểm tra khi khởi động lại.',
   'apps.workbench.settingSource': 'Lưu vào',
-  'apps.workbench.overrides': 'Các tệp sau ghi đè một số tham số. Hãy sửa chúng trong mục tinh chỉnh.',
+  'apps.workbench.overrides':
+    'Các tệp sau ghi đè một số tham số. Hãy sửa chúng trong mục tinh chỉnh.',
   'apps.workbench.sourceChanged':
     'Tệp nguồn của tham số đã thay đổi. Hãy tải cấu hình mới nhất rồi sửa lại.',
   'apps.workbench.saveConfig': 'Lưu cấu hình',

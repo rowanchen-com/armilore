@@ -4,6 +4,7 @@
 use crate::db::Database;
 use anyhow::Result;
 mod atomic;
+pub(crate) mod aws;
 pub(crate) mod git;
 pub(crate) mod ip;
 pub(crate) mod mounts;

@@ -1,12 +1,13 @@
 import { useId } from 'react';
 import { ArrowsClockwise as RefreshCw } from '@phosphor-icons/react';
 import { Link } from 'react-router';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { instanceLink } from '@/lib/apps/instances';
-import { runtimeLabel } from '@/lib/apps/fastcgi';
+import { runtimeLabel, runtimeLink } from '@/lib/apps/fastcgi';
 import { useI18n } from '@/hooks/use-i18n';
 import type { useSiteEnvironment } from './use-site-environment';
 import type { Website } from './types';
@@ -67,10 +68,7 @@ export function SiteEngineField({ environment }: { environment: Environment }) {
           <span className="text-muted-foreground">{t('common.loading')}</span>
         ) : null}
         {selectedEngine?.status === 'running' && !engineError && !environment.missingFastCgi && (
-          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-            <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />
-            {t('common.running')}
-          </span>
+          <Badge variant="success">{t('common.running')}</Badge>
         )}
         {missingEngine && !selectedEngine && (
           <span role="status" className="min-w-32 flex-1 text-muted-foreground">
@@ -128,13 +126,7 @@ export function SiteRuntimeField({
   const target =
     selectedRuntime ?? (!php && runtimeOptions.length === 1 ? runtimeOptions[0] : undefined);
   const installed = runtimeOptions.length > 0 || !!original?.php_install_id;
-  const link = target
-    ? instanceLink(target.package, target.install_id)
-    : original?.php_install_id && original.php_package
-      ? instanceLink(original.php_package, original.php_install_id)
-      : installed
-        ? '/apps?tab=installed&q=runtime.fastcgi'
-        : '/apps?q=runtime.fastcgi';
+  const link = runtimeLink(target?.install_id ?? original?.php_install_id);
   const loading = environment.runtimeLoading;
   const usable = (item: (typeof runtimeOptions)[number]) =>
     item.ready ||
@@ -238,11 +230,8 @@ export function SiteRuntimeField({
           asChild
         >
           <Link to={link} target="_blank" rel="noopener noreferrer">
-            {target
-              ? t('containers.openApp') + ' · ' + target.name + ' ' + target.version
-              : installed
-                ? t('web.manageRuntimes')
-                : t('containers.openApp') + ' · PHP'}
+            {t('web.manageRuntimes')}
+            {target && ' · ' + target.name + ' ' + target.version}
           </Link>
         </Button>
       </div>

@@ -2,6 +2,20 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/system';
 
 export default {
+  'runtimes.auto': 'Nhận diện từ lệnh khởi động',
+  'runtimes.assignHint': 'Bạn có thể chỉ định môi trường chạy khi chỉnh sửa dự án hoặc tiến trình.',
+  'runtimes.search': 'Tìm theo tên hoặc thư mục',
+  'runtimes.endpoint': 'Socket / cổng',
+  'runtimes.syncHint':
+    'Đồng bộ cửa hàng ứng dụng để tìm môi trường chạy hỗ trợ quản lý tiện ích mở rộng.',
+  'runtimes.presets': 'Mẫu tiện ích mở rộng',
+  'runtimes.presetName': 'Tên mẫu',
+  'runtimes.builtIn': 'Mẫu tích hợp',
+  'runtimes.custom': 'Mẫu của tôi',
+  'runtimes.usePreset': 'Tạo từ mẫu này',
+  'runtimes.duplicate': 'Tên mẫu này đã được sử dụng.',
+  'runtimes.presetConflict':
+    'Kiểm tra xem mẫu đã bị xóa, tên đã được dùng hay bạn đã đạt giới hạn 100 mẫu.',
   'system.disks': 'Phân vùng đĩa',
   'system.mountPoint': 'Điểm gắn kết',
   'system.fsType': 'Hệ thống tệp',

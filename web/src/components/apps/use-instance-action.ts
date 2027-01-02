@@ -5,11 +5,16 @@ import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
 import type { AppAction, InstalledAppInstance } from '@/lib/apps/types';
+import { claimTaskNotice } from '@/lib/tasks/activity';
 import { waitForTaskWithOutput, taskFailure, type TaskSnapshot } from '@/lib/tasks/status';
 
 function running(id: number): TaskSnapshot {
   return { id, status: 'running', output: '' };
 }
+
+export type CapabilityAction =
+  | { action: 'modules-apply'; modules: string[] }
+  | { action: 'extension-install' | 'extension-uninstall'; extension: string };
 
 function queueInstanceAction(installId: number, action: string, params?: Record<string, string>) {
   return api.post<{ id: number }>('/apps/installed/' + installId + '/operate', {
@@ -59,14 +64,38 @@ export function useInstanceAction(
   // initiating form's success handlers or submit the operation a second time.
   useRunningTask(resumeId, refresh, setTask);
 
-  async function run(act: AppAction, params?: Record<string, string>) {
+  function run(act: AppAction, params?: Record<string, string>) {
+    return runTask(
+      act.id,
+      async () => (await queueInstanceAction(instance.install_id, act.id, params)).id,
+    );
+  }
+
+  function runCapability(change: CapabilityAction) {
+    const root = '/apps/installed/' + instance.install_id;
+    return runTask(change.action, async () => {
+      const { task_id } =
+        change.action === 'modules-apply'
+          ? await api.post<{ task_id: number }>(root + '/modules', { modules: change.modules })
+          : await api.post<{ task_id: number }>(
+              root +
+                (change.action === 'extension-install'
+                  ? '/extensions/install'
+                  : '/extensions/uninstall'),
+              { extension: change.extension },
+            );
+      return task_id;
+    });
+  }
+
+  async function runTask(action: string, queue: () => Promise<number>) {
     if (!isAdmin || pending.current || busy) return;
     pending.current = true;
-    setRunningActionId(act.id);
+    setRunningActionId(action);
     setTask(undefined);
     let queued = false;
     try {
-      const { id } = await queueInstanceAction(instance.install_id, act.id, params);
+      const id = await queue();
       queued = true;
       if (!active.current) return;
       setTask(running(id));
@@ -74,9 +103,11 @@ export function useInstanceAction(
       const done = await waitForTaskWithOutput(id, () => !active.current, setTask);
       if (!done || !active.current) return;
       if (done.status === 'success') {
-        toast.success(t('apps.actionSuccess'));
-        onSuccess(act.id);
-      } else toast.warning(taskFailure(done.status, t));
+        if (claimTaskNotice(done, 'inline')) toast.success(t('apps.actionSuccess'));
+        onSuccess(action);
+      } else if (claimTaskNotice(done, 'inline')) {
+        toast.warning(taskFailure(done.status, t));
+      }
     } catch (error) {
       if (active.current) {
         if (queued)
@@ -93,6 +124,7 @@ export function useInstanceAction(
   }
   return {
     run,
+    runCapability,
     task: resumeId && task?.id !== resumeId ? running(resumeId) : task,
     dismissTask: () => setTask(undefined),
     runningActionId,

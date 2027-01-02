@@ -5,21 +5,22 @@ import { Slot } from 'radix-ui';
 import { cn } from '@/lib/utils';
 
 const badgeVariants = cva(
-  'inline-flex w-fit shrink-0 items-center justify-center gap-1.5 overflow-hidden rounded-[6px] border px-2 py-[3px] text-xs leading-[1.3] font-medium whitespace-nowrap transition-colors focus-visible:border-ring focus-visible:ring-[2px] focus-visible:ring-ring/40 [&>svg]:pointer-events-none [&>svg]:size-3',
+  'inline-flex w-fit shrink-0 items-center justify-center gap-1.5 overflow-hidden rounded-[6px] border px-2 py-0.5 align-middle text-xs leading-[1.35] font-medium whitespace-nowrap transition-colors focus-visible:border-ring focus-visible:ring-[2px] focus-visible:ring-ring/40 [&>svg]:pointer-events-none [&>svg]:size-3.5 [&>svg]:shrink-0',
   {
     variants: {
       variant: {
         default:
           'border-border-strong/80 bg-muted/75 text-foreground dark:border-white/[0.12] dark:bg-white/[0.07]',
         secondary:
-          'border-border/90 bg-muted/45 text-subtle-foreground dark:border-white/[0.08] dark:bg-white/[0.04]',
+          'border-border/80 bg-muted/65 text-subtle-foreground dark:border-white/[0.09] dark:bg-white/[0.06]',
+        info: 'border-[#2159bd]/20 bg-[#2159bd]/[0.08] text-[var(--link)] dark:border-sky-400/25 dark:bg-sky-400/[0.12] dark:text-sky-300',
         success:
-          'rounded-full border-border bg-card px-2.5 text-foreground shadow-[0_1px_1px_rgba(16,18,24,0.03)] dark:border-white/[0.1] dark:bg-white/[0.04] dark:shadow-none',
+          'border-emerald-600/20 bg-emerald-500/[0.10] text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-400/[0.12] dark:text-emerald-300',
         warning:
-          'rounded-full border-amber-500/35 bg-card px-2.5 text-foreground shadow-[0_1px_1px_rgba(16,18,24,0.03)] dark:border-amber-400/30 dark:bg-white/[0.04] dark:shadow-none',
+          'border-amber-600/25 bg-amber-500/[0.11] text-amber-800 dark:border-amber-400/25 dark:bg-amber-400/[0.12] dark:text-amber-300',
         destructive:
-          'rounded-full border-destructive/30 bg-card px-2.5 text-destructive shadow-[0_1px_1px_rgba(16,18,24,0.03)] dark:border-destructive/35 dark:bg-destructive/[0.08] dark:shadow-none',
-        outline: 'border-border bg-card text-subtle-foreground',
+          'border-destructive/20 bg-destructive/[0.09] text-destructive dark:border-destructive/30 dark:bg-destructive/[0.16]',
+        outline: 'border-border bg-transparent text-subtle-foreground',
       },
     },
     defaultVariants: {
@@ -28,65 +29,24 @@ const badgeVariants = cva(
   },
 );
 
-const STATUS_DOT_COLOR: Partial<
-  Record<NonNullable<VariantProps<typeof badgeVariants>['variant']>, string>
-> = {
-  success: 'bg-emerald-500',
-  warning: 'bg-amber-500',
-  destructive: 'bg-destructive',
-  secondary: 'bg-muted-foreground/50',
-  default: 'bg-sky-500',
-  outline: 'bg-muted-foreground/50',
-};
-
 function Badge({
   className,
   variant = 'default',
   asChild = false,
-  dot,
-  children,
   ...props
 }: React.ComponentProps<'span'> &
   VariantProps<typeof badgeVariants> & {
     asChild?: boolean;
-    /** Show a crisp 6px status indicator dot. Defaults to true on semantic status variants. */
-    dot?: boolean;
   }) {
-  const showDot =
-    !asChild &&
-    (dot ?? (variant === 'success' || variant === 'warning' || variant === 'destructive'));
-
-  if (asChild) {
-    return (
-      <Slot.Root
-        data-slot="badge"
-        data-variant={variant}
-        className={cn(badgeVariants({ variant }), className)}
-        {...props}
-      >
-        {children}
-      </Slot.Root>
-    );
-  }
+  const Comp = asChild ? Slot.Root : 'span';
 
   return (
-    <span
+    <Comp
       data-slot="badge"
       data-variant={variant}
-      className={cn(badgeVariants({ variant }), showDot && 'rounded-full px-2.5', className)}
+      className={cn(badgeVariants({ variant }), className)}
       {...props}
-    >
-      {showDot && (
-        <span
-          aria-hidden="true"
-          className={cn(
-            'size-[6px] shrink-0 rounded-full',
-            STATUS_DOT_COLOR[variant ?? 'default'] ?? 'bg-muted-foreground/50',
-          )}
-        />
-      )}
-      {children}
-    </span>
+    />
   );
 }
 

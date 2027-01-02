@@ -159,6 +159,7 @@ pub enum SettingFormat {
     Ini,
     SectionIni,
     Quoted,
+    Yaml,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -199,6 +200,8 @@ pub struct TuneOverride {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct WorkbenchSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extensions: Option<ExtensionCatalog>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tune_overrides: Vec<TuneOverride>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -217,6 +220,32 @@ pub struct WorkbenchSpec {
     pub log_path: String,
     #[serde(default)]
     pub tune_fields: Vec<WorkbenchTuneField>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExtensionCatalog {
+    pub core: Vec<String>,
+    pub optional: Vec<OptionalExtension>,
+    pub presets: Vec<ExtensionPreset>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OptionalExtension {
+    pub name: String,
+    pub category: String,
+    pub pie: Option<String>,
+    pub supported_versions: Vec<String>,
+    pub description: HashMap<String, String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExtensionPreset {
+    pub id: String,
+    pub label: HashMap<String, String>,
+    pub extensions: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -277,6 +306,8 @@ pub(crate) struct SqlInventory {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct AppPackage {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extensions: Option<ExtensionCatalog>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) unavailable: Option<Unavailable>,
     #[serde(skip)]
@@ -353,6 +384,8 @@ pub struct AvailableUpdate {
 /// One installed Compose project, identified independently of its package and version.
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct InstalledAppInstance {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fastcgi_socket: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) unavailable: Option<Unavailable>,
     #[serde(skip_serializing_if = "Option::is_none")]

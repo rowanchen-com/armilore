@@ -2,6 +2,67 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
+  'apps.tab.modules': 'Modules',
+  'apps.tab.extensions': 'Extensions',
+  'apps.tab.guard': 'Protection HTTPS',
+  'apps.selection.preset': 'Modèle',
+  'apps.selection.manual': 'Sélection personnalisée',
+  'apps.selection.defaults': 'Modules par défaut',
+  'apps.selection.search': 'Rechercher un nom ou une description',
+  'apps.selection.category': 'Toutes les catégories',
+  'apps.selection.user': 'Mes modèles · {name}',
+  'apps.category.network': 'Réseau',
+  'apps.category.data': 'Traitement des données',
+  'apps.category.system': 'Système',
+  'apps.category.database': 'Bases de données',
+  'apps.category.cache': 'Cache',
+  'apps.category.media': 'Médias',
+  'apps.category.compression': 'Compression',
+  'apps.category.async': 'Traitement asynchrone',
+  'apps.category.debug': 'Débogage',
+  'apps.extensions.core': 'Intégrées',
+  'apps.extensions.custom': 'Extensions PIE personnalisées',
+  'apps.extensions.required': 'Extensions requises · toujours actives',
+  'apps.extensions.optional': 'Extensions tierces et facultatives',
+  'apps.extensions.skipped':
+    'La version {version} ne prend pas en charge {names}. Ces extensions seront ignorées.',
+  'apps.extensions.hint':
+    'Séparez les noms vendor/package par des virgules. Les paquets personnalisés nécessitent de construire une image locale.',
+  'apps.extensions.invalid':
+    'Vérifiez les noms et la longueur. Utilisez le format vendor/package en minuscules et supprimez les doublons.',
+  'apps.extensions.notInstalled': 'Non installées',
+  'apps.extensions.prebuilt': 'Précompilée',
+  'apps.extensions.unsupported': 'Version incompatible',
+  'apps.extensions.locked': 'Gestion externe',
+  'apps.extensions.rebuild':
+    'L’ajout ou la suppression d’un paquet PIE personnalisé reconstruit l’image locale et remplace le conteneur.',
+  'apps.modules.mode': 'Type de compilation',
+  'apps.modules.build': 'État de compilation',
+  'apps.modules.ready': 'Prêt',
+  'apps.modules.description': 'Description',
+  'apps.modules.dynamic': 'Dynamique',
+  'apps.modules.apply': 'Appliquer et recharger',
+  'apps.guard.antiHijack': 'Bloquer les domaines inconnus',
+  'apps.guard.antiHijackHint':
+    'Bloque les requêtes HTTPS sans site correspondant pour éviter d’afficher le contenu d’un autre site.',
+  'apps.guard.reject': 'Refuser la négociation SSL par défaut',
+  'apps.guard.rejectHint':
+    'Refuse la négociation des domaines inconnus pour éviter d’exposer le certificat d’un site.',
+  'apps.guard.redirect': 'Rediriger vers le port personnalisé',
+  'apps.guard.redirectHint':
+    'Utilise le port HTTPS du site pour les redirections de HTTP vers HTTPS.',
+  'apps.guard.conflict':
+    'Si un site HTTPS est déjà défini par défaut, désactivez d’abord ce réglage pour éviter un conflit.',
+  'apps.metrics.title': 'Connexions en temps réel',
+  'apps.metrics.active': 'Connexions actives',
+  'apps.metrics.accepts': 'Connexions acceptées',
+  'apps.metrics.handled': 'Connexions traitées',
+  'apps.metrics.requests': 'Total des requêtes',
+  'apps.metrics.reading': 'Lecture des en-têtes',
+  'apps.metrics.writing': 'Envoi des réponses',
+  'apps.metrics.waiting': 'En attente de requêtes',
+  'apps.workbench.restartRequired':
+    'Après l’enregistrement, redémarrez le service pour appliquer les modifications.',
   'apps.runtimeChanged':
     'Impossible d’identifier une installation unique. Actualisez la liste des applications installées.',
   'apps.snap.title': 'Historique de configuration',
@@ -131,9 +192,8 @@ export default {
   'apps.selectionCount': 'Sélection : {count}',
   'apps.clearSelection': 'Effacer',
   'apps.recommended': 'Recommandé',
-  'apps.all': 'Toutes',
+  'apps.all': 'Toutes les applications',
   'apps.installed': 'Installées',
-  'apps.containerTab': 'Applications Docker',
   'apps.settingsTab': 'Paramètres du catalogue',
   'apps.sortMode': 'Réorganiser',
   'apps.sortDone': 'Enregistrer l’ordre',
@@ -239,7 +299,8 @@ export default {
   'apps.manualUpdate': 'Mettre à jour séparément',
   'apps.updateOptions': 'Options de mise à jour',
   'apps.updateSubmitted': 'Tâches envoyées ({count})',
-  'apps.batchUpdateHint': 'La nouvelle image est téléchargée et l’ancienne est conservée. Les instantanés de configuration excluent les données. Pour une sauvegarde hors ligne, mettez à jour séparément.',
+  'apps.batchUpdateHint':
+    'La nouvelle image est téléchargée et l’ancienne est conservée. Les instantanés de configuration excluent les données. Pour une sauvegarde hors ligne, mettez à jour séparément.',
   'apps.templateChanged':
     'Le modèle Compose a changé. Comparez les différences, puis gardez votre brouillon ou rétablissez le dernier modèle.',
   'apps.keepComposeDraft': 'Garder le brouillon',
@@ -304,15 +365,18 @@ export default {
   'apps.confirmUninstall': 'Confirmer la désinstallation',
   'apps.taskLogTitle': 'Journal d’exécution de la tâche',
   'apps.runInBackground': 'Exécuter en arrière-plan',
-  'apps.emptyInstalled': 'Aucune application installée. Choisissez une application dans la boutique.',
+  'apps.emptyInstalled':
+    'Aucune application installée. Choisissez une application dans la boutique.',
   'apps.workbench.readOnlyConfig':
     'Lecture seule. Vérifiez que l’instance et ses fichiers de configuration existent sur un hôte Linux de production.',
   'apps.workbench.configWarning':
     'Vous modifiez le fichier de configuration principal. Vérifiez sa syntaxe avant l’enregistrement, puis rechargez ou redémarrez le service si nécessaire.',
-  'apps.workbench.configChecked': 'Le conteneur en cours d’exécution vérifie la configuration à l’enregistrement. En cas d’échec, les fichiers sont restaurés. Un redémarrage peut être nécessaire.',
+  'apps.workbench.configChecked':
+    'Le conteneur en cours d’exécution vérifie la configuration à l’enregistrement. En cas d’échec, les fichiers sont restaurés. Un redémarrage peut être nécessaire.',
   'apps.workbench.reloadConfig': 'Recharger',
   'apps.workbench.saveBoth': 'Enregistrer les deux fichiers',
-  'apps.workbench.savedStopped': 'Enregistré. Le conteneur est arrêté. Vérification au prochain démarrage.',
+  'apps.workbench.savedStopped':
+    'Enregistré. Le conteneur est arrêté. Vérification au prochain démarrage.',
   'apps.workbench.settingSource': 'Enregistré dans',
   'apps.workbench.overrides':
     'Ces fichiers remplacent certains paramètres. Modifiez-les dans Optimisation.',

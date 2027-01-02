@@ -163,6 +163,29 @@ pub fn prepare_action(
     params: &BTreeMap<String, String>,
 ) -> Result<PreparedAction> {
     ensure!(!package.id.is_empty(), "package id is empty");
+    match action.id.as_str() {
+        "modules-apply" => ensure!(
+            package.capabilities.iter().any(|c| c == "web.modules")
+                && params.contains_key("modules"),
+            "expected a module selection on a capable engine"
+        ),
+        "extension-install" | "extension-uninstall" => {
+            let name = params.get("extension").map_or("", String::as_str);
+            ensure!(
+                package
+                    .capabilities
+                    .iter()
+                    .any(|c| c == "runtime.extensions")
+                    && super::capabilities::valid_extension(name)
+                    && package
+                        .extensions
+                        .as_ref()
+                        .is_some_and(|c| !c.core.iter().any(|n| n == name)),
+                "expected an unlocked extension or a PIE vendor/package"
+            );
+        }
+        _ => {}
+    }
     if matches!(action.id.as_str(), "install" | "upgrade") {
         ensure!(
             package.versions.iter().any(|entry| entry == version),
@@ -192,13 +215,18 @@ pub fn prepare_action(
             continue;
         }
         ensure!(
-            matches!(field.kind.as_str(), "text" | "password" | "select"),
+            matches!(
+                field.kind.as_str(),
+                "text" | "password" | "select" | "multiselect"
+            ),
             "unsupported field type: {}",
             field.kind
         );
 
         let mut value = params.get(&field.key).cloned().unwrap_or_default();
+        let multi = field.kind == "multiselect";
         if value.is_empty()
+            && (!multi || !params.contains_key(&field.key))
             && let Some(default) = &field.default
         {
             value = default.clone();
@@ -228,7 +256,14 @@ pub fn prepare_action(
                     .ok_or_else(|| anyhow::anyhow!("{} must be between 1 and 65535", field.key))?;
                 ensure!(ports.insert(port), "duplicate host port {port}");
             }
-            if !field.options.is_empty() {
+            if multi {
+                super::capabilities::check_selection(
+                    field,
+                    &value,
+                    version,
+                    package.extensions.as_ref(),
+                )?;
+            } else if !field.options.is_empty() {
                 ensure!(
                     field.options.iter().any(|option| option == &value),
                     "invalid value for {}",
@@ -244,7 +279,7 @@ pub fn prepare_action(
         if field.kind == "password" {
             has_password = true;
             passwords.push(value);
-        } else if !value.is_empty() {
+        } else if multi || !value.is_empty() {
             env.insert(format!("ARG_{}", field.key.to_ascii_uppercase()), value);
         }
     }
@@ -272,6 +307,7 @@ mod tests {
 
     fn package() -> AppPackage {
         AppPackage {
+            extensions: None,
             unavailable: None,
             fastcgi_socket: String::new(),
             id: "dbx".into(),
@@ -312,6 +348,29 @@ mod tests {
             key: key.into(),
             kind: kind.into(),
             ..Default::default()
+        }
+    }
+
+    #[test]
+    fn multi_selection_distinguishes_empty_from_absent() {
+        let mut modules = field("modules", "multiselect");
+        modules.options = vec!["a".into(), "b".into()];
+        modules.default = Some("b".into());
+        let install = ActionSpec {
+            id: "install".into(),
+            destructive: false,
+            label: HashMap::new(),
+            resource: String::new(),
+            fields: vec![modules],
+        };
+        let prepare = |p| prepare_action(&package(), &install, "0.6.83", &p);
+        assert_eq!(prepare(BTreeMap::new()).unwrap().env["ARG_MODULES"], "b");
+        for value in ["", "a,b"] {
+            let p = BTreeMap::from([("modules".into(), value.into())]);
+            assert_eq!(prepare(p).unwrap().env["ARG_MODULES"], value);
+        }
+        for value in ["x", "a,a", "a,", "test/other"] {
+            assert!(prepare(BTreeMap::from([("modules".into(), value.into())])).is_err());
         }
     }
 

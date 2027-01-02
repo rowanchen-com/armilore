@@ -196,13 +196,13 @@ export function InstalledAppCard({
                     onClick={() => onOpenTaskLog(instance.running_task_id!)}
                     className="cursor-pointer"
                   >
-                    <Badge variant="secondary" className="gap-1 text-primary">
-                      <Spinner className="size-3" />
+                    <Badge variant="info">
+                      <Spinner aria-hidden className="size-3.5" />
                       {t('apps.status.busy')}
                     </Badge>
                   </button>
                 ) : (
-                  <InstanceStatus instance={instance} dot />
+                  <InstanceStatus instance={instance} />
                 )}
                 {(!instance.runner_available || instance.catalog_missing) && (
                   <Badge variant="warning" className="text-xs">

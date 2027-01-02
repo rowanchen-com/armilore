@@ -17,7 +17,7 @@ import {
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { isStaging, missingNames, useCertificateElapsed } from '@/components/websites/certificate';
+import { isStaging, missingNames, useCertificateElapsed } from '@/components/certificates/certificate';
 import type { CertItem } from '@/components/websites/types';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, apiRequest, errorMessage } from '@/lib/api';

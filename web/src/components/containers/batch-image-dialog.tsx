@@ -276,7 +276,7 @@ function Selection({
                       onChange={(e) => toggle([item], e.target.checked)}
                     />
                     <span className="min-w-0 break-all font-medium">{item.name}</span>
-                    <Badge dot variant={item.running ? 'success' : 'secondary'}>
+                    <Badge variant={item.running ? 'success' : 'secondary'}>
                       {t(item.running ? 'apps.status.running' : 'apps.status.stopped')}
                     </Badge>
                     <code className="text-xs text-muted-foreground" title={item.image_id}>

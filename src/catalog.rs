@@ -4,6 +4,7 @@
 pub mod actions;
 mod bundles;
 mod cache;
+pub(crate) mod capabilities;
 mod compatibility;
 pub(crate) mod deployment;
 mod detail;
@@ -219,6 +220,7 @@ impl CatalogService {
             let installed_count = stored.count;
             let is_installed = installed_count > 0;
             items.push(AppPackage {
+                extensions: raw.workbench.as_ref().and_then(|w| w.extensions.clone()),
                 unavailable: raw.compatibility.unavailable(&host),
                 fastcgi_socket: entry.fastcgi_socket().to_owned(),
                 id: raw.id.clone(),

@@ -2,6 +2,21 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/system';
 
 export default {
+  'runtimes.auto': 'Détecter via la commande de démarrage',
+  'runtimes.assignHint':
+    'Modifiez le projet ou le processus pour définir son environnement d’exécution.',
+  'runtimes.search': 'Rechercher un nom ou un dossier',
+  'runtimes.endpoint': 'Socket / port',
+  'runtimes.syncHint':
+    'Synchronisez la boutique pour trouver des environnements compatibles avec la gestion des extensions.',
+  'runtimes.presets': 'Modèles d’extensions',
+  'runtimes.presetName': 'Nom du modèle',
+  'runtimes.builtIn': 'Modèles intégrés',
+  'runtimes.custom': 'Mes modèles',
+  'runtimes.usePreset': 'Créer à partir de ce modèle',
+  'runtimes.duplicate': 'Ce nom de modèle est déjà utilisé.',
+  'runtimes.presetConflict':
+    'Vérifiez si le modèle a été supprimé, si le nom est déjà utilisé ou si la limite de 100 modèles est atteinte.',
   'system.disks': 'Partitions de disque',
   'system.mountPoint': 'Point de montage',
   'system.fsType': 'Système de fichiers',

@@ -2,6 +2,20 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/system';
 
 export default {
+  'runtimes.auto': '시작 명령으로 감지',
+  'runtimes.assignHint':
+    '프로젝트 또는 프로세스 편집 화면에서 실행 환경을 직접 지정할 수 있습니다.',
+  'runtimes.search': '이름 또는 디렉터리 검색',
+  'runtimes.endpoint': '소켓 / 포트',
+  'runtimes.syncHint': '앱 스토어를 동기화하여 확장 관리가 가능한 실행 환경을 찾으세요.',
+  'runtimes.presets': '확장 프리셋',
+  'runtimes.presetName': '프리셋 이름',
+  'runtimes.builtIn': '기본 프리셋',
+  'runtimes.custom': '내 프리셋',
+  'runtimes.usePreset': '이 설정으로 만들기',
+  'runtimes.duplicate': '이미 사용 중인 프리셋 이름입니다.',
+  'runtimes.presetConflict':
+    '프리셋이 삭제되었거나 이름이 중복되었거나 한도인 100개에 도달했습니다. 목록을 확인하세요.',
   'system.disks': '디스크 파티션',
   'system.mountPoint': '마운트 지점',
   'system.fsType': '파일 시스템',

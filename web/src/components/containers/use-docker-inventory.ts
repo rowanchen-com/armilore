@@ -8,7 +8,6 @@ import { dockerList, type DockerList, type DockerListMode } from '@/lib/docker/a
 interface Snapshot {
   key?: string;
   refresh: number;
-  supportsOverview: boolean;
   result?: DockerList;
   warning?: string;
 }
@@ -21,19 +20,16 @@ export function useDockerInventory(
 ) {
   const target = node ? `${node.id}:${node.binding}` : 'local';
   const key = tab && `docker:list:${target}:${tab}`;
-  function initial(supportsOverview = false): Snapshot {
+  function initial(): Snapshot {
     const result = key ? getCachedResponse<DockerList>(key) : undefined;
     return {
       key,
       refresh,
       result,
-      supportsOverview: result ? !!result.docker_overview : supportsOverview,
     };
   }
   const [snapshot, setSnapshot] = useState(() => initial());
-  // The workspace is keyed by node binding. Keep its advertised capabilities
-  // while switching tabs, but never carry rows over to the next resource.
-  if (snapshot.key !== key) setSnapshot(initial(snapshot.supportsOverview));
+  if (snapshot.key !== key) setSnapshot(initial());
   const lastRefresh = useRef(refresh);
   const loading = !!key && (!snapshot.result || snapshot.refresh !== refresh);
   const read = useCallback(
@@ -58,9 +54,6 @@ export function useDockerInventory(
               key,
               result,
               refresh,
-              supportsOverview: result.available
-                ? !!result.docker_overview
-                : previous.supportsOverview,
             };
           });
         })
@@ -82,7 +75,6 @@ export function useDockerInventory(
   return {
     loading,
     result: snapshot.result,
-    supportsOverview: snapshot.supportsOverview,
     read,
     warning: !loading && snapshot.warning,
   };

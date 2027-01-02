@@ -262,6 +262,21 @@ pub(crate) async fn save_configuration(
         )
     }));
     changes.retain(|(_, original, new)| original != new);
+    let site_changes = if selected.capabilities.iter().any(|c| c == "web.nginx")
+        && selected.spec.config_check == Some(ConfigCheck::TestReload)
+        && tuning::extract_tune(&before.primary, &before.secondary, &selected.spec)
+            .get("proxy_read_timeout")
+            != tuning::extract_tune(&main, &other, &selected.spec).get("proxy_read_timeout")
+    {
+        crate::sites::apply::prepare_proxy_timeouts(state, app_id, install_id)?
+    } else {
+        Vec::new()
+    };
+    changes.extend(
+        site_changes
+            .iter()
+            .map(|(path, original, new)| (path.as_path(), original.as_str(), new.as_str())),
+    );
     ensure!(!changes.is_empty(), "no configuration changes");
     for (_, _, new) in &changes {
         ensure!(
@@ -293,6 +308,9 @@ pub(crate) async fn save_configuration(
         snapshot(selected, &primary, secondary.as_deref())?.revision == revision,
         RevisionConflict
     );
+    for (path, original, _) in &site_changes {
+        ensure!(read(path)? == *original, RevisionConflict);
+    }
     let mut reload_attempted = false;
     let result = async {
         pending.backup.apply_writes(&writes)?;

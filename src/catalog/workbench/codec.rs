@@ -22,7 +22,7 @@ impl Codec {
     pub fn for_lines(format: SettingFormat) -> Option<Self> {
         match format {
             SettingFormat::Directive => Some(Self::DIRECTIVE),
-            SettingFormat::Terminated => None,
+            SettingFormat::Terminated | SettingFormat::Yaml => None,
             SettingFormat::Ini => Some(Self::INI),
             SettingFormat::SectionIni => Some(Self::SECTION_INI),
             SettingFormat::Quoted => Some(Self::QUOTED),

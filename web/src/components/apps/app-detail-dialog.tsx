@@ -146,7 +146,7 @@ function AppDetailDialogBody({
               <div className="text-sm text-muted-foreground">{t('apps.architectures')}</div>
               <div className="flex flex-wrap gap-1">
                 {app.compatibility.architectures.map((arch) => (
-                  <Badge key={arch} variant="secondary" className="font-mono text-sm">
+                  <Badge key={arch} variant="secondary" className="font-mono">
                     {arch}
                   </Badge>
                 ))}

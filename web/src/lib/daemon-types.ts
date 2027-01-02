@@ -36,6 +36,7 @@ export interface DaemonItem {
   restart_max: number | null;
   description: string;
   exec_start: string;
+  runtime?: string;
   working_dir: string;
   user: string;
   status: string;

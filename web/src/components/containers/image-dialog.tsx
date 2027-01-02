@@ -9,9 +9,17 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useI18n } from '@/hooks/use-i18n';
+import { useRequestReview } from '@/hooks/use-request-review';
+import {
+  registryHost,
+  registryPath,
+  withRegistry,
+  type RegistryList,
+} from '@/lib/docker/registries';
 import { taskAction } from '@/lib/tasks/actions';
 import type { DockerList } from '@/lib/docker/api';
 import { dockerLines } from '@/lib/docker/forms';
@@ -23,6 +31,56 @@ import { useImageUpload } from './use-image-upload';
 import { ImageArchiveFields } from './image-archive-fields';
 import { ImagePlatform } from './image-platform';
 import type { DockerOperationProps } from './use-docker-task';
+
+export function ImagePullFields({ local, initial = '' }: { local: boolean; initial?: string }) {
+  const { t } = useI18n();
+  const [image, setImage] = useState(initial);
+  const { review, error, loading } = useRequestReview<RegistryList>(registryPath, local);
+  const host = registryHost(image.trim());
+  const selected = review?.registries.find((registry) => registry.download_url === host);
+  return (
+    <>
+      {local && (
+        <label className="grid gap-1.5 text-sm font-medium">
+          {t('dk.registry')}
+          <NativeSelect
+            disabled={loading}
+            value={selected?.download_url ?? ''}
+            onChange={(event) => {
+              const next = event.target.value;
+              setImage(next ? withRegistry(image, next) : image.trim().slice(host.length + 1));
+            }}
+          >
+            <NativeSelectOption value="">{t('dk.registryManual')}</NativeSelectOption>
+            {review?.registries.map((entry) => (
+              <NativeSelectOption key={entry.id} value={entry.download_url}>
+                {entry.name} · {entry.download_url}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          {error && (
+            <span role="alert" className="font-normal text-destructive wrap-anywhere">
+              {error}
+            </span>
+          )}
+        </label>
+      )}
+      <label className="grid gap-1.5 text-sm font-medium">
+        {t('containers.image')}
+        <Input
+          autoFocus
+          name="target"
+          value={image}
+          onChange={(event) => setImage(event.target.value)}
+          required
+          maxLength={512}
+          pattern=".*[^\/\s]\s*"
+          placeholder="nginx:alpine"
+        />
+      </label>
+    </>
+  );
+}
 
 export type ImageOperation =
   | { action: 'image.build' | 'image.load' }

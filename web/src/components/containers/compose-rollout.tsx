@@ -118,7 +118,7 @@ export function ComposeRollout({
             </span>
             {check?.platform && <Badge variant="secondary">{check.platform}</Badge>}
             {check && (
-              <Badge dot variant={available(check) ? 'default' : 'secondary'}>
+              <Badge variant={available(check) ? 'default' : 'secondary'}>
                 {t(labels[check.state])}
               </Badge>
             )}

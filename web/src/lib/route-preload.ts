@@ -9,6 +9,8 @@ const loaders: Record<string, () => Promise<unknown>> = {
   '/monitor': () => import('@/pages/monitor-page'),
   '/apps': () => import('@/pages/apps-page'),
   '/websites': () => import('@/pages/websites-page'),
+  '/runtimes': () => import('@/pages/runtimes-page'),
+  '/certificates': () => import('@/pages/certificates-page'),
   '/databases': () => import('@/pages/databases-page'),
   '/containers': () => import('@/pages/containers-page'),
   '/files': () => import('@/pages/files-page'),
@@ -52,6 +54,8 @@ export function startIdleRoutePrefetch(isAdmin: boolean): void {
     ? [
         '/apps',
         '/websites',
+        '/runtimes',
+        '/certificates',
         '/files',
         '/terminal',
         '/containers',
@@ -67,7 +71,7 @@ export function startIdleRoutePrefetch(isAdmin: boolean): void {
         '/tasks',
         '/mcp',
       ]
-    : ['/apps', '/websites', '/monitor', '/system', '/settings'];
+    : ['/apps', '/websites', '/certificates', '/monitor', '/system', '/settings'];
 
   let index = 0;
   const schedule = (fn: () => void) => {

@@ -416,6 +416,9 @@ pub struct SiteOptions {
     pub rewrite_content: String,
     pub certificate_id: Option<i64>,
     pub force_https: bool,
+    /// Populated by the engine adapter only when its shared HTTP map exists.
+    #[serde(skip)]
+    pub(crate) redirect_map: bool,
     pub default_server: bool,
     pub client_max_body_size: String,
     pub proxy_rules: Vec<ProxyRule>,
@@ -994,7 +997,7 @@ pub fn render_site(
         )
         .unwrap();
     } else if force_https {
-        ports.redirect(&mut out);
+        ports.redirect(&mut out, site.id, opts.redirect_map);
     }
     if maintenance {
         opts.maintenance.render(&mut out, hsts.as_deref());
@@ -1034,7 +1037,7 @@ pub fn render_site(
         )
         .unwrap();
         writeln!(out, "        proxy_set_header X-Forwarded-Proto $scheme;").unwrap();
-        writeln!(out, "        proxy_read_timeout 60s;").unwrap();
+        // Inherit all three proxy timeouts from the engine's HTTP configuration.
         writeln!(out, "    }}").unwrap();
     } else {
         writeln!(out, "    root {};", docroot).unwrap();
@@ -1213,6 +1216,7 @@ mod tests {
         assert!(cfg.contains("proxy_pass http://127.0.0.1:3000;"));
         assert!(cfg.contains("proxy_set_header Host $host;"));
         assert!(cfg.contains("proxy_set_header X-Forwarded-Proto $scheme;"));
+        assert!(!cfg.contains("proxy_read_timeout"));
         assert!(!cfg.contains("try_files"));
     }
 

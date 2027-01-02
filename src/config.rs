@@ -328,6 +328,8 @@ pub fn valid_entrance(slug: &str) -> bool {
         "apps",
         "monitor",
         "websites",
+        "runtimes",
+        "certificates",
         "databases",
         "containers",
         "files",

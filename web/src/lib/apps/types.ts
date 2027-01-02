@@ -3,7 +3,72 @@ import type { DistroProfile } from '@/lib/distro';
 /** Wire types shared by the catalog, installed instances and workbench. */
 export type LocalizedText = Record<string, string>;
 
-type AppActionFieldType = 'text' | 'password' | 'select';
+type AppActionFieldType = 'text' | 'password' | 'select' | 'multiselect';
+
+export interface ExtensionPreset {
+  id: string;
+  label: LocalizedText;
+  extensions: string[];
+}
+
+export interface UserExtensionPreset {
+  id: number;
+  name: string;
+  extensions: string[];
+}
+
+export interface ExtensionCatalog {
+  core: string[];
+  optional: {
+    name: string;
+    category: string;
+    pie: string | null;
+    supported_versions: string[];
+    description: LocalizedText;
+  }[];
+  presets: ExtensionPreset[];
+}
+
+export interface RuntimeExtension {
+  name: string;
+  module: string;
+  category: string;
+  kind: 'core' | 'prebuilt' | 'pie';
+  installed: boolean;
+  removable: boolean;
+  supported: boolean;
+  pie: string | null;
+}
+
+export interface ExtensionInventory {
+  core: string[];
+  extensions: RuntimeExtension[];
+}
+
+export interface WebModule {
+  name: string;
+  build_mode: string;
+  status: 'ready' | 'pending' | 'failed';
+  enabled: boolean;
+  files: string[];
+  description: LocalizedText;
+}
+
+export interface HttpsGuard {
+  anti_hijack: boolean;
+  reject_default_handshake: boolean;
+  custom_port_redirect: boolean;
+}
+
+export interface ConnectionMetrics {
+  active: number;
+  accepts: number;
+  handled: number;
+  requests: number;
+  reading: number;
+  writing: number;
+  waiting: number;
+}
 
 export interface AppActionField {
   key: string;
@@ -60,6 +125,7 @@ export interface ContainerAdvancedConfig {
 }
 
 export interface AppPackage {
+  extensions?: ExtensionCatalog;
   unavailable?: 'host' | 'platform' | 'panel';
   id: string;
   name: string;
@@ -93,6 +159,7 @@ export interface AppPackage {
 }
 
 export interface InstalledAppInstance {
+  fastcgi_socket?: string;
   unavailable?: AppPackage['unavailable'];
   sql_copy_engine?: 'mysql' | 'postgres';
   sql_backup_engine?: 'mysql' | 'postgres';
@@ -222,6 +289,7 @@ interface TuneForm {
 }
 
 export interface WorkbenchProfile {
+  restart_required: boolean;
   config_revision: string;
   tune_sources: Record<string, string>;
   config_error?: string | null;

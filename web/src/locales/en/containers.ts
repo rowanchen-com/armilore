@@ -250,7 +250,7 @@ export default {
   'containers.oomKilled': 'Killed by the system due to low memory',
   'containers.healthChecks': 'Recent health checks',
   'containers.finishedAt': 'Last exit',
-  'containers.settings': 'Settings',
+  'containers.settings': 'Configuration',
   'containers.diskLocalVolumes': 'Local volumes',
   'containers.buildCache': 'Build cache',
   'containers.diskActive': 'Active / total',
@@ -549,8 +549,22 @@ export default {
   'dk.readOnlyMount': 'Read only',
   'dk.addMount': 'Add mount',
   'dk.accountHelp':
-    'Sign in to pull and push private images. Docker saves credentials on this host, in its config file if no credential helper is configured.',
-  'dk.server': 'Registry address',
+    'The panel encrypts passwords. Without a credential helper, Docker writes credentials to its local configuration during sync.',
+  'dk.server': 'Download address',
+  'dk.tpl.search': 'Search Compose templates',
+  'dk.registryAdd': 'Add registry',
+  'dk.registrySearch': 'Search by name or address',
+  'dk.registrySync': 'Sync',
+  'dk.registryRemove': 'Delete {server} and clear its local Docker login?',
+  'dk.registryHelp':
+    'After saving, select Sync to check connectivity and sign in locally if authentication is enabled.',
+  'dk.registryAuth': 'Authentication',
+  'dk.registryKeep': 'Leave blank to keep the current password',
+  'dk.registryHttp': 'HTTP sends data in plain text. Use HTTPS when possible.',
+  'dk.registryManual': 'Enter image reference manually',
+  'dk.registryAddressHint':
+    'Use a domain, IP address or localhost. Include a port for a short host name, e.g. registry:5000.',
+  'dk.registryTab': 'Registries',
   'dk.registry': 'Registries',
   'dk.pushHint': 'Upload to the registry named in this tag. An existing tag may be replaced.',
   'dk.push': 'Push image',
@@ -568,20 +582,13 @@ export default {
   'dk.pruneContainers': 'Prune Stopped Containers',
   'dk.pruneVolumes': 'Clean anonymous volumes',
   'dk.pruneNetworks': 'Prune Unused Networks',
-  'dk.registryGroup': 'Mirrors and registries',
-  'dk.storageGroup': 'Logs and storage',
-  'dk.runtimeGroup': 'Runtime options',
   'dk.resetChanges': 'Reset changes',
   'dk.daemonConflict':
     'daemon.json has changed. Reset your changes to load the latest configuration before editing again.',
-  'dk.mirrors': 'Registry Mirrors (one https://... per line)',
-  'dk.insecureRegistries': 'Insecure Registries (one host:port per line)',
   'dk.logDriver': 'Log Driver',
   'dk.logMaxSize': 'Log Max Size',
   'dk.logMaxFile': 'Max Log Files',
   'dk.dataRoot': 'Data Root (data-root)',
-  'dk.liveRestore': 'Enable live-restore (keep containers running on daemon restart)',
-  'dk.ipv6': 'Enable IPv6 Networking',
   'dk.restartDocker': 'Restart Docker after save (rolls back on failure)',
   'dk.daemonSaved': 'Docker daemon.json saved',
   'dk.tpl.cache': 'Cache',
@@ -603,4 +610,43 @@ export default {
   'dk.tpl.passwordHint': 'Use 12–100 letters, digits or _ ! @ % + = . : -',
   'dk.tpl.nameHint': 'Use 3–63 letters, digits or underscores. Start with a letter or underscore.',
   'dk.overviewDriver': 'Storage Driver',
+  'daemon.basic': 'Basic settings',
+  'daemon.full': 'Full configuration',
+  'daemon.switchHint': 'Switching modes discards your changes and shows the saved configuration.',
+  'daemon.startHint':
+    'Starting Docker may also start containers according to their restart policies.',
+  'daemon.stopHint':
+    'Stopping Docker interrupts container management and may stop running containers.',
+  'daemon.mirrors': 'Registry mirrors',
+  'daemon.mirrorHint': 'Enter one mirror URL per line. Clear the list to disable mirrors.',
+  'daemon.private': 'Private registries',
+  'daemon.privateHint':
+    'List only registries allowed to use HTTP or untrusted certificates. Enter one host:port per line.',
+  'daemon.subnet': 'IPv6 subnet',
+  'daemon.rotation': 'Container log rotation',
+  'daemon.rotationHint':
+    'Applies to new containers. The local driver rotates logs by default. Turning rotation off switches it to json-file.',
+  'daemon.invalidRotation': 'Set a valid file size limit for log rotation, such as 100m.',
+  'daemon.debug': 'Debug mode',
+  'daemon.debugHint':
+    'Record detailed Docker daemon logs. Turn this off after troubleshooting to reduce log volume.',
+  'daemon.iptablesHint':
+    'Let Docker manage firewall rules. Turning this off may affect container networking and port mappings.',
+  'daemon.gpu': 'NVIDIA GPU support',
+  'daemon.gpuHint':
+    'Register the NVIDIA container runtime. Assign GPUs to individual containers separately.',
+  'daemon.runtimeMissing': 'Detected nvidia-ctk. Install nvidia-container-runtime and refresh.',
+  'daemon.toolkitMissing':
+    'Install the NVIDIA Container Toolkit with nvidia-container-runtime, then refresh.',
+  'daemon.liveHint':
+    'Keep existing containers running when the Docker daemon stops, where possible.',
+  'daemon.cgroup': 'Cgroup driver',
+  'daemon.defaultDriver': 'Docker default',
+  'daemon.socket': 'Socket path',
+  'daemon.socketHint':
+    'Docker keeps {socket}. You can add an unused address such as unix:///run/extra.sock. Connectivity is checked before saving.',
+  'daemon.socketRestart': 'Changing the socket requires a Docker restart.',
+  'daemon.rawHint':
+    'Leave masked values unchanged to retain existing secrets. Docker runs dockerd --validate before saving.',
+  'daemon.invalidJson': 'Enter a valid JSON object. If present, data-root must be a string.',
 } satisfies Messages<typeof source>;

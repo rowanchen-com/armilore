@@ -1,7 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { toast } from 'sonner';
-import type { TaskSummary } from '@/components/tasks/task-actions';
-import { useI18n } from '@/hooks/use-i18n';
+import type { TaskSummary } from '@/lib/tasks/activity';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 
 const summary =
@@ -9,7 +7,6 @@ const summary =
 
 // Rejoin background clones on a page visit. Only the open log window polls while visible.
 export function useSiteClones(active: boolean, reload: () => Promise<void>) {
-  const { t } = useI18n();
   const [log, showLog] = useState<number | null>(null);
   const [running, setRunning] = useState<TaskSummary[]>([]);
   const [issues, setIssues] = useState<TaskSummary[]>([]);
@@ -43,10 +40,6 @@ export function useSiteClones(active: boolean, reload: () => Promise<void>) {
         (task) =>
           task.status !== 'running' && previous.has(task.id) && !viewed.current.has(task.id),
       );
-      for (const task of completed) {
-        if (task.status === 'success')
-          toast.success(t('clone.title') + ' · ' + task.target + ' · ' + t('status.success'));
-      }
       const failed = completed.filter((task) => task.status !== 'success');
       if (failed.length) setIssues((rows) => [...failed, ...rows]);
       tracked.current = next;
@@ -56,7 +49,7 @@ export function useSiteClones(active: boolean, reload: () => Promise<void>) {
       // Refresh even if an administrator cleared finished task history.
       if ([...previous].some((id) => !next.has(id))) void reload();
     },
-    [watching, reload, t],
+    [watching, reload],
   );
   const { loadError, refresh } = usePolling(readTasks, {
     pollMs: running.length || queued ? 4000 : 0,

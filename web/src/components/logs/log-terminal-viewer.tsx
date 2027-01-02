@@ -20,7 +20,9 @@ import {
 import { CopyButton } from '@/components/common/copy-button';
 import { LogLine, type LogHighlightMode } from './log-line';
 import { LogFindBar } from './log-find-bar';
+import { useLogTail } from './use-log-tail';
 
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -63,11 +65,11 @@ interface LogTerminalViewerProps {
 }
 
 export function LogTerminalViewer({
-  lines,
+  lines: incoming,
   mode,
   filename,
-  size,
-  follow = false,
+  size: incomingSize,
+  follow: live = false,
   onFollowChange,
   heightClass,
   fill,
@@ -79,10 +81,26 @@ export function LogTerminalViewer({
   externalFind,
   downloadFile,
   showExcerptDownload = true,
-  copyContent,
+  copyContent: incomingContent,
   clearing = false,
 }: LogTerminalViewerProps) {
   const { t } = useI18n();
+  const {
+    lines,
+    size,
+    copyContent,
+    pausedByScroll,
+    unread,
+    pause: pauseScroll,
+    resume,
+  } = useLogTail(
+    { lines: incoming, size: incomingSize, copyContent: incomingContent },
+    live,
+    onFollowChange,
+    search,
+    clearing || (!!externalFind && !live),
+  );
+  const follow = live && !pausedByScroll;
   const [wrap, setWrap] = useState(() => localStorage.getItem('armilore.logs.wrap') === '1');
   const [fontSize, setFontSize] = useState(() => {
     const saved = Number(localStorage.getItem('armilore.logs.fontSize'));
@@ -106,19 +124,13 @@ export function LogTerminalViewer({
   const lastTop = useRef(0);
   const lastScrollHeight = useRef(0);
   const userScroll = useRef(false);
-  const userScrollDirection = useRef(0);
   const programmaticScroll = useRef(false);
   const programmaticFrame = useRef<number | undefined>(undefined);
   const contentChanged = useRef(false);
-  const previousLines = useRef(lines);
-  const layoutKey = `${wrap}:${fontSize}:${heightClass ?? ''}`;
-  const previousLayoutKey = useRef(layoutKey);
-  if (previousLines.current !== lines || previousLayoutKey.current !== layoutKey) {
-    previousLines.current = lines;
-    previousLayoutKey.current = layoutKey;
+  useLayoutEffect(() => {
     contentChanged.current = true;
-  }
-  const [pausedByScroll, setPausedByScroll] = useState(false);
+  }, [lines, wrap, fontSize, heightClass]);
+  const returningToTail = useRef(false);
 
   const joined = useMemo(() => lines.join('\n'), [lines]);
 
@@ -149,13 +161,14 @@ export function LogTerminalViewer({
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    if (follow && !finding) {
+    if ((follow && !finding) || returningToTail.current) {
+      returningToTail.current = false;
       setScrollBottom();
     } else {
       lastTop.current = el.scrollTop;
       lastScrollHeight.current = el.scrollHeight;
     }
-  }, [lines, follow, wrap, heightClass, fontSize, finding]);
+  }, [lines, follow, wrap, heightClass, fontSize, finding, pausedByScroll]);
 
   useLayoutEffect(() => {
     if (!pagePosition || !scrollRef.current || pausedByScroll || finding || follow) return;
@@ -188,20 +201,15 @@ export function LogTerminalViewer({
     scrollRef.current?.focus({ preventScroll: true });
   }
 
-  function pauseScroll() {
-    if (follow && onFollowChange) {
-      setPausedByScroll(true);
-      onFollowChange(false);
-    }
-  }
   function jump(end: boolean) {
     const el = scrollRef.current;
     if (!el) return;
     if (findActive) closeFind();
     if (!end) pauseScroll();
     else if (pausedByScroll) {
-      setPausedByScroll(false);
-      onFollowChange?.(true);
+      returningToTail.current = true;
+      resume();
+      return;
     }
     setScrollTop(end ? el.scrollHeight : 0);
   }
@@ -223,7 +231,7 @@ export function LogTerminalViewer({
         }
       }}
       className={cn(
-        'overflow-hidden rounded-[12px] border border-border bg-[#0d0f14] text-slate-200 shadow-xs',
+        'relative overflow-hidden rounded-[12px] border border-border bg-[#0d0f14] text-slate-200 shadow-xs',
         fill && 'flex min-h-52 flex-auto flex-col max-sm:shrink-0',
       )}
     >
@@ -231,10 +239,9 @@ export function LogTerminalViewer({
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#13161e] px-3.5 py-2 text-xs">
         <div className="flex min-w-0 max-w-full items-center gap-2.5">
           {follow && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-300">
-              <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
+            <Badge variant="success" className="text-emerald-300">
               {t('logs.follow')}
-            </span>
+            </Badge>
           )}
           <span className="min-w-0 truncate font-mono text-xs text-slate-300" title={filename}>
             {filename}
@@ -405,23 +412,16 @@ export function LogTerminalViewer({
         }}
         onPointerDown={() => {
           userScroll.current = true;
-          userScrollDirection.current = 0;
         }}
         onTouchMove={() => {
           userScroll.current = true;
-          userScrollDirection.current = 0;
         }}
-        onWheel={(event) => {
+        onWheel={() => {
           userScroll.current = true;
-          userScrollDirection.current = event.deltaY;
         }}
         onKeyDown={(event) => {
-          if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) {
+          if (['ArrowUp', 'PageUp', 'Home', 'ArrowDown', 'PageDown', 'End'].includes(event.key)) {
             userScroll.current = true;
-            userScrollDirection.current = -1;
-          } else if (['ArrowDown', 'PageDown', 'End'].includes(event.key)) {
-            userScroll.current = true;
-            userScrollDirection.current = 1;
           }
         }}
         onScroll={(e) => {
@@ -437,14 +437,7 @@ export function LogTerminalViewer({
           // itself. That scroll event must never be treated as a user's upward scroll.
           if (!programmaticScroll.current && !passiveHeightChange) {
             if (atBottom) {
-              if (pausedByScroll) {
-                setPausedByScroll(false);
-                setFinding(false);
-                setTerm('');
-                setPosition(0);
-                onFollowChange?.(true);
-                setScrollBottom();
-              }
+              if (pausedByScroll && !findActive) jump(true);
             } else if (el.scrollTop < lastTop.current) {
               pauseScroll();
             }
@@ -453,7 +446,6 @@ export function LogTerminalViewer({
           lastScrollHeight.current = el.scrollHeight;
           contentChanged.current = false;
           userScroll.current = false;
-          userScrollDirection.current = 0;
         }}
         className={cn(
           'h-[clamp(16rem,55dvh,36rem)] overflow-auto overscroll-contain px-3 py-3 font-mono text-xs leading-[1.65] tabular-nums',
@@ -502,6 +494,34 @@ export function LogTerminalViewer({
           </div>
         )}
       </div>
+      {pausedByScroll && !findActive && (
+        <div className="absolute bottom-3 left-1/2 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center rounded-full border border-white/15 bg-[#1c202b]/95 p-1 shadow-lg backdrop-blur-sm">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => jump(false)}
+            className="min-w-0 shrink rounded-full px-2.5 text-xs text-slate-200 hover:bg-white/10 hover:text-white"
+          >
+            <ArrowUp />
+            <span className="truncate">{t('logs.jumpTop')}</span>
+          </Button>
+          <span aria-hidden className="mx-0.5 h-3.5 w-px shrink-0 bg-white/15" />
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => jump(true)}
+            title={t('logs.jumpBottom')}
+            className="min-w-0 shrink rounded-full px-2.5 text-xs text-sky-300 hover:bg-white/10 hover:text-sky-200"
+          >
+            <ArrowDown />
+            <span className="truncate tabular-nums">
+              {unread ? t('logs.newLines', { count: unread }) : t('logs.jumpBottom')}
+            </span>
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

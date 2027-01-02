@@ -2,6 +2,66 @@ import type { Messages } from '../types';
 import type source from '../zh-CN/apps';
 
 export default {
+  'apps.tab.modules': 'モジュール',
+  'apps.tab.extensions': '拡張機能',
+  'apps.tab.guard': 'HTTPS 保護',
+  'apps.selection.preset': 'プリセット',
+  'apps.selection.manual': '手動で選択',
+  'apps.selection.defaults': '既定のモジュール',
+  'apps.selection.search': '名前や説明で検索',
+  'apps.selection.category': 'すべてのカテゴリ',
+  'apps.selection.user': 'マイプリセット · {name}',
+  'apps.category.network': 'ネットワーク',
+  'apps.category.data': 'データ処理',
+  'apps.category.system': 'システム',
+  'apps.category.database': 'データベース',
+  'apps.category.cache': 'キャッシュ',
+  'apps.category.media': 'メディア',
+  'apps.category.compression': '圧縮',
+  'apps.category.async': '非同期処理',
+  'apps.category.debug': 'デバッグ',
+  'apps.extensions.core': '組み込み',
+  'apps.extensions.custom': 'カスタム PIE 拡張機能',
+  'apps.extensions.required': '必須の拡張機能（常に有効）',
+  'apps.extensions.optional': 'サードパーティ製および任意の拡張機能',
+  'apps.extensions.skipped':
+    'バージョン {version} では {names} がサポートされていないため、インストールをスキップします。',
+  'apps.extensions.hint':
+    'vendor/package をカンマで区切って入力します。カスタムパッケージはローカルでイメージをビルドします。',
+  'apps.extensions.invalid':
+    '名前と長さを確認してください。パッケージ名は小文字の vendor/package 形式で指定し、重複を削除してください。',
+  'apps.extensions.notInstalled': '未インストール',
+  'apps.extensions.prebuilt': 'ビルド済み',
+  'apps.extensions.unsupported': 'このバージョンでは非対応',
+  'apps.extensions.locked': '外部管理',
+  'apps.extensions.rebuild':
+    'カスタム PIE パッケージを追加または削除すると、ローカルイメージが再ビルドされ、コンテナが置き換わります。',
+  'apps.modules.mode': 'ビルド方式',
+  'apps.modules.build': 'ビルド状態',
+  'apps.modules.ready': '準備完了',
+  'apps.modules.description': '説明',
+  'apps.modules.dynamic': '動的モジュール',
+  'apps.modules.apply': '適用して再読み込み',
+  'apps.guard.antiHijack': '未登録ドメインをブロック',
+  'apps.guard.antiHijackHint':
+    'どのサイトにも一致しない HTTPS リクエストを遮断し、別のサイトの表示を防ぎます。',
+  'apps.guard.reject': '既定の SSL ハンドシェイクを拒否',
+  'apps.guard.rejectHint':
+    '一致しないドメインとのハンドシェイクを拒否し、サイト証明書の露出を防ぎます。',
+  'apps.guard.redirect': 'カスタムポートへリダイレクト',
+  'apps.guard.redirectHint':
+    'HTTP から HTTPS にリダイレクトする際にサイトの HTTPS ポートを使います。',
+  'apps.guard.conflict':
+    '既定の HTTPS サイトがある場合は、競合を避けるために先に既定の設定を解除してください。',
+  'apps.metrics.title': 'リアルタイム接続状況',
+  'apps.metrics.active': 'アクティブ接続 (Active)',
+  'apps.metrics.accepts': '累積受け入れ数 (accepts)',
+  'apps.metrics.handled': '累積処理数 (handled)',
+  'apps.metrics.requests': '総リクエスト数 (requests)',
+  'apps.metrics.reading': 'ヘッダー読み取り中 (Reading)',
+  'apps.metrics.writing': '応答送信中 (Writing)',
+  'apps.metrics.waiting': 'リクエスト待ち (Waiting)',
+  'apps.workbench.restartRequired': '変更を反映するには、保存後にサービスを再起動してください。',
   'apps.runtimeChanged':
     '選択したインスタンスを特定できません。インストール済みの一覧を更新してから再試行してください。',
   'apps.snap.title': '設定履歴',
@@ -129,7 +189,6 @@ export default {
   'apps.recommended': '推奨',
   'apps.all': 'すべてのアプリ',
   'apps.installed': 'インストール済み',
-  'apps.containerTab': 'コンテナアプリ',
   'apps.settingsTab': 'ストア設定',
   'apps.sortMode': '並べ替えモード',
   'apps.sortDone': '順序を確定',
@@ -237,7 +296,8 @@ export default {
   'apps.manualUpdate': '個別に更新',
   'apps.updateOptions': '更新オプション',
   'apps.updateSubmitted': '送信済みのタスク（{count}）',
-  'apps.batchUpdateHint': '新しいイメージを取得し、古いイメージも保持します。設定スナップショットにデータは含まれません。停止中のバックアップが必要な場合は個別に更新してください。',
+  'apps.batchUpdateHint':
+    '新しいイメージを取得し、古いイメージも保持します。設定スナップショットにデータは含まれません。停止中のバックアップが必要な場合は個別に更新してください。',
   'apps.templateChanged':
     'Compose テンプレートが更新されました。差分を確認し、下書きを使うか最新のテンプレートに戻してください。',
   'apps.keepComposeDraft': '下書きを使う',
@@ -309,10 +369,12 @@ export default {
     '現在は読み取り専用です。Linux 環境で稼働していること、インスタンスがインストール済みで編集可能な設定ファイルがあることを確認してください。',
   'apps.workbench.configWarning':
     'メイン設定ファイルを編集中です。構文を確認し、保存後に必要に応じてサービスを再読み込みまたは再起動して反映してください。',
-  'apps.workbench.configChecked': '実行中のコンテナで保存時に設定を確認し、失敗時は元のファイルに戻します。変更によっては再起動が必要です。',
+  'apps.workbench.configChecked':
+    '実行中のコンテナで保存時に設定を確認し、失敗時は元のファイルに戻します。変更によっては再起動が必要です。',
   'apps.workbench.reloadConfig': '再読み込み',
   'apps.workbench.saveBoth': '両方の設定を保存',
-  'apps.workbench.savedStopped': '保存しました。コンテナは停止中のため、次回起動時に設定を確認します。',
+  'apps.workbench.savedStopped':
+    '保存しました。コンテナは停止中のため、次回起動時に設定を確認します。',
   'apps.workbench.settingSource': 'ファイルに書き込む',
   'apps.workbench.overrides':
     '次のファイルで一部のパラメーターが上書きされます。該当する値は「パフォーマンス調整」で変更してください。',
@@ -365,7 +427,7 @@ export default {
   'apps.storeSettings.upgrade': 'アップグレードの既定値',
   'apps.storeSettings.uninstall': 'アンインストールの既定値',
   'apps.storeSettings.installAllowPort':
-    'コンテナアプリのインストール時に「ポートへの外部アクセス」を既定で有効にする',
+    'アプリのインストール時に「ポートへの外部アクセス」を既定で有効にする',
   'apps.storeSettings.installAllowPortDesc':
     'オフにすると既定で 127.0.0.1 のみで待ち受けます（Nginx リバースプロキシとの併用を推奨）。',
   'apps.storeSettings.upgradeBackup': 'アップグレード前に「現在の設定をバックアップ」を既定で選択',
@@ -373,5 +435,5 @@ export default {
   'apps.storeSettings.uninstallDeleteImage':
     'アンインストール時にローカル Docker イメージを既定で削除',
   'apps.storeSettings.uninstallDeleteImageDesc':
-    'コンテナアプリのアンインストール時に対応するローカルイメージを自動で削除します。',
+    'アプリのアンインストール時に対応するローカルイメージを自動で削除します。',
 } satisfies Messages<typeof source>;

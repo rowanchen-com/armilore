@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Navigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import {
   DialogPresence,
   Dialog,
@@ -14,12 +14,10 @@ import {
 } from '@/components/ui/dialog';
 import { SiteToolbar } from '@/components/websites/batch/site-toolbar';
 import { matchesCategory } from '@/components/websites/batch/operations';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useCertificateElapsed } from '@/components/websites/certificate';
+import { useCertificateElapsed } from '@/components/certificates/certificate';
 import { useSiteBatches } from '@/components/websites/batch/use-site-batches';
 import { SiteBatchDialog } from '@/components/websites/batch/batch-dialog';
 import { SiteBatchHistory } from '@/components/websites/batch/batch-history';
-import { CertificatesTab } from '@/components/websites/certificates-tab';
 import { useSiteClones } from '@/components/websites/use-site-clones';
 import { SiteCloneDialog } from '@/components/websites/site-clone-dialog';
 import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
@@ -34,15 +32,24 @@ import { useSiteActions } from '@/components/websites/use-site-actions';
 import { parseBinding, siteEndpoints } from '@/components/websites/site-bindings';
 import { siteName } from '@/components/websites/domain-values';
 import { WebEngineControl } from '@/components/websites/web-engine-control';
-import type { CertItem, SiteGroup, Website, WebsitesTab } from '@/components/websites/types';
+import type { CertItem, SiteGroup, Website } from '@/components/websites/types';
 import { useAuth } from '@/hooks/use-auth';
 import { useI18n } from '@/hooks/use-i18n';
-import { usePanelCacheState, usePanelTab } from '@/hooks/use-panel-cache-state';
+import { usePanelCacheState } from '@/hooks/use-panel-cache-state';
 import { useTablePage } from '@/hooks/use-table-page';
 import { apiRequest, errorMessage } from '@/lib/api';
 import { cacheWriter, getCachedResponse } from '@/lib/query-cache';
 
 export function WebsitesPage() {
+  const [params] = useSearchParams();
+  const tab = params.get('tab');
+  if (tab === 'certs' || tab === 'acme') {
+    return <Navigate replace to={'/certificates?' + params} />;
+  }
+  return <SiteManagement />;
+}
+
+function SiteManagement() {
   const { t } = useI18n();
   const { isAdmin } = useAuth();
   const [params, setParams] = useSearchParams();
@@ -50,14 +57,6 @@ export function WebsitesPage() {
   const scheme = params.get('proxyScheme') === 'https' ? 'https' : 'http';
   const fromContainer = Number.isInteger(port) && port > 0 && port <= 65535;
 
-  const requestedTab = params.get('tab');
-  const linkedSite = fromContainer || params.has('domain') || (isAdmin && params.has('batch'));
-  const tab = usePanelTab<WebsitesTab>(
-    'websites',
-    requestedTab === 'acme' ? 'certs' : (requestedTab ?? (linkedSite ? 'sites' : null)),
-    ['sites', 'certs'],
-    'sites',
-  );
   const cachedSites = getCachedResponse<Website[]>('/websites');
   const cachedCerts = getCachedResponse<CertItem[]>('/certificates');
   const cachedGroups = getCachedResponse<SiteGroup[]>('/websites/groups');
@@ -169,7 +168,7 @@ export function WebsitesPage() {
     setParams(next, { replace: true });
   }
 
-  const clones = useSiteClones(isAdmin && tab === 'sites', load);
+  const clones = useSiteClones(isAdmin, load);
   const running = isAdmin ? clones.running : [];
   const pending = new Set(running.map((task) => task.target));
   const search = filter.trim().toLowerCase();
@@ -208,7 +207,7 @@ export function WebsitesPage() {
           .includes(search)),
   );
 
-  const batches = useSiteBatches(isAdmin && tab === 'sites' && !fromContainer, filtered, load);
+  const batches = useSiteBatches(isAdmin && !fromContainer, filtered, load);
   const actions = useSiteActions(isAdmin, batches.busyIds, load);
   const page = useTablePage(filtered, '', 'websites');
   function resetFilters() {
@@ -233,105 +232,61 @@ export function WebsitesPage() {
         </Alert>
       )}
       <Card>
-        <CardHeader className="flex-wrap">
-          <Tabs
-            className="min-w-0"
-            value={tab}
-            onValueChange={(value) => {
-              const next = new URLSearchParams(params);
-              next.set('tab', value);
-              next.delete('batch');
-              setParams(next, { replace: true });
-            }}
-          >
-            <TabsList>
-              <TabsTrigger value="sites">
-                {t('web.sites')} ({sites.length})
-              </TabsTrigger>
-              <TabsTrigger value="certs">
-                {t('web.certs')} ({certs.length})
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </CardHeader>
-
-        {loadError && tab !== 'sites' && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs text-destructive"
-          >
-            <span className="min-w-0 flex-1 break-words">{loadError}</span>
-            <Button size="sm" variant="outline" onClick={() => void load()}>
-              {t('common.refresh')}
-            </Button>
-          </div>
-        )}
-
-        {tab === 'sites' ? (
-          <CardContent className="p-0">
-            {isAdmin && <WebEngineControl />}
-            <SiteToolbar
-              onFilterChange={page.first}
-              batches={batches}
-              filter={filter}
-              setFilter={setFilter}
-              category={category}
-              setCategory={setCategory}
-              groups={groups}
-              groupFilter={groupFilter}
-              setGroupFilter={setGroupFilter}
-              create={() => openSite()}
-              manageGroups={() => setManagingGroups(true)}
-              reload={load}
-              isAdmin={isAdmin}
-              locked={selectionBusy || !!batches.running}
-            />
-            {loadError && (
-              <div
-                role="alert"
-                className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs text-destructive"
-              >
-                <span className="min-w-0 flex-1 break-words">{loadError}</span>
-                <Button size="sm" variant="outline" onClick={() => void load()}>
-                  {t('common.refresh')}
-                </Button>
-              </div>
-            )}
-            <SiteTable
-              page={page}
-              batches={batches}
-              clones={clones}
-              actions={actions}
-              groupNames={groupNames}
-              certs={certs}
-              elapsed={elapsed ?? 0}
-              isAdmin={isAdmin}
-              loading={loading}
-              loadError={loadError}
-              filtering={filtering}
-              resetFilters={resetFilters}
-              reload={() => load(true)}
-              onGroup={setGroupFilter}
-              onEdit={openSite}
-              onDetail={setDetail}
-              onExpiry={setExpirySite}
-              onConfigure={(site, tls) => {
-                setFocusCertificate(tls);
-                setWorkbenchSite(site);
-              }}
-              onClone={setCloning}
-              onLogs={setLogSite}
-            />
-          </CardContent>
-        ) : (
-          <CertificatesTab
-            sites={sites}
-            certs={certs}
-            elapsed={elapsed}
+        <CardContent className="p-0">
+          {isAdmin && <WebEngineControl />}
+          <SiteToolbar
+            onFilterChange={page.first}
+            batches={batches}
+            filter={filter}
+            setFilter={setFilter}
+            category={category}
+            setCategory={setCategory}
+            groups={groups}
+            groupFilter={groupFilter}
+            setGroupFilter={setGroupFilter}
+            create={() => openSite()}
+            manageGroups={() => setManagingGroups(true)}
+            reload={load}
             isAdmin={isAdmin}
-            onReload={load}
+            locked={selectionBusy || !!batches.running}
           />
-        )}
+          {loadError && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs text-destructive"
+            >
+              <span className="min-w-0 flex-1 break-words">{loadError}</span>
+              <Button size="sm" variant="outline" onClick={() => void load()}>
+                {t('common.refresh')}
+              </Button>
+            </div>
+          )}
+          <SiteTable
+            page={page}
+            batches={batches}
+            clones={clones}
+            actions={actions}
+            groupNames={groupNames}
+            certs={certs}
+            elapsed={elapsed ?? 0}
+            isAdmin={isAdmin}
+            loading={loading}
+            loadError={loadError}
+            filtering={filtering}
+            resetFilters={resetFilters}
+            reload={() => load(true)}
+            onGroup={setGroupFilter}
+            onEdit={openSite}
+            onDetail={setDetail}
+            onExpiry={setExpirySite}
+            onConfigure={(site, tls) => {
+              setFocusCertificate(tls);
+              setWorkbenchSite(site);
+            }}
+            onClone={setCloning}
+            onLogs={setLogSite}
+          />
+        </CardContent>
       </Card>
 
       {isAdmin && (

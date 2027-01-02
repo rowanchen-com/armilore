@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
-import type { TaskSummary } from '@/components/tasks/task-actions';
+import type { TaskSummary } from '@/lib/tasks/activity';
 import type { Website } from '../types';
 import type { BatchReport } from './operations';
 

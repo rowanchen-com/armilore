@@ -1,250 +1,263 @@
-import { useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-
 import { AsyncButton } from '@/components/common/async-button';
+import type { ConfigEditorHandle } from '@/components/common/config-editor';
+import { ConfigEditorLoading } from '@/components/common/config-editor-loading';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { Card } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
-import { Textarea } from '@/components/ui/textarea';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { api, errorMessage } from '@/lib/api';
+import {
+  daemonEndpoint,
+  defaultSocket,
+  inspectDaemonJson,
+  rotatesLogs,
+  type DaemonAction,
+  type DaemonConfig,
+  type DaemonState,
+} from '@/lib/docker/daemon';
+import { formatJson } from '@/lib/format-json';
+import { DaemonBasicConfig } from './daemon-basic-config';
+import { DaemonServiceBar } from './daemon-service-bar';
 
-interface DaemonCfg {
-  registry_mirrors: string[];
-  insecure_registries: string[];
-  log_driver: string;
-  log_max_size: string;
-  log_max_file: string;
-  data_root: string;
-  live_restore: boolean;
-  ipv6: boolean;
-}
-
-interface DaemonResp {
-  revision: string;
-  config: DaemonCfg;
-}
+const ConfigEditor = lazy(() => import('@/components/common/config-editor'));
 
 interface Props {
   onSaved: () => void;
+  onLoadingChange: (loading: boolean) => void;
   onSavingChange: (saving: boolean) => void;
   pending: boolean;
   revision: number;
 }
 
-const drivers = ['json-file', 'local', 'journald', 'none'];
-const endpoint = '/containers/daemon';
+interface Edit {
+  base: DaemonState;
+  config: DaemonConfig;
+  rotate: boolean;
+  raw: string;
+}
 
-export function DaemonConfigCard({ pending, revision, onSaved, onSavingChange }: Props) {
+export function DaemonConfigCard({
+  pending,
+  revision,
+  onLoadingChange,
+  onSaved,
+  onSavingChange,
+}: Props) {
   const { t } = useI18n();
-  const [loaded, setLoaded] = useState<DaemonResp>();
-  const [edit, setEdit] = useState<{ base: DaemonResp; draft: DaemonCfg; restart: boolean }>();
+  const confirm = useConfirm();
+  const editor = useRef<ConfigEditorHandle>(null);
+  const id = useId();
+  const [mode, setMode] = useState('basic');
+  const [loaded, setLoaded] = useState<DaemonState>();
+  const [edit, setEdit] = useState<Edit>();
+  const [editorKey, setEditorKey] = useState(0);
+  const [restartAfterSave, setRestartAfterSave] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const load = useCallback(async (read: PollFetcher, signal: AbortSignal) => {
-    const latest = await read<DaemonResp>(endpoint, null);
+    const latest = await read<DaemonState>(daemonEndpoint, null);
     signal.throwIfAborted();
     setLoaded(latest);
   }, []);
-  const { loading, loadError, refresh } = usePolling(load, {
-    pollMs: 0,
-    refreshKey: revision,
-    paused: saving,
-  });
+  const { loading, loadError, refresh } = usePolling(load, { pollMs: 0, refreshKey: revision });
+
+  useEffect(() => {
+    onLoadingChange(loading);
+    return () => onLoadingChange(false);
+  }, [loading, onLoadingChange]);
+
   // Keep the original revision alongside the draft. A refresh must never silently
   // rebase unsaved edits onto another administrator's configuration.
   const base = edit?.base ?? loaded;
-  const draft = edit?.draft ?? loaded?.config;
-  const restart = edit?.restart ?? false;
+  const draft = edit?.config ?? base?.config;
+  const rotate = edit?.rotate ?? (!!draft && rotatesLogs(draft));
+  const raw = edit?.raw ?? base?.raw ?? '';
+  const full = mode === 'full';
+  const inspected = useMemo(
+    () => (full && base ? inspectDaemonJson(raw, base.raw) : undefined),
+    [full, raw, base],
+  );
   const conflict = base?.revision !== loaded?.revision;
-  const canEdit = !!loaded?.revision && !pending && !saving && !loading && !loadError && !conflict;
-  const rotating = draft && ['json-file', 'local'].includes(draft.log_driver);
-  const originalDriver = base?.config.log_driver;
-  const root = draft?.data_root.trim() ?? '';
-  const changed = !!base && root !== base.config.data_root;
+  const busy = pending || saving || loading;
+  const canEdit = !!loaded?.revision && !busy && !loadError && !conflict;
+  const root = full ? inspected?.root : draft?.data_root.trim();
+  const rootChanged = root !== undefined && root !== base?.config.data_root;
   const destination = root || '/var/lib/docker';
-  const message = loadError || (conflict ? t('dk.daemonConflict') : error);
+  const socket = draft?.socket.trim() || defaultSocket;
+  const socketChanged = full ? !!inspected?.socketChanged : socket !== base?.config.socket;
+  const restart = restartAfterSave || socketChanged;
+  const invalid = full
+    ? !inspected && t('daemon.invalidJson')
+    : rotate && draft && !rotatesLogs(draft) && t('daemon.invalidRotation');
+  const message = loadError || (conflict ? t('dk.daemonConflict') : error || invalid);
 
   function reset() {
     setEdit(undefined);
     setError('');
+    setRestartAfterSave(false);
+    setEditorKey((n) => n + 1);
   }
 
-  function change(patch: Partial<DaemonCfg>, nextRestart = restart) {
-    if (!canEdit || !base || !draft) return;
-    const next = { ...draft, ...patch };
-    if (!nextRestart && JSON.stringify(next) === JSON.stringify(base.config)) {
-      reset();
+  async function switchMode(next: string) {
+    if (busy || next === mode) return;
+    if (
+      edit &&
+      !(await confirm({
+        title: t('fs.discard'),
+        description: t('daemon.switchHint'),
+        confirmText: t('fs.discardConfirm'),
+        destructive: true,
+      }))
+    )
       return;
-    }
+    reset();
+    setMode(next);
+  }
+
+  function change(patch: Partial<DaemonConfig>, nextRotate = rotate) {
+    if (!canEdit || !base || !draft) return;
+    const config = { ...draft, ...patch };
     setError('');
-    setEdit({ base, draft: next, restart: nextRestart });
+    setEdit(
+      JSON.stringify(config) === JSON.stringify(base.config) &&
+        nextRotate === rotatesLogs(base.config)
+        ? undefined
+        : { base, config, raw: base.raw, rotate: nextRotate },
+    );
+  }
+
+  function changeRaw(value: string) {
+    if (!canEdit || !base) return;
+    setError('');
+    setEdit(value === base.raw ? undefined : { base, config: base.config, rotate, raw: value });
+  }
+
+  function format() {
+    const formatted = formatJson(raw, 1024 * 1024);
+    if (formatted === null) setError(t('kv.formatError'));
+    else if (formatted !== raw) editor.current?.replaceText(formatted);
+  }
+
+  function setWriting(writing: boolean) {
+    setSaving(writing);
+    onSavingChange(writing);
+  }
+
+  async function control(action: DaemonAction) {
+    if (busy || !loaded || loadError) return;
+    setWriting(true);
+    try {
+      await api.post(daemonEndpoint + '/action', { action, confirm: true }, true);
+      toast.success(t('common.actionCompleted'));
+    } finally {
+      setWriting(false);
+      onSaved();
+    }
   }
 
   async function save() {
-    if (!canEdit || !edit) return;
-    setSaving(true);
-    onSavingChange(true);
+    if (!canEdit || !edit || invalid || root === undefined) return;
+    setWriting(true);
     setError('');
     try {
-      const config = { ...edit.draft, data_root: root };
       await api.put(
-        endpoint,
+        daemonEndpoint,
         {
-          config,
+          ...(full ? { raw } : { config: { ...edit.config, data_root: root, socket } }),
           revision: edit.base.revision,
-          confirm_root: changed ? root : undefined,
+          confirm_root: rootChanged ? root : undefined,
           restart,
         },
         true,
       );
-      // PUT returns only { saved: true }. Keep the new values visible until
-      // the parent refreshes the engine and the server's canonical revision.
-      setLoaded({ config, revision: '' });
+      // Replace the editor with the server's masked, canonical document after saving.
+      setLoaded(undefined);
       reset();
       toast.success(t('dk.daemonSaved'));
       onSaved();
     } catch (e) {
-      if (e instanceof Error && /daemon\.json changed( during validation)?; reload/.test(e.message)) {
-        setError(t('dk.daemonConflict'));
-        refresh();
-      } else setError(errorMessage(e));
+      const stale =
+        e instanceof Error && /daemon\.json changed( during validation)?; reload/.test(e.message);
+      setError(stale ? t('dk.daemonConflict') : errorMessage(e));
+      if (stale || restart) refresh();
     } finally {
-      setSaving(false);
-      onSavingChange(false);
+      setWriting(false);
     }
   }
 
   return (
-    <Card className="@container min-w-0" aria-busy={loading || saving}>
-      <CardHeader>
-        <CardTitle>{t('dk.daemonConfig')}</CardTitle>
-        <code className="text-xs break-all text-muted-foreground">/etc/docker/daemon.json</code>
-      </CardHeader>
-      <CardContent className="space-y-4 text-sm">
+    <>
+      {loaded && <DaemonServiceBar state={loaded} disabled={busy || !!loadError} run={control} />}
+      <Card className="@container min-w-0 space-y-4 p-card text-sm" aria-busy={loading || saving}>
         {!draft && !message && (
           <p role="status" className="text-muted-foreground">
             {t('common.loading')}
           </p>
         )}
-        {draft && (
-          <>
-            <fieldset disabled={!canEdit} className="min-w-0 border-t pt-3">
-              <legend className="float-left mb-3 w-full font-medium">{t('dk.registryGroup')}</legend>
-              <div className="grid clear-both gap-4 @min-[36rem]:grid-cols-2">
-                {(['registry_mirrors', 'insecure_registries'] as const).map((key) => (
-                  <Label className="grid min-w-0 content-end gap-1.5" key={key}>
-                    {t(key === 'registry_mirrors' ? 'dk.mirrors' : 'dk.insecureRegistries')}
-                    <Textarea
-                      rows={3}
-                      className="min-h-20 font-mono"
-                      spellCheck={false}
-                      placeholder={
-                        key === 'registry_mirrors' ? 'https://mirror.example.com' : '10.0.0.5:5000'
-                      }
-                      value={draft[key].join('\n')}
-                      onChange={(e) =>
-                        change({ [key]: e.target.value ? e.target.value.split('\n') : [] })
-                      }
-                    />
-                  </Label>
-                ))}
+        {loaded && draft && base && (
+          <Tabs value={mode} onValueChange={(next) => void switchMode(next)} className="gap-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <TabsList aria-label={t('dk.daemonConfig')}>
+                <TabsTrigger value="basic" disabled={busy}>
+                  {t('daemon.basic')}
+                </TabsTrigger>
+                <TabsTrigger value="full" disabled={busy}>
+                  {t('daemon.full')}
+                </TabsTrigger>
+              </TabsList>
+              <code id={id + '-label'} className="min-w-0 text-xs break-all text-muted-foreground">
+                /etc/docker/daemon.json
+              </code>
+            </div>
+            <TabsContent value="basic">
+              <DaemonBasicConfig
+                state={loaded}
+                draft={draft}
+                rotate={rotate}
+                change={change}
+                disabled={!canEdit}
+              />
+            </TabsContent>
+            <TabsContent value="full" className="min-w-0 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="min-w-0 flex-[1_1_22rem] text-xs leading-relaxed text-muted-foreground">
+                  {t('daemon.rawHint')}
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!canEdit || !inspected}
+                  onClick={format}
+                >
+                  {t('kv.format')}
+                </Button>
               </div>
-            </fieldset>
-            <fieldset disabled={!canEdit} className="min-w-0 border-t pt-3">
-              <legend className="float-left mb-3 w-full font-medium">{t('dk.storageGroup')}</legend>
-              <div className="grid clear-both items-end gap-4 @min-[36rem]:grid-cols-3">
-                <Label className="grid min-w-0 gap-1.5">
-                  {t('dk.logDriver')}
-                  <NativeSelect
-                    value={draft.log_driver}
-                    onChange={(e) => change({ log_driver: e.target.value })}
-                  >
-                    {originalDriver && !drivers.includes(originalDriver) && (
-                      <NativeSelectOption value={originalDriver}>{originalDriver}</NativeSelectOption>
-                    )}
-                    {drivers.map((name) => (
-                      <NativeSelectOption key={name} value={name}>
-                        {name}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                </Label>
-                <Label className="grid min-w-0 gap-1.5">
-                  {t('dk.logMaxSize')}
-                  <Input
-                    disabled={!rotating}
-                    className="font-mono"
-                    placeholder="100m"
-                    value={rotating ? draft.log_max_size : ''}
-                    onChange={(e) => change({ log_max_size: e.target.value })}
-                  />
-                </Label>
-                <Label className="grid min-w-0 gap-1.5">
-                  {t('dk.logMaxFile')}
-                  <Input
-                    disabled={!rotating}
-                    type="number"
-                    min={1}
-                    className="font-mono"
-                    placeholder="3"
-                    value={rotating ? draft.log_max_file : ''}
-                    onChange={(e) => change({ log_max_file: e.target.value })}
-                  />
-                </Label>
-                <Label className="col-span-full grid min-w-0 gap-1.5">
-                  {t('dk.dataRoot')}
-                  <Input
-                    className="font-mono"
-                    spellCheck={false}
-                    placeholder="/var/lib/docker"
-                    value={draft.data_root}
-                    onChange={(e) => change({ data_root: e.target.value })}
-                  />
-                </Label>
-              </div>
-            </fieldset>
-            <fieldset disabled={!canEdit} className="min-w-0 border-t pt-3">
-              <legend className="float-left mb-3 w-full font-medium">{t('dk.runtimeGroup')}</legend>
-              <div className="grid clear-both gap-3 @min-[48rem]:grid-cols-3">
-                <label className="flex items-center justify-between gap-3 rounded-md border px-3 py-2.5">
-                  {t('dk.liveRestore')}
-                  <Switch
-                    disabled={!canEdit}
-                    checked={draft.live_restore}
-                    onCheckedChange={(live_restore) => change({ live_restore })}
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-3 rounded-md border px-3 py-2.5">
-                  {t('dk.ipv6')}
-                  <Switch
-                    disabled={!canEdit}
-                    checked={draft.ipv6}
-                    onCheckedChange={(ipv6) => change({ ipv6 })}
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-3 rounded-md border px-3 py-2.5">
-                  {t('dk.restartDocker')}
-                  <Switch
-                    disabled={!canEdit}
-                    checked={restart}
-                    onCheckedChange={(value) => change({}, value)}
-                  />
-                </label>
-              </div>
-            </fieldset>
-          </>
+              <Suspense fallback={<ConfigEditorLoading />}>
+                <ConfigEditor
+                  ref={editor}
+                  key={base.revision + '-' + editorKey}
+                  id={id}
+                  initial={raw}
+                  syntax="json"
+                  onChange={changeRaw}
+                  readOnly={!canEdit}
+                />
+              </Suspense>
+            </TabsContent>
+          </Tabs>
         )}
         {message && (
           <div
             role="alert"
             className="flex items-center justify-between gap-3 rounded-md bg-destructive/10 p-3 text-destructive"
           >
-            <p className="max-h-24 min-w-0 overflow-auto break-words">{message}</p>
+            <p className="max-h-24 min-w-0 overflow-auto wrap-anywhere">{message}</p>
             {loadError && (
               <Button variant="outline" size="sm" disabled={loading} onClick={refresh}>
                 {t('containers.retry')}
@@ -253,35 +266,56 @@ export function DaemonConfigCard({ pending, revision, onSaved, onSavingChange }:
           </div>
         )}
         {draft && (
-          <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
-            <Button variant="outline" disabled={!edit || saving || loading} onClick={reset}>
-              {t('dk.resetChanges')}
-            </Button>
-            <AsyncButton
-              disabled={!canEdit || !edit}
-              onClick={save}
-              confirm={
-                changed || restart
-                  ? {
-                      title: changed ? t('dk.dataRoot') : t('dk.restartDocker'),
-                      description: [
-                        changed ? t('containers.rootChange', { path: destination }) : '',
-                        restart ? t('containers.restartWarning') : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' '),
-                      typeToConfirm: changed ? destination : undefined,
-                      destructive: true,
-                      confirmText: t('common.save'),
-                    }
-                  : undefined
-              }
-            >
-              {t('apps.workbench.saveConfig')}
-            </AsyncButton>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+            <div className="min-w-0 space-y-1">
+              <Label className="font-normal">
+                <Switch
+                  disabled={!canEdit || socketChanged}
+                  checked={restart}
+                  onCheckedChange={setRestartAfterSave}
+                />
+                {t('dk.restartDocker')}
+              </Label>
+              {socketChanged && (
+                <p role="status" className="text-xs text-muted-foreground">
+                  {t('daemon.socketRestart')}
+                </p>
+              )}
+            </div>
+            <div className="ml-auto flex flex-wrap justify-end gap-2">
+              <Button
+                variant="outline"
+                disabled={busy || (!edit && !restartAfterSave)}
+                onClick={reset}
+              >
+                {t('dk.resetChanges')}
+              </Button>
+              <AsyncButton
+                disabled={!canEdit || !edit || !!invalid}
+                onClick={save}
+                confirm={
+                  rootChanged || restart
+                    ? {
+                        title: rootChanged ? t('dk.dataRoot') : t('dk.restartDocker'),
+                        description: [
+                          rootChanged ? t('containers.rootChange', { path: destination }) : '',
+                          restart ? t('containers.restartWarning') : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' '),
+                        typeToConfirm: rootChanged ? destination : undefined,
+                        destructive: true,
+                        confirmText: t('common.save'),
+                      }
+                    : undefined
+                }
+              >
+                {t('apps.workbench.saveConfig')}
+              </AsyncButton>
+            </div>
           </div>
         )}
-      </CardContent>
-    </Card>
+      </Card>
+    </>
   );
 }

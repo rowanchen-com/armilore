@@ -184,7 +184,6 @@ export function TextPreviewDialog({ entry, reading, onClose, onEdit }: Props) {
             }
             pagePosition={page.position}
             follow={following}
-            onFollowChange={follow}
             emptyText={t('fs.emptyFile')}
             fill
           />

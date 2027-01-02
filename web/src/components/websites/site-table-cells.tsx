@@ -5,11 +5,14 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { TableCell } from '@/components/ui/table';
 import { useI18n } from '@/hooks/use-i18n';
-import { runtimeLabel } from '@/lib/apps/fastcgi';
-import { instanceLink } from '@/lib/apps/instances';
+import { runtimeLabel, runtimeLink } from '@/lib/apps/fastcgi';
 import { profileDatabaseLink } from '@/lib/databases/profiles';
 import { formatTimestamp } from '@/lib/format';
-import { certificateLabels, describeCertificate, isStaging } from './certificate';
+import {
+  certificateLabels,
+  describeCertificate,
+  isStaging,
+} from '@/components/certificates/certificate';
 import { SiteAddresses, SiteFavorite } from './site-addresses';
 import type { siteEndpoints } from './site-bindings';
 import type { CertItem, Website } from './types';
@@ -130,12 +133,12 @@ export function SiteTypeCell({ site: s, isAdmin }: { site: Website; isAdmin: boo
           {t('web.phpPool')} · {s.php_pool}
         </div>
       )}
-      {isAdmin && s.site_type === 'php' && s.php_install_id && s.php_package && (
+      {isAdmin && s.site_type === 'php' && !!s.php_install_id && (
         <Link
           className="mt-1 block text-xs text-primary hover:underline"
-          to={instanceLink(s.php_package, s.php_install_id)}
+          to={runtimeLink(s.php_install_id)}
         >
-          {t('containers.openApp')}
+          {t('web.manageRuntimes')}
         </Link>
       )}
       {isAdmin && s.php_socket_ready === false && (

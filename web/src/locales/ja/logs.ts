@@ -4,6 +4,9 @@ import type source from '../zh-CN/logs';
 export default {
   'logs.top': '先頭',
   'logs.bottom': '末尾',
+  'logs.jumpTop': '先頭に戻る',
+  'logs.jumpBottom': '末尾に移動',
+  'logs.newLines': '新しいログ {count} 件',
   'logs.timestamps': 'タイムスタンプ',
   'logs.noLimit': '全期間',
   'logs.truncated': 'ログのサイズが上限に達したため、最新の項目のみ表示しています。',
@@ -215,6 +218,17 @@ export default {
   'tasks.failed': '失敗',
   'tasks.interrupted': '中断',
   'tasks.duration': '所要時間',
+  'tasks.completed.install': 'インストールが完了しました',
+  'tasks.completed.upgrade': 'アップグレードが完了しました',
+  'tasks.completed.uninstall': 'アンインストールが完了しました',
+  'tasks.completed.rebuild': '再構築が完了しました',
+  'tasks.completed.rollback': 'ロールバックが完了しました',
+  'tasks.completed.action': '「{action}」が完了しました',
+  'tasks.verify.status': '状態の確認 · {status}',
+  'tasks.verify.target': '{target} の状態を確認 · 期待値 {expected}、実際の値 {actual}',
+  'tasks.verify.version': 'バージョンを確認 · 期待値 {expected}、実際の値 {actual}',
+  'tasks.verify.imageChanged':
+    'イメージが変更されました。ロールバック用に前回のデプロイを保持しています。',
   'tasks.diagnostic.disk':
     '{path} の一時領域が不足しています。最低 {required} MiB の空きが必要です。',
   'tasks.diagnostic.diskDetail':

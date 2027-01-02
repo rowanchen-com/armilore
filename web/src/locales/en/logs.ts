@@ -4,6 +4,9 @@ import type source from '../zh-CN/logs';
 export default {
   'logs.top': 'Top',
   'logs.bottom': 'Bottom',
+  'logs.jumpTop': 'Back to top',
+  'logs.jumpBottom': 'Jump to bottom',
+  'logs.newLines': 'New lines · {count}',
   'logs.timestamps': 'Timestamps',
   'logs.noLimit': 'Any time',
   'logs.truncated': 'Log size limit reached. Only the latest entries are shown.',
@@ -212,6 +215,16 @@ export default {
   'tasks.failed': 'Failed',
   'tasks.interrupted': 'Interrupted',
   'tasks.duration': 'Duration',
+  'tasks.completed.install': 'Installation complete',
+  'tasks.completed.upgrade': 'Upgrade complete',
+  'tasks.completed.uninstall': 'Uninstallation complete',
+  'tasks.completed.rebuild': 'Rebuild complete',
+  'tasks.completed.rollback': 'Rollback complete',
+  'tasks.completed.action': '{action} complete',
+  'tasks.verify.status': 'Status check · {status}',
+  'tasks.verify.target': '{target} status check · Expected {expected}, found {actual}',
+  'tasks.verify.version': 'Version check · Expected {expected}, found {actual}',
+  'tasks.verify.imageChanged': 'The image changed. The previous deployment was kept for rollback.',
   'tasks.diagnostic.disk':
     'Not enough temporary space in {path}. At least {required} MiB is required.',
   'tasks.diagnostic.diskDetail':

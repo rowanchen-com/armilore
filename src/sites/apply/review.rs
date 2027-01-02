@@ -51,11 +51,9 @@ pub(crate) fn inspect_config(state: &AppState, site: &Site) -> Result<ConfigView
         .as_ref()
         .is_ok_and(|p| p.can_refresh_cache(site, disk.as_deref(), linked));
     let managed = site.custom_config.is_empty()
-        && disk.as_deref().is_none_or(|content| {
-            prepared
-                .as_ref()
-                .is_ok_and(|p| p.config.as_bytes() == content)
-        });
+        && disk
+            .as_deref()
+            .is_none_or(|content| prepared.as_ref().is_ok_and(|p| p.matches_content(content)));
     let content = match disk {
         Some(bytes) => String::from_utf8(bytes).map_err(|e| e.to_string())?,
         None if managed => prepared

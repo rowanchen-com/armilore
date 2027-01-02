@@ -13,17 +13,20 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useI18n } from '@/hooks/use-i18n';
 import { api, errorMessage } from '@/lib/api';
 import { Repository, type ReleasePreview } from './repository';
 import { daemonPath, type DaemonItem } from '@/lib/daemon-types';
+import { serviceRuntimes, type ServiceRuntime } from '@/lib/service-runtimes';
 
 interface Props {
   editing?: DaemonItem;
   base?: DaemonItem;
   items: DaemonItem[];
   projects: boolean;
+  initialRuntime?: ServiceRuntime;
   onClose: () => void;
   onQueued: (task: number) => void;
   onSaved: () => Promise<void>;
@@ -69,6 +72,7 @@ export function DaemonEditor({
   base,
   items,
   projects,
+  initialRuntime,
   onClose,
   onQueued,
   onSaved,
@@ -76,6 +80,10 @@ export function DaemonEditor({
   const { t } = useI18n();
   const submitButton = useRef<HTMLButtonElement>(null);
   const template = base ?? editing;
+  const [runtime, setRuntime] = useState<string>(
+    () => initialRuntime ?? serviceRuntimes.find(({ id }) => id === template?.runtime)?.id ?? '',
+  );
+  const runtimeExample = serviceRuntimes.find(({ id }) => id === runtime)?.example;
   const [name, setName] = useState(() =>
     base ? candidateName(base, items) : (editing?.name ?? ''),
   );
@@ -145,6 +153,7 @@ export function DaemonEditor({
     const body = {
       description: description.trim(),
       exec_start: exec.trim(),
+      runtime,
       working_dir: directory.trim(),
       user: projects ? user.trim() : user.trim() || 'root',
       memory_limit_mb: memory ? Number(memory) : null,
@@ -291,7 +300,18 @@ export function DaemonEditor({
                   )}
                 </>
               )}
-              <label className="sm:col-span-2">
+              <label>
+                {t('nav.runtimes')}
+                <NativeSelect value={runtime} onChange={(event) => setRuntime(event.target.value)}>
+                  <NativeSelectOption value="">{t('runtimes.auto')}</NativeSelectOption>
+                  {serviceRuntimes.map(({ id, label }) => (
+                    <NativeSelectOption key={id} value={id}>
+                      {label}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </label>
+              <label>
                 {t('sysx.daemonCommand')}
                 <Input
                   className="font-mono"
@@ -299,7 +319,7 @@ export function DaemonEditor({
                   maxLength={512}
                   aria-invalid={exec.length > 512 || (projects && !!exec && !absolute)}
                   onChange={(e) => setCommand(e.target.value)}
-                  placeholder="/usr/bin/node server.js"
+                  placeholder={runtimeExample ?? serviceRuntimes[0].example}
                 />
               </label>
               {!git && (

@@ -5,9 +5,9 @@ import { RefreshButton } from '@/components/common/refresh-button';
 import { SearchField } from '@/components/common/search-field';
 import { CursorPagination } from '@/components/common/table-pagination';
 import { usePageSize } from '@/hooks/use-table-page';
-import { TaskActions, type TaskSummary } from '@/components/tasks/task-actions';
-import { TaskLogDialog } from '@/components/tasks/task-log-dialog';
-import { formatDuration } from '@/lib/log-utils';
+import { TaskActions } from '@/components/tasks/task-actions';
+import type { TaskSummary } from '@/lib/tasks/activity';
+import { TaskDuration, TaskLogDialog } from '@/components/tasks/task-log-dialog';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Button } from '@/components/ui/button';
@@ -173,44 +173,52 @@ export function TasksPage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                filtered.map((tk) => (
-                  <TableRow key={tk.id}>
-                    <TableCell className="tabular-nums">#{tk.id}</TableCell>
-                    <TableCell className="max-w-[24rem] min-w-36 font-medium break-all whitespace-normal">
-                      {tk.package && tk.target && tk.target !== tk.package
-                        ? `${tk.package} · ${tk.target}`
-                        : taskTarget(tk, t) || '—'}
-                    </TableCell>
-                    <TableCell title={tk.action}>{taskAction(tk.action, t)}</TableCell>
-                    <TableCell>
-                      <StatusBadge status={tk.cancelling ? 'cancelling' : tk.status} />
-                      {tk.status === 'running' && tk.progress != null && (
-                        <span className="ml-2 text-xs tabular-nums">{tk.progress}%</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground tabular-nums">
-                      {formatDuration(
-                        tk.created_at,
-                        tk.status === 'running' ? tk.server_time : tk.finished_at,
-                      )}
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground tabular-nums">
-                      {formatTimestamp(tk.created_at)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <TaskActions
-                          task={tk}
-                          onChange={refresh}
-                          onViewRetry={(id) => setDetail({ ...tk, id })}
-                        />
-                        <Button variant="outline" size="sm" onClick={() => setDetail(tk)}>
-                          {t('tasks.log')}
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))
+                filtered.map((tk) => {
+                  const target =
+                    tk.package && tk.target && tk.target !== tk.package
+                      ? `${tk.package} · ${tk.target}`
+                      : taskTarget(tk, t) || '—';
+                  return (
+                    <TableRow key={tk.id}>
+                      <TableCell className="tabular-nums">#{tk.id}</TableCell>
+                      <TableCell
+                        className="max-w-[24rem] min-w-36 truncate font-medium"
+                        title={target}
+                      >
+                        {target}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap" title={tk.action}>
+                        {taskAction(tk.action, t)}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <StatusBadge status={tk.cancelling ? 'cancelling' : tk.status} />
+                          {tk.status === 'running' && tk.progress != null && (
+                            <span className="text-xs tabular-nums">{tk.progress}%</span>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                        <TaskDuration task={tk} />
+                      </TableCell>
+                      <TableCell className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                        {formatTimestamp(tk.created_at)}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <TaskActions
+                            task={tk}
+                            onChange={refresh}
+                            onViewRetry={(id) => setDetail({ ...tk, id })}
+                          />
+                          <Button variant="outline" size="sm" onClick={() => setDetail(tk)}>
+                            {t('tasks.log')}
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
               )}
             </TableBody>
           </Table>

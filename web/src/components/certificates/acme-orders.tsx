@@ -49,14 +49,16 @@ import { usePageSize } from '@/hooks/use-table-page';
 import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { api, errorMessage } from '@/lib/api';
 import { formatTimestamp } from '@/lib/format';
-import type { Website } from './types';
+import type { Website } from '@/components/websites/types';
 import { CertificateList, type CertificateListProps } from './certificate-list';
 import { AcmeOrderForm, RenewalFields } from './acme-order-form';
 import { DeploymentDialog } from './acme-deployment';
 import { siteSelection, validLead, type AcmeAccount, type AcmeDns } from './acme';
 
-interface AcmeOrder {
+export interface AcmeOrder {
   id: number;
+  account_id: number;
+  dns_provider_id: number;
   account_name: string;
   dns_provider_name: string;
   domains: string[];
@@ -96,12 +98,12 @@ function running(order: AcmeOrder) {
   return order.status === 'issuing' || order.status === 'deploying';
 }
 
-function OrderStatus({ order }: { order: AcmeOrder }) {
+export function OrderStatus({ order }: { order: AcmeOrder }) {
   const { t } = useI18n();
   if (running(order))
     return (
-      <Badge>
-        <Spinner />
+      <Badge variant="info">
+        <Spinner aria-hidden className="size-3.5" />
         {t(order.status === 'issuing' ? 'acme.issuing' : 'acme.deploying')}
       </Badge>
     );
@@ -201,7 +203,6 @@ interface Props {
   sites: Website[];
   accounts: AcmeAccount[];
   dnsList: AcmeDns[];
-  onRefresh: () => void;
   list: CertificateListProps;
   tools: ReactNode;
   onApplyWithoutAccount: () => void;
@@ -211,7 +212,6 @@ export function AcmeOrders({
   sites,
   accounts,
   dnsList,
-  onRefresh,
   list,
   tools,
   onApplyWithoutAccount,
@@ -320,7 +320,6 @@ export function AcmeOrders({
         {...list}
         reload={async () => {
           refresh();
-          onRefresh();
           await onCertificatesChanged();
         }}
         deletableOrder={(id) => {
@@ -402,7 +401,6 @@ export function AcmeOrders({
                 disabled={loading}
                 onClick={() => {
                   refresh();
-                  onRefresh();
                   void onCertificatesChanged();
                 }}
               >
@@ -625,7 +623,7 @@ export function AcmeOrders({
             sites={sites}
             accounts={accounts}
             dnsList={dnsList}
-            onDnsCreated={onRefresh}
+            onDnsCreated={onCertificatesChanged}
             onClose={() => setCreating(false)}
             onCreated={(id, title) => {
               setCreating(false);

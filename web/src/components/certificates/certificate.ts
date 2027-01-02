@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { canonicalIp } from '@/lib/network';
-import type { CertItem } from './types';
+import type { CertItem } from '@/components/websites/types';
 
 export const certificateLabels = {
   valid: 'status.valid',

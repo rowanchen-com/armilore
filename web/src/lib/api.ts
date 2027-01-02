@@ -231,6 +231,10 @@ const panelErrors = new Map<string, MessageKey>([
   ['web container is not running', 'web.engineStopped'],
   ['ACME order changed or is running. Refresh the list.', 'cert.orderBusy'],
   ['order changed or is already running', 'cert.orderBusy'],
+  ['DNS account is in use by an active order', 'cert.orderBusy'],
+  ['DNS provider is in use by ACME orders or not found', 'acme.inUse'],
+  ['ACME account is in use by orders or not found', 'acme.inUse'],
+  ['wildcard certificates require dns01 challenge', 'acme.wildcardHint'],
   ['website changed; reopen the editor', 'siteReview.conflict'],
   ['Nginx configuration or enabled link changed; reopen before writing', 'siteReview.conflict'],
   [

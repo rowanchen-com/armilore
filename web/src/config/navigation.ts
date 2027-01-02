@@ -1,6 +1,8 @@
 import {
   Archive,
+  Certificate,
   ClockClockwise,
+  CodeBlock,
   Cpu,
   Cube,
   Database,
@@ -49,6 +51,8 @@ export const NAV_GROUPS: NavGroup[] = [
     labelKey: 'nav.group.services',
     items: [
       { path: '/websites', labelKey: 'nav.websites', icon: GlobeHemisphereEast },
+      { path: '/runtimes', labelKey: 'nav.runtimes', icon: CodeBlock, adminOnly: true },
+      { path: '/certificates', labelKey: 'nav.certificates', icon: Certificate },
       { path: '/databases', labelKey: 'nav.databases', icon: Database, adminOnly: true },
       { path: '/containers', labelKey: 'nav.containers', icon: Cube, adminOnly: true },
     ],

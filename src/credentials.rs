@@ -12,6 +12,8 @@ pub(crate) enum Store {
     Schedule,
     Download,
     Terminal,
+    Dns,
+    Registry,
 }
 
 impl Store {
@@ -21,6 +23,8 @@ impl Store {
             Self::Schedule => "schedule",
             Self::Download => "download",
             Self::Terminal => "terminal",
+            Self::Dns => "dns",
+            Self::Registry => "registry",
         }
     }
 

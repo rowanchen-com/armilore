@@ -57,6 +57,7 @@ pub(in crate::catalog) fn resolve_paths(
 
 /// An operation always uses one instance and the verified bundle that supplied its paths.
 pub(super) struct Target {
+    pub capabilities: Vec<String>,
     pub id: i64,
     pub spec: WorkbenchSpec,
     pub archive: PathBuf,
@@ -85,17 +86,31 @@ pub(super) fn resolve(state: &AppState, app_id: &str, id: i64) -> Result<Option<
         "invalid Compose container"
     );
     let archive = state.catalog.management_dir(app_id, id)?;
-    let Some(spec) = CatalogService::checked_manifest(app_id, &archive)?
-        .raw
-        .workbench
-    else {
+    let raw = CatalogService::checked_manifest(app_id, &archive)?.raw;
+    let Some(mut spec) = raw.workbench else {
         return Ok(None);
     };
     ensure!(
         !spec.config_path.is_empty(),
         "missing workbench configuration path"
     );
+    if raw.capabilities.iter().any(|c| c == "web.modules") {
+        let (config, _, _) = resolve_paths(state, &name, &version, &spec)?;
+        let modules = config.with_file_name("modules-enabled");
+        let active = !modules.is_symlink()
+            && snapshots::read_file(&modules.join("armilore.conf"), 65536).is_ok_and(|content| {
+                String::from_utf8_lossy(&content).lines().any(|line| {
+                    line.starts_with("load_module ")
+                        && line.ends_with("/ngx_http_brotli_filter_module.so;")
+                })
+            });
+        if !active {
+            spec.tune_fields
+                .retain(|f| f.key != "brotli" && !f.key.starts_with("brotli_"));
+        }
+    }
     Ok(Some(Target {
+        capabilities: raw.capabilities,
         id,
         spec,
         archive,

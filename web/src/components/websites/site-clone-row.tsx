@@ -1,6 +1,6 @@
 import { X } from '@phosphor-icons/react';
 import { StatusBadge } from '@/components/common/status-badge';
-import type { TaskSummary } from '@/components/tasks/task-actions';
+import type { TaskSummary } from '@/lib/tasks/activity';
 import { Button } from '@/components/ui/button';
 import { ProgressBar } from '@/components/ui/progress';
 import { TableCell, TableRow } from '@/components/ui/table';

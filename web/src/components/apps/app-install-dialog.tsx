@@ -10,6 +10,7 @@ import { ContainerAdvancedSection } from '@/components/apps/container-options';
 import { ManifestFields } from '@/components/apps/manifest-fields';
 import { FormSection } from '@/components/common/form-section';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DialogPresence,
@@ -30,6 +31,7 @@ import { usePolling, type PollFetcher } from '@/hooks/use-polling';
 import { useRequestReview } from '@/hooks/use-request-review';
 import type { DockerRequirements } from '@/lib/docker/api';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
+import { extensionSelection, splitSelection, validExtensionSelection } from '@/lib/apps/extensions';
 import {
   buildActionParams,
   buildInitialFieldValues,
@@ -215,6 +217,22 @@ function AppInstallDialogBody({
     if (installBlocked) return;
 
     const params = buildActionParams(fields, formValues, advanced);
+    if (
+      app.extensions &&
+      app.capabilities.includes('runtime.extensions') &&
+      Object.hasOwn(params, 'extensions')
+    ) {
+      const { selected } = extensionSelection(
+        splitSelection(params.extensions),
+        app.extensions,
+        selectedVersion,
+      );
+      if (!validExtensionSelection(selected, app.extensions)) {
+        setFormError(t('apps.extensions.invalid'));
+        return;
+      }
+      params.extensions = selected.join(',');
+    }
     const missing = fields.filter((f) => f.required && !params[f.key].trim());
     if (missing.length > 0) {
       const names = missing.map((f) => pickLocalized(f.label, locale, f.key));
@@ -323,10 +341,7 @@ function AppInstallDialogBody({
                   role="status"
                   className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border/80 bg-muted/30 px-3.5 py-2 text-sm text-muted-foreground"
                 >
-                  <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                    <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-                    {t('containers.dockerReady')}
-                  </span>
+                  <Badge variant="success">{t('containers.dockerReady')}</Badge>
                   <span className="font-mono text-xs tabular-nums">Docker {docker.engine}</span>
                   {docker.compose && (
                     <span className="font-mono text-xs tabular-nums">Compose {docker.compose}</span>
@@ -432,6 +447,7 @@ function AppInstallDialogBody({
 
                 <ManifestFields
                   app={app}
+                  version={selectedVersion}
                   portWarnings={portWarnings}
                   fields={primaryFields}
                   values={formValues}

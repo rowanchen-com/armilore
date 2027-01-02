@@ -377,7 +377,6 @@ export function ImageCheckDialog({ rows, node, close, submit, pending, compose, 
                     </Button>
                   )}
                   <Badge
-                    dot
                     variant={
                       problemFound
                         ? 'warning'

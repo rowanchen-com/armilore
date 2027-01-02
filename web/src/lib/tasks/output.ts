@@ -151,7 +151,6 @@ const extractStages: Record<string, MessageKey> = {
 
 function extractLog(output: string, t: Translate) {
   return output
-    .replace(/^\[progress\] \d+\n?/gm, '')
     .replace(/^\[armilore\] task interrupted .+$/gm, t('fs.outputInterrupted'))
     .replace(/^\[extract (\w+)\](?: (.*))?$/gm, (line: string, key: string, detail = '') => {
       if (key === 'saved') {
@@ -202,7 +201,47 @@ const maintenanceStages: Record<string, MessageKey> = {
   cancelled: 'tableOps.cancelled',
 };
 
-export function taskOutput(output: string, t: Translate, action?: string) {
+const verificationStates: Record<string, MessageKey> = {
+  running: 'apps.status.running',
+  stopped: 'apps.status.stopped',
+  installed: 'apps.status.installed',
+  absent: 'apps.status.absent',
+  starting: 'apps.status.starting',
+  paused: 'apps.status.paused',
+  error: 'apps.status.error',
+  unknown: 'sysx.unknown',
+};
+
+function verificationLine(line: string, detail: string, t: Translate) {
+  const state = (value: string) =>
+    Object.hasOwn(verificationStates, value) ? t(verificationStates[value]) : value;
+  if (Object.hasOwn(verificationStates, detail))
+    return t('tasks.verify.status', { status: state(detail) });
+  if (detail === 'Image changed. Retaining the prior deployment for rollback.')
+    return t('tasks.verify.imageChanged');
+
+  const target = /^(.+?): expected (\S+), observed (.+)$/.exec(detail);
+  if (target)
+    return t('tasks.verify.target', {
+      target: target[1],
+      expected: state(target[2]),
+      actual: state(target[3]),
+    });
+
+  // The runner omits the target for version checks. Tags are literal, not service states.
+  const version = /^expected (.+?), observed (.+)$/.exec(detail);
+  if (version)
+    return t('tasks.verify.version', {
+      expected: version[1],
+      actual: version[2] === 'unknown' ? t('sysx.unknown') : version[2],
+    });
+  return line;
+}
+
+export function taskOutput(raw: string, t: Translate, action?: string) {
+  const output = raw
+    .replace(/^\[progress\] \d+(?:\r?\n|$)/gm, '')
+    .replace(/^\[verify\] (.+)$/gm, (line, detail: string) => verificationLine(line, detail, t));
   if (action === 'image.load' || action === 'image.save') {
     const image = archiveReport(output);
     return image ? archiveLog(image, t) : archiveProgress(output, t);
@@ -211,7 +250,6 @@ export function taskOutput(output: string, t: Translate, action?: string) {
   const archive = action === 'files.compress';
   if (output.startsWith('[fetch '))
     return output
-      .replace(/^\[progress\] \d+\n/gm, '')
       .replace(
         /^\[armilore\] task interrupted .+$/gm,
         t(archive ? 'fs.outputInterrupted' : 'fs.fetchInterrupted'),
@@ -248,21 +286,18 @@ export function taskOutput(output: string, t: Translate, action?: string) {
   if (output.startsWith('[maintenance '))
     return output
       .replace(/^\[maintenance queued\] .*\n/gm, '')
-      .replace(/^\[progress\] \d+\n/gm, '')
       .replace(/^\[maintenance (\w+)\]/gm, (line: string, key: string) =>
         Object.hasOwn(maintenanceStages, key) ? t(maintenanceStages[key]) : line,
       );
   if (output.startsWith('[http '))
-    return output
-      .replace(/^\[progress\] \d+\n/gm, '')
-      .replace(/^\[http (\w+)\]/gm, (line: string, key: string) =>
-        Object.hasOwn(httpStages, key) ? t(httpStages[key]) : line,
-      );
+    return output.replace(/^\[http (\w+)\]/gm, (line: string, key: string) =>
+      Object.hasOwn(httpStages, key) ? t(httpStages[key]) : line,
+    );
   if (output.startsWith('[images] ') || output.includes('\n[image] ')) return checkLog(output, t);
   if (output.startsWith('[backup ') || output.includes('\n[backup '))
-    return output
-      .replace(/^\[progress\] \d+\n/gm, '')
-      .replace(/^\[backup (\w+)\](?: (.*))?$/gm, (line: string, stage: string, detail?: string) => {
+    return output.replace(
+      /^\[backup (\w+)\](?: (.*))?$/gm,
+      (line: string, stage: string, detail?: string) => {
         if (stage === 'queued' && detail) return t('jobs.queued') + '  ' + backupLabel(detail, t);
         if (stage === 'safety' && detail && /^\d+$/.test(detail))
           return t('bk.safety', { id: Number(detail) });
@@ -277,23 +312,22 @@ export function taskOutput(output: string, t: Translate, action?: string) {
         return Object.hasOwn(backupStages, stage)
           ? [t(backupStages[stage]), detail].filter(Boolean).join('  ')
           : line;
-      });
+      },
+    );
   if (output.startsWith('[release '))
-    return output
-      .replace(/^\[progress\] \d+\n/gm, '')
-      .replace(
-        /^\[release (\w+)\](?: (.*))?$/gm,
-        (line: string, stage: string, detail?: string) => {
-          if (!Object.hasOwn(releaseStages, stage)) return line;
-          if (stage === 'ready') return t(releaseStages.ready);
-          const key = stage === 'failed' && detail && panelErrorKey(detail.split(': ')[0]);
-          return [t(releaseStages[stage]), key ? t(key) : detail].filter(Boolean).join('  ');
-        },
-      );
+    return output.replace(
+      /^\[release (\w+)\](?: (.*))?$/gm,
+      (line: string, stage: string, detail?: string) => {
+        if (!Object.hasOwn(releaseStages, stage)) return line;
+        if (stage === 'ready') return t(releaseStages.ready);
+        const key = stage === 'failed' && detail && panelErrorKey(detail.split(': ')[0]);
+        return [t(releaseStages[stage]), key ? t(key) : detail].filter(Boolean).join('  ');
+      },
+    );
   if (output.startsWith('[clone '))
-    return output
-      .replace(/^\[progress\] \d+\n/gm, '')
-      .replace(/^\[clone (\w+)\](?: (.*))?$/gm, (line: string, stage: string, detail?: string) => {
+    return output.replace(
+      /^\[clone (\w+)\](?: (.*))?$/gm,
+      (line: string, stage: string, detail?: string) => {
         if (stage === 'skipped' && detail && /^\d+$/.test(detail))
           return t('clone.skipped', { count: detail });
         if ((stage === 'files' || stage === 'scan') && detail && /^\d+ \d+$/.test(detail)) {
@@ -306,7 +340,8 @@ export function taskOutput(output: string, t: Translate, action?: string) {
         return Object.hasOwn(cloneStages, stage)
           ? [t(cloneStages[stage]), detail].filter(Boolean).join('  ')
           : line;
-      });
+      },
+    );
   if (output.startsWith('[acme '))
     return output.replace(
       /^\[acme (\d+)\] (\w+)(?: (.*))?$/gm,
